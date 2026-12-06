@@ -103,7 +103,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 
 ## First-time setup
 
-1. **Requirements:** Python 3.9+ with `pip install -r requirements.txt` (matplotlib), Chrome (or any browser with a DevTools console), and a Garmin Connect account with a recent watch.
+1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum) with `pip install -r requirements.txt` (matplotlib), Chrome (or any browser with a DevTools console), and a Garmin Connect account with a recent watch.
 2. **Config:** `cp scripts/config.example.json scripts/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and any `events`.
 3. **First pull:** `python3 scripts/ingest.py window --source garmin` returns `"mode": "full"` because no master exists yet. Run `scripts/garmin_pull.js` with `SINCE = null` and the window's `*_SINCE` dates (step 2 of the routine refresh), then ingest it. A full history pull can take a few minutes.
 4. **First analysis:** `python3 scripts/analyse.py`, then open `Dashboard.html`.

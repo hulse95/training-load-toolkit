@@ -19,7 +19,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-_Nothing yet._
+- **Changed (all):** the minimum Python is now 3.11, the oldest version still getting security fixes (3.9 and 3.10 are end of life). CI tests 3.11 and 3.15. No code changes were needed.
 
 ---
 
