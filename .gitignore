@@ -1,0 +1,17 @@
+# WHITELIST: ignore everything, then re-admit only the toolkit.
+# Anything new (data, runs, plans, personal docs) is private by default.
+/*
+!/.gitignore
+!/README.md
+!/RUNBOOK.md
+!/CHANGELOG.md
+!/LICENSE
+!/requirements.txt
+!/examples/
+!/scripts/
+
+# inside scripts/: personal config and caches stay out
+/scripts/config.json
+/scripts/__pycache__/
+*.pyc
+.DS_Store

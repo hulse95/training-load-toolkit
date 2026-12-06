@@ -1,0 +1,55 @@
+{
+  "_comment": "Copy to scripts/config.json (git-ignored) and edit. Dates are YYYY-MM-DD. See RUNBOOK.md -> Updating config.json.",
+  "thresholds": {
+    "_comment": "Leave null to use the latest Garmin profile snapshot. Set after a lab or field test if Garmin's values are stale.",
+    "lthr": null,
+    "resting_hr": null,
+    "ftp_override_w": null
+  },
+  "events": [
+    {
+      "_comment": "Shaded spans on charts. kind: 'block' (training camp, race trip) or 'medical' (illness, injury, surgery). Delete if none.",
+      "name": "Example: summer training camp",
+      "start": "2026-07-01",
+      "end": "2026-07-10",
+      "kind": "block"
+    }
+  ],
+  "markers": [
+    {
+      "_comment": "Labelled points on the fitness chart; metrics.json reports CTL on each date.",
+      "name": "Example: A-race",
+      "date": "2026-09-01"
+    }
+  ],
+  "baseline_window": {
+    "_comment": "The period you compare today against (e.g. your best recent block). Used for weekly hours, EF, resting HR and sleep baselines.",
+    "name": "Baseline (Jun-Aug 2026)",
+    "start": "2026-06-01",
+    "end": "2026-08-31"
+  },
+  "power_curve_windows": [
+    { "name": "All-time", "start": "2010-01-01", "end": null },
+    { "name": "Baseline (Jun-Aug 2026)", "start": "2026-06-01", "end": "2026-08-31" },
+    { "name": "Last 28 days", "days": 28 }
+  ],
+  "goal": {
+    "_comment": "Target fitness. ctl drives the goal line, the plan's goal date and the what-if default.",
+    "name": "Baseline fitness",
+    "ctl": 80,
+    "ftp_w": 260,
+    "ef": 1.6
+  },
+  "chart_start": "2026-01-01",
+  "readiness_rules": {
+    "_comment": "Dashboard readiness verdict. Tune to your own numbers (e.g. HRV threshold near the bottom of your Garmin baseline band).",
+    "hrv_7d_min_ms": 45,
+    "rhr_7d_max_bpm": 55,
+    "rhr_single_day_max_bpm": 58,
+    "tsb_min": -30,
+    "sleep_7d_min_score": 60,
+    "sleep_7d_max_shortfall_h": 1.0
+  },
+  "dashboard_sleep_start": "2023-01-01",
+  "_comment_dashboard_sleep_start": "Dashboard ignores sleep before this date. Older Garmin watches used movement-only sleep tracking (no REM, inflated totals). Set to an empty string to show everything."
+}

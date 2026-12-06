@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --ring: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s1-light: #84b9f3; --neg: #ec4647; --neutral: #9c9c9c;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --good-text: #006c10;
+  --ev-block: rgba(244,114,48,0.10); --ev-medical: rgba(236,70,71,0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s1-light: #1757ac; --neg: #eb6263; --neutral: #777777;
+    --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+  --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s1-light: #1757ac; --neg: #eb6263; --neutral: #777777;
+  --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* layout: fixed left nav + main column */
+:root { --nav-w: 216px; --nav-w-collapsed: 56px; --head-h: 64px; }
+.nav { position: fixed; inset: 0 auto 0 0; width: var(--nav-w); background: var(--surface); border-right: 1px solid var(--ring);
+  display: flex; flex-direction: column; z-index: 30; transition: width .18s ease; overflow: hidden; }
+.nav .brand { display: flex; align-items: center; gap: 10px; height: var(--head-h); padding: 0 12px; border-bottom: 1px solid var(--ring); flex: none; }
+.nav .brand b { font-size: 14px; white-space: nowrap; }
+.nav-toggle { width: 32px; height: 32px; flex: none; border: 1px solid var(--ring); border-radius: 8px; background: var(--surface); color: var(--ink);
+  cursor: pointer; display: grid; place-items: center; font-size: 15px; }
+.nav-toggle:hover { background: var(--wash); }
+.nav ul { list-style: none; margin: 8px 0; padding: 0 8px; overflow-y: auto; }
+.nav a { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 9px; border-radius: 8px; color: var(--ink2); text-decoration: none;
+  white-space: nowrap; font-size: 13.5px; }
+.nav a:hover { background: var(--wash); color: var(--ink); }
+.nav a[aria-current="true"] { background: var(--wash); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--s1); }
+.nav a svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav .foot-note { margin-top: auto; padding: 10px 14px; font-size: 11px; color: var(--ink2); border-top: 1px solid var(--ring); white-space: nowrap; }
+body.nav-collapsed .nav { width: var(--nav-w-collapsed); }
+body.nav-collapsed .nav .label, body.nav-collapsed .nav .brand b, body.nav-collapsed .nav .foot-note { display: none; }
+body.nav-collapsed .nav a { justify-content: center; padding: 0; }
+.main { margin-left: var(--nav-w); transition: margin-left .18s ease; min-width: 0; }
+body.nav-collapsed .main { margin-left: var(--nav-w-collapsed); }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 20px 48px; }
+/* header locked to the top while scrolling */
+header.top { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: var(--head-h); padding: 10px 0; margin-bottom: 14px; background: var(--page); }
+header.top.scrolled { box-shadow: 0 1px 0 var(--ring), 0 6px 12px -10px rgba(0,0,0,0.35); }
+header.top.scrolled h1 { font-size: 18px; }
+.anchor { scroll-margin-top: calc(var(--head-h) + 14px); }
+.nav-scrim { display: none; }
+@media (max-width: 800px) {
+  .main, body.nav-collapsed .main { margin-left: 0; }
+  .nav { transform: translateX(-100%); transition: transform .18s ease; width: var(--nav-w); }
+  body.nav-open .nav { transform: none; }
+  body.nav-collapsed .nav .label, body.nav-collapsed .nav .brand b, body.nav-collapsed .nav .foot-note { display: initial; }
+  body.nav-collapsed .nav { width: var(--nav-w); }
+  body.nav-collapsed .nav a { justify-content: flex-start; padding: 0 9px; }
+  body.nav-open .nav-scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 25; }
+  #menu-mobile { display: grid; }
+}
+#menu-mobile { display: none; }
+h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--ink2); font-size: 13px; }
+.controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 2px; }
+.seg button, .btn { font: inherit; font-size: 13px; color: var(--ink2); background: transparent; border: 0; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.seg button:hover, .btn:hover { background: var(--wash); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); font-weight: 600; }
+.btn { border: 1px solid var(--ring); background: var(--surface); }
+.grid { display: grid; gap: 14px; }
+.g-ready { grid-template-columns: 1.15fr 2fr; }
+.g-tiles { grid-template-columns: repeat(6, 1fr); }
+.g-2 { grid-template-columns: 1fr 1fr; }
+.g-wk { grid-template-columns: 1.6fr 1fr; }
+@media (max-width: 1000px) { .g-ready, .g-2, .g-wk { grid-template-columns: 1fr; } .g-tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 600px) { .g-tiles { grid-template-columns: repeat(2, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.card h2 { font-size: 15px; margin: 0 0 2px; }
+.card .desc { color: var(--ink2); font-size: 12.5px; margin: 0 0 8px; }
+.section { margin-top: 14px; }
+.verdict { display: flex; gap: 14px; align-items: stretch; }
+.verdict .bar { width: 6px; border-radius: 3px; flex: none; }
+.verdict .big { font-size: 24px; font-weight: 700; margin: 2px 0 4px; display: flex; align-items: center; gap: 8px; }
+.sigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+@media (max-width: 600px) { .sigs { grid-template-columns: 1fr; } }
+.sig { border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px; }
+.sig .k { color: var(--ink2); font-size: 12px; }
+.sig .v { font-size: 22px; font-weight: 700; margin: 2px 0; }
+.sig .d { color: var(--ink2); font-size: 12px; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.dot { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff; flex: none; }
+.dot.warning { color: #0b0b0b; }
+.tile .k { color: var(--ink2); font-size: 12px; }
+.tile .v { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--ink2); }
+.tile .d { font-size: 12px; color: var(--ink2); }
+.meter { height: 6px; background: var(--grid); border-radius: 3px; margin: 8px 0 4px; overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--s1); border-radius: 3px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
+.legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+.legend i.box { height: 10px; border: 0; border-radius: 2px; }
+.legend i.dash { border-top-style: dashed; }
+.legend i.dotk { width: 8px; height: 8px; border: 0; border-radius: 50%; }
+svg { display: block; overflow: visible; }
+svg text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12); border-radius: 8px; padding: 8px 10px; font-size: 12px; min-width: 140px; display: none; }
+.tip .t { color: var(--ink2); margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tip .r b { font-size: 13px; }
+.tip .r span.l { color: var(--ink2); }
+.tip .r i { width: 12px; border-top: 2px solid; display: inline-block; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { text-align: left; color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--axis); padding: 6px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--grid); padding: 6px 8px; font-variant-numeric: tabular-nums; }
+td.n, th.n { text-align: right; }
+tr.today td { background: var(--wash); font-weight: 600; }
+.scroll { overflow-x: auto; }
+/* what-if calculator */
+.wi { display: grid; grid-template-columns: 260px 1fr; gap: 18px; }
+@media (max-width: 900px) { .wi { grid-template-columns: 1fr; } }
+.wi-in { display: flex; flex-direction: column; gap: 12px; }
+.wi-in label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink2); }
+.wi-in .row { display: flex; align-items: center; gap: 8px; }
+.wi-in input[type=number] { width: 84px; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 6px; padding: 5px 8px; }
+.wi-in input[type=range] { flex: 1; accent-color: var(--s1); }
+.wi-in .seg button { padding: 4px 9px; }
+.wi-in .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.wi-in .presets .btn { font-size: 12px; padding: 3px 8px; }
+.wi-out { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 8px; }
+@media (max-width: 700px) { .wi-out { grid-template-columns: repeat(2, 1fr); } }
+.wi-note { font-size: 12.5px; margin: 4px 0 8px; }
+details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font-size: 12px; }
+.foot { color: var(--ink2); font-size: 12px; }
+.foot h3 { color: var(--ink); font-size: 13px; margin: 0 0 4px; }
+.foot ul { margin: 4px 0 10px 18px; padding: 0; }
+.muted { color: var(--ink2); }
+.pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--ring); color: var(--ink2); }
+</style>
+</head>
+<body>
+<nav class="nav" id="nav" aria-label="Dashboard sections">
+  <div class="brand">
+    <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true" aria-controls="nav">☰</button>
+    <b>Training</b>
+  </div>
+  <ul id="nav-list"></ul>
+  <div class="foot-note" id="nav-note"></div>
+</nav>
+<div class="nav-scrim" id="nav-scrim"></div>
+<div class="main">
+<div class="wrap">
+  <header class="top" id="top">
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="nav-toggle" id="menu-mobile" type="button" aria-label="Open navigation">☰</button>
+      <div>
+      <h1>Training dashboard</h1>
+      <div class="sub" id="sub"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" id="range" role="group" aria-label="Date range"></div>
+      <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme">◐ Theme</button>
+    </div>
+  </header>
+
+  <section class="grid g-ready anchor" id="sec-readiness" data-nav="Readiness">
+    <div class="card verdict" id="verdict"></div>
+    <div class="card"><h2>Readiness signals</h2><p class="desc">Plan rules from <span class="muted">config.json → readiness_rules</span>, evaluated on the latest data.</p><div class="sigs" id="sigs"></div></div>
+  </section>
+
+  <section class="grid g-tiles section anchor" id="tiles" data-nav="Key numbers"></section>
+
+  <section class="card section anchor" id="sec-pmc" data-nav="Fitness &amp; form">
+    <h2>Performance management</h2>
+    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan projection; the dotted line is the goal. Shaded spans are events.</p>
+    <div class="legend" id="pmc-legend"></div>
+    <div id="pmc"></div>
+  </section>
+
+  <section class="card section anchor" id="sec-whatif" data-nav="What-if">
+    <h2>CTL what-if</h2>
+    <p class="desc">Repeat a ride pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling.</p>
+    <div class="wi">
+      <div class="wi-in" id="wi-in"></div>
+      <div>
+        <div class="wi-out" id="wi-out"></div>
+        <div class="wi-note" id="wi-note"></div>
+        <div class="legend" id="wi-legend"></div>
+        <div id="wi-chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid g-wk section anchor" id="sec-volume" data-nav="Volume &amp; plan">
+    <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week. Outlined bars are planned weeks.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div>
+      <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
+    <div class="card"><h2 id="plan-title">Plan</h2><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
+  </section>
+
+  <section class="grid g-2 section anchor" id="sec-recovery" data-nav="Recovery">
+    <div class="card"><h2>Overnight HRV</h2><p class="desc">Nightly HRV, its 7-day average and Garmin's personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>
+    <div class="card"><h2>Resting heart rate</h2><p class="desc">Daily resting HR and its 7-day average against your baseline-window average. Lower is fitter and better recovered.</p><div class="legend" id="rhr-legend"></div><div id="rhr"></div></div>
+  </section>
+
+  <section class="grid g-2 section anchor" id="sec-sleep" data-nav="Sleep">
+    <div class="card"><h2>Sleep duration and stages</h2><p class="desc">Time asleep each night split into deep, REM and light sleep, with time awake on top. The dashed line is Garmin's sleep need.</p><div class="legend" id="sl-legend"></div><div id="sl-stages"></div>
+      <details><summary>View data table</summary><div class="scroll" id="sl-table"></div></details></div>
+    <div class="card"><h2>Sleep score</h2><p class="desc">Garmin's nightly sleep score (0–100) and its average (7-day; weekly or monthly for ranges over a year) against your baseline-window average. Higher is better.</p><div class="legend" id="ss-legend"></div><div id="sl-score"></div></div>
+  </section>
+
+  <section class="grid g-2 section anchor" id="sec-power" data-nav="Power &amp; efficiency">
+    <div class="card"><h2>Power-duration curve</h2><p class="desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
+      <details><summary>View data table</summary><div class="scroll" id="pc-table"></div></details></div>
+    <div class="card"><h2>Aerobic efficiency</h2><p class="desc">EF = normalised power ÷ average HR on steady rides ≥ 75 min. Rising means more watts per heartbeat. Only comparable when the same HR strap is used.</p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
+  </section>
+
+  <section class="card section anchor" id="sec-activities" data-nav="Activities">
+    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power, HR-based, or flat-rate estimate.</p>
+    <div class="scroll" id="recent"></div>
+  </section>
+
+  <section class="card section foot anchor" id="foot" data-nav="Data &amp; provenance"></section>
+</div>
+</div>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+(() => {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const NS = 'http://www.w3.org/2000/svg';
+const DAY = 864e5;
+const t = (s) => Date.parse(s.slice(0, 10) + 'T00:00:00Z');
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmtD = (ms, o = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(ms).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
+const fmtN = (v, d = 0) => v == null || Number.isNaN(v) ? '–' : Number(v).toFixed(d);
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) if (k != null) e.append(k); return e; };
+const AS_OF = t(DATA.as_of);
+const STATUS = { good: ['--good', '✓'], warning: ['--warning', '!'], serious: ['--serious', '▲'], critical: ['--critical', '✕'], neutral: ['--neutral', '•'] };
+
+// ---------------- state
+const RANGES = [['6W', 42], ['3M', 91], ['6M', 182], ['1Y', 365], ['2Y', 730], ['All', null]];
+let rangeDays = 182;
+const firstDate = t(DATA.daily[0][0]);
+const lo = () => rangeDays ? AS_OF - (rangeDays - 1) * DAY : firstDate;
+const planEnd = DATA.plan.length ? t(DATA.plan[DATA.plan.length - 1].date) : AS_OF;
+
+// ---------------- tooltip
+const tip = $('#tip');
+function showTip(ev, title, rows) {
+  tip.replaceChildren(h('div', { className: 't', textContent: title }));
+  for (const r of rows) {
+    const row = h('div', { className: 'r' });
+    if (r.color) { const k = h('i'); k.style.borderTopColor = r.color; if (r.dash) k.style.borderTopStyle = 'dashed'; row.append(k); }
+    row.append(h('b', { textContent: r.value }), h('span', { className: 'l', textContent: r.label }));
+    tip.append(row);
+  }
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, hh = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if (y + hh > innerHeight - 8) y = ev.clientY - hh - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const hideTip = () => { tip.style.display = 'none'; };
+
+// ---------------- scales & ticks
+const lin = (d0, d1, r0, r1) => { const k = (r1 - r0) / ((d1 - d0) || 1); const f = (v) => r0 + (v - d0) * k; f.inv = (p) => d0 + (p - r0) / k; return f; };
+function niceTicks(a, b, n = 4) {
+  const span = b - a || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= n + 0.5);
+  const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6)); return out;
+}
+function timeTicks(a, b, width) {
+  const days = (b - a) / DAY, out = [];
+  const d = new Date(a);
+  if (days > 1100) { for (let y = d.getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= b; y++) out.push([Date.UTC(y, 0, 1), String(y)]); return out; }
+  const step = days > 500 ? 3 : days > 200 ? (width < 600 ? 2 : 1) : 1;
+  if (days > 70) {
+    for (let y = d.getUTCFullYear(), m = d.getUTCMonth() + 1; Date.UTC(y, m, 1) <= b; m++) {
+      const ms = Date.UTC(y, m, 1); const mm = new Date(ms).getUTCMonth();
+      if (mm % step === 0) out.push([ms, mm === 0 ? `Jan ’${String(new Date(ms).getUTCFullYear()).slice(2)}` : fmtD(ms, { month: 'short' })]);
+    }
+    return out;
+  }
+  let s = a + ((8 - new Date(a).getUTCDay()) % 7) * DAY; // Mondays
+  for (; s <= b; s += 7 * DAY) out.push([s, fmtD(s, { day: 'numeric', month: 'short' })]);
+  return out;
+}
+
+// ---------------- generic time chart: stacked panels sharing one x axis and one crosshair
+function timeChart(host, { x0, x1, panels, tooltip, events = true }) {
+  host.replaceChildren();
+  const W = Math.max(320, host.clientWidth), ML = 40, MR = 12, gap = 10;
+  const H = panels.reduce((s, p) => s + p.height + gap, 0) + 18;
+  const svg = el('svg', { width: W, height: H, role: 'img' }, host);
+  const x = lin(x0, x1, ML, W - MR);
+  let top = 4;
+  const geo = [];
+  for (const p of panels) {
+    const [y0, y1] = p.y;
+    const y = (p.log ? ((v) => lin(Math.log(y0), Math.log(y1), top + p.height, top)(Math.log(v))) : lin(y0, y1, top + p.height, top));
+    const g = el('g', {}, svg);
+    if (events) for (const e of DATA.events) {
+      const a = Math.max(t(e.start), x0), b = Math.min(t(e.end) + DAY, x1);
+      if (b > a) el('rect', { x: x(a), y: top, width: x(b) - x(a), height: p.height, fill: css(e.kind === 'medical' ? '--ev-medical' : '--ev-block') }, g);
+    }
+    for (const v of (p.ticks || niceTicks(y0, y1, p.height < 90 ? 2 : 4))) {
+      el('line', { x1: ML, x2: W - MR, y1: y(v), y2: y(v), stroke: css('--grid'), 'stroke-width': 1 }, g);
+      el('text', { x: ML - 6, y: y(v) + 4, 'text-anchor': 'end' }, g).textContent = p.fmt ? p.fmt(v) : v;
+    }
+    if (p.label) el('text', { x: ML, y: top + 10, 'font-size': 11, 'font-weight': 600, fill: css('--ink2') }, g).textContent = '  ' + p.label;
+    for (const L of p.layers) drawLayer(g, L, x, y, top, p.height, x0, x1);
+    geo.push({ top, h: p.height });
+    top += p.height + gap;
+  }
+  el('line', { x1: ML, x2: W - MR, y1: top - gap, y2: top - gap, stroke: css('--axis') }, svg);
+  for (const [ms, lab] of timeTicks(x0, x1, W)) el('text', { x: x(ms), y: top - gap + 14, 'text-anchor': 'middle' }, svg).textContent = lab;
+  // crosshair
+  const cross = el('line', { y1: 4, y2: top - gap, stroke: css('--ink2'), 'stroke-width': 1, opacity: 0 }, svg);
+  const hit = el('rect', { x: ML, y: 0, width: W - ML - MR, height: top, fill: 'transparent', tabindex: 0 }, svg);
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect();
+    const ms = Math.round((x.inv(ev.clientX - r.left)) / DAY) * DAY;
+    const res = tooltip(Math.min(Math.max(ms, x0), x1));
+    if (!res) { hideTip(); cross.setAttribute('opacity', 0); return; }
+    const cx = x(res.x ?? ms); cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('opacity', 0.6);
+    showTip(ev, res.title, res.rows);
+  };
+  hit.addEventListener('pointermove', move);
+  hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); });
+  return svg;
+}
+function drawLayer(g, L, x, y, top, ph, x0, x1) {
+  const inR = (d) => d[0] >= x0 - DAY && d[0] <= x1 + DAY;
+  const pts = (L.values || []).filter(inR);
+  if (L.type === 'line' || L.type === 'area') {
+    let d = '', pen = false, area = '';
+    for (const p of pts) { if (p[1] == null) { pen = false; continue; } d += (pen ? 'L' : 'M') + x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1); pen = true; }
+    if (L.type === 'area' && pts.length) {
+      const base = y(L.base ?? 0);
+      for (const [sign, col] of [[1, L.pos], [-1, L.neg]]) {
+        let a = `M${x(pts[0][0])},${base}`;
+        for (const p of pts) a += `L${x(p[0]).toFixed(1)},${(sign * p[1] > 0 ? y(p[1]) : base).toFixed(1)}`;
+        a += `L${x(pts[pts.length - 1][0])},${base}Z`;
+        el('path', { d: a, fill: col, opacity: L.alpha ?? 0.55, stroke: 'none' }, g);
+      }
+      return;
+    }
+    el('path', { d, fill: 'none', stroke: L.color, 'stroke-width': L.width ?? 2, 'stroke-dasharray': L.dash ? '5 4' : 'none', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+  } else if (L.type === 'band') {
+    const ok = pts.filter((p) => p[1] != null && p[2] != null); if (!ok.length) return;
+    let d = ok.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ',' + y(p[2]).toFixed(1)).join('');
+    d += ok.slice().reverse().map((p) => 'L' + x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join('') + 'Z';
+    el('path', { d, fill: L.color, opacity: L.alpha ?? 0.15 }, g);
+  } else if (L.type === 'dots') {
+    for (const p of pts) if (p[1] != null) el('circle', { cx: x(p[0]), cy: y(p[1]), r: L.r ?? 2.5, fill: L.color, opacity: L.alpha ?? 1, stroke: L.ring ? css('--surface') : 'none', 'stroke-width': L.ring ? 1.5 : 0 }, g);
+  } else if (L.type === 'bars') {
+    const w = Math.max(L.widthDays > 1 ? 3 : 1, (x(x0 + (L.widthDays ?? 1) * DAY) - x(x0)) - (L.gap ?? 1));
+    for (const p of pts) {
+      if (!p[1]) continue;
+      const yy = y(Math.min(p[1], L.clip ?? Infinity)), h0 = y(L.base ?? 0);
+      el('rect', { x: x(p[0]) + (L.offsetDays ?? 0) * (w + 1), y: Math.min(yy, h0), width: w, height: Math.abs(h0 - yy), rx: L.rx ?? 0, fill: L.outline ? 'none' : L.color,
+        stroke: L.outline ? L.color : 'none', 'stroke-dasharray': L.outline ? '3 2' : 'none', 'stroke-width': L.outline ? 1.5 : 0, opacity: L.alpha ?? 1 }, g);
+    }
+  } else if (L.type === 'stack') {
+    const w = Math.max(3, x(x0 + (L.widthDays ?? 5) * DAY) - x(x0));
+    for (const p of pts) {
+      let acc = 0;
+      p[1].forEach((v, i) => {
+        if (!v) return;
+        const y0 = y(acc), y1v = y(acc + v);
+        el('rect', { x: x(p[0]), y: y1v, width: w, height: Math.max(0, y0 - y1v - (acc ? 0 : 0)), fill: L.colors[i], stroke: css('--surface'), 'stroke-width': 1 }, g);
+        acc += v;
+      });
+    }
+  } else if (L.type === 'hline') {
+    el('line', { x1: x(x0), x2: x(x1), y1: y(L.y), y2: y(L.y), stroke: L.color, 'stroke-width': L.width ?? 1, 'stroke-dasharray': L.dash ?? '2 3' }, g);
+    if (L.label) el('text', { x: x(x1) - 4, y: y(L.y) - 5, 'text-anchor': 'end', fill: css('--ink') }, g).textContent = L.label;
+  } else if (L.type === 'marker') {
+    // label only when it won't collide with the previous label (dots always drawn; tooltip has values)
+    let lastX = -1e9;
+    for (const p of pts) {
+      el('circle', { cx: x(p[0]), cy: y(p[1]), r: 4.5, fill: L.color, stroke: css('--surface'), 'stroke-width': 2 }, g);
+      if (x(p[0]) - lastX < 70) continue;
+      const tx = el('text', { x: x(p[0]), y: y(p[1]) - 10, 'text-anchor': 'middle', fill: css('--ink'), 'font-weight': 600 }, g);
+      tx.textContent = p[2]; lastX = x(p[0]);
+    }
+  }
+}
+function legend(host, items) {
+  host.replaceChildren(...items.map(([label, color, kind]) => {
+    const k = h('i', { className: kind || '' }); if (kind === 'box' || kind === 'dotk') k.style.background = color; else k.style.borderTopColor = color;
+    return h('span', {}, k, label);
+  }));
+}
+function table(host, head, body, numCols = []) {
+  const tb = h('table');
+  tb.append(h('thead', {}, h('tr', {}, ...head.map((c, i) => h('th', { textContent: c, className: numCols.includes(i) ? 'n' : '' })))));
+  const b = h('tbody');
+  for (const r of body) { const tr = h('tr', { className: r.cls || '' }); (r.cells || r).forEach((c, i) => tr.append(h('td', { textContent: c, className: numCols.includes(i) ? 'n' : '' }))); b.append(tr); }
+  tb.append(b); host.replaceChildren(tb);
+}
+const statusBadge = (level, label) => { const [v, icon] = STATUS[level] || STATUS.neutral; const d = h('span', { className: 'dot ' + level, textContent: icon }); d.style.background = css(v); return h('span', { className: 'badge' }, d, label); };
+
+// ---------------- data prep
+const daily = DATA.daily.map((r) => ({ t: t(r[0]), tss: r[1], ctl: r[2], atl: r[3], tsb: r[4], hours: r[5] }));
+const dIdx = new Map(daily.map((d) => [d.t, d]));
+const plan = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));
+const pIdx = new Map(plan.map((p) => [p.t, p]));
+const rhr = DATA.rhr.map((r) => [t(r[0]), r[1]]);
+const rhr7 = rhr.map((r, i) => { const w = rhr.filter((q) => q[0] > r[0] - 7 * DAY && q[0] <= r[0]); return [r[0], w.reduce((s, q) => s + q[1], 0) / w.length]; });
+const rIdx = new Map(rhr.map((r, i) => [r[0], [r[1], rhr7[i][1]]]));
+const hrv = DATA.hrv.map((r) => [t(r[0]), r[1], r[2], r[3], r[4]]);
+const hIdx = new Map(hrv.map((r) => [r[0], r]));
+const ef = DATA.ef.map((r) => [t(r[0]), r[1]]);
+const weekly = DATA.weekly.map((w) => ({ t: t(w[0]), hours: w[1], bike: w[2], tss: w[3], km: w[4], n: w[5] }));
+const planWeeks = []; for (const p of plan) { const wk = p.t - ((new Date(p.t).getUTCDay() + 6) % 7) * DAY; let o = planWeeks.find((q) => q.t === wk); if (!o) { o = { t: wk, hours: 0, tss: 0, week: p.week, phase: p.phase }; planWeeks.push(o); } o.hours += p.hours; o.tss += p.planned_tss; }
+
+// ---------------- header / readiness / tiles (range-independent)
+function renderStatic() {
+  const lastSession = DATA.coverage.activities[1];
+  $('#sub').textContent = `As of ${fmtD(AS_OF, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · last activity ${fmtD(t(lastSession))} · run “${DATA.run}”`;
+  const R = DATA.readiness, [cv, icon] = STATUS[R.level];
+  const bar = h('div', { className: 'bar' }); bar.style.background = css(cv);
+  const d = h('span', { className: 'dot ' + R.level, textContent: icon }); d.style.background = css(cv); d.style.width = d.style.height = '22px'; d.style.fontSize = '13px';
+  const today = pIdx.get(AS_OF), next = plan.find((p) => p.t > AS_OF);
+  $('#verdict').replaceChildren(bar, h('div', {},
+    h('div', { className: 'k muted', textContent: 'Today’s readiness' }),
+    h('div', { className: 'big' }, d, R.verdict),
+    h('div', { textContent: R.advice }),
+    h('div', { className: 'muted', style: 'margin-top:8px;font-size:12.5px', textContent:
+      today ? `Planned today: ${today.session}` : next ? `Next planned (${fmtD(next.t, { weekday: 'short', day: 'numeric', month: 'short' })}): ${next.session}` : '' })));
+  $('#sigs').replaceChildren(...R.signals.map((s) => h('div', { className: 'sig' },
+    h('div', { className: 'k', textContent: s.key }), h('div', { className: 'v', textContent: s.value }),
+    statusBadge(s.level, s.label), h('div', { className: 'd', textContent: s.detail }))));
+
+  const T = DATA.tiles, P = DATA.plan_info;
+  const delta = (v, unit = '') => v == null ? '' : `${v > 0 ? '+' : ''}${v}${unit} vs 7 days ago`;
+  const tile = (k, v, unit, d, meter) => { const c = h('div', { className: 'card tile' }, h('div', { className: 'k', textContent: k }),
+      h('div', { className: 'v' }, String(v), unit ? h('small', { textContent: ' ' + unit }) : null));
+    if (meter != null) { const m = h('div', { className: 'meter' }); const s = h('span'); s.style.width = Math.min(100, Math.max(0, meter)) + '%'; m.append(s); c.append(m); }
+    c.append(h('div', { className: 'd', textContent: d })); return c; };
+  $('#tiles').replaceChildren(
+    tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && P.goal_ctl_date ? ' · plan hits it ' + fmtD(t(P.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl),
+    tile('Fatigue (ATL)', fmtN(T.atl), '', delta(T.atl_delta_7d)),
+    tile('Form (TSB)', (T.tsb > 0 ? '+' : '') + fmtN(T.tsb), '', T.tsb_zone),
+    tile('FTP', T.ftp_working ?? T.ftp_garmin, 'W', `${T.ftp_working ? 'working estimate · ' : ''}Garmin ${T.ftp_garmin} W · goal ${T.ftp_goal} W${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, 100 * (T.ftp_working ?? T.ftp_garmin) / T.ftp_goal),
+    tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS · baseline ${T.baseline.weekly_hours} h/wk`),
+    P ? tile('Plan progress', P.started ? `Wk ${P.current_week}` : 'Starts', P.started ? `/ ${P.weeks}` : fmtD(t(P.start), { day: 'numeric', month: 'short' }),
+      `${P.folder} · ends ${fmtD(t(P.end), { day: 'numeric', month: 'short' })}`, P.started ? 100 * (P.current_week - 1) / P.weeks : 0)
+      : tile('Plan', '–', '', 'No plan folder found'));
+}
+
+// ---------------- charts (range-dependent)
+function renderPMC() {
+  const x0 = lo(), x1 = Math.max(AS_OF, planEnd);
+  const sel = daily.filter((d) => d.t >= x0);
+  const C = css('--s1'), A = css('--s2');
+  const maxY = Math.max(DATA.goal.ctl + 10, ...sel.map((d) => Math.max(d.ctl, d.atl)), ...plan.map((p) => p.projected_ctl)) * 1.05;
+  const tsbs = sel.map((d) => d.tsb).concat(plan.map((p) => p.projected_tsb));
+  const tmin = Math.min(-20, ...tsbs), tmax = Math.max(20, ...tsbs);
+  const sorted = sel.map((d) => d.tss).filter((v) => v > 0).sort((a, b) => a - b);
+  const tssCap = Math.max(200, Math.ceil((sorted[Math.floor(sorted.length * 0.98)] ?? 200) * 1.15 / 50) * 50);
+  const markers = DATA.markers.map((m) => [t(m.date), dIdx.get(t(m.date))?.ctl, m.name]).filter((m) => m[1] != null && m[0] >= x0);
+  markers.push([AS_OF, dIdx.get(AS_OF)?.ctl, 'Today']);
+  legend($('#pmc-legend'), [['Fitness (CTL)', C], ['Fatigue (ATL)', A], ['Planned CTL', C, 'dash'], [`Goal CTL ${DATA.goal.ctl}`, css('--ink2'), 'dash'],
+    ['Form +', css('--s1-light'), 'box'], ['Form −', css('--neg'), 'box'], ['Daily TSS (actual / planned)', css('--neutral'), 'box']]);
+  timeChart($('#pmc'), {
+    x0, x1,
+    panels: [
+      { height: 230, y: [0, maxY], layers: [
+        { type: 'hline', y: DATA.goal.ctl, color: css('--ink2'), dash: '2 3', label: `Goal ${DATA.goal.ctl}` },
+        { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5 },
+        { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5 },
+        { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...plan.map((p) => [p.t, p.projected_ctl])], color: C, width: 2, dash: true },
+        { type: 'marker', values: markers, color: C } ] },
+      { height: 80, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10 + 0, 0, Math.round(tmax / 10) * 10].filter((v, i, a) => a.indexOf(v) === i), layers: [
+        { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7 },
+        { type: 'line', values: plan.map((p) => [p.t, p.projected_tsb]), color: css('--ink2'), width: 1.2, dash: true } ] },
+      { height: 70, y: [0, tssCap], label: 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
+        { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap },
+        { type: 'bars', values: plan.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap } ] },
+    ],
+    tooltip: (ms) => {
+      const d = dIdx.get(ms), p = pIdx.get(ms);
+      if (d) return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
+        { value: fmtN(d.ctl, 1), label: 'Fitness (CTL)', color: C }, { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A },
+        { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h` }] };
+      if (p) return { title: `${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short' })} · plan wk ${p.week}`, rows: [
+        { value: fmtN(p.projected_ctl, 1), label: 'Planned CTL', color: C, dash: true }, { value: fmtN(p.projected_tsb, 1), label: 'Planned TSB' },
+        { value: fmtN(p.planned_tss), label: `TSS · ${p.session}` }] };
+      return null;
+    },
+  });
+}
+// ---------------- CTL what-if
+// rides are spread through the week (Mon = 0); simulation starts the day after the as-of date
+const RIDE_DAYS = { 1: [5], 2: [2, 5], 3: [1, 3, 5], 4: [1, 3, 5, 6], 5: [1, 2, 4, 5, 6], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6] };
+const WI_KEY = 'training-dashboard-whatif';
+const lastRide = (DATA.recent || []).find((r) => /bik|cycl|ride/i.test(r.type) && Number(r.tss) > 0);
+const WI_DEFAULT = { tss: lastRide ? Math.round(Number(lastRide.tss)) : 100, n: 5, target: DATA.goal.ctl, ramp: 0 };
+let wi = { ...WI_DEFAULT };
+try { Object.assign(wi, JSON.parse(localStorage.getItem(WI_KEY) || '{}')); } catch (e) {}
+const today0 = () => dIdx.get(AS_OF) || daily[daily.length - 1];
+function simulate({ tss, n, target, ramp }, maxDays = 365) {
+  let { ctl, atl } = today0(); const out = []; let hit = null, minTsb = Infinity, peakAtl = 0;
+  for (let i = 1; i <= maxDays; i++) {
+    const ms = AS_OF + i * DAY, wd = (new Date(ms).getUTCDay() + 6) % 7, week = Math.floor((i - 1) / 7);
+    const day = RIDE_DAYS[n].includes(wd) ? tss * Math.pow(1 + ramp / 100, week) : 0;
+    const tsb = ctl - atl;                 // form = yesterday's CTL − ATL
+    ctl += (day - ctl) / 42; atl += (day - atl) / 7;
+    out.push({ t: ms, tss: day, ctl, atl, tsb });
+    minTsb = Math.min(minTsb, tsb); peakAtl = Math.max(peakAtl, atl);
+    if (hit == null && ctl >= target) hit = ms;
+  }
+  return { out, hit, minTsb, peakAtl };
+}
+// smallest TSS per ride that reaches the target by a given date (bisection)
+function tssNeeded(byMs, p) {
+  const days = Math.round((byMs - AS_OF) / DAY); if (days < 1) return null;
+  let a = 0, b = 2000;
+  if (simulate({ ...p, tss: b }, days).hit == null) return null;
+  for (let k = 0; k < 30; k++) { const m = (a + b) / 2; if (simulate({ ...p, tss: m }, days).hit != null) b = m; else a = m; }
+  return Math.ceil(b);
+}
+function buildWhatIfInputs() {
+  const host = $('#wi-in'); host.replaceChildren();
+  const num = (key, label, min, max, step, unit) => {
+    const inp = h('input', { type: 'number', min, max, step, value: wi[key], id: 'wi-' + key });
+    const rng = h('input', { type: 'range', min, max, step, value: wi[key] }); rng.setAttribute('aria-label', label);
+    const set = (v) => { v = Math.min(max, Math.max(min, Number(v) || 0)); wi[key] = v; inp.value = v; rng.value = v; changed(); };
+    inp.addEventListener('change', () => set(inp.value)); rng.addEventListener('input', () => set(rng.value));
+    const lab = h('label', {}, label, h('div', { className: 'row' }, inp, unit ? h('span', { className: 'muted', textContent: unit }) : null, rng));
+    lab.htmlFor = inp.id; return lab;
+  };
+  const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Rides per week');
+  const paintSeg = () => seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.n) === wi.n)));
+  for (let n = 1; n <= 7; n++) { const b = h('button', { type: 'button', textContent: n }); b.dataset.n = n; b.addEventListener('click', () => { wi.n = n; paintSeg(); changed(); }); seg.append(b); }
+  paintSeg();
+  const presets = h('div', { className: 'presets' });
+  const preset = (label, vals) => { const b = h('button', { className: 'btn', type: 'button', textContent: label }); b.addEventListener('click', () => { Object.assign(wi, vals); buildWhatIfInputs(); changed(); }); presets.append(b); };
+  if (lastRide) preset(`Last ride (${Math.round(Number(lastRide.tss))} TSS)`, { tss: Math.round(Number(lastRide.tss)), ramp: 0 });
+  preset('Reset', WI_DEFAULT);
+  host.append(
+    num('tss', 'TSS per ride', 20, 400, 1, 'TSS'),
+    h('label', {}, 'Rides per week', seg),
+    num('target', 'Target CTL', 30, 160, 1, 'CTL'),
+    num('ramp', 'Increase ride TSS each week', 0, 10, 0.5, '%'),
+    presets,
+    h('div', { className: 'muted', style: 'font-size:12px', textContent: lastRide ? `Last ride: ${lastRide.start.slice(0, 10)}, ${lastRide.name}, ${fmtN(Number(lastRide.hours), 2)} h, IF ${lastRide.if || '–'}, ${Math.round(Number(lastRide.tss))} TSS.` : '' }));
+}
+let wiTimer;
+function changed() { try { localStorage.setItem(WI_KEY, JSON.stringify(wi)); } catch (e) {} clearTimeout(wiTimer); wiTimer = setTimeout(renderWhatIf, 30); }
+function renderWhatIf() {
+  const S = simulate(wi), weeklyTss = Math.round(wi.tss * wi.n), ceiling = weeklyTss / 7;
+  const days = S.hit ? Math.round((S.hit - AS_OF) / DAY) : null;
+  const rules = DATA.readiness_rules || {}, tsbMin = rules.tsb_min ?? -30;
+  const P = DATA.plan_info, planHit = P && P.goal_ctl_date && wi.target === DATA.goal.ctl ? t(P.goal_ctl_date) : null;
+  const box = (k, v, d, level) => h('div', { className: 'sig' }, h('div', { className: 'k', textContent: k }), h('div', { className: 'v', textContent: v }),
+    level ? statusBadge(level[0], level[1]) : null, h('div', { className: 'd', textContent: d }));
+  const firstTsb = Math.min(...S.out.slice(0, 28).map((d) => d.tsb));
+  $('#wi-out').replaceChildren(
+    box(`Reaches CTL ${wi.target}`, S.hit ? fmtD(S.hit, { day: 'numeric', month: 'short' }) : 'Never',
+      S.hit ? `${(days / 7).toFixed(1)} weeks${planHit ? ` · plan: ${fmtD(planHit, { day: 'numeric', month: 'short' })}` : ''}` : 'within a year at this pattern',
+      S.hit ? null : ['serious', 'Ceiling below target']),
+    box('Ceiling CTL', fmtN(ceiling), `${weeklyTss} TSS/week ÷ 7${wi.ramp ? ' (before weekly increases)' : ''}`),
+    box('Lowest form, first 4 weeks', (firstTsb > 0 ? '+' : '') + fmtN(firstTsb), `Plan rule: swap hard sessions below ${tsbMin}`,
+      firstTsb < tsbMin ? ['serious', 'Below plan rule'] : firstTsb < -20 ? ['warning', 'Heavy load'] : ['good', 'Manageable']),
+    box('Peak fatigue (ATL)', fmtN(S.peakAtl), `today ${fmtN(today0().atl)}`));
+  // what it would take to hit the plan's date
+  const note = $('#wi-note'); note.replaceChildren();
+  const by = planHit || (S.hit ? null : AS_OF + 12 * 7 * DAY);
+  if (by) {
+    const need = tssNeeded(by, wi);
+    note.textContent = need ? `To reach CTL ${wi.target} by ${fmtD(by, { day: 'numeric', month: 'short' })} at ${wi.n} rides a week${wi.ramp ? ` and +${wi.ramp}%/week` : ''}, you'd need about ${need} TSS per ride${need > wi.tss ? ` (${need - wi.tss} more than now)` : ' (you already do)'}.` : '';
+  }
+  // chart: actual last 6 weeks, then what-if vs plan
+  const C = css('--s1'), A = css('--s2'), x0 = AS_OF - 42 * DAY;
+  const endMs = Math.max(S.hit ? S.hit + 21 * DAY : AS_OF + 26 * 7 * DAY, planEnd);
+  const sim = S.out.filter((d) => d.t <= endMs), hist = daily.filter((d) => d.t >= x0);
+  const sIdx = new Map(sim.map((d) => [d.t, d]));
+  legend($('#wi-legend'), [['Actual CTL', C], ['What-if CTL', C, 'dash'], ['What-if ATL', A, 'dash'], ...(plan.length ? [['Plan CTL', css('--neutral'), 'dash']] : []),
+    [`Target ${wi.target}`, css('--ink2'), 'dash'], ['What-if daily TSS', css('--neutral'), 'box']]);
+  const yMax = Math.max(wi.target + 10, ...sim.map((d) => Math.max(d.ctl, d.atl)), ...hist.map((d) => d.ctl)) * 1.05;
+  const tsbs = sim.map((d) => d.tsb).concat(hist.map((d) => d.tsb));
+  const tmin = Math.min(-20, ...tsbs), tmax = Math.max(20, ...tsbs);
+  const markers = [[AS_OF, today0().ctl, 'Today']]; if (S.hit) markers.push([S.hit, sIdx.get(S.hit).ctl, `CTL ${wi.target}`]);
+  timeChart($('#wi-chart'), {
+    x0, x1: endMs, events: false,
+    panels: [
+      { height: 200, y: [0, yMax], layers: [
+        { type: 'hline', y: wi.target, color: css('--ink2'), dash: '2 3' },
+        ...(plan.length ? [{ type: 'line', values: plan.map((p) => [p.t, p.projected_ctl]), color: css('--neutral'), width: 1.5, dash: true }] : []),
+        { type: 'line', values: hist.map((d) => [d.t, d.atl]), color: A, width: 1.2 },
+        { type: 'line', values: [[AS_OF, today0().atl], ...sim.map((d) => [d.t, d.atl])], color: A, width: 1.2, dash: true },
+        { type: 'line', values: hist.map((d) => [d.t, d.ctl]), color: C, width: 2.5 },
+        { type: 'line', values: [[AS_OF, today0().ctl], ...sim.map((d) => [d.t, d.ctl])], color: C, width: 2.5, dash: true },
+        { type: 'marker', values: markers, color: C } ] },
+      { height: 60, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10, 0].filter((v, i, a) => a.indexOf(v) === i), layers: [
+        { type: 'hline', y: tsbMin, color: css('--serious'), dash: '3 3' },
+        { type: 'area', values: hist.concat(sim).map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7 } ] },
+      { height: 50, y: [0, Math.max(150, ...sim.map((d) => d.tss))], label: 'Daily TSS', layers: [
+        { type: 'bars', values: hist.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8 },
+        { type: 'bars', values: sim.map((d) => [d.t, d.tss]), color: css('--neutral'), outline: true } ] },
+    ],
+    tooltip: (ms) => {
+      const d = sIdx.get(ms) || dIdx.get(ms), p = pIdx.get(ms), isSim = sIdx.has(ms);
+      if (!d) return null;
+      const rows = [{ value: fmtN(d.ctl, 1), label: isSim ? 'What-if CTL' : 'Actual CTL', color: C, dash: isSim },
+        { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A, dash: isSim },
+        { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)' }, { value: fmtN(d.tss), label: 'TSS' }];
+      if (p) rows.push({ value: fmtN(p.projected_ctl, 1), label: 'Plan CTL', color: css('--neutral'), dash: true });
+      return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (isSim ? ' · what-if' : ''), rows };
+    },
+  });
+}
+
+function renderWeekly() {
+  const x0 = lo() - 6 * DAY, x1 = Math.max(AS_OF, planEnd) + DAY;
+  const sel = weekly.filter((w) => w.t >= x0);
+  const B = css('--s1'), O = css('--s3');
+  const pw = planWeeks.filter((w) => w.t >= x0);
+  const maxY = Math.max(5, ...sel.map((w) => w.hours), ...pw.map((w) => w.hours)) * 1.1;
+  legend($('#wk-legend'), [['Bike', B, 'box'], ['Other', O, 'box'], ['Planned', css('--ink2'), 'dash']]);
+  timeChart($('#weekly'), { x0, x1,
+    panels: [{ height: 250, y: [0, maxY], fmt: (v) => v + 'h', layers: [
+      { type: 'stack', values: sel.map((w) => [w.t, [w.bike, Math.max(0, w.hours - w.bike)]]), colors: [B, O], widthDays: 5 },
+      { type: 'bars', values: pw.map((w) => [w.t, w.hours]), color: css('--ink2'), outline: true, widthDays: 5 } ] }],
+    tooltip: (ms) => {
+      const wk = ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;
+      const w = weekly.find((q) => q.t === wk), p = planWeeks.find((q) => q.t === wk);
+      if (!w && !p) return null;
+      const rows = [];
+      if (w) rows.push({ value: fmtN(w.hours, 1) + ' h', label: `total · ${w.n} activities` }, { value: fmtN(w.bike, 1) + ' h', label: `bike · ${fmtN(w.km)} km`, color: B }, { value: fmtN(w.tss), label: 'TSS' });
+      if (p) rows.push({ value: fmtN(p.hours, 1) + ' h', label: `planned · wk ${p.week} ${p.phase}`, color: css('--ink2'), dash: true }, { value: fmtN(p.tss), label: 'planned TSS' });
+      return { x: wk + 2.5 * DAY, title: 'Week of ' + fmtD(wk, { day: 'numeric', month: 'short', year: 'numeric' }), rows };
+    } });
+  const rows = sel.slice(-26).reverse().map((w) => [fmtD(w.t), fmtN(w.hours, 1), fmtN(w.bike, 1), fmtN(w.km), fmtN(w.tss), String(w.n)]);
+  table($('#wk-table'), ['Week of', 'Hours', 'Bike h', 'Bike km', 'TSS', 'Activities'], rows, [1, 2, 3, 4, 5]);
+}
+function renderPlan() {
+  const P = DATA.plan_info;
+  if (!P) { $('#plan-title').textContent = 'Plan'; $('#plan-desc').textContent = 'No plan folder found.'; return; }
+  const wk = P.current_week, rows = plan.filter((p) => p.week === wk);
+  $('#plan-title').textContent = `Plan · week ${wk} of ${P.weeks}: ${rows[0]?.phase ?? ''}`;
+  const tests = P.tests.map((x) => fmtD(t(x.date), { day: 'numeric', month: 'short' })).join(', ');
+  $('#plan-desc').textContent = `${P.folder} · ${fmtD(t(P.start), { day: 'numeric', month: 'short' })} – ${fmtD(t(P.end), { day: 'numeric', month: 'short', year: 'numeric' })} · FTP tests ${tests} · working FTP ${P.working_ftp ?? '–'} W`;
+  $('#plan-meter').style.width = (100 * Math.max(0, (AS_OF - t(P.start)) / (t(P.end) - t(P.start) + DAY))) + '%';
+  const tot = rows.reduce((s, r) => [s[0] + r.hours, s[1] + r.planned_tss], [0, 0]);
+  table($('#plan-week'), ['Day', 'Session', 'h', 'TSS'],
+    rows.map((r) => ({ cls: r.t === AS_OF ? 'today' : '', cells: [fmtD(r.t, { weekday: 'short', day: 'numeric' }), r.session, r.hours ? fmtN(r.hours, 2).replace(/\.?0+$/, '') : '–', r.planned_tss ? fmtN(r.planned_tss) : '–'] }))
+      .concat([{ cells: ['Week', '', fmtN(tot[0], 1), fmtN(tot[1])] }]), [2, 3]);
+}
+function renderHRV() {
+  const x0 = Math.max(lo(), hrv.length ? hrv[0][0] : lo()), x1 = AS_OF;
+  const sel = hrv.filter((r) => r[0] >= x0);
+  const B = css('--s1'), band = css('--s3');
+  legend($('#hrv-legend'), [['Nightly', css('--neutral'), 'dotk'], ['7-day average', B], ['Baseline band', band, 'box']]);
+  if (!sel.length) { $('#hrv').textContent = 'No HRV data in this range.'; return; }
+  const vals = sel.flatMap((r) => [r[1], r[2], r[3], r[4]]).filter((v) => v != null);
+  timeChart($('#hrv'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...vals) / 5) * 5 - 5, Math.ceil(Math.max(...vals) / 5) * 5 + 5], layers: [
+      { type: 'band', values: sel.map((r) => [r[0], r[3], r[4]]), color: band, alpha: 0.18 },
+      { type: 'dots', values: sel.map((r) => [r[0], r[1]]), color: css('--neutral'), r: 2.5 },
+      { type: 'line', values: sel.map((r) => [r[0], r[2]]), color: B, width: 2.2 } ] }],
+    tooltip: (ms) => { const r = hIdx.get(ms); if (!r) return null; return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
+      { value: fmtN(r[2]) + ' ms', label: '7-day average', color: B }, { value: fmtN(r[1]) + ' ms', label: 'last night' }, { value: `${fmtN(r[3])}–${fmtN(r[4])}`, label: 'baseline band' }] }; } });
+}
+function renderRHR() {
+  const x0 = Math.max(lo(), rhr.length ? rhr[0][0] : lo()), x1 = AS_OF;
+  const sel = rhr.filter((r) => r[0] >= x0), sel7 = rhr7.filter((r) => r[0] >= x0);
+  const B = css('--s1');
+  legend($('#rhr-legend'), [['Daily', css('--neutral'), 'dotk'], ['7-day average', B], [`${DATA.baseline_window.name} avg ${fmtN(DATA.rhr_baseline, 1)}`, css('--ink2'), 'dash']]);
+  if (!sel.length) { $('#rhr').textContent = 'No resting HR data in this range.'; return; }
+  const v = sel.map((r) => r[1]);
+  timeChart($('#rhr'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v, DATA.rhr_baseline ?? 99) / 5) * 5 - 2, Math.ceil(Math.max(...v) / 5) * 5 + 2], fmt: (x) => x, layers: [
+      DATA.rhr_baseline ? { type: 'hline', y: DATA.rhr_baseline, color: css('--ink2') } : { type: 'none' },
+      { type: 'dots', values: sel, color: css('--neutral'), r: 2.3 },
+      { type: 'line', values: sel7, color: B, width: 2.2 } ] }],
+    tooltip: (ms) => { const r = rIdx.get(ms); if (!r) return null; return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
+      { value: fmtN(r[1], 1) + ' bpm', label: '7-day average', color: B }, { value: fmtN(r[0]) + ' bpm', label: 'that day' },
+      ...(DATA.rhr_baseline ? [{ value: (r[1] - DATA.rhr_baseline > 0 ? '+' : '') + fmtN(r[1] - DATA.rhr_baseline, 1), label: 'vs baseline' }] : [])] }; } });
+}
+// ---------------- sleep
+const hm = (min) => min == null ? '–' : `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, '0')}m`;
+const sleepRows = (DATA.sleep || []).map((r) => ({ t: t(r[0]), score: r[1], total: r[2], deep: r[3], light: r[4], rem: r[5], awake: r[6], need: r[7],
+  bed: r[8], wake: r[9], hr: r[10], resp: r[11], bb: r[12], quality: r[13] }));
+const slIdx = new Map(sleepRows.map((r) => [r.t, r]));
+const sl7 = sleepRows.map((r) => { const w = sleepRows.filter((q) => q.t > r.t - 7 * DAY && q.t <= r.t && q.score != null);
+  return [r.t, w.length ? w.reduce((s, q) => s + q.score, 0) / w.length : null]; });
+const sl7Idx = new Map(sl7);
+function renderSleep() {
+  const x0 = Math.max(lo(), sleepRows.length ? sleepRows[0].t : lo()), x1 = AS_OF + DAY;
+  const sel = sleepRows.filter((r) => r.t >= x0);
+  // deep = full blue, light = the same blue at low opacity (one hue, two depths), REM = green, awake = orange
+  const D = css('--s1'), L = css('--s1') + '59', R = css('--s3'), A = css('--s2'), B = css('--s1');
+  // a night with a total but no stage breakdown is drawn grey (total only). Movement-only pre-2023 nights are excluded upstream
+  // (config dashboard_sleep_start); nights with zero REM but deep/light are real staged nights and keep their colours
+  const U = css('--neutral') + '80', unstaged = (r) => r.deep == null && r.light == null && r.rem == null;
+  legend($('#sl-legend'), [['Deep', D, 'box'], ['REM', R, 'box'], ['Light', L, 'box'], ['Awake', A, 'box'],
+    ...(sel.some(unstaged) ? [['No stage data', U, 'box']] : []), ['Sleep need', css('--ink2'), 'dash']]);
+  const base = DATA.sleep_summary?.baseline_score;
+  if (!sel.length) { $('#sl-stages').textContent = $('#sl-score').textContent = 'No sleep data in this range.'; return; }
+  const tipFor = (ms) => { const r = slIdx.get(ms); if (!r) return null;
+    return { title: `Night ending ${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`, rows: [
+      { value: hm(r.total), label: `asleep · ${r.bed}–${r.wake}` }, { value: fmtN(r.score), label: `score${r.quality ? ' · ' + r.quality.toLowerCase() : ''}`, color: B },
+      { value: hm(r.deep), label: 'deep', color: D }, { value: hm(r.rem), label: 'REM', color: R }, { value: hm(r.light), label: 'light', color: L },
+      { value: hm(r.awake), label: 'awake', color: A }, { value: hm(r.need), label: 'need', color: css('--ink2'), dash: true },
+      { value: `${fmtN(r.hr)} bpm · ${fmtN(r.resp, 1)} br/min`, label: 'avg HR · breathing' }] }; };
+  // ranges over a year: one bar per Monday-week (average of the nights recorded), so bars stay readable
+  const span = (x1 - x0) / DAY, weeklyMode = span > 370, monthly = span > 800;   // > 2 years: one bar per month
+  const bucket = (ms) => { if (monthly) { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); } return ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY; };
+  const half = monthly ? 15 : 3.5;
+  const avg = (a) => { const v = a.filter((x) => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+  let bars = sel;
+  if (weeklyMode) {
+    const g = new Map();
+    for (const r of sel) { const wk = bucket(r.t); if (!g.has(wk)) g.set(wk, []); g.get(wk).push(r); }
+    bars = [...g].map(([wk, rs]) => ({ t: wk, n: rs.length, week: true, total: avg(rs.map((r) => r.total)), score: avg(rs.map((r) => r.score)),
+      ...(() => { const st = rs.filter((r) => !unstaged(r)), k = st.length / rs.length;   // stage averages over all nights, legacy nights count as total only
+        return { deep: k ? avg(st.map((r) => r.deep)) * k : 0, rem: k ? avg(st.map((r) => r.rem)) * k : 0, light: k ? avg(st.map((r) => r.light)) * k : 0 }; })(),
+      awake: avg(rs.map((r) => r.awake)),
+      need: avg(rs.map((r) => r.need)), unst: avg(rs.map((r) => unstaged(r) ? r.total : 0)) }));
+  }
+  const bIdx = new Map(bars.map((b) => [b.t, b]));
+  const weekTip = (ms) => { const b = bIdx.get(bucket(ms)); if (!b) return null;
+    return { x: b.t + half * DAY, title: `${monthly ? fmtD(b.t, { month: 'long', year: 'numeric' }) : 'Week of ' + fmtD(b.t, { day: 'numeric', month: 'short', year: 'numeric' })} · ${b.n} night${b.n > 1 ? 's' : ''} recorded (averages)`, rows: [
+      { value: hm(b.total), label: 'asleep' }, { value: fmtN(b.score), label: 'score', color: B },
+      { value: hm(b.deep), label: 'deep', color: D }, { value: hm(b.rem), label: 'REM', color: R }, { value: hm(b.light), label: 'light', color: L },
+      { value: hm(b.awake), label: 'awake', color: A }, ...(b.unst ? [{ value: hm(b.unst), label: 'no stage data', color: U }] : []),
+      { value: hm(b.need), label: 'need', color: css('--ink2'), dash: true }] }; };
+  const CAP = 12;   // hours; a few nights log 14-15 h (watch left on overnight off-wrist). Taller bars are clipped; hover for values
+  const yMax = Math.min(CAP, Math.ceil(Math.max(9, ...bars.map((r) => ((r.total || 0) + (r.awake || 0)) / 60), ...bars.map((r) => (r.need || 0) / 60)) + 0.5));
+  const stackVals = bars.map((r) => { const legacy = !r.week && unstaged(r);
+    const v = legacy ? [0, 0, 0, (r.awake || 0) / 60, r.total / 60] : [r.deep / 60, r.rem / 60, r.light / 60, (r.awake || 0) / 60, (r.week ? r.unst : 0) / 60];
+    let acc = 0; return [r.t, v.map((x) => { const room = Math.max(0, yMax - acc); const c = Math.min(x || 0, room); acc += c; return c; })]; });
+  timeChart($('#sl-stages'), { x0, x1, panels: [{ height: 190, y: [0, yMax], fmt: (v) => v + 'h', ticks: [0, 2, 4, 6, 8, 10, 12].filter((v) => v <= yMax), layers: [
+      { type: 'stack', values: stackVals, colors: [D, R, L, A, U], widthDays: weeklyMode ? (monthly ? 28 : 6) : 0.8 },
+      { type: 'line', values: bars.filter((r) => r.need).map((r) => [r.t + DAY * (weeklyMode ? half : 0.4), r.need / 60]), color: css('--ink2'), width: 1.2, dash: true } ] }],
+    tooltip: weeklyMode ? weekTip : tipFor });
+  $('#sl-stages').previousElementSibling.previousElementSibling.textContent = weeklyMode
+    ? `${monthly ? 'Monthly' : 'Weekly'} averages of the nights recorded (ranges over ${monthly ? 'two years' : 'a year'}). Grey is nights with no stage data.`
+      + ' Deep, REM and light sleep, with time awake on top. The dashed line is Garmin\'s sleep need.'
+    : 'Time asleep each night split into deep, REM and light sleep, with time awake on top. The dashed line is Garmin\'s sleep need.';
+  const sc = sel.filter((r) => r.score != null), v = sc.map((r) => r.score);
+  if (!sc.length) { $('#sl-score').textContent = 'No sleep scores in this range (Garmin added sleep scores in 2022).'; return; }
+  const scoreLine = weeklyMode ? bars.filter((b) => b.score != null).map((b) => [b.t + half * DAY, b.score]) : sl7.filter((r) => r[0] >= x0 && r[1] != null);
+  legend($('#ss-legend'), [...(weeklyMode ? [] : [['Nightly', css('--neutral'), 'dotk']]), [weeklyMode ? (monthly ? 'Monthly average' : 'Weekly average') : '7-day average', B],
+    ...(base ? [[`${DATA.baseline_window.name} avg ${fmtN(base)}`, css('--ink2'), 'dash']] : [])]);
+  const lo2 = weeklyMode ? Math.min(...scoreLine.map((p) => p[1]), base ?? 100) : Math.min(...v, base ?? 100);
+  timeChart($('#sl-score'), { x0, x1, panels: [{ height: 190, y: [Math.max(0, Math.floor(lo2 / 10) * 10 - 5), 100], layers: [
+      base ? { type: 'hline', y: base, color: css('--ink2') } : { type: 'none' },
+      weeklyMode ? { type: 'none' } : { type: 'dots', values: sc.map((r) => [r.t, r.score]), color: css('--neutral'), r: 2.5 },
+      { type: 'line', values: scoreLine, color: B, width: weeklyMode ? 1.6 : 2.2 } ] }],
+    tooltip: weeklyMode ? weekTip : (ms) => { const r = slIdx.get(ms); if (!r) return null; return { title: `Night ending ${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`, rows: [
+      { value: fmtN(sl7Idx.get(ms)), label: '7-day average', color: B }, { value: fmtN(r.score), label: `that night${r.quality ? ' · ' + r.quality.toLowerCase() : ''}` },
+      { value: hm(r.total), label: 'asleep' }, ...(base ? [{ value: (sl7Idx.get(ms) - base > 0 ? '+' : '') + fmtN(sl7Idx.get(ms) - base), label: 'vs baseline' }] : [])] }; } });
+  table($('#sl-table'), ['Night ending', 'Score', 'Asleep', 'Deep', 'REM', 'Light', 'Awake', 'Need', 'Bed', 'Wake', 'Avg HR'],
+    sel.slice(-30).reverse().map((r) => [fmtD(r.t, { weekday: 'short', day: 'numeric', month: 'short' }), fmtN(r.score), hm(r.total), hm(r.deep), hm(r.rem), hm(r.light), hm(r.awake), hm(r.need), r.bed, r.wake, fmtN(r.hr)]),
+    [1, 2, 3, 4, 5, 6, 7, 10]);
+}
+
+function renderEF() {
+  const x0 = lo(), x1 = AS_OF, recent = AS_OF - 27 * DAY;
+  const sel = ef.filter((r) => r[0] >= x0);
+  const B = css('--s1'), O = css('--s2');
+  legend($('#ef-legend'), [['Steady ride', B, 'dotk'], ['Last 28 days', O, 'dotk'], [`${DATA.baseline_window.name} median ${DATA.ef_baseline}`, css('--ink2'), 'dash']]);
+  if (!sel.length) { $('#ef').textContent = 'No qualifying rides in this range.'; return; }
+  const v = sel.map((r) => r[1]).concat(DATA.ef_baseline ?? []);
+  timeChart($('#ef'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v) * 10) / 10 - 0.05, Math.ceil(Math.max(...v) * 10) / 10 + 0.05], fmt: (x) => x.toFixed(1), layers: [
+      DATA.ef_baseline ? { type: 'hline', y: DATA.ef_baseline, color: css('--ink2') } : { type: 'none' },
+      { type: 'dots', values: sel.filter((r) => r[0] < recent), color: B, r: 3.5, alpha: 0.75 },
+      { type: 'dots', values: sel.filter((r) => r[0] >= recent), color: O, r: 5, ring: true } ] }],
+    tooltip: (ms) => { // nearest ride within 10 days
+      let best = null; for (const r of sel) if (!best || Math.abs(r[0] - ms) < Math.abs(best[0] - ms)) best = r;
+      if (!best || Math.abs(best[0] - ms) > 10 * DAY) return null;
+      const act = DATA.recent.find((a) => a.start.slice(0, 10) === new Date(best[0]).toISOString().slice(0, 10));
+      return { x: best[0], title: fmtD(best[0], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
+        { value: best[1].toFixed(2), label: 'EF (W per bpm)', color: best[0] >= recent ? O : B },
+        ...(act ? [{ value: `${act.np} W / ${act.avg_hr} bpm`, label: act.name }] : [])] }; } });
+}
+function renderPC() {
+  const host = $('#pc'); host.replaceChildren();
+  const labs = ['5s', '1min', '5min', '20min', '60min'];
+  const palette = [css('--neutral'), css('--s1'), css('--s2'), css('--s3')];
+  const series = [], cols = [];   // identical windows are merged so one line never hides another
+  DATA.power_curve.forEach((s, i) => {
+    const same = series.find((q) => JSON.stringify(q.values) === JSON.stringify(s.values));
+    if (same) same.name += ' = ' + s.name; else { series.push({ name: s.name, values: s.values }); cols.push(palette[i]); }
+  });
+  legend($('#pc-legend'), series.map((s, i) => [s.name, cols[i] ?? css('--ink2')]));
+  const W = Math.max(320, host.clientWidth), H = 220, ML = 40, MR = 16, MT = 10, MB = 22;
+  const svg = el('svg', { width: W, height: H }, host);
+  const vals = series.flatMap((s) => s.values).filter(Boolean);
+  const y0 = Math.log(Math.min(...vals) * 0.85), y1 = Math.log(Math.max(...vals) * 1.1);
+  const y = (v) => lin(y0, y1, H - MB, MT)(Math.log(v));
+  const x = (i) => ML + 14 + i * (W - ML - MR - 28) / (labs.length - 1);
+  for (const v of [150, 200, 300, 400, 600, 800, 1000].filter((v) => Math.log(v) > y0 && Math.log(v) < y1)) {
+    el('line', { x1: ML, x2: W - MR, y1: y(v), y2: y(v), stroke: css('--grid') }, svg);
+    el('text', { x: ML - 6, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = v;
+  }
+  el('line', { x1: ML, x2: W - MR, y1: H - MB, y2: H - MB, stroke: css('--axis') }, svg);
+  labs.forEach((l, i) => { el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = l; });
+  series.forEach((s, si) => {
+    const pts = s.values.map((v, i) => v ? [x(i), y(v)] : null).filter(Boolean);
+    el('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(''), fill: 'none', stroke: cols[si], 'stroke-width': 2 }, svg);
+    pts.forEach((p) => el('circle', { cx: p[0], cy: p[1], r: 4, fill: cols[si], stroke: css('--surface'), 'stroke-width': 1.5 }, svg));
+  });
+  const cross = el('line', { y1: MT, y2: H - MB, stroke: css('--ink2'), opacity: 0 }, svg);
+  const hit = el('rect', { x: ML, y: 0, width: W - ML - MR, height: H, fill: 'transparent' }, svg);
+  hit.addEventListener('pointermove', (ev) => {
+    const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
+    let i = 0; labs.forEach((_, k) => { if (Math.abs(x(k) - px) < Math.abs(x(i) - px)) i = k; });
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 0.6);
+    showTip(ev, 'Best ' + labs[i] + ' power', series.map((s, si) => ({ value: s.values[i] ? s.values[i] + ' W' : '–', label: s.name, color: cols[si] })));
+  });
+  hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); });
+  table($('#pc-table'), ['Window', ...labs], DATA.power_curve.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
+}
+function renderRecent() {
+  table($('#recent'), ['Date', 'Activity', 'Type', 'Time', 'km', 'TSS', 'Method', 'NP', 'Avg HR', 'IF'],
+    DATA.recent.map((a) => [fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), a.name, a.type.replace(/_/g, ' '),
+      `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, a.km, a.tss, a.tss_method, a.np || '–', a.avg_hr || '–', a.if || '–']), [3, 4, 5, 7, 8, 9]);
+  if (!DATA.recent.length) $('#recent').textContent = 'No activities in the last 90 days.';
+}
+function renderFoot() {
+  const c = DATA.coverage, tc = DATA.tss_counts;
+  const li = (txt) => h('li', { textContent: txt });
+  $('#foot').replaceChildren(
+    h('h3', { textContent: 'Data coverage' }),
+    h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from power ${tc.power}, from HR ${tc.hr}, flat-rate estimate ${tc.est}.`),
+      li(c.hrv ? `Overnight HRV and baseline band: ${fmtD(t(c.hrv[0]))} – ${fmtD(t(c.hrv[1]))}.` : 'Overnight HRV: none.'),
+      li(c.rhr ? `Daily resting HR: ${fmtD(t(c.rhr[0]))} – ${fmtD(t(c.rhr[1]))}.` : 'Daily resting HR: none.'),
+      li(c.sleep ? `Nightly sleep (summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Earlier nights (movement-only tracking) are kept in the data but not shown.` : 'Nightly sleep: none.'),
+      li('Not included: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second ride files. See RUNBOOK.md → Foreword.')),
+    h('h3', { textContent: 'Provenance' }),
+    h('ul', {}, li(`Run “${DATA.run}”, analysis v${DATA.analysis_version}, dashboard v${DATA.dashboard_version}, generated ${DATA.generated.replace('T', ' ')}.`),
+      li(`Extracts in master: ${DATA.extracts.join(', ')} · master sha256 ${DATA.master_sha}… · script sha256 ${DATA.script_sha}…`),
+      li(`Thresholds: FTP ${DATA.thresholds.ftp_w} W, LTHR ${DATA.thresholds.lthr}, resting HR for zones ${DATA.thresholds.resting_hr} (profile from extract ${DATA.thresholds.source_extract}).`),
+      li('CTL/ATL are 42/7-day exponentially weighted TSS; TSB is yesterday’s CTL − ATL. Form zones: >+25 transition, +5 to +25 fresh, −10 to +5 neutral, −30 to −10 productive, < −30 overreaching risk.')),
+    h('div', { className: 'muted', textContent: 'Training information, not medical advice. If you are returning from illness, injury or surgery, your clinician’s guidance takes priority.' }));
+}
+
+// ---------------- controls
+function renderRange() {
+  $('#range').replaceChildren(...RANGES.map(([lab, days]) => {
+    const b = h('button', { type: 'button', textContent: lab }); b.setAttribute('aria-pressed', String(days === rangeDays));
+    b.addEventListener('click', () => { rangeDays = days; renderRange(); renderCharts(); }); return b; }));
+}
+function renderCharts() { renderPMC(); renderWhatIf(); renderWeekly(); renderHRV(); renderRHR(); renderSleep(); renderEF(); renderPC(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderRecent(); renderFoot(); }
+$('#theme').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark'); renderAll();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
+// charts follow the main column's width (window resize and nav collapse/expand)
+let rt, lastW = 0;
+new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w === lastW) return; lastW = w; clearTimeout(rt); rt = setTimeout(renderCharts, 140); }).observe($('.wrap'));
+
+// ---------------- navigation
+const ICONS = {
+  'sec-readiness': 'M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z',
+  'tiles': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  'sec-pmc': 'M3 17l5-6 4 3 8-9M15 5h5v5',
+  'sec-volume': 'M5 20V10M10 20V4M15 20v-7M20 20v-11',
+  'sec-whatif': 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h2M16 15v3',
+  'sec-recovery': 'M3 12h4l2-5 4 10 2-5h6',
+  'sec-sleep': 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+  'sec-power': 'M13 2L4 14h7l-1 8 9-12h-7z',
+  'sec-activities': 'M4 6h16M4 12h16M4 18h10',
+  'foot': 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
+};
+const sections = [...document.querySelectorAll('[data-nav]')];
+$('#nav-list').replaceChildren(...sections.map((sec) => {
+  const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
+  const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);
+  a.append(svg, h('span', { className: 'label', textContent: sec.dataset.nav }));
+  a.addEventListener('click', (ev) => { ev.preventDefault(); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + sec.id); document.body.classList.remove('nav-open'); });
+  return h('li', {}, a);
+}));
+$('#nav-note').textContent = `As of ${fmtD(AS_OF)}`;
+const setActive = (id) => document.querySelectorAll('#nav-list a').forEach((a) => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + id)));
+// active section = last one whose top has passed just below the sticky header
+const onScroll = () => {
+  $('#top').classList.toggle('scrolled', scrollY > 4);
+  const line = $('#top').offsetHeight + innerHeight * 0.3;   // a section is 'current' once it reaches the upper third
+  let cur = sections[0].id;
+  for (const s of sections) if (s.getBoundingClientRect().top <= line) cur = s.id;
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = sections[sections.length - 1].id;
+  setActive(cur);
+};
+addEventListener('scroll', onScroll, { passive: true });
+// collapse state persists between visits
+const KEY = 'training-dashboard-nav-collapsed';
+const applyCollapsed = (c) => {
+  document.body.classList.toggle('nav-collapsed', c);
+  $('#nav-toggle').setAttribute('aria-expanded', String(!c));
+  $('#nav-toggle').setAttribute('aria-label', c ? 'Expand navigation' : 'Collapse navigation');
+};
+try { applyCollapsed(localStorage.getItem(KEY) === '1'); } catch (e) { applyCollapsed(false); }
+$('#nav-toggle').addEventListener('click', () => {
+  if (matchMedia('(max-width: 800px)').matches) { document.body.classList.remove('nav-open'); return; }
+  const c = !document.body.classList.contains('nav-collapsed'); applyCollapsed(c);
+  try { localStorage.setItem(KEY, c ? '1' : '0'); } catch (e) {}
+});
+$('#menu-mobile').addEventListener('click', () => document.body.classList.add('nav-open'));
+$('#nav-scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.classList.remove('nav-open'); });
+
+renderRange(); renderAll(); onScroll();
+if (location.hash && document.querySelector(location.hash)) setTimeout(() => document.querySelector(location.hash).scrollIntoView(), 50);
+})();
+</script>
+</body>
+</html>

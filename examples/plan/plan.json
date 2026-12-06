@@ -1,0 +1,6 @@
+{
+  "start": "2027-01-04",
+  "analysis_run": null,
+  "working_ftp": 250,
+  "notes": "Example 4-week base block. Copy this folder to '03_Training plan/<YYYY_MM_DD> plan/', set start to a Monday on or after your latest analysis run, pin analysis_run to that run's folder name, then run scripts/plan.py on it."
+}

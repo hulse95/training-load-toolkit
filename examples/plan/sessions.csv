@@ -1,0 +1,20 @@
+week,phase,day,session,hours,planned_tss
+1,Base 1,Tue,Z2 ride 90 min,1.5,75
+1,Base 1,Wed,Strength + core 45 min,0.75,20
+1,Base 1,Thu,Sweet spot 3x10 min @ 88-93% FTP,1.25,85
+1,Base 1,Sat,Long Z2 ride 3 h,3,150
+1,Base 1,Sun,Z2 ride 2 h,2,100
+2,Base 2,Tue,Z2 ride 90 min,1.5,75
+2,Base 2,Wed,Strength + core 45 min,0.75,20
+2,Base 2,Thu,Sweet spot 3x12 min @ 88-93% FTP,1.5,100
+2,Base 2,Sat,Long Z2 ride 3.5 h,3.5,180
+2,Base 2,Sun,Z2 ride 2 h with 2x15 min tempo,2,110
+3,Base 3,Tue,Z2 ride 2 h,2,100
+3,Base 3,Wed,Strength + core 45 min,0.75,20
+3,Base 3,Thu,Threshold 3x10 min @ 95-100% FTP,1.5,105
+3,Base 3,Sat,Long Z2 ride 4 h,4,210
+3,Base 3,Sun,Z2 ride 2.5 h,2.5,125
+4,Recovery + test,Tue,Z2 ride 75 min,1.25,60
+4,Recovery + test,Thu,Z1-Z2 ride 60 min,1,45
+4,Recovery + test,Sat,FTP test: 20 min all-out after warm-up (FTP = 0.95 x 20-min power),1.25,85
+4,Recovery + test,Sun,Z2 ride 2 h,2,100
