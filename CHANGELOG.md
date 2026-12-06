@@ -30,7 +30,7 @@ _Nothing yet._
 - **Added (all):**
   - `tools/check_architecture.py` enforces the dependency law: layering, no import cycles, a pure core, only the CLI printing or exiting, and file ownership.
   - A unittest suite covers the load model, stream metrics, HRV fill, dedupe, the schema, every adapter (FIT through an in-code encoder, TCX, GPX, Strava API, canonical), master merge, ingest/rebuild/verify, the analysis, readiness, the plan projection and config validation.
-  - GitHub Actions run both on Python 3.9 and 3.12.
+  - GitHub Actions run both on Python 3.9 and 3.13, each in the official Python container.
 - **Added (config):** `config.json` is validated when loaded, and every problem is listed at once (e.g. `goal.ctl: required number`, `events[0].kind: "block" or "medical"`) instead of a `KeyError` deep inside the analysis. Optional keys get documented defaults.
 - **Changed (all):** user-fixable problems are reported as `Error: …` (with details) and exit status 1, never a traceback: a missing file, a rejected bundle, a hash mismatch, no runs yet, an invalid `plan.json`. `plan.py` and `dashboard.py` accept `--help`.
 - **Changed (analysis 3.4):** every result is byte-identical to 3.3 on the reference data. Only `run_meta.json` changes:
