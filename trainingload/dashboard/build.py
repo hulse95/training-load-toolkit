@@ -1,0 +1,146 @@
+"""Build the self-contained HTML dashboard for one analysis run.
+
+Reads only the run folder, the newest plan folder dated on or before the run's as-of date, and (for one
+display-only setting) the live config. All data is embedded, so the page works offline.
+"""
+import json, os, re, shutil
+from datetime import date, datetime, timedelta
+
+from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
+from trainingload.dashboard.readiness import assess, label
+from trainingload.domain import load
+from trainingload.platform import config, files
+from trainingload.platform.numbers import to_float as num
+
+DASHBOARD_VERSION = '1.5.1'   # bump with every dashboard change and add a CHANGELOG.md entry
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
+PC_COLS = ('5s', '1min', '5min', '20min', '60min')
+
+
+def find_plan(paths, as_of):
+    if not os.path.isdir(paths.plans):
+        return None
+    cands = []
+    for name in os.listdir(paths.plans):
+        m = re.match(r'(\d{4})_(\d{2})_(\d{2}) ', name)
+        if m and os.path.exists(os.path.join(paths.plans, name, 'plan_schedule.csv')):
+            dd = date(*map(int, m.groups()))
+            if dd <= as_of:
+                cands.append((dd, name))
+    return os.path.join(paths.plans, max(cands)[1]) if cands else None
+
+
+def read_run(run_dir):
+    """The run folder's series, as the arrays the template expects."""
+    rows = lambda name: files.read_csv(os.path.join(run_dir, name))
+    return dict(
+        daily=[[r['date'], num(r['tss']), num(r['ctl_fitness']), num(r['atl_fatigue']), num(r['tsb_form']), num(r['hours'])]
+               for r in rows('daily_load.csv')],
+        weekly=[[r['week_start'], num(r['hours']), num(r['bike_hours']), num(r['tss']), num(r['bike_km']), int(r['activities'])]
+                for r in rows('weekly_summary.csv')],
+        pc=[{'name': r['window'], 'values': [num(r[k]) for k in PC_COLS]} for r in rows('power_curve.csv')],
+        ef=[[r['date'], num(r['ef'])] for r in rows('ef.csv')],
+        hrv=[[r['date'], num(r['last_night_avg']), num(r['weekly_avg']), num(r['baseline_low']), num(r['baseline_high'])]
+             for r in rows('hrv.csv')],
+        rhr=[[r['date'], num(r['resting_hr'])] for r in rows('rhr.csv')],
+        sleep=[[r['date'], num(r['sleep_score']), num(r['total_min']), num(r['deep_min']), num(r['light_min']), num(r['rem_min']),
+                num(r['awake_min']), num(r['need_min']), r['bedtime'], r['wake_time'], num(r['avg_hr']), num(r['respiration']),
+                num(r['body_battery_change']), r['quality']] for r in rows('sleep.csv')],
+        recent=rows('recent_activities.csv'),
+    )
+
+
+def read_plan(plan_dir, as_of, goal_ctl):
+    plan = [dict(r, hours=num(r['hours']), planned_tss=num(r['planned_tss']), projected_ctl=num(r['projected_ctl']),
+                 projected_tsb=num(r['projected_tsb']), week=int(r['week']))
+            for r in files.read_csv(os.path.join(plan_dir, 'plan_schedule.csv'))]
+    # working FTP: plan.json (plan builder format), else a FTP0 = ... line in a hand-written plan.py
+    pp = os.path.join(plan_dir, 'plan.py')
+    ftp0 = re.search(r'FTP0\s*=\s*(\d+)', files.read_text(pp, ''))
+    pj = files.read_json(os.path.join(plan_dir, 'plan.json')) or {}
+    if pj.get('working_ftp'):
+        ftp0 = re.match(r'(\d+)', str(pj['working_ftp']))
+    upcoming = [p for p in plan if p['date'] >= str(as_of)]
+    info = dict(folder=os.path.basename(plan_dir), working_ftp=int(ftp0.group(1)) if ftp0 else None,
+                start=plan[0]['date'], end=plan[-1]['date'], weeks=plan[-1]['week'],
+                current_week=upcoming[0]['week'] if upcoming else plan[-1]['week'],
+                started=plan[0]['date'] <= str(as_of),
+                tests=[p for p in plan if 'test' in p['session'].lower()],
+                goal_ctl_date=next((p['date'] for p in plan if p['projected_ctl'] >= goal_ctl), None))
+    return plan, info
+
+
+def capabilities(m, s):
+    """Which cards have data and where it came from (the template hides cards without data)."""
+    src = m.get('sources') or {}
+    top = lambda d: label(max(d, key=d.get)) if d else None
+    hrv, sleep = s['hrv'], s['sleep']
+    return dict(
+        hrv=bool(hrv), hrv_band=any(r[3] is not None and r[4] is not None for r in hrv),
+        hrv_band_source=label((m.get('hrv_latest') or {}).get('baseline_source')), hrv_source=top(src.get('hrv')),
+        rhr=bool(s['rhr']), rhr_source=top(src.get('rhr')),
+        sleep=bool(sleep), sleep_source=top(src.get('sleep')), sleep_stages=any(r[3] is not None for r in sleep),
+        sleep_score=any(r[1] is not None for r in sleep), sleep_need=any(r[7] for r in sleep),
+        power=any(v for p in s['pc'] for v in p['values']), ef=bool(s['ef']),
+        activity_sources={label(k): v for k, v in (src.get('activities') or {}).items()},
+        merged=src.get('cross_source_duplicates_merged', 0),
+        garmin='garmin' in (src.get('activities') or {}) or any('garmin' in (src.get(k) or {}) for k in ('hrv', 'rhr', 'sleep')),
+        multi_source=len(src.get('activities') or {}) > 1,
+    )
+
+
+def build(paths, run_dir):
+    """Write <run>/dashboard.html and copy it to Dashboard.html at the root. Returns the run's page path."""
+    run_dir = os.path.abspath(run_dir)
+    m = files.read_json(os.path.join(run_dir, 'metrics.json'))
+    meta = files.read_json(os.path.join(run_dir, 'run_meta.json'))
+    cfg = files.read_json(os.path.join(run_dir, 'config_used.json'))
+    as_of = datetime.strptime(m['as_of'], '%Y-%m-%d').date()
+    s = read_run(run_dir)
+    # display-only setting: the run's config snapshot wins, else the live config (a rebuild picks it up without a new run)
+    sleep_start = cfg.get('dashboard_sleep_start') or config.load_optional(paths).get('dashboard_sleep_start') or ''
+    s['sleep'] = [r for r in s['sleep'] if r[0] >= sleep_start]   # earlier nights: movement-only tracking, not comparable
+
+    plan_dir = find_plan(paths, as_of)
+    plan, plan_info = read_plan(plan_dir, as_of, cfg['goal']['ctl']) if plan_dir else ([], None)
+    rules = cfg.get('readiness_rules', {})
+    sig, worst, verdict, advice, zname = assess(m, cfg, s['rhr'])
+
+    daily, pc = s['daily'], s['pc']
+    wk_ago = {r[0]: r for r in daily}.get(str(as_of - timedelta(days=7)))
+    tiles = dict(
+        ctl=m['now']['ctl'], ctl_delta_7d=round(m['now']['ctl'] - wk_ago[2], 1) if wk_ago else None,
+        atl=m['now']['atl'], atl_delta_7d=round(m['now']['atl'] - wk_ago[3], 1) if wk_ago else None,
+        tsb=m['now']['tsb'], tsb_zone=zname, goal_ctl=cfg['goal']['ctl'], goal_name=cfg['goal']['name'],
+        ftp_source_w=m['thresholds']['ftp_w'],
+        ftp_source=label((m['thresholds'].get('sources') or {}).get('ftp_w') or 'garmin'),
+        ftp_working=plan_info['working_ftp'] if plan_info else None,
+        ftp_goal=cfg['goal'].get('ftp_w'),
+        best20_recent=next((p['values'][3] for p in pc if p['name'].startswith('Last 28')), None),
+        last28=m['last_28d'], baseline=m['baseline'],
+    )
+    hrv, rhr, sleep = s['hrv'], s['rhr'], s['sleep']
+    data = dict(
+        as_of=m['as_of'], caps=capabilities(m, s), model=load.MODEL,
+        generated=datetime.now().isoformat(timespec='minutes'), run=meta['run_folder'],
+        analysis_version=meta['analysis_version'], dashboard_version=DASHBOARD_VERSION, extracts=meta['extracts_in_master'],
+        master_sha=meta['master_activities_sha256'][:12], code_sha=(meta.get('code_sha256') or meta.get('script_sha256') or '')[:12],   # script_sha256: runs before 3.4
+        tss_counts=m['tss_method_counts'], thresholds=m['thresholds'],
+        events=cfg['events'], markers=cfg['markers'], baseline_window=cfg['baseline_window'], goal=cfg['goal'],
+        readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
+        readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},
+        tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,
+        sleep_summary=m.get('sleep'),
+        ef_baseline=m['baseline']['ef_median'], rhr_baseline=(m.get('rhr') or {}).get('baseline_avg'),
+        recent=s['recent'][:20], plan=plan, plan_info=plan_info,
+        coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
+                      hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,
+                      sleep=[sleep[0][0], sleep[-1][0]] if sleep else None),
+    )
+    payload = json.dumps(data, separators=(',', ':'), default=str).replace('</', '<\\/')
+    html = files.read_text(TEMPLATE).replace('/*__DATA__*/null', payload)
+    out = os.path.join(run_dir, 'dashboard.html')
+    with open(out, 'w') as f:
+        f.write(html)
+    shutil.copy2(out, paths.dashboard_copy)
+    return out

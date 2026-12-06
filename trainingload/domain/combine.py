@@ -1,0 +1,128 @@
+"""Combine sources into one view: source priority, cross-source activity de-duplication, one daily row per date.
+
+The master keeps every source's records side by side (nothing is thrown away at ingest). This module decides,
+at analysis time, which record represents each real-world session or night, so the choice follows config.json
+and can be changed without re-ingesting.
+
+config.json
+  "source_priority": ["garmin", "strava"]                       one order for everything, or per dataset:
+  "source_priority": {"default": ["garmin", "strava"], "hrv": ["oura", "garmin"]}
+Unlisted sources rank after listed ones. Between equally ranked records, the one with more data wins
+(more canonical fields filled, then the longer recording), then the source name alphabetically.
+"""
+from datetime import datetime, timedelta
+
+from trainingload.domain import schema
+
+MIN_OVERLAP = 0.8   # two activities are the same session if they overlap by >= 80% of the shorter one
+
+
+def priority(cfg, dataset):
+    """Returns a sort key for a source name: lower = preferred."""
+    sp = (cfg or {}).get('source_priority') or []
+    order = sp if isinstance(sp, list) else (sp.get(dataset) or sp.get('default') or [])
+    return lambda src: order.index(src) if src in order else len(order)
+
+
+def richness(a):
+    return sum(1 for k in schema.ACTIVITY_FIELDS if a.get(k) not in (None, '', {}))
+
+
+def _t(s):
+    return datetime.strptime(s[:19], '%Y-%m-%d %H:%M:%S') if len(s) >= 19 else datetime.strptime(s[:10], '%Y-%m-%d')
+
+
+def _span(a, use_utc):
+    start = _t(a['start_utc'] if use_utc else a['start_local'])
+    return start, start + timedelta(seconds=a.get('duration_s') or 0)
+
+
+def same_session(a, b, group):
+    """Different sources, same sport group, and their time spans overlap by >= MIN_OVERLAP of the shorter."""
+    if a['source'] == b['source'] or group(a['sport']) != group(b['sport']):
+        return False
+    use_utc = bool(a.get('start_utc') and b.get('start_utc'))
+    (s1, e1), (s2, e2) = _span(a, use_utc), _span(b, use_utc)
+    shorter = min(e1 - s1, e2 - s2).total_seconds()
+    if shorter <= 0:
+        return abs((s1 - s2).total_seconds()) <= 120
+    overlap = (min(e1, e2) - max(s1, s2)).total_seconds()
+    return overlap / shorter >= MIN_OVERLAP
+
+
+def dedupe(acts, cfg=None, group=None):
+    """acts: canonical activities from any sources. Returns (kept, merges).
+    Activities overlapping across sources form a cluster (transitively). Each cluster is represented by one
+    source, chosen by its best record (priority, then most data, then longest, then uid):
+    - one record per source (the usual case): that record is kept, with fields it lacks filled from the others
+      (e.g. NP from a Strava stream when the Garmin summary has none);
+    - a source with several records in the cluster (e.g. a ride the watch saved as two files, which another
+      source holds as one): those records are different activities, so all of the chosen source's records are
+      kept and nothing is filled. Keeping only one of them would silently lose the rest.
+    The first kept record gains 'merged_from' (the dropped uids) and, when fields were filled, 'filled'."""
+    group = group or schema.sport_group
+    rank = priority(cfg, 'activities')
+    acts = sorted(acts, key=lambda a: a['start_local'])
+    parent = list(range(len(acts)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    # candidates: anything starting within a day (local times can differ from UTC by up to ~14 h)
+    for i, a in enumerate(acts):
+        lim = _t(a['start_local']) + timedelta(seconds=(a.get('duration_s') or 0)) + timedelta(hours=14)
+        for j in range(i + 1, len(acts)):
+            if _t(acts[j]['start_local']) > lim:
+                break
+            if same_session(a, acts[j], group):
+                parent[find(j)] = find(i)
+    clusters = {}
+    for i in range(len(acts)):
+        clusters.setdefault(find(i), []).append(acts[i])
+    kept, merges = [], []
+    for c in clusters.values():
+        if len(c) == 1:
+            kept.append(c[0])
+            continue
+        c.sort(key=lambda a: (rank(a['source']), -richness(a), -(a.get('duration_s') or 0), a['uid']))
+        src = c[0]['source']
+        mine = [dict(a) for a in c if a['source'] == src]
+        dropped = [a for a in c if a['source'] != src]
+        one_each = len({a['source'] for a in c}) == len(c)
+        filled = []
+        if one_each:
+            best = mine[0]
+            for other in dropped:
+                for k, v in other.items():
+                    if not k.startswith('_') and k in schema.ACTIVITY_FIELDS and best.get(k) in (None, '', {}) \
+                            and v not in (None, '', {}):
+                        best[k] = v
+                        filled.append(k)
+        mine.sort(key=lambda a: (a['start_local'], a['uid']))
+        mine[0]['merged_from'] = [o['uid'] for o in dropped]
+        if filled:
+            mine[0]['filled'] = sorted(set(filled))
+        kept += mine
+        merges.append(dict(kept=mine[0]['uid'] if len(mine) == 1 else [a['uid'] for a in mine],
+                           dropped=mine[0]['merged_from'], filled=mine[0].get('filled', [])))
+    kept.sort(key=lambda a: (a['start_local'], a['uid']))
+    return kept, merges
+
+
+def pick_daily(rows, cfg, dataset):
+    """rows: master CSV rows (several sources may hold the same date). Returns one row per date, sorted:
+    the preferred source's row among those with at least one value."""
+    cols = schema.DAILY[dataset][1:]
+    rank = priority(cfg, dataset)
+    key = lambda x: (rank(x.get('source', '')), x.get('source', ''))
+    best = {}
+    for r in rows:
+        if all(r.get(c) in (None, '') for c in cols):
+            continue
+        cur = best.get(r['date'])
+        if cur is None or key(r) < key(cur):
+            best[r['date']] = r
+    return [best[d] for d in sorted(best)]

@@ -1,0 +1,197 @@
+# Canonical data schema (bundle schema 2)
+
+The analysis and dashboard never read a vendor's own fields. Every source is converted into this one format, then
+ingested with:
+
+```bash
+python3 scripts/ingest.py ingest <file>            # adapter detected from the file
+python3 scripts/ingest.py ingest <file> --source garmin
+```
+
+You can get data into this format in two ways:
+
+- **An adapter** in `trainingload/sources/` converts a raw export into this format at ingest. The raw file is kept as the immutable extract. Because `rebuild` re-runs the adapter with the options it was ingested with, improving an adapter improves all past data too.
+- **A canonical bundle** that already matches this format is ingested as-is. Use this when an agent fetches data through an **MCP connector** for a service with no adapter, or when you write a one-off converter. It needs no code changes.
+
+| Adapter (`--source`) | Input | Source key | Notes |
+|---|---|---|---|
+| `garmin` | `garmin_bundle_*.json` from `scripts/garmin_pull.js` | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
+| `strava` | Strava API JSON (below), e.g. saved from a Strava connector | `strava` | Activities, optional streams, athlete FTP and weight |
+| `strava_export` | The account-export zip from strava.com | `strava` | `activities.csv` plus each activity's FIT/TCX/GPX file. `--option files=no` reads summaries only |
+| `file` | One `.fit`, `.tcx` or `.gpx` file (optionally `.gz`) | `file`, or `--option source=<name>` | From any device or app |
+| (none) | A canonical bundle, `"schema": 2` | `meta.source` | |
+
+Adapter options (`--option key=value`, repeatable) are recorded in the manifest:
+
+- `tz=Europe/London` sets the time zone used for local time when a file holds UTC only (TCX, GPX, Strava's CSV). The default is this computer's zone. FIT files carry the device's own offset.
+- `files=no` makes `strava_export` read summaries only.
+- `source=wahoo` names the source for `file`.
+
+Strava's export and API share activity IDs (`strava:<id>`), so an export followed by API pulls updates the same records. A later pull fills in and updates fields but never removes them: a power curve derived from the export's FIT file survives an API summary that lacks one.
+
+The code that defines the format is `trainingload/domain/schema.py`. If this page and that file ever disagree, the code is right.
+
+## Bundle
+
+```json
+{
+  "schema": 2,
+  "meta": {
+    "source": "strava",
+    "pulled_at": "2026-12-07T08:00:00",
+    "mode": "incremental",
+    "since": "2026-11-23",
+    "notes": "pulled via the Strava MCP connector"
+  },
+  "activities": [ ... ],
+  "hrv":   [ ... ],
+  "rhr":   [ ... ],
+  "sleep": [ ... ],
+  "thresholds": { ... }
+}
+```
+
+| Key | Required | Notes |
+|---|---|---|
+| `schema` | yes | Always `2`. |
+| `meta.source` | yes | A short key for where the data came from: `garmin`, `strava`, `oura`, `fit`, … Lowercase letters, digits and `_`, starting with a letter. It becomes the prefix of each activity `uid`. |
+| `meta.pulled_at` | recommended | An ISO date-time, e.g. `2026-12-07T08:00:00`. Its date names the extract folder. |
+| `meta.mode` | optional | `full`, `incremental` or absent. A `full` bundle makes ingest list any activities from this source that the master holds but the bundle lacks (they're kept, never deleted). |
+| `meta.since` | optional | The first date this pull asked for (`YYYY-MM-DD`). |
+| `activities` | yes | Can be an empty list, e.g. for a bundle that holds only sleep data. |
+| `hrv`, `rhr`, `sleep` | optional | One row per date. |
+| `thresholds` | optional | One snapshot, or `null`. |
+
+### What ingest checks
+
+Everything in a bundle is checked before anything is written, and every problem is listed. This matters because
+extracts are immutable: a bad value that got into the master would come back on every `rebuild`. Ingest rejects:
+
+- a `meta.source`, `meta.pulled_at`, `meta.mode` or `since` date that doesn't match the table above;
+- activities with missing or wrongly typed fields, a non-canonical sport, or times not in `YYYY-MM-DD HH:MM:SS` form;
+- daily rows without a valid `date`, or with non-numeric values in number columns;
+- threshold values that aren't numbers, or an `ftp_date` that isn't a date.
+
+## Activity
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `uid` | string | yes | Exactly `"<source>:<source_id>"`, e.g. `"strava:12345678"`. |
+| `source` | string | yes | The same as `meta.source`. |
+| `source_id` | string | yes | The source's own activity ID, as a string. |
+| `start_local` | string | yes | `"YYYY-MM-DD HH:MM:SS"` in the athlete's local time. Training days are counted from this. |
+| `start_utc` | string | | `"YYYY-MM-DD HH:MM:SS"` in UTC. |
+| `sport` | string | yes | A canonical sport (see below). |
+| `sport_raw` | string | | The source's own type name, e.g. `"VirtualRide"`. |
+| `name` | string | | |
+| `duration_s` | number | yes | Elapsed time in seconds. |
+| `moving_s` | number | | Moving time in seconds. TSS uses it when present. |
+| `distance_m` | number | | |
+| `elev_gain_m` | number | | |
+| `avg_hr`, `max_hr` | number | | bpm |
+| `avg_power_w` | number | | |
+| `np_w` | number | | Normalised power. Needed for the aerobic-efficiency (EF) trend. |
+| `intensity_factor` | number | | |
+| `vendor_tss` | number | | Power-based TSS as the source reports it. Only a bike activity with this value counts as "power TSS". |
+| `mean_max_power` | object | | Best average power per duration, keyed by seconds as a string: `{"5": 812, "60": 420, "300": 330, "1200": 285, "3600": 260}`. Drives the power curve. |
+| `calories` | number | | |
+| `streams` | object | | Raw samples. See below. They're reduced at ingest and never stored in the master. |
+
+### Streams (optional)
+
+If a source gives you samples rather than summaries (Strava streams, a FIT file), send them, and the toolkit computes the summary fields itself:
+
+```json
+"streams": {"time": [0, 1, 2, 4, ...], "watts": [180, 182, null, 190, ...], "heartrate": [120, 121, 121, 122, ...]}
+```
+
+- The keys are `time` (seconds from the start; leave it out for 1 Hz samples), `watts` and `heartrate`. All the lists must be the same length, and each sample is a number or `null`.
+- Ingest fills `avg_power_w`, `np_w`, `mean_max_power`, `avg_hr` and `max_hr`, but only those the activity doesn't already have. Gaps of up to 5 s hold the last value; longer gaps count as stopped.
+- The extract keeps the samples, so a later improvement to the calculation applies to them after a `rebuild`. The master keeps only the summary fields.
+- For rides that have `np_w` but no `vendor_tss`, the analysis calculates power TSS from NP and FTP. Summaries alone are enough for that, but the power curve needs `mean_max_power` or `watts` samples.
+
+Numbers must be JSON numbers, not strings. Leave out any field you don't have; don't send `0` for a missing value.
+
+### Sports
+
+The sport decides the **group**. The group sets the TSS fallback rate and which volume bar the activity counts towards.
+
+| Group | Sports |
+|---|---|
+| bike | `ride`, `virtual_ride`, `indoor_ride`, `mtb_ride`, `gravel_ride`, `ebike_ride` |
+| run | `run`, `trail_run`, `treadmill_run`, `track_run`, `virtual_run` |
+| low | `walk`, `hike`, `yoga`, `pilates`, `breathwork`, `horse_riding`, `other` |
+| other | `swim`, `open_water_swim`, `row`, `strength`, `alpine_ski`, `nordic_ski`, `snowshoe`, `racket`, `elliptical`, `climb`, `unknown` |
+
+- Use `unknown` for a type you can't map, and keep the original name in `sport_raw`. Ingest lists unknown types as a warning.
+- The EF trend uses only `ride`, `virtual_ride` and `indoor_ride`, so mountain-bike and gravel noise stays out.
+- To move a sport into a different group for your own analysis, set `"sport_groups": {"strength": "low"}` in `config.json`.
+
+Typical Strava mappings: `Ride`→`ride`, `VirtualRide`→`virtual_ride`, `MountainBikeRide`→`mtb_ride`, `GravelRide`→`gravel_ride`, `EBikeRide`→`ebike_ride`, `Run`→`run`, `TrailRun`→`trail_run`, `VirtualRun`→`virtual_run`, `Walk`→`walk`, `Hike`→`hike`, `Swim`→`swim`, `WeightTraining`→`strength`, `Yoga`→`yoga`, `Rowing`→`row`, `AlpineSki`→`alpine_ski`, `NordicSki`→`nordic_ski`. For Strava fields: `weighted_average_watts`→`np_w`, `average_watts`→`avg_power_w`, `moving_time`→`moving_s`, `elapsed_time`→`duration_s`, `total_elevation_gain`→`elev_gain_m`, `start_date_local`→`start_local` (drop the `T` and `Z`).
+
+## Daily datasets
+
+Each row is an object with a `date` (`YYYY-MM-DD`) and any of the columns below. Leave out what the source doesn't
+provide. Values are numbers (a numeric string such as `"52"` is accepted) or blank, except the text columns
+`status`, `quality`, `bedtime` and `wake_time`. For each date the latest extract wins, and the master records which
+source each row came from.
+
+| Dataset | Columns |
+|---|---|
+| `hrv` | `last_night_avg`, `weekly_avg`, `baseline_low`, `baseline_high`, `status` (ms). Only `last_night_avg` is needed: a missing 7-day average and band are computed (RUNBOOK → Method). |
+| `rhr` | `resting_hr`, `min_avg_hr`, `max_avg_hr` |
+| `sleep` | `sleep_score`, `quality`, `total_min`, `deep_min`, `light_min`, `rem_min`, `awake_min`, `need_min`, `bedtime`, `wake_time`, `avg_hr`, `respiration`, `body_battery_change` |
+
+Sleep rows without `total_min` are ignored by the analysis.
+
+## Thresholds
+
+```json
+{"ftp_w": 272, "ftp_date": "2026-11-30", "lthr": 172, "resting_hr": 43, "max_hr": 190, "weight_kg": 74.7}
+```
+
+Every field is optional. Values are numbers, and `ftp_date` is `YYYY-MM-DD`. The analysis takes each field separately from the latest snapshot that has it, so you can get FTP from one source and LTHR from another. Values set in `config.json → thresholds` override them all.
+
+## Several sources at once
+
+The master keeps every source's records side by side. The analysis decides which record represents each real session or night, so the choice can be changed in `config.json` without re-ingesting:
+
+- **Activities:** records from different sources are treated as the same session if they're in the same sport group and their time spans overlap by at least 80% of the shorter one. The session is represented by one source, chosen by `source_priority`, then by which record has more data. With one record per source, that record is kept and any fields it lacks are filled from the others. If the chosen source holds several records in the group (for example, the watch saved a ride as two files that another source holds as one), all of them are kept and nothing is filled, so no activity is lost or double-counted. `recent_activities.csv` shows the combination (e.g. `garmin+strava`), and `run_meta.json → cross_source_merges` lists every merge.
+- **Daily data:** each source's row is kept per date. The analysis uses the preferred source's row for each date.
+
+```json
+"source_priority": ["garmin", "strava"]
+"source_priority": {"default": ["garmin", "strava"], "hrv": ["oura", "garmin"], "sleep": ["oura", "garmin"]}
+```
+
+Sources not listed rank after listed ones. `python3 scripts/ingest.py status` reports how many sessions are recorded by more than one source.
+
+## Strava API format (`--source strava`)
+
+Save what the Strava API (or a connector built on it) returns. Don't map it yourself:
+
+```json
+{"format": "strava_api", "pulled_at": "2026-12-07T09:00:00Z", "mode": "incremental", "since": "2026-11-23",
+ "athlete": {"ftp": 280, "weight": 74.0},
+ "activities": [ <SummaryActivity or DetailedActivity objects, as returned> ],
+ "streams": {"<activity id>": <the activity's streams response: time, watts, heartrate> }}
+```
+
+`athlete` and `streams` are optional, and a bare list of activities also works. The adapter reads only training fields. Maps, coordinates, athlete details and gear are ignored. Power that Strava estimated (`device_watts: false`) is dropped.
+
+## Getting data from an MCP connector (agent recipe)
+
+1. `python3 scripts/ingest.py window --source <key>` shows which dates are already held for that source.
+2. Fetch activities from that date onward (plus daily data and thresholds, if the connector provides them) through the connector's tools. For power curves and NP, fetch the `time`, `watts` and `heartrate` streams of new rides too.
+3. **If there's an adapter for the service** (Strava: the format above), save the connector's responses in that format. **Otherwise**, map them to a canonical bundle (the fields above). Either way, don't copy people's names, owner IDs, photos or locations into the file: it holds training data only.
+4. Write the file to a temporary folder, then run `python3 scripts/ingest.py ingest <file>`. If ingest rejects it, it lists every problem. Fix them and re-run; nothing is written until it passes.
+5. Run `python3 scripts/analyse.py`.
+
+## Adding an adapter
+
+- **A JSON adapter** defines `KEY`, `detect(raw)`, `validate_raw(raw)` and `to_canonical(raw, options)`. See `trainingload/sources/garmin.py` and `strava_api.py`.
+- **A file adapter** (zip, binary or XML) defines `KEY`, `EXTENSIONS` and `read(path, options)`. See `trainingload/sources/strava_export.py` and `activity_files.py`, which has reusable FIT/TCX/GPX parsers.
+
+Register the module in `trainingload/sources/__init__.py`. The canonical validator runs on its output, and streams are reduced afterwards, so an adapter only has to map fields correctly.
+
+An adapter may import only `trainingload.domain` and `trainingload.platform` (`docs/ARCHITECTURE.md`). Add tests in `tests/test_sources.py` that build the input in code, as the FIT, TCX and GPX tests do.

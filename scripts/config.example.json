@@ -1,11 +1,15 @@
 {
   "_comment": "Copy to scripts/config.json (git-ignored) and edit. Dates are YYYY-MM-DD. See RUNBOOK.md -> Updating config.json.",
   "thresholds": {
-    "_comment": "Leave null to use the latest Garmin profile snapshot. Set after a lab or field test if Garmin's values are stale.",
+    "_comment": "Leave null to use the latest snapshot from your sources (e.g. Garmin's profile, Strava's athlete FTP). Set after a lab or field test if those are stale, or if no source provides LTHR / resting HR.",
     "lthr": null,
     "resting_hr": null,
-    "ftp_override_w": null
+    "ftp_override_w": null,
+    "_comment_ftp_history": "Optional: the FTP in force from each date, so NP-based TSS for older rides uses the FTP you had then. Example: [{\"from\": \"2024-01-01\", \"ftp_w\": 240}]",
+    "ftp_history": []
   },
+  "tss_from_np": true,
+  "_comment_tss_from_np": "Rides with normalised power but no source TSS get power TSS from NP and FTP. Set false to use HR-based TSS for them.",
   "events": [
     {
       "_comment": "Shaded spans on charts. kind: 'block' (training camp, race trip) or 'medical' (illness, injury, surgery). Delete if none.",
@@ -42,13 +46,19 @@
   },
   "chart_start": "2026-01-01",
   "readiness_rules": {
-    "_comment": "Dashboard readiness verdict. Tune to your own numbers (e.g. HRV threshold near the bottom of your Garmin baseline band).",
+    "_comment": "Dashboard readiness verdict. Tune to your own numbers (e.g. HRV threshold near the bottom of your HRV baseline band).",
     "hrv_7d_min_ms": 45,
     "rhr_7d_max_bpm": 55,
     "rhr_single_day_max_bpm": 58,
     "tsb_min": -30,
     "sleep_7d_min_score": 60,
     "sleep_7d_max_shortfall_h": 1.0
+  },
+  "source_priority": ["garmin", "strava"],
+  "_comment_source_priority": "Which source wins when several recorded the same session or night. Or per dataset: {\"default\": [\"garmin\", \"strava\"], \"hrv\": [\"oura\", \"garmin\"]}. See SCHEMA.md -> Several sources at once.",
+  "sport_groups": {
+    "_comment": "Optional: move a canonical sport (SCHEMA.md -> Sports) into another analysis group: bike, run, low or other. Example: count strength as light activity.",
+    "strength": "other"
   },
   "dashboard_sleep_start": "2023-01-01",
   "_comment_dashboard_sleep_start": "Dashboard ignores sleep before this date. Older Garmin watches used movement-only sleep tracking (no REM, inflated totals). Set to an empty string to show everything."

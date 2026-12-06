@@ -1,0 +1,190 @@
+# Architecture
+
+How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
+Version 1.1 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+
+**Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
+(`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
+
+---
+
+## 1. Tenets
+
+1. **Boundaries are explicit and enforced.** Every package has a declared place in the dependency graph, and the
+   graph is checked on every commit. A boundary that isn't checked will erode.
+2. **The simplest thing that works.** The standard library, a few small packages and plain functions. Matplotlib is
+   the only dependency. No framework, no plugin system, no database: JSON and CSV files are the store.
+3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
+   lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator.
+   Config validation lives in `platform/config.py`, and the folder layout in `platform/paths.py`. Docs describe the
+   code; if they disagree, the code wins and the docs get fixed.
+4. **Raw data is immutable; everything else is derived.** Extracts are never edited, and the master and every run
+   can be rebuilt from them. That makes refactoring safe: a change is verified by rebuilding and diffing.
+5. **Validate at the edge, trust inside.** Config is validated once at load time. Bundles are validated once at
+   ingest. Inner code assumes valid input and does not re-check.
+6. **Fail clearly at the boundary.** Problems the user can fix raise `ToolkitError` with an actionable message.
+   Anything else is a bug and keeps its traceback.
+7. **Evolve deliberately.** A significant decision gets an ADR (`docs/adr/`). Every behaviour change gets a
+   CHANGELOG entry and a version bump (RUNBOOK → Change management).
+
+## 2. Shape: a modular monolith
+
+One Python package, `trainingload/`, split into bounded contexts. The `scripts/*.py` files are thin entry points:
+they put the repo on `sys.path` and call `trainingload.cli`. The command line is unchanged.
+
+```
+trainingload/
+├── cli/          composition root: argparse, wiring, printing, exit codes        (the only layer that prints/exits)
+│
+├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
+├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
+├── dashboard/    readiness (pure) + build (run folder → offline HTML)            │ (use cases)
+├── plan/         projection (pure) + build (plan folder → schedule + chart)     ─┘
+│
+├── sources/      adapters: raw export → canonical bundle (garmin, strava, strava_export, file, fit)   ports & adapters
+├── store/        repositories: extracts + manifest, the derived master                                 persistence
+│
+├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe)   pure core
+└── platform/     paths, config, errors, file helpers                                                   infrastructure
+```
+
+### Layering inside a context
+
+Each context follows the same order, and calls flow only downward:
+
+| Layer | Here | Does |
+|---|---|---|
+| handler | `cli/*.py` | parse arguments, call one use case, format output |
+| service | `ingestion/service.py`, `analysis/compute.py`, `dashboard/build.py`, `plan/build.py` | orchestrate a use case; return values, raise `ToolkitError` |
+| repository | `store/master.py`, `store/extracts.py`, `analysis/report.py` | own one set of files; nothing else reads or writes them |
+| platform | `platform/*` | paths, config, errors, atomic writes |
+
+## 3. The dependency law
+
+Imports point **inward**: cli → use cases → store/sources → domain, and everything may use platform. The graph is
+**acyclic**. The table is `ALLOWED` in `tools/check_architecture.py`; this is a copy for reading.
+
+| Package | May import |
+|---|---|
+| `platform` | nothing internal (leaf) |
+| `domain` | nothing internal (leaf; pure) |
+| `sources` | domain, platform |
+| `store` | domain, platform |
+| `ingestion` | sources, store, domain, platform |
+| `analysis` | domain, platform (it receives the master as a value; it never opens the store) |
+| `dashboard`, `plan` | analysis (the run-folder contract), domain, platform |
+| `cli` | everything |
+
+Contexts do not import each other sideways. The exception is the published run-folder contract
+(`analysis/runs.py` and the output files), which the dashboard and the plan builder read.
+
+## 4. Rules enforced by `tools/check_architecture.py`
+
+| # | Rule | Why |
+|---|---|---|
+| 1 | **Layers:** imports follow the table above | keeps the core independent of I/O and the UI |
+| 2 | **Acyclic:** no import cycles between modules | cycles make modules impossible to change one at a time |
+| 3 | **Completeness:** every package has a row in the table | a new package must be placed deliberately, not drift in |
+| 4 | **Purity:** `domain/*`, `analysis/compute`, `dashboard/readiness` and `plan/projection` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
+| 5 | **Output:** only `cli` prints or exits; library code returns or raises `ToolkitError` | use cases are callable from tests, agents and other code |
+| 6 | **Ownership:** only `store` uses the raw-data paths; only `platform/config` reads the config file | one owner per file set, so a format change touches one module |
+| 7 | **Bootstrap:** no `sys.path` changes inside the package | imports resolve the same way everywhere |
+| 8 | **Hygiene:** no unused imports in `trainingload/`, `tests/`, `tools/`, `scripts/` (`# noqa: F401` marks a deliberate re-export) | dead imports hide real dependencies and mislead rule 1 |
+
+**Waivers.** If a rule must be broken temporarily, add `(rule, module, reason, expiry)` to `WAIVERS`. An expired
+waiver fails the check, so exceptions can't become permanent by accident.
+
+## 5. Ports and adapters (sources)
+
+A source adapter is a **port implementation** registered in `sources/__init__.py`:
+
+- **JSON adapter:** defines `KEY`, `detect(raw)`, `validate_raw(raw) → (errors, warnings)` and
+  `to_canonical(raw, options) → bundle`.
+- **File adapter:** defines `KEY`, `EXTENSIONS` and `read(path, options) → (bundle, errors, warnings)`.
+
+The registry runs the canonical validator on every adapter's output, then reduces streams with `domain.metrics`.
+Adding a source means one new module and one line in the registry; nothing downstream changes. A test checks
+that every registered adapter declares its contract. See SCHEMA.md → Adding an adapter.
+
+## 6. Errors
+
+`platform/errors.py` holds the whole taxonomy:
+
+| Error | Meaning | Example |
+|---|---|---|
+| `ToolkitError` | the user can fix it; `str(e)` is the message and `e.details` lists the specifics | |
+| `ConfigError` | `config.json` is missing or invalid; every problem is listed | `goal.ctl: required number` |
+| `DataError` | input data was rejected or is missing | bundle fails validation; extract hash mismatch; no runs yet |
+
+`cli.run()` is the single boundary that turns these into `Error: …` on stderr with exit status 1. Any other
+exception is a bug and is shown with its traceback.
+
+## 7. State and data flow
+
+```
+raw export ─▶ sources (adapter) ─▶ canonical bundle ─▶ store.extracts (immutable, hashed)
+                                                    └▶ store.master.merge (pure) ─▶ master/ (derived)
+master/ + config ─▶ analysis.compute (pure) ─▶ report + charts ─▶ run folder ─▶ dashboard.build ─▶ Dashboard.html
+run folder + plan folder ─▶ plan.projection (pure) ─▶ plan_schedule.csv ─▶ (read by the dashboard)
+```
+
+- `store.master.merge(master, bundle, extract_id)` returns a **new** `Master` and leaves its input unchanged. Ingest
+  and rebuild share this one definition of how data accumulates.
+- All file writes in `store` are atomic (write to a temp file, then rename). If an ingest fails after its extract
+  is filed, the extract is removed and the master restored, so the manifest never misses a stored file.
+- `store/cache.py` keeps each extract's converted bundle, keyed by the extract hash, adapter, options and
+  `sources.code_version()`, so `rebuild` reuses conversions until the conversion code changes. Like the master, it is
+  derived and safe to delete. `rebuild` prunes entries it didn't use.
+- `schema.validate()` is the single edge check for everything that reaches the master: activities, daily rows,
+  thresholds and the `meta` fields that name files. Extracts are immutable, so a bad value let in here would come
+  back on every rebuild.
+
+## 8. Testability
+
+- **Tests:** `python3 -m unittest discover -s tests -t .`. They use the standard library only, run in under a
+  second, and need no personal data.
+- **Pure functions take values**, so most tests need no files at all. Use cases take a `Paths`, and tests point it
+  at a temporary root (`tests/helpers.TempRoot`).
+- **Fixtures are built in code, not checked in:** `tests/helpers.fit_file()` encodes FIT bytes, and bundles are
+  dicts. The tests show exactly what each input contains.
+- **Each fix comes with a test that failed before the fix** *(review)*.
+- **Golden output** (`tests/test_golden.py`) runs a fixed synthetic history through compute → report → dashboard
+  and compares every data file and the dashboard payload with `tests/golden/`. An intended output change is made
+  by regenerating it (`UPDATE_GOLDEN=1`), reviewing the diff and bumping the version.
+- **Refactors are verified by output:** rebuild the master and re-run an analysis on a scratch copy of real data,
+  then compare the files byte for byte with the previous code's output (RUNBOOK → Change management).
+
+## 9. Governance
+
+| Practice | Where |
+|---|---|
+| Fitness functions | `tools/check_architecture.py` and `tests/`, both run in CI |
+| Decisions | `docs/adr/NNNN-title.md`: context, decision, consequences. Supersede an ADR; never edit an accepted one |
+| Behaviour changes | `CHANGELOG.md` with a component version bump (RUNBOOK → Change management) |
+| Conformance checklist for a change *(review)* | see below |
+| Review of this document | when a rule is waived twice, or a new context is added |
+
+### Conformance checklist (before committing)
+
+- [ ] `python3 tools/check_architecture.py` passes, and the tests pass.
+- [ ] New logic sits in the right layer: maths in `domain`, file access in `store` or `report`, printing in `cli`.
+- [ ] Any new package has a row in `ALLOWED`, and any waiver has a reason and an expiry.
+- [ ] A fix comes with a test that failed before it.
+- [ ] Output formats unchanged, or the change has a version bump and a CHANGELOG entry.
+- [ ] A significant or hard-to-reverse decision has an ADR.
+
+### Not adopted from the source principles (and why)
+
+| Principle | Status here |
+|---|---|
+| Statelessness, horizontal scale, service ports | Not applicable: a local, single-user tool whose state is files by design |
+| Structured logging | Deferred: the CLI's output *is* the log; the manifest and `run_meta.json` hold provenance |
+| Tech Radar, quarterly review | Too heavy for a one-maintainer tool; the "Review of this document" triggers above replace it |
+| dependency-cruiser | Same idea, in Python: `tools/check_architecture.py` (stdlib `ast`) |
+
+## Document history
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | 2026-12-06 | First version: `trainingload` package, dependency law, fitness functions, ADRs 0001–0004 |
+| 1.1 | 2026-12-06 | After the first standard review: rule 8 (hygiene), edge validation of daily rows/thresholds/meta, conversion cache, golden-output test, ADR 0005 |

@@ -1,0 +1,213 @@
+"""Canonical data model: the only shape the master dataset, analysis and dashboard read.
+
+Every source (Garmin, Strava, FIT files, CSV, an agent using an MCP connector, ...) is turned into a
+canonical bundle by an adapter in trainingload/sources/. SCHEMA.md documents the format for adapter authors.
+
+Canonical bundle (schema 2)
+  {"schema": 2,
+   "meta": {"source": "strava", "adapter": "canonical", "pulled_at": ISO, "mode": "full|incremental", "since": date|null},
+   "activities": [activity, ...],
+   "hrv": [row, ...], "rhr": [row, ...], "sleep": [row, ...],      # optional, rows keyed by "date"
+   "thresholds": {...} | null}                                      # optional snapshot
+"""
+import re
+
+CANONICAL_SCHEMA = 2
+MASTER_SCHEMA = 3   # 3: daily rows keyed by (date, source), so several sources can hold the same night
+
+# ---------------------------------------------------------------- activities
+# field -> (type, required). Units are SI-ish and named in the field: _s seconds, _m metres, _w watts.
+ACTIVITY_FIELDS = {
+    'uid':              (str,   True),   # "<source>:<source_id>", unique across all sources
+    'source':           (str,   True),   # short source key: garmin, strava, fit, ...
+    'source_id':        (str,   True),   # the source's own activity id
+    'start_local':      (str,   True),   # "YYYY-MM-DD HH:MM:SS", athlete's local time
+    'start_utc':        (str,   False),  # "YYYY-MM-DD HH:MM:SS", UTC
+    'sport':            (str,   True),   # one of SPORTS below
+    'sport_raw':        (str,   False),  # the source's own type name, kept for reference
+    'name':             (str,   False),
+    'duration_s':       (float, True),   # elapsed time
+    'moving_s':         (float, False),
+    'distance_m':       (float, False),
+    'elev_gain_m':      (float, False),
+    'avg_hr':           (float, False),
+    'max_hr':           (float, False),
+    'avg_power_w':      (float, False),
+    'np_w':             (float, False),  # normalised power
+    'intensity_factor': (float, False),
+    'vendor_tss':       (float, False),  # power-based TSS as reported by the source, if any
+    'mean_max_power':   (dict,  False),  # {"<seconds>": watts}, best average power per duration
+    'calories':         (float, False),
+    'streams':          (dict,  False),  # optional raw samples, reduced at ingest (see STREAM_KEYS), never stored
+}
+# streams: equal-length lists. "time" = seconds from start (omit for 1 Hz samples). At ingest the toolkit computes
+# avg_power_w, np_w, mean_max_power, avg_hr and max_hr from them where the activity doesn't already have them.
+STREAM_KEYS = ('time', 'watts', 'heartrate')
+
+# canonical sport -> analysis group (bike / run / low / other). Groups drive TSS fallbacks and volume charts.
+# "other" is the source saying "unspecified activity"; it has always counted as light (low) activity.
+# Sports a source can't classify become "unknown" (group other) and keep their name in sport_raw.
+SPORTS = {
+    'ride': 'bike', 'virtual_ride': 'bike', 'indoor_ride': 'bike', 'mtb_ride': 'bike', 'gravel_ride': 'bike',
+    'ebike_ride': 'bike',
+    'run': 'run', 'trail_run': 'run', 'treadmill_run': 'run', 'track_run': 'run', 'virtual_run': 'run',
+    'walk': 'low', 'hike': 'low', 'yoga': 'low', 'pilates': 'low', 'breathwork': 'low', 'horse_riding': 'low',
+    'other': 'low',
+    'swim': 'other', 'open_water_swim': 'other', 'row': 'other', 'strength': 'other', 'alpine_ski': 'other',
+    'nordic_ski': 'other', 'snowshoe': 'other', 'racket': 'other', 'elliptical': 'other', 'climb': 'other',
+    'unknown': 'other',
+}
+# outdoor and indoor road-style rides: the aerobic-efficiency trend uses only these (no MTB/gravel noise)
+EF_SPORTS = {'ride', 'virtual_ride', 'indoor_ride'}
+
+# ---------------------------------------------------------------- daily datasets
+# one row per date. Only "date" plus the first value column are needed; the rest are optional and may be blank.
+DAILY = {
+    'hrv': ['date', 'last_night_avg', 'weekly_avg', 'baseline_low', 'baseline_high', 'status'],
+    'rhr': ['date', 'resting_hr', 'min_avg_hr', 'max_avg_hr'],
+    'sleep': ['date', 'sleep_score', 'quality', 'total_min', 'deep_min', 'light_min', 'rem_min', 'awake_min', 'need_min',
+              'bedtime', 'wake_time', 'avg_hr', 'respiration', 'body_battery_change'],
+}
+DAILY_PROVENANCE = ['source', 'extract_id']   # appended to each master CSV
+
+# text columns; every other daily column is a number (or blank)
+DAILY_TEXT = {'hrv': {'status'}, 'rhr': set(), 'sleep': {'quality', 'bedtime', 'wake_time'}}
+
+# ---------------------------------------------------------------- thresholds
+THRESHOLD_FIELDS = ('ftp_w', 'ftp_date', 'lthr', 'resting_hr', 'max_hr', 'weight_kg')
+THRESHOLD_NUMBERS = ('ftp_w', 'lthr', 'resting_hr', 'max_hr', 'weight_kg')
+
+SOURCE_KEY = re.compile(r'^[a-z][a-z0-9_]*$')        # also names files and uids, so no separators or dots
+DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+MODES = (None, 'full', 'incremental')
+
+
+def sport_group(sport, overrides=None):
+    return (overrides or {}).get(sport) or SPORTS.get(sport, 'other')
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_date(v):
+    return isinstance(v, str) and bool(DATE.match(v))
+
+
+def _numeric(v):
+    """A JSON number, or a numeric string (CSV values), or blank."""
+    if v is None or v == '' or _is_num(v):
+        return True
+    try:
+        float(v)
+        return isinstance(v, str)
+    except (TypeError, ValueError):
+        return False
+
+
+def _limited(errs, label, problems, limit=5):
+    errs += [f'{label}: {p}' for p in problems[:limit]]
+    if len(problems) > limit:
+        errs.append(f'{label}: ... {len(problems) - limit} more')
+
+
+def validate(bundle):
+    """Check a canonical bundle. Returns (errors, warnings); any error rejects the bundle.
+    Everything stored in the master is checked here, because an extract is immutable: a bad value that got in
+    would come back on every rebuild."""
+    errs, warns = [], []
+    if not isinstance(bundle, dict):
+        return ['bundle must be a JSON object'], warns
+    if bundle.get('schema') != CANONICAL_SCHEMA:
+        errs.append(f"canonical schema {bundle.get('schema')} != {CANONICAL_SCHEMA}")
+    meta, acts = bundle.get('meta') or {}, bundle.get('activities')
+    if not isinstance(meta, dict):
+        return errs + ['meta must be an object'], warns
+    if not meta.get('source'):
+        errs.append('meta.source missing (short source key, e.g. "strava")')
+    elif not (isinstance(meta['source'], str) and SOURCE_KEY.match(meta['source'])):
+        errs.append(f"meta.source {meta['source']!r}: lowercase letters, digits and _ only, starting with a letter")
+    pa = meta.get('pulled_at')
+    if pa is not None and not (isinstance(pa, str) and _is_date(pa[:10]) and (len(pa) == 10 or pa[10] in 'T ')):
+        errs.append(f'meta.pulled_at {pa!r}: expected an ISO date-time, e.g. "2026-12-06T08:00:00"')
+    if meta.get('mode') not in MODES:
+        errs.append(f"meta.mode {meta.get('mode')!r}: expected \"full\", \"incremental\" or absent")
+    for k in ('since', 'hrv_since', 'rhr_since', 'sleep_since'):
+        if meta.get(k) is not None and not _is_date(meta[k]):
+            errs.append(f'meta.{k} {meta[k]!r}: expected "YYYY-MM-DD" or null')
+    if not isinstance(acts, list):
+        errs.append('activities missing or not a list')
+        return errs, warns
+    uids = [a.get('uid') for a in acts]
+    if len(uids) != len(set(uids)):
+        errs.append(f'{len(uids) - len(set(uids))} duplicate activity uids inside bundle')
+    bad_acts = 0
+    for a in acts:
+        issues = []
+        miss = [k for k, (_, req) in ACTIVITY_FIELDS.items() if req and a.get(k) in (None, '')]
+        if miss:
+            issues.append(f'missing {miss}')
+        wrong = [k for k, (t, _) in ACTIVITY_FIELDS.items() if a.get(k) is not None
+                 and not (_is_num(a[k]) if t is float else isinstance(a[k], t))]
+        if wrong:
+            issues.append(f'wrong type for {wrong} (numbers must be JSON numbers, not strings)')
+        if a.get('uid') != f"{a.get('source')}:{a.get('source_id')}":
+            issues.append("uid must be '<source>:<source_id>'")
+        st = a.get('streams')
+        if isinstance(st, dict):
+            bad = [k for k in st if k not in STREAM_KEYS]
+            lens = {len(v) for v in st.values() if isinstance(v, list)}
+            if bad:
+                issues.append(f'streams: unknown keys {bad} (use {list(STREAM_KEYS)})')
+            if len(lens) > 1 or any(not isinstance(v, list) for v in st.values()):
+                issues.append('streams: every stream must be a list, all the same length')
+            elif any(not (x is None or _is_num(x)) for v in st.values() for x in v):
+                issues.append('streams: samples must be numbers or null')
+        for k in ('start_local', 'start_utc'):
+            v = a.get(k)
+            if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' '))):
+                issues.append(f"{k} must be 'YYYY-MM-DD HH:MM:SS'")
+        if a.get('sport') and a['sport'] not in SPORTS:
+            issues.append(f"sport '{a['sport']}' is not canonical; use one of schema.SPORTS or 'unknown' "
+                          "(keep the source's name in sport_raw)")
+        if issues:
+            bad_acts += 1
+            if bad_acts <= 5:
+                errs.append(f"activity {a.get('uid')}: " + '; '.join(issues))
+    if bad_acts > 5:
+        errs.append(f'... {bad_acts - 5} more invalid activities')
+    unknown = sorted({a.get('sport_raw') or '?' for a in acts if a.get('sport') == 'unknown'})
+    if unknown:
+        warns.append(f'unclassified activity types counted as "unknown" (group other): {unknown}')
+    since = meta.get('since')
+    if since and acts and _is_date(since):
+        early = [a for a in acts if isinstance(a.get('start_local'), str) and a['start_local'][:10] < since]
+        if early:
+            warns.append(f'{len(early)} activities start before since={since} (kept)')
+    for k, cols in DAILY.items():
+        rows = bundle.get(k) or []
+        if not isinstance(rows, list):
+            errs.append(f'{k} is not a list')
+            continue
+        bad = []
+        for r in rows:
+            if not isinstance(r, dict):
+                bad.append(f'row {r!r} is not an object')
+            elif not _is_date(r.get('date')):
+                bad.append(f"date {r.get('date')!r}: expected \"YYYY-MM-DD\"")
+            else:
+                wrong = [c for c in cols[1:] if c not in DAILY_TEXT[k] and not _numeric(r.get(c))]
+                if wrong:
+                    bad.append(f"{r['date']}: {wrong} must be numbers or blank")
+        _limited(errs, k, bad)
+        if not bad and len({r['date'] for r in rows}) != len(rows):
+            warns.append(f'{k}: duplicate dates inside bundle (last one wins)')
+    th = bundle.get('thresholds')
+    if th is not None and not isinstance(th, dict):
+        errs.append('thresholds must be an object or null')
+    elif th:
+        bad = [f'{f} {th[f]!r} must be a number' for f in THRESHOLD_NUMBERS if th.get(f) is not None and not _is_num(th[f])]
+        if th.get('ftp_date') is not None and not (isinstance(th['ftp_date'], str) and _is_date(th['ftp_date'][:10])):
+            bad.append(f"ftp_date {th['ftp_date']!r} must be \"YYYY-MM-DD\"")
+        _limited(errs, 'thresholds', bad)
+    return errs, warns

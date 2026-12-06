@@ -84,6 +84,8 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .g-tiles { grid-template-columns: repeat(6, 1fr); }
 .g-2 { grid-template-columns: 1fr 1fr; }
 .g-wk { grid-template-columns: 1.6fr 1fr; }
+.grid.solo { grid-template-columns: 1fr; }
+[hidden] { display: none !important; }
 @media (max-width: 1000px) { .g-ready, .g-2, .g-wk { grid-template-columns: 1fr; } .g-tiles { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 600px) { .g-tiles { grid-template-columns: repeat(2, 1fr); } }
 .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px 16px; min-width: 0; }
@@ -211,24 +213,24 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
   </section>
 
   <section class="grid g-2 section anchor" id="sec-recovery" data-nav="Recovery">
-    <div class="card"><h2>Overnight HRV</h2><p class="desc">Nightly HRV, its 7-day average and Garmin's personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>
-    <div class="card"><h2>Resting heart rate</h2><p class="desc">Daily resting HR and its 7-day average against your baseline-window average. Lower is fitter and better recovered.</p><div class="legend" id="rhr-legend"></div><div id="rhr"></div></div>
+    <div class="card" id="card-hrv"><h2>Overnight HRV</h2><p class="desc" id="hrv-desc">Nightly HRV, its 7-day average and your personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>
+    <div class="card" id="card-rhr"><h2>Resting heart rate</h2><p class="desc">Daily resting HR and its 7-day average against your baseline-window average. Lower is fitter and better recovered.</p><div class="legend" id="rhr-legend"></div><div id="rhr"></div></div>
   </section>
 
   <section class="grid g-2 section anchor" id="sec-sleep" data-nav="Sleep">
-    <div class="card"><h2>Sleep duration and stages</h2><p class="desc">Time asleep each night split into deep, REM and light sleep, with time awake on top. The dashed line is Garmin's sleep need.</p><div class="legend" id="sl-legend"></div><div id="sl-stages"></div>
+    <div class="card" id="card-sl-stages"><h2>Sleep duration and stages</h2><p class="desc">Time asleep each night split into deep, REM and light sleep, with time awake on top.</p><div class="legend" id="sl-legend"></div><div id="sl-stages"></div>
       <details><summary>View data table</summary><div class="scroll" id="sl-table"></div></details></div>
-    <div class="card"><h2>Sleep score</h2><p class="desc">Garmin's nightly sleep score (0–100) and its average (7-day; weekly or monthly for ranges over a year) against your baseline-window average. Higher is better.</p><div class="legend" id="ss-legend"></div><div id="sl-score"></div></div>
+    <div class="card" id="card-sl-score"><h2>Sleep score</h2><p class="desc" id="ss-desc">The nightly sleep score (0–100) and its average (7-day; weekly or monthly for ranges over a year) against your baseline-window average. Higher is better.</p><div class="legend" id="ss-legend"></div><div id="sl-score"></div></div>
   </section>
 
   <section class="grid g-2 section anchor" id="sec-power" data-nav="Power &amp; efficiency">
-    <div class="card"><h2>Power-duration curve</h2><p class="desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
+    <div class="card" id="card-pc"><h2>Power-duration curve</h2><p class="desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
       <details><summary>View data table</summary><div class="scroll" id="pc-table"></div></details></div>
-    <div class="card"><h2>Aerobic efficiency</h2><p class="desc">EF = normalised power ÷ average HR on steady rides ≥ 75 min. Rising means more watts per heartbeat. Only comparable when the same HR strap is used.</p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
+    <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><p class="desc">EF = normalised power ÷ average HR on steady rides ≥ 75 min. Rising means more watts per heartbeat. Only comparable when the same HR strap is used.</p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
   </section>
 
   <section class="card section anchor" id="sec-activities" data-nav="Activities">
-    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power, HR-based, or flat-rate estimate.</p>
+    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (from the source), np (NP and FTP), hr (heart rate), or est (flat-rate estimate).</p>
     <div class="scroll" id="recent"></div>
   </section>
 
@@ -251,6 +253,9 @@ const fmtN = (v, d = 0) => v == null || Number.isNaN(v) ? '–' : Number(v).toFi
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) if (k != null) e.append(k); return e; };
 const AS_OF = t(DATA.as_of);
+const MODEL = DATA.model || { k_ctl: 1 - Math.exp(-1 / 42), k_atl: 1 - Math.exp(-1 / 7) };   // trainingload/domain/load.py
+const CAPS = DATA.caps || { hrv: true, rhr: true, sleep: true, sleep_need: true, power: true, ef: true, activity_sources: {} };
+const NEED_TXT = CAPS.sleep_need ? ' The dashed line is the sleep need your device estimates.' : '';
 const STATUS = { good: ['--good', '✓'], warning: ['--warning', '!'], serious: ['--serious', '▲'], critical: ['--critical', '✕'], neutral: ['--neutral', '•'] };
 
 // ---------------- state
@@ -460,8 +465,8 @@ function renderStatic() {
     tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && P.goal_ctl_date ? ' · plan hits it ' + fmtD(t(P.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl),
     tile('Fatigue (ATL)', fmtN(T.atl), '', delta(T.atl_delta_7d)),
     tile('Form (TSB)', (T.tsb > 0 ? '+' : '') + fmtN(T.tsb), '', T.tsb_zone),
-    tile('FTP', T.ftp_working ?? T.ftp_garmin, 'W', `${T.ftp_working ? 'working estimate · ' : ''}Garmin ${T.ftp_garmin} W · goal ${T.ftp_goal} W${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, 100 * (T.ftp_working ?? T.ftp_garmin) / T.ftp_goal),
-    tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS · baseline ${T.baseline.weekly_hours} h/wk`),
+    tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${T.ftp_source} ${T.ftp_source_w} W${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null),
+    tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS${T.baseline.weekly_hours != null ? ' · baseline ' + T.baseline.weekly_hours + ' h/wk' : ''}`),
     P ? tile('Plan progress', P.started ? `Wk ${P.current_week}` : 'Starts', P.started ? `/ ${P.weeks}` : fmtD(t(P.start), { day: 'numeric', month: 'short' }),
       `${P.folder} · ends ${fmtD(t(P.end), { day: 'numeric', month: 'short' })}`, P.started ? 100 * (P.current_week - 1) / P.weeks : 0)
       : tile('Plan', '–', '', 'No plan folder found'));
@@ -524,7 +529,7 @@ function simulate({ tss, n, target, ramp }, maxDays = 365) {
     const ms = AS_OF + i * DAY, wd = (new Date(ms).getUTCDay() + 6) % 7, week = Math.floor((i - 1) / 7);
     const day = RIDE_DAYS[n].includes(wd) ? tss * Math.pow(1 + ramp / 100, week) : 0;
     const tsb = ctl - atl;                 // form = yesterday's CTL − ATL
-    ctl += (day - ctl) / 42; atl += (day - atl) / 7;
+    ctl += (day - ctl) * MODEL.k_ctl; atl += (day - atl) * MODEL.k_atl;
     out.push({ t: ms, tss: day, ctl, atl, tsb });
     minTsb = Math.min(minTsb, tsb); peakAtl = Math.max(peakAtl, atl);
     if (hit == null && ctl >= target) hit = ms;
@@ -671,7 +676,7 @@ function renderHRV() {
   const x0 = Math.max(lo(), hrv.length ? hrv[0][0] : lo()), x1 = AS_OF;
   const sel = hrv.filter((r) => r[0] >= x0);
   const B = css('--s1'), band = css('--s3');
-  legend($('#hrv-legend'), [['Nightly', css('--neutral'), 'dotk'], ['7-day average', B], ['Baseline band', band, 'box']]);
+  legend($('#hrv-legend'), [['Nightly', css('--neutral'), 'dotk'], ['7-day average', B], ...(CAPS.hrv_band ? [['Baseline band', band, 'box']] : [])]);
   if (!sel.length) { $('#hrv').textContent = 'No HRV data in this range.'; return; }
   const vals = sel.flatMap((r) => [r[1], r[2], r[3], r[4]]).filter((v) => v != null);
   timeChart($('#hrv'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...vals) / 5) * 5 - 5, Math.ceil(Math.max(...vals) / 5) * 5 + 5], layers: [
@@ -685,7 +690,7 @@ function renderRHR() {
   const x0 = Math.max(lo(), rhr.length ? rhr[0][0] : lo()), x1 = AS_OF;
   const sel = rhr.filter((r) => r[0] >= x0), sel7 = rhr7.filter((r) => r[0] >= x0);
   const B = css('--s1');
-  legend($('#rhr-legend'), [['Daily', css('--neutral'), 'dotk'], ['7-day average', B], [`${DATA.baseline_window.name} avg ${fmtN(DATA.rhr_baseline, 1)}`, css('--ink2'), 'dash']]);
+  legend($('#rhr-legend'), [['Daily', css('--neutral'), 'dotk'], ['7-day average', B], ...(DATA.rhr_baseline != null ? [[`${DATA.baseline_window.name} avg ${fmtN(DATA.rhr_baseline, 1)}`, css('--ink2'), 'dash']] : [])]);
   if (!sel.length) { $('#rhr').textContent = 'No resting HR data in this range.'; return; }
   const v = sel.map((r) => r[1]);
   timeChart($('#rhr'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v, DATA.rhr_baseline ?? 99) / 5) * 5 - 2, Math.ceil(Math.max(...v) / 5) * 5 + 2], fmt: (x) => x, layers: [
@@ -712,8 +717,8 @@ function renderSleep() {
   // a night with a total but no stage breakdown is drawn grey (total only). Movement-only pre-2023 nights are excluded upstream
   // (config dashboard_sleep_start); nights with zero REM but deep/light are real staged nights and keep their colours
   const U = css('--neutral') + '80', unstaged = (r) => r.deep == null && r.light == null && r.rem == null;
-  legend($('#sl-legend'), [['Deep', D, 'box'], ['REM', R, 'box'], ['Light', L, 'box'], ['Awake', A, 'box'],
-    ...(sel.some(unstaged) ? [['No stage data', U, 'box']] : []), ['Sleep need', css('--ink2'), 'dash']]);
+  legend($('#sl-legend'), [...(CAPS.sleep_stages ? [['Deep', D, 'box'], ['REM', R, 'box'], ['Light', L, 'box'], ['Awake', A, 'box']] : []),
+    ...(sel.some(unstaged) ? [[CAPS.sleep_stages ? 'No stage data' : 'Asleep', U, 'box']] : []), ...(CAPS.sleep_need ? [['Sleep need', css('--ink2'), 'dash']] : [])]);
   const base = DATA.sleep_summary?.baseline_score;
   if (!sel.length) { $('#sl-stages').textContent = $('#sl-score').textContent = 'No sleep data in this range.'; return; }
   const tipFor = (ms) => { const r = slIdx.get(ms); if (!r) return null;
@@ -755,10 +760,10 @@ function renderSleep() {
     tooltip: weeklyMode ? weekTip : tipFor });
   $('#sl-stages').previousElementSibling.previousElementSibling.textContent = weeklyMode
     ? `${monthly ? 'Monthly' : 'Weekly'} averages of the nights recorded (ranges over ${monthly ? 'two years' : 'a year'}). Grey is nights with no stage data.`
-      + ' Deep, REM and light sleep, with time awake on top. The dashed line is Garmin\'s sleep need.'
-    : 'Time asleep each night split into deep, REM and light sleep, with time awake on top. The dashed line is Garmin\'s sleep need.';
+      + ' Deep, REM and light sleep, with time awake on top.' + NEED_TXT
+    : 'Time asleep each night split into deep, REM and light sleep, with time awake on top.' + NEED_TXT;
   const sc = sel.filter((r) => r.score != null), v = sc.map((r) => r.score);
-  if (!sc.length) { $('#sl-score').textContent = 'No sleep scores in this range (Garmin added sleep scores in 2022).'; return; }
+  if (!sc.length) { $('#sl-score').textContent = 'No sleep scores in this range.'; return; }
   const scoreLine = weeklyMode ? bars.filter((b) => b.score != null).map((b) => [b.t + half * DAY, b.score]) : sl7.filter((r) => r[0] >= x0 && r[1] != null);
   legend($('#ss-legend'), [...(weeklyMode ? [] : [['Nightly', css('--neutral'), 'dotk']]), [weeklyMode ? (monthly ? 'Monthly average' : 'Weekly average') : '7-day average', B],
     ...(base ? [[`${DATA.baseline_window.name} avg ${fmtN(base)}`, css('--ink2'), 'dash']] : [])]);
@@ -779,7 +784,7 @@ function renderEF() {
   const x0 = lo(), x1 = AS_OF, recent = AS_OF - 27 * DAY;
   const sel = ef.filter((r) => r[0] >= x0);
   const B = css('--s1'), O = css('--s2');
-  legend($('#ef-legend'), [['Steady ride', B, 'dotk'], ['Last 28 days', O, 'dotk'], [`${DATA.baseline_window.name} median ${DATA.ef_baseline}`, css('--ink2'), 'dash']]);
+  legend($('#ef-legend'), [['Steady ride', B, 'dotk'], ['Last 28 days', O, 'dotk'], ...(DATA.ef_baseline != null ? [[`${DATA.baseline_window.name} median ${DATA.ef_baseline}`, css('--ink2'), 'dash']] : [])]);
   if (!sel.length) { $('#ef').textContent = 'No qualifying rides in this range.'; return; }
   const v = sel.map((r) => r[1]).concat(DATA.ef_baseline ?? []);
   timeChart($('#ef'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v) * 10) / 10 - 0.05, Math.ceil(Math.max(...v) * 10) / 10 + 0.05], fmt: (x) => x.toFixed(1), layers: [
@@ -833,9 +838,11 @@ function renderPC() {
   table($('#pc-table'), ['Window', ...labs], DATA.power_curve.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
 }
 function renderRecent() {
-  table($('#recent'), ['Date', 'Activity', 'Type', 'Time', 'km', 'TSS', 'Method', 'NP', 'Avg HR', 'IF'],
+  const multi = CAPS.multi_source;
+  table($('#recent'), ['Date', 'Activity', 'Type', 'Time', 'km', 'TSS', 'Method', 'NP', 'Avg HR', 'IF', ...(multi ? ['Source'] : [])],
     DATA.recent.map((a) => [fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), a.name, a.type.replace(/_/g, ' '),
-      `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, a.km, a.tss, a.tss_method, a.np || '–', a.avg_hr || '–', a.if || '–']), [3, 4, 5, 7, 8, 9]);
+      `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, a.km, a.tss, a.tss_method, a.np || '–', a.avg_hr || '–', a.if || '–',
+      ...(multi ? [(a.source || '').replace(/\+/g, ' + ')] : [])]), [3, 4, 5, 7, 8, 9]);
   if (!DATA.recent.length) $('#recent').textContent = 'No activities in the last 90 days.';
 }
 function renderFoot() {
@@ -843,15 +850,18 @@ function renderFoot() {
   const li = (txt) => h('li', { textContent: txt });
   $('#foot').replaceChildren(
     h('h3', { textContent: 'Data coverage' }),
-    h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from power ${tc.power}, from HR ${tc.hr}, flat-rate estimate ${tc.est}.`),
-      li(c.hrv ? `Overnight HRV and baseline band: ${fmtD(t(c.hrv[0]))} – ${fmtD(t(c.hrv[1]))}.` : 'Overnight HRV: none.'),
-      li(c.rhr ? `Daily resting HR: ${fmtD(t(c.rhr[0]))} – ${fmtD(t(c.rhr[1]))}.` : 'Daily resting HR: none.'),
-      li(c.sleep ? `Nightly sleep (summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Earlier nights (movement-only tracking) are kept in the data but not shown.` : 'Nightly sleep: none.'),
-      li('Not included: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second ride files. See RUNBOOK.md → Foreword.')),
+    h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from source power ${tc.power}, from NP and FTP ${tc.np ?? 0}, from HR ${tc.hr}, flat-rate estimate ${tc.est}.`),
+      li(`Sources: ${Object.entries(CAPS.activity_sources).map(([k, v]) => `${k} ${v} activities`).join(', ') || 'none'}`
+        + (CAPS.merged ? `. ${CAPS.merged} session${CAPS.merged > 1 ? 's' : ''} recorded by more than one source ${CAPS.merged > 1 ? 'were' : 'was'} counted once (config.json → source_priority).` : '.')),
+      li(c.hrv ? `Overnight HRV (${CAPS.hrv_source}) and baseline band (${CAPS.hrv_band ? CAPS.hrv_band_source : 'none yet'}): ${fmtD(t(c.hrv[0]))} – ${fmtD(t(c.hrv[1]))}.` : 'Overnight HRV: no source provides it, so the card is hidden.'),
+      li(c.rhr ? `Daily resting HR (${CAPS.rhr_source}): ${fmtD(t(c.rhr[0]))} – ${fmtD(t(c.rhr[1]))}.` : 'Daily resting HR: no source provides it, so the card is hidden.'),
+      li(c.sleep ? `Nightly sleep (${CAPS.sleep_source}, summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Nights before config.json → dashboard_sleep_start are kept in the data but not shown.` : 'Nightly sleep: no source provides it, so the section is hidden.'),
+      ...(CAPS.garmin ? [li('Not pulled from Garmin: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second ride files. See RUNBOOK.md → Foreword.')] : []),
+      li('Other sources and formats: see SCHEMA.md and RUNBOOK.md → Other sources.')),
     h('h3', { textContent: 'Provenance' }),
     h('ul', {}, li(`Run “${DATA.run}”, analysis v${DATA.analysis_version}, dashboard v${DATA.dashboard_version}, generated ${DATA.generated.replace('T', ' ')}.`),
-      li(`Extracts in master: ${DATA.extracts.join(', ')} · master sha256 ${DATA.master_sha}… · script sha256 ${DATA.script_sha}…`),
-      li(`Thresholds: FTP ${DATA.thresholds.ftp_w} W, LTHR ${DATA.thresholds.lthr}, resting HR for zones ${DATA.thresholds.resting_hr} (profile from extract ${DATA.thresholds.source_extract}).`),
+      li(`Extracts in master: ${DATA.extracts.join(', ')} · master sha256 ${DATA.master_sha}… · code sha256 ${DATA.code_sha ?? DATA.script_sha}…`),
+      li(`Thresholds: FTP ${DATA.thresholds.ftp_w} W, LTHR ${DATA.thresholds.lthr}, resting HR for zones ${DATA.thresholds.resting_hr} (from ${Object.entries(DATA.thresholds.sources || {}).map(([k, v]) => `${k.replace('_w', '').replace('_', ' ')}: ${v || '–'}`).join(', ') || 'extract ' + DATA.thresholds.source_extract}).`),
       li('CTL/ATL are 42/7-day exponentially weighted TSS; TSB is yesterday’s CTL − ATL. Form zones: >+25 transition, +5 to +25 fresh, −10 to +5 neutral, −30 to −10 productive, < −30 overreaching risk.')),
     h('div', { className: 'muted', textContent: 'Training information, not medical advice. If you are returning from illness, injury or surgery, your clinician’s guidance takes priority.' }));
 }
@@ -862,7 +872,14 @@ function renderRange() {
     const b = h('button', { type: 'button', textContent: lab }); b.setAttribute('aria-pressed', String(days === rangeDays));
     b.addEventListener('click', () => { rangeDays = days; renderRange(); renderCharts(); }); return b; }));
 }
-function renderCharts() { renderPMC(); renderWhatIf(); renderWeekly(); renderHRV(); renderRHR(); renderSleep(); renderEF(); renderPC(); }
+function renderCharts() {
+  renderPMC(); renderWhatIf(); renderWeekly();
+  if (CAPS.hrv) renderHRV();
+  if (CAPS.rhr) renderRHR();
+  if (CAPS.sleep) renderSleep();
+  if (CAPS.ef) renderEF();
+  if (CAPS.power) renderPC();
+}
 function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderRecent(); renderFoot(); }
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -886,7 +903,24 @@ const ICONS = {
   'sec-activities': 'M4 6h16M4 12h16M4 18h10',
   'foot': 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
 };
-const sections = [...document.querySelectorAll('[data-nav]')];
+// ---------------- capabilities: hide what no source provides; a section left with one card goes full width
+function applyCaps() {
+  const show = (id, on) => { $(id).hidden = !on; };
+  show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr);
+  show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
+  show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef);
+  for (const id of ['#sec-recovery', '#sec-sleep', '#sec-power']) {
+    const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
+    sec.hidden = visible === 0; sec.classList.toggle('solo', visible === 1);
+  }
+  if (CAPS.hrv) $('#hrv-desc').textContent = 'Nightly HRV and its 7-day average' + (CAPS.hrv_band
+    ? `, with your personal baseline band (${CAPS.hrv_band_source === 'computed' ? 'computed: mean ± 1 SD of the previous 60 days' : 'from ' + CAPS.hrv_band_source}).` : '.')
+    + ' Higher is better recovered.';
+  if (CAPS.sleep_source) $('#ss-desc').textContent = $('#ss-desc').textContent.replace('The nightly sleep score', `${CAPS.sleep_source}'s nightly sleep score`);
+  if (!CAPS.sleep_stages) $('#card-sl-stages h2').textContent = 'Sleep duration';
+}
+applyCaps();
+const sections = [...document.querySelectorAll('[data-nav]')].filter((s) => !s.hidden);
 $('#nav-list').replaceChildren(...sections.map((sec) => {
   const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
   const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);

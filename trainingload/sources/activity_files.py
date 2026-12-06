@@ -1,0 +1,220 @@
+"""Activity files (FIT, TCX, GPX; optionally .gz) -> canonical activities. Also the "file" adapter for one file.
+
+  python3 scripts/ingest.py ingest ride.fit                          # source key "file"
+  python3 scripts/ingest.py ingest ride.fit --option source=wahoo    # name the source
+  python3 scripts/ingest.py ingest ride.gpx --option tz=Europe/London
+
+Times: FIT files carry the device's local-time offset. TCX and GPX hold UTC only, so local time comes from the
+"tz" option (an IANA zone name), else this computer's time zone. The zone used is recorded in the manifest.
+GPS points are read only to total the distance and climbing; no position is stored.
+"""
+import gzip, math, os, re
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+
+from trainingload.domain import schema
+from trainingload.platform.numbers import to_float as _num
+from trainingload.sources import fit
+
+KEY = 'file'
+EXTENSIONS = ('.fit', '.fit.gz', '.tcx', '.tcx.gz', '.gpx', '.gpx.gz')
+
+# TCX Sport attribute / GPX <type> (lowercased, letters only) -> canonical sport
+TEXT_SPORT = {'biking': 'ride', 'cycling': 'ride', 'ride': 'ride', 'roadbiking': 'ride', 'virtualride': 'virtual_ride',
+              'mountainbiking': 'mtb_ride', 'running': 'run', 'run': 'run', 'trailrunning': 'trail_run',
+              'walking': 'walk', 'walk': 'walk', 'hiking': 'hike', 'hike': 'hike', 'swimming': 'swim',
+              'other': 'other', '1': 'ride', '9': 'run', '10': 'walk', '4': 'hike'}
+
+
+def local_tz_name():
+    """This computer's IANA time zone, e.g. "Europe/London", or None if it can't be found."""
+    if os.environ.get('TZ') and '/' in os.environ['TZ']:
+        return os.environ['TZ'].lstrip(':')
+    try:
+        target = os.path.realpath('/etc/localtime')
+        return target.split('zoneinfo/', 1)[1] if 'zoneinfo/' in target else None
+    except OSError:
+        return None
+
+
+def resolve_tz(options):
+    """Fill options["tz"] (recorded in the manifest) and return a tzinfo."""
+    from zoneinfo import ZoneInfo
+    options.setdefault('tz', local_tz_name() or 'UTC')
+    return ZoneInfo(options['tz'])
+
+
+def _fmt(dt):
+    return dt.strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _haversine(p, q):
+    r = 6371000.0
+    la1, lo1, la2, lo2 = map(math.radians, (p[0], p[1], q[0], q[1]))
+    a = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(min(1.0, a)))
+
+
+def _streams(points, t0):
+    """points: [(utc datetime, hr|None, watts|None)] -> canonical streams (or None)."""
+    if not points:
+        return None
+    st = {'time': [round((t - t0).total_seconds(), 1) for t, _, _ in points]}
+    if any(h for _, h, _ in points):
+        st['heartrate'] = [h for _, h, _ in points]
+    if any(w for _, _, w in points):
+        st['watts'] = [w for _, _, w in points]
+    return st if len(st) > 1 else None
+
+
+# ---------------------------------------------------------------- FIT
+def parse_fit(data, tz, problems=None):
+    msgs = fit.read(data)
+    if problems is not None:
+        problems.extend(msgs['problems'])
+    acts = []
+    act = msgs['activity'][0] if msgs['activity'] else {}
+    offset = (act['local_timestamp'] - act['timestamp']) if 'local_timestamp' in act and 'timestamp' in act else None
+    for s in msgs['session'] or [{}]:
+        recs = msgs['record']
+        start = s.get('start_time') or next((r['timestamp'] for r in recs if 'timestamp' in r), None)
+        if start is None:
+            continue
+        end = start + (s.get('total_elapsed_time') or 0) if s.get('total_elapsed_time') else None
+        if len(msgs['session']) > 1 and end:   # multisport: each session gets its own records
+            recs = [r for r in recs if 'timestamp' in r and start <= r['timestamp'] <= end]
+        t0 = fit.to_datetime(start)
+        points = [(fit.to_datetime(r['timestamp']), r.get('heart_rate'), r.get('power')) for r in recs if 'timestamp' in r]
+        local = t0 + timedelta(seconds=offset) if offset is not None else t0.astimezone(tz)
+        last = points[-1][0] if points else t0
+        acts.append(dict(
+            start_utc=_fmt(t0), start_local=_fmt(local),
+            sport=fit.sport(s.get('sport'), s.get('sub_sport')), sport_raw=f"fit:{s.get('sport')}/{s.get('sub_sport')}",
+            duration_s=s.get('total_elapsed_time') or (last - t0).total_seconds(), moving_s=s.get('total_timer_time'),
+            distance_m=s.get('total_distance'), elev_gain_m=s.get('total_ascent'), avg_hr=s.get('avg_heart_rate'),
+            max_hr=s.get('max_heart_rate'), avg_power_w=s.get('avg_power'), np_w=s.get('normalized_power'),
+            vendor_tss=s.get('training_stress_score'), intensity_factor=s.get('intensity_factor'),
+            calories=s.get('total_calories'), streams=_streams(points, t0)))
+    return acts
+
+
+# ---------------------------------------------------------------- TCX / GPX (namespace-agnostic)
+def _tag(e):
+    return e.tag.rsplit('}', 1)[-1]
+
+
+def _find(e, name):
+    return next((c for c in e.iter() if _tag(c) == name), None)
+
+
+def _utc(s):
+    dt = datetime.fromisoformat(s.strip().replace('Z', '+00:00'))
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+
+
+def parse_tcx(data, tz):
+    root = ET.fromstring(data)
+    acts = []
+    for a in (e for e in root.iter() if _tag(e) == 'Activity'):
+        laps = [e for e in a.iter() if _tag(e) == 'Lap']
+        points = []
+        for tp in (e for e in a.iter() if _tag(e) == 'Trackpoint'):
+            t = _find(tp, 'Time')
+            if t is None:
+                continue
+            hr = _find(tp, 'HeartRateBpm')
+            hr = _num(_find(hr, 'Value').text) if hr is not None and _find(hr, 'Value') is not None else None
+            w = _find(tp, 'Watts')
+            points.append((_utc(t.text), hr, _num(w.text) if w is not None else None))
+        idn = _find(a, 'Id')
+        t0 = _utc(idn.text) if idn is not None else (points[0][0] if points else None)
+        if t0 is None:
+            continue
+        lap_num = lambda name: sum(_num(_find(l, name).text) or 0 for l in laps if _find(l, name) is not None) or None
+        sp = a.get('Sport') or ''
+        acts.append(dict(
+            start_utc=_fmt(t0), start_local=_fmt(t0.astimezone(tz)),
+            sport=TEXT_SPORT.get(re.sub(r'[^a-z0-9]', '', sp.lower()), 'unknown'), sport_raw=f'tcx:{sp}',
+            duration_s=(points[-1][0] - t0).total_seconds() if points else lap_num('TotalTimeSeconds'),
+            moving_s=lap_num('TotalTimeSeconds'), distance_m=lap_num('DistanceMeters'), calories=lap_num('Calories'),
+            streams=_streams(points, t0)))
+    return acts
+
+
+def parse_gpx(data, tz):
+    root = ET.fromstring(data)
+    acts = []
+    for trk in (e for e in root.iter() if _tag(e) == 'trk'):
+        points, geo = [], []
+        for p in (e for e in trk.iter() if _tag(e) == 'trkpt'):
+            t = _find(p, 'time')
+            if t is None:
+                continue
+            hr, w, ele = _find(p, 'hr'), _find(p, 'power'), _find(p, 'ele')
+            points.append((_utc(t.text), _num(hr.text) if hr is not None else None, _num(w.text) if w is not None else None))
+            geo.append((_num(p.get('lat')), _num(p.get('lon')), _num(ele.text) if ele is not None else None))
+        if not points:
+            continue
+        dist = sum(_haversine(a, b) for a, b in zip(geo, geo[1:]) if None not in (a[0], a[1], b[0], b[1]))
+        climb = sum(max(0.0, b[2] - a[2]) for a, b in zip(geo, geo[1:]) if a[2] is not None and b[2] is not None)
+        ty = _find(trk, 'type')
+        sp = ty.text if ty is not None and ty.text else ''
+        name = _find(trk, 'name')
+        t0 = points[0][0]
+        acts.append(dict(
+            start_utc=_fmt(t0), start_local=_fmt(t0.astimezone(tz)),
+            sport=TEXT_SPORT.get(re.sub(r'[^a-z0-9]', '', sp.lower()), 'unknown'), sport_raw=f'gpx:{sp}',
+            name=name.text if name is not None else None,
+            duration_s=(points[-1][0] - t0).total_seconds(), distance_m=round(dist, 1) or None,
+            elev_gain_m=round(climb, 1) or None, streams=_streams(points, t0)))
+    return acts
+
+
+def parse(name, data, options, problems=None):
+    """One file's bytes -> list of partial canonical activities (no uid/source yet). problems collects warnings."""
+    n = name.lower()
+    if n.endswith('.gz'):
+        data, n = gzip.decompress(data), n[:-3]
+    tz = resolve_tz(options)
+    if n.endswith('.fit'):
+        return parse_fit(data, tz, problems)
+    if n.endswith('.tcx'):
+        return parse_tcx(data.strip(), tz)   # some exporters pad TCX with leading whitespace
+    if n.endswith('.gpx'):
+        return parse_gpx(data, tz)
+    raise ValueError(f'unsupported activity file: {name}')
+
+
+def _read(path):
+    with open(path, 'rb') as f:
+        return f.read()
+
+
+def finish(a, source, source_id):
+    a = dict(a, uid=f'{source}:{source_id}', source=source, source_id=str(source_id))
+    return {k: v for k, v in a.items() if v not in (None, '')}
+
+
+# ---------------------------------------------------------------- "file" adapter: one activity file
+def read(path, options):
+    src = options.get('source', KEY)
+    if not re.fullmatch(r'[a-z][a-z0-9_]*', src):
+        return None, [f'source name "{src}" must be lowercase letters, digits or _'], []
+    problems = []
+    try:
+        acts = parse(path, _read(path), options, problems)
+    except Exception as e:   # malformed files are rejected, never half-ingested
+        return None, [f'could not read {os.path.basename(path)}: {e}'], []
+    if not acts:
+        return None, [f'no activity found in {os.path.basename(path)}'], []
+    out = [finish(a, src, a['start_utc'].replace('-', '').replace(':', '').replace(' ', 'T') + (f'_{i}' if i else ''))
+           for i, a in enumerate(acts)]
+    bundle = dict(schema=schema.CANONICAL_SCHEMA,
+                  meta=dict(source=src, adapter=KEY, source_detail=f'activity file ({os.path.splitext(path)[1]})',
+                            pulled_at=datetime.now().isoformat(timespec='seconds')),
+                  activities=out)
+    is_fit = path.lower().endswith(('.fit', '.fit.gz'))
+    warns = [f'{os.path.basename(path)}: {p}; ingested what could be read' for p in problems]
+    if not is_fit:
+        warns.append(f"local time taken from time zone {options['tz']} (set with --option tz=...)")
+    return bundle, [], warns

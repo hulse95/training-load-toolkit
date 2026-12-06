@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Architecture fitness functions: the rules in docs/ARCHITECTURE.md, checked on every commit (CI) and locally:
+
+  python3 tools/check_architecture.py
+
+Rules
+  1. Layers: each package imports only the packages its row in ALLOWED lists (plus itself).
+  2. No import cycles between modules.
+  3. Completeness: every package under trainingload/ has a row in ALLOWED (a new one must be placed deliberately).
+  4. Purity: PURE modules do no I/O: no os/io/shutil/subprocess/socket/urllib imports, no open(), no clock reads.
+  5. Output: only trainingload.cli prints or exits; everything else returns values or raises ToolkitError.
+  6. Ownership: only trainingload.store touches the raw-data paths; only trainingload.platform.config reads the
+     config file.
+  7. No sys.path manipulation inside the package (only the scripts/ entry points bootstrap the path).
+  8. Hygiene: no unused imports in trainingload/, tests/, tools/ or scripts/ (mark a deliberate re-export
+     with "# noqa: F401").
+
+Waivers: add (rule, module, reason, expiry YYYY-MM-DD) to WAIVERS. An expired waiver fails the check.
+Standard library only.
+"""
+import ast, os, sys
+from datetime import date
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PKG = 'trainingload'
+
+# package -> internal packages it may import (inward direction: cli -> use cases -> store/sources -> domain -> platform)
+ALLOWED = {
+    'platform': set(),
+    'domain': set(),
+    'sources': {'domain', 'platform'},
+    'store': {'domain', 'platform'},
+    'ingestion': {'sources', 'store', 'domain', 'platform'},
+    'analysis': {'domain', 'platform'},
+    'dashboard': {'analysis', 'domain', 'platform'},
+    'plan': {'analysis', 'domain', 'platform'},
+    'cli': {'ingestion', 'analysis', 'dashboard', 'plan', 'store', 'sources', 'domain', 'platform'},
+}
+PURE = ('trainingload.domain', 'trainingload.analysis.compute', 'trainingload.dashboard.readiness',
+        'trainingload.plan.projection')
+IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
+CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
+RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
+OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config'}
+WAIVERS = []   # e.g. ('purity', 'trainingload.domain.x', 'reason', '2027-03-31')
+
+
+def modules():
+    for dirpath, _, names in os.walk(os.path.join(ROOT, PKG)):
+        for n in sorted(names):
+            if n.endswith('.py'):
+                rel = os.path.relpath(os.path.join(dirpath, n), ROOT)[:-3].replace(os.sep, '.')
+                yield (rel[:-9] if rel.endswith('.__init__') else rel), os.path.join(dirpath, n)
+
+
+def package_of(mod):
+    parts = mod.split('.')
+    return parts[1] if len(parts) > 1 else None
+
+
+def internal_imports(tree, mod):
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {a.name for a in node.names if a.name.startswith(PKG + '.')}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(PKG):
+            for a in node.names:   # "from trainingload.x import y": y may be a module or a name in x
+                out.add(f'{node.module}.{a.name}')
+    return out
+
+
+def resolve(name, known):
+    while name and name not in known:
+        name = name.rpartition('.')[0]
+    return name or None
+
+
+def waived(rule, mod, problems):
+    for r, m, reason, expiry in WAIVERS:
+        if r == rule and mod.startswith(m):
+            if date.fromisoformat(expiry) < date.today():
+                problems.append(f'waiver expired {expiry}: {rule} for {m} ({reason})')
+                return False
+            return True
+    return False
+
+
+def check():
+    problems, graph = [], {}
+    mods = dict(modules())
+    known = set(mods)
+    for mod, path in mods.items():
+        with open(path) as f:
+            tree = ast.parse(f.read(), path)
+        pkg = package_of(mod)
+        if pkg and pkg not in ALLOWED:
+            problems.append(f'completeness: package trainingload.{pkg} has no row in ALLOWED')
+            continue
+        deps = {resolve(n, known) for n in internal_imports(tree, mod)} - {None, mod}
+        graph[mod] = deps
+        for dep in deps:
+            dp = package_of(dep)
+            if pkg and dp and dp != pkg and dp not in ALLOWED[pkg] and not waived('layers', mod, problems):
+                problems.append(f'layers: {mod} imports {dep} ({pkg} may import: {sorted(ALLOWED[pkg]) or "nothing"})')
+            if pkg is None and dep != PKG and not waived('layers', mod, problems):
+                problems.append(f'layers: the package root {mod} must not import {dep}')
+
+        pure = mod.startswith(PURE)
+        for node in ast.walk(tree):
+            if pure and isinstance(node, (ast.Import, ast.ImportFrom)):
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or '']
+                bad = [n for n in names if n.split('.')[0] in IO_MODULES]
+                if bad and not waived('purity', mod, problems):
+                    problems.append(f'purity: {mod} imports {bad} (line {node.lineno})')
+            if isinstance(node, ast.Call):
+                f = node.func
+                name = f.id if isinstance(f, ast.Name) else None
+                attr = (f.value.id if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) else None,
+                        f.attr if isinstance(f, ast.Attribute) else None)
+                if pure and (name == 'open' or attr in CLOCK_CALLS) and not waived('purity', mod, problems):
+                    problems.append(f'purity: {mod} calls {name or ".".join(attr)} (line {node.lineno})')
+                if pkg != 'cli' and (name in ('print', 'exit', 'quit') or attr == ('sys', 'exit')) \
+                        and not waived('output', mod, problems):
+                    problems.append(f'output: {mod} calls {name or "sys.exit"} (line {node.lineno}); return or raise instead')
+            if pkg != 'cli' and isinstance(node, ast.Raise) and node.exc is not None:
+                e = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
+                if isinstance(e, ast.Name) and e.id == 'SystemExit' and not waived('output', mod, problems):
+                    problems.append(f'output: {mod} raises SystemExit (line {node.lineno}); raise ToolkitError')
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ('paths', 'p') \
+                    and (node.attr in RAW_ATTRS or node.attr == 'config_file'):
+                owner = OWNERS['config_file' if node.attr == 'config_file' else 'raw']
+                if not mod.startswith(owner) and not mod.startswith('trainingload.platform.paths') \
+                        and not waived('ownership', mod, problems):
+                    problems.append(f'ownership: {mod} uses paths.{node.attr} (line {node.lineno}); only {owner} may')
+            if isinstance(node, ast.Attribute) and node.attr == 'path' and isinstance(node.value, ast.Name) \
+                    and node.value.id == 'sys':
+                problems.append(f'bootstrap: {mod} touches sys.path (line {node.lineno})')
+
+    problems += [f'cycle: {" -> ".join(c)}' for c in cycles(graph)]
+    problems += [f'hygiene: {p}:{line} imports {name} but never uses it' for p, line, name in unused_imports()]
+    return problems, len(mods)
+
+
+HYGIENE_DIRS = ('trainingload', 'tests', 'tools', 'scripts')
+
+
+def unused_imports():
+    """[(path, line, name)] for imported names never used in their module."""
+    out = []
+    for top in HYGIENE_DIRS:
+        for dirpath, _, names in os.walk(os.path.join(ROOT, top)):
+            for n in sorted(names):
+                if not n.endswith('.py'):
+                    continue
+                path = os.path.join(dirpath, n)
+                with open(path) as f:
+                    src = f.read()
+                tree, lines = ast.parse(src, path), src.splitlines()
+                imported = {}
+                for node in ast.walk(tree):
+                    if isinstance(node, (ast.Import, ast.ImportFrom)):
+                        for a in node.names:
+                            name = (a.asname or a.name).split('.')[0] if isinstance(node, ast.Import) else (a.asname or a.name)
+                            imported[name] = node.lineno
+                used = {x.id for x in ast.walk(tree) if isinstance(x, ast.Name)}
+                for name, line in imported.items():
+                    if name not in used and 'noqa' not in lines[line - 1]:
+                        out.append((os.path.relpath(path, ROOT), line, name))
+    return out
+
+
+def cycles(graph):
+    """Every strongly connected component with more than one module (Tarjan)."""
+    index, low, stack, on, out, n = {}, {}, [], set(), [], [0]
+
+    def visit(v):
+        index[v] = low[v] = n[0]; n[0] += 1
+        stack.append(v); on.add(v)
+        for w in graph.get(v, ()):
+            if w not in index:
+                visit(w); low[v] = min(low[v], low[w])
+            elif w in on:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            comp = []
+            while True:
+                w = stack.pop(); on.discard(w); comp.append(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                out.append(sorted(comp) + [sorted(comp)[0]])
+    for v in sorted(graph):
+        if v not in index:
+            visit(v)
+    return out
+
+
+if __name__ == '__main__':
+    problems, n = check()
+    for p in problems:
+        print(p)
+    print(f'{n} modules checked: ' + ('OK' if not problems else f'{len(problems)} problem(s)'))
+    sys.exit(1 if problems else 0)

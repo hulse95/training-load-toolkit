@@ -5,13 +5,22 @@
 !/README.md
 !/RUNBOOK.md
 !/CHANGELOG.md
+!/SCHEMA.md
 !/LICENSE
 !/requirements.txt
 !/examples/
 !/scripts/
+!/trainingload/
+!/tests/
+!/tools/
+!/docs/
+/docs/*
+!/docs/ARCHITECTURE.md
+!/docs/adr/
+!/.github/
 
 # inside scripts/: personal config and caches stay out
 /scripts/config.json
-/scripts/__pycache__/
+__pycache__/
 *.pyc
 .DS_Store

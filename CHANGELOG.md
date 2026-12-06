@@ -7,11 +7,11 @@ The rules for keeping this file are in `RUNBOOK.md → Change management`.
 
 | Component | Files | Version lives in | Stamped into |
 |---|---|---|---|
-| **Pipeline** | `garmin_pull.js`, `garmin.py` | `BUNDLE_SCHEMA` (bundle format) + entries below | every bundle (`schema`) and manifest entry |
-| **Analysis** | `analyse.py` | `ANALYSIS_VERSION` | `run_meta.json`, `summary.md` |
-| **Dashboard** | `dashboard.py`, `dashboard_template.html` | `DASHBOARD_VERSION` | dashboard footer → Provenance |
+| **Pipeline** | `trainingload/{ingestion,store,sources,domain}`, `scripts/garmin_pull.js` | `CANONICAL_SCHEMA` / `MASTER_SCHEMA` in `domain/schema.py`, `RAW_SCHEMA` per adapter + entries below | every bundle (`schema`), manifest entry (`adapter`) and `master/master_meta.json` |
+| **Analysis** | `trainingload/analysis`, `trainingload/domain` | `ANALYSIS_VERSION` in `analysis/report.py` | `run_meta.json`, `summary.md` |
+| **Dashboard** | `trainingload/dashboard` (incl. `template.html`) | `DASHBOARD_VERSION` in `dashboard/build.py` | dashboard footer → Provenance |
 | **Config** | `config.json` | listed here when keys are added or change meaning | `config_used.json` in each run |
-| **Plan builder** | `plan.py` | entries below | `plan_schedule.csv` |
+| **Plan builder** | `trainingload/plan` | entries below | `plan_schedule.csv` |
 
 Entry types: **Added** (new capability), **Changed** (existing behaviour refined), **Fixed** (bug), **Removed**. Your own data changes (pulls, backfills) are recorded in `manifest.json`, not here.
 
@@ -19,7 +19,65 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-Nothing yet.
+_Nothing yet._
+
+---
+
+## 2026-12-06 · v0.2 (pre-release)
+
+### Architecture · Analysis 3.4 · Dashboard 1.5.1 · Plan builder 1.1
+- **Changed (all):** the code is now a package, `trainingload/`. It is split into contexts (ingestion, analysis, dashboard, plan) over a store, source adapters, a pure domain core and a platform layer. `scripts/*.py` are thin entry points, so every command and option is unchanged. See `docs/ARCHITECTURE.md`, and ADRs 0001–0004 in `docs/adr/`.
+- **Added (all):**
+  - `tools/check_architecture.py` enforces the dependency law: layering, no import cycles, a pure core, only the CLI printing or exiting, and file ownership.
+  - A unittest suite covers the load model, stream metrics, HRV fill, dedupe, the schema, every adapter (FIT through an in-code encoder, TCX, GPX, Strava API, canonical), master merge, ingest/rebuild/verify, the analysis, readiness, the plan projection and config validation.
+  - GitHub Actions run both on Python 3.9 and 3.12.
+- **Added (config):** `config.json` is validated when loaded, and every problem is listed at once (e.g. `goal.ctl: required number`, `events[0].kind: "block" or "medical"`) instead of a `KeyError` deep inside the analysis. Optional keys get documented defaults.
+- **Changed (all):** user-fixable problems are reported as `Error: …` (with details) and exit status 1, never a traceback: a missing file, a rejected bundle, a hash mismatch, no runs yet, an invalid `plan.json`. `plan.py` and `dashboard.py` accept `--help`.
+- **Changed (analysis 3.4):** every result is byte-identical to 3.3 on the reference data. Only `run_meta.json` changes:
+  - `script_sha256` is replaced by `code_sha256`, a hash of the whole `trainingload` package including the dashboard template (the dashboard still reads older runs).
+  - `config` records the effective config (comment keys removed, defaults filled).
+- **Fixed (plan builder 1.1, dashboard 1.5.1):** the plan projection and the what-if calculator used `1/42` and `1/7` as daily weights, while the analysis uses `1 − e^(−1/42)` and `1 − e^(−1/7)`. All three now use one model (`domain/load.py`, ADR 0004), so projections continue the history exactly. The difference is at most about 0.1 CTL; rebuild a plan with `plan.py` to pick it up.
+- **Fixed (pipeline):** files read by adapters and the dashboard are now closed after use.
+
+### Fixes from the first standard code review (all tests in `tests/test_review_fixes.py`)
+- **Fixed (pipeline):** ingest now validates **daily rows** (a `YYYY-MM-DD` date, number columns numeric or blank), **thresholds** (numbers; `ftp_date` a date) and the **`meta` fields** that name files and ids (`source`, `pulled_at`, `mode`, `since`). Before, a bad date or a text FTP was accepted, broke every later analysis, and came back on every `rebuild` from the immutable extract. A canonical bundle's `pulled_at` could also place the extract outside `extracts/`; the store now refuses that whatever reaches it.
+- **Fixed (analysis):** cross-source dedupe no longer collapses one source's separate activities. A ride the watch saved as two files, held as one by another source, counted as only one of the two files (ADR 0005).
+- **Fixed (pipeline):** a failed ingest no longer leaves an extract the manifest doesn't list; it is removed and the master restored. Merged daily rows always carry every column, as they do after a reload.
+- **Changed (pipeline):** `ingest` keeps your own files (FIT, TCX, GPX, zips, JSON) by default; `--remove` deletes them. Garmin bundle downloads are still deleted by default (`--keep` keeps them). A read-only copy is always filed in `extracts/`.
+- **Changed (pipeline):** the FIT reader is about 3.4× faster, with identical output on 44 test files. `rebuild` reuses each extract's converted bundle from `01_Raw fitness files/cache/` (derived, safe to delete) until the adapter code or options change.
+- **Changed (pipeline):** damaged FIT files inside a Strava export are now reported as warnings, as they are for a single file.
+- **Fixed (config, plan builder):** malformed `config.json` shapes (e.g. `"events": ["x"]`), `plan.json` (bad JSON, no `start`) and `sessions.csv` values are reported as errors instead of tracebacks.
+- **Fixed (dashboard 1.5.1):** without `goal.ftp_w` the FTP tile no longer reads "goal undefined W".
+- **Added (all):**
+  - a golden-output test (`tests/test_golden.py`), so CI checks every data file and the dashboard payload, not just a one-off manual comparison;
+  - tests for the Strava export adapter;
+  - architecture rule 8: no unused imports;
+  - CI runs with a read-only token, and its actions are pinned by commit.
+
+### Pipeline: canonical schema 2, master schema 3 · Analysis 3.3 · Dashboard 1.5.0 · data-agnostic sources
+- **Added (pipeline):** a canonical data model (`scripts/schema.py`, documented in `SCHEMA.md`). Activities, daily HRV / resting HR / sleep and threshold snapshots have one source-neutral shape, with a canonical sport list and a validator that lists every problem in a rejected bundle.
+- **Added (pipeline):** `scripts/ingest.py`, a source-agnostic version of `garmin.py` (`status`, `window --source`, `ingest --source`, `rebuild`, `verify`). It ingests a canonical bundle from any source, e.g. one an agent writes from an MCP connector, or a raw export through an adapter in `scripts/sources/`.
+- **Added (pipeline):** `scripts/sources/garmin.py`, the Garmin adapter (field mapping, Garmin type → canonical sport, owner-field stripping, pull checks). Extracts stay stored raw; `rebuild` re-runs the adapter.
+- **Changed (pipeline):** the master is now canonical schema 2. Activities are keyed by `uid` (`<source>:<id>`), daily CSVs gain a `source` column, and `profile_history.json` is replaced by `thresholds.json` (`lthr_cycling` → `lthr`). **Run `python3 scripts/ingest.py rebuild` once**; analysis refuses a schema-1 master until you do.
+- **Changed (pipeline):** `garmin.py` is now an alias for `ingest.py`. `window` reports per source (default `garmin`).
+- **Changed (analysis):** `analyse.py` reads only canonical fields. On Garmin data every number is unchanged (verified against a 2.4 run: daily load, weekly, power curve, EF, HRV, RHR, sleep and metrics are identical). Visible differences: `recent_activities.csv` → `type` holds the canonical sport (`ride`, not `road_biking`), and the summary says "latest snapshot from extract …".
+- **Changed (analysis):** each threshold is taken from the latest snapshot that has a value, so FTP and LTHR can come from different sources. If no source and no config value provides one, analysis stops with a clear message. HRV is optional, as RHR and sleep already were.
+- **Added (analysis 3.1):** `scripts/metrics.py`, the toolkit's own metrics. Bike rides with NP but no source TSS get power TSS (hours × IF² × 100) instead of HR or flat-rate TSS (method `np`, counted in `tss_method_counts`), with IF computed for the recent-activities table. On the reference Garmin data this re-scores 206 rides: CTL today +0.1, largest shift on any day +5.2.
+- **Added (analysis 3.1):** an HRV 7-day average and baseline band (mean ± 1 SD of the previous 60 days of 7-day averages) for sources that don't supply them. `metrics.json` reports `hrv_latest.baseline_source` and `hrv_computed`.
+- **Added (pipeline):** optional `streams` (`time`, `watts`, `heartrate`) on canonical activities. Ingest computes average power, NP, mean-max power and average and max HR from them, keeps the samples in the extract, and stores only the summary fields in the master.
+- **Added (config):** `thresholds.ftp_history` (the FTP in force from each date, for NP-based TSS) and `tss_from_np` (default true).
+- **Changed (dashboard 1.4.1):** the readiness verdict names the HRV band's origin (source or computed) and handles a missing band. The coverage footer counts NP-based TSS.
+- **Added (pipeline):** adapters for Strava API JSON (`strava`, e.g. saved from a Strava connector: activities, streams, athlete FTP; estimated power dropped; maps, coordinates and athlete details never read), the Strava account-export zip (`strava_export`: `activities.csv` plus each FIT/TCX/GPX file), and single FIT/TCX/GPX files (`file`). Both Strava adapters use `strava:<id>`, so they update the same records.
+- **Added (pipeline):** `scripts/sources/fit.py`, a FIT decoder using only the standard library (sessions, records, local-time offset, multisport, compressed timestamps, CRC check). It matches the `fitdecode` library record for record on its 23 sample files. Computed NP is within 1 W of the device's figure on two sample rides and 2% lower on a third (a long ride with stops).
+- **Added (pipeline):** `ingest --option key=value` (`tz`, `files`, `source`). Options are recorded in the manifest and reused by `rebuild`. Non-JSON exports are kept as `extracts/<id>/source.<ext>`.
+- **Changed (pipeline):** master schema 3. Daily rows are kept per date and source, so two sources can hold the same night. **Run `python3 scripts/ingest.py rebuild` once.**
+- **Changed (pipeline):** a later pull of an activity updates its fields but no longer drops fields the new pull lacks (e.g. a power curve from an earlier file export).
+- **Added (analysis 3.2):** `scripts/combine.py`. The same session from different sources (same sport group, ≥ 80% time overlap) is counted once: the preferred record, with missing fields filled from the others. Daily data uses the preferred source per date. `metrics.json → sources`, `run_meta.json → cross_source_merges` and a `source` column in `recent_activities.csv` show what was combined. On Garmin-only data, outputs are identical to 3.1.
+- **Added (config):** `source_priority` (one list, or per dataset).
+- **Added (dashboard 1.5.0):** the dashboard adapts to what your sources provide. Cards with no data (HRV, resting HR, sleep, sleep score, power curve, EF) are hidden, empty sections leave the page and the navigation, and a section with one card left goes full width. Sleep need, stage legends and the HRV band legend appear only when a source has them.
+- **Changed (dashboard 1.5.0):** wording names the real source instead of assuming Garmin: the HRV band ("Garmin band" or "computed"), the FTP tile's source, the sleep-score owner, and per-dataset sources in the footer, with Garmin's "not pulled" list shown only when Garmin is a source. There's a Source column in Recent activities with more than one source, and baseline-window values are left out when the window has no data.
+- **Added (analysis 3.3):** `metrics.json` records each dataset's sources (`sources.hrv/rhr/sleep`), each threshold's source (`thresholds.sources`: a source key or `config`) and `hrv_latest.source`. A baseline window with no data gives empty baseline values instead of a crash, e.g. for a new source with short history.
+- **Added (config):** optional `sport_groups`, which overrides a sport's analysis group (e.g. `{"strength": "low"}`).
 
 ---
 
