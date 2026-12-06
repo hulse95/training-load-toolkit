@@ -1,0 +1,199 @@
+"""Minimal FIT file reader (standard library only). Reads the messages the toolkit needs:
+file_id, session (summary), record (per-sample timestamp / heart rate / power / distance), activity (local time).
+
+FIT layout: header (12 or 14 bytes) -> records -> 2-byte CRC; files may be chained. Each record is a definition
+message (field layout for a local message type) or a data message (values in that layout). Developer fields
+are skipped. Reference: Garmin FIT SDK, "FIT Protocol".
+"""
+import struct
+from datetime import datetime, timedelta, timezone
+
+FIT_EPOCH = datetime(1989, 12, 31, tzinfo=timezone.utc)
+
+# base type -> (struct code, invalid value). z types use 0 as invalid.
+BASE = {0x00: ('B', 0xFF), 0x01: ('b', 0x7F), 0x02: ('B', 0xFF), 0x83: ('h', 0x7FFF), 0x84: ('H', 0xFFFF),
+        0x85: ('i', 0x7FFFFFFF), 0x86: ('I', 0xFFFFFFFF), 0x88: ('f', None), 0x89: ('d', None),
+        0x0A: ('B', 0), 0x8B: ('H', 0), 0x8C: ('I', 0), 0x8E: ('q', 0x7FFFFFFFFFFFFFFF),
+        0x8F: ('Q', 0xFFFFFFFFFFFFFFFF), 0x90: ('Q', 0)}
+
+# global message number -> {field number: (name, scale, offset)}
+WANTED = {
+    0: {3: ('serial_number', 1, 0), 4: ('time_created', 1, 0)},
+    18: {253: ('timestamp', 1, 0), 2: ('start_time', 1, 0), 5: ('sport', 1, 0), 6: ('sub_sport', 1, 0),
+         7: ('total_elapsed_time', 1000, 0), 8: ('total_timer_time', 1000, 0), 9: ('total_distance', 100, 0),
+         11: ('total_calories', 1, 0), 16: ('avg_heart_rate', 1, 0), 17: ('max_heart_rate', 1, 0),
+         20: ('avg_power', 1, 0), 22: ('total_ascent', 1, 0), 34: ('normalized_power', 1, 0),
+         35: ('training_stress_score', 10, 0), 36: ('intensity_factor', 1000, 0)},
+    20: {253: ('timestamp', 1, 0), 3: ('heart_rate', 1, 0), 7: ('power', 1, 0), 5: ('distance', 100, 0)},
+    34: {253: ('timestamp', 1, 0), 5: ('local_timestamp', 1, 0)},
+}
+NAMES = {0: 'file_id', 18: 'session', 20: 'record', 34: 'activity'}
+
+
+class FitError(ValueError):
+    pass
+
+
+def to_datetime(v):
+    return FIT_EPOCH + timedelta(seconds=v)
+
+
+def _crc_table():
+    t = []
+    for i in range(256):
+        c = i
+        for _ in range(8):
+            c = (c >> 1) ^ 0xA001 if c & 1 else c >> 1
+        t.append(c)
+    return tuple(t)
+
+
+CRC_TABLE = _crc_table()   # CRC-16/ARC (poly 0xA001 reflected), the FIT checksum, one table lookup per byte
+
+
+def crc16(data, crc=0):
+    t = CRC_TABLE
+    for b in data:
+        crc = (crc >> 8) ^ t[(crc ^ b) & 0xFF]
+    return crc
+
+
+def read(data):
+    """bytes -> {"file_id": [...], "session": [...], "record": [...], "activity": [...], "problems": [...]};
+    values scaled, invalid = absent. A truncated or corrupt file reads as far as it can and lists the problem."""
+    out = {n: [] for n in NAMES.values()}
+    out['problems'] = []
+    pos = 0
+    while pos + 12 <= len(data):
+        hsize = data[pos]
+        if hsize not in (12, 14) or data[pos + 8:pos + 12] != b'.FIT':
+            if pos == 0:
+                raise FitError('not a FIT file')
+            break   # trailing bytes after a chained file
+        size = struct.unpack_from('<I', data, pos + 4)[0]
+        end = pos + hsize + size
+        if end + 2 > len(data):
+            out['problems'].append('file is truncated')
+        elif crc16(data[pos:end]) != struct.unpack_from('<H', data, end)[0]:
+            out['problems'].append('file checksum does not match (corrupt?)')
+        try:
+            _records(data, pos + hsize, min(end, len(data)), out)
+        except (struct.error, IndexError, FitError) as e:
+            if pos == 0 and not out['record'] and not out['session']:
+                raise FitError(f'unreadable: {e}')
+            out['problems'].append(f'stopped reading early: {e}')
+        pos = end + 2
+    return out
+
+
+def _compile(endian, gnum, fields, dev):
+    """A definition message -> (gnum, Struct, extractors, size). One unpack per data message instead of one per
+    field. Fields the toolkit doesn't read are skipped as padding. Extractors, in unpacked-value order:
+    (kind, name, scale, offset, invalid, byte offset, struct code); kind "ts" is field 253 (timestamp, uint32),
+    kept as the base for compressed timestamps whatever the message."""
+    want = WANTED.get(gnum) or {}
+    fmt, ext, at = endian, [], 0
+    for num, size, base in fields:
+        code, invalid = BASE.get(base, (None, None))
+        if num == 253 and size == 4:
+            fmt += 'I'
+            ext.append(('ts', 'timestamp' if 253 in want else None, 1, 0, 0xFFFFFFFF, at, endian + 'I'))
+        elif num in want and code and struct.calcsize(code) == size:
+            fmt += code
+            name, scale, offset = want[num]
+            ext.append(('val', name, scale, offset, invalid, at, endian + code))
+        else:
+            fmt += f'{size}x'
+        at += size
+    fmt += f'{dev}x' if dev else ''
+    st = struct.Struct(fmt)
+    return gnum, st, tuple(ext), st.size
+
+
+def _unpack_partial(data, pos, ext):
+    """The last message of a truncated file: read the fields that are present, as long as every field the toolkit
+    reads is among them (the bytes cut off are fields it skips anyway). Otherwise raise, as a full read would."""
+    vals = []
+    for e in ext:
+        if pos + e[5] + struct.calcsize(e[6]) > len(data):
+            raise struct.error('message cut short by the end of the file')
+        vals.append(struct.unpack_from(e[6], data, pos + e[5])[0])
+    return vals
+
+
+def _records(data, pos, end, out):
+    defs, last_ts = {}, None
+    while pos < end:
+        h = data[pos]; pos += 1
+        if h & 0x80:   # compressed-timestamp data message
+            # offset is 5 bits, relative to the last full timestamp
+            local, offset = (h >> 5) & 0x03, h & 0x1F
+            if last_ts is None:
+                raise FitError('compressed timestamp before any full timestamp')
+            ts = (last_ts & ~0x1F) + offset
+            if offset < (last_ts & 0x1F):
+                ts += 0x20
+            last_ts = ts
+            pos, msg, _ = _data(data, pos, defs.get(local), out)
+            if msg is not None:
+                msg.setdefault('timestamp', ts)
+            continue
+        local = h & 0x0F
+        if h & 0x40:   # definition message
+            arch = data[pos + 1]
+            endian = '>' if arch == 1 else '<'
+            gnum = struct.unpack_from(endian + 'H', data, pos + 2)[0]
+            n = data[pos + 4]; pos += 5
+            fields = [tuple(data[pos + 3 * i:pos + 3 * i + 3]) for i in range(n)]
+            if len(fields[-1:]) and len(fields[-1]) < 3:
+                raise FitError('definition message cut short')
+            pos += 3 * n
+            dev = 0
+            if h & 0x20:   # developer fields: skip their bytes
+                nd = data[pos]; pos += 1
+                dev = sum(data[pos + 3 * i + 1] for i in range(nd))
+                pos += 3 * nd
+            defs[local] = _compile(endian, gnum, fields, dev)
+        else:
+            if local not in defs:
+                raise FitError(f'data message for undefined local type {local}')
+            pos, _, ts = _data(data, pos, defs[local], out)
+            if ts is not None:   # any message's timestamp (field 253) is the base for compressed timestamps
+                last_ts = ts
+
+
+def _data(data, pos, d, out):
+    if d is None:
+        raise FitError('compressed-timestamp message for an undefined local type')
+    gnum, st, ext, size = d
+    try:
+        vals = st.unpack_from(data, pos)
+    except struct.error:
+        vals = _unpack_partial(data, pos, ext)
+    name_of = NAMES.get(gnum) if gnum in WANTED else None
+    msg = {} if name_of else None
+    ts = None
+    for (kind, name, scale, offset, invalid, _, _), v in zip(ext, vals):
+        if kind == 'ts':
+            if v != 0xFFFFFFFF:
+                ts = v
+                if name and msg is not None:
+                    msg['timestamp'] = v
+        elif v != invalid and not (isinstance(v, float) and v != v):
+            msg[name] = v / scale - offset if scale != 1 or offset else v
+    if msg is not None:
+        out[name_of].append(msg)
+    return pos + size, msg, ts
+
+
+# FIT sport / sub_sport enums -> canonical sport (unlisted -> unknown, with the numbers kept in sport_raw)
+SUB_SPORT = {(2, 6): 'indoor_ride', (2, 58): 'virtual_ride', (2, 8): 'mtb_ride', (2, 46): 'gravel_ride',
+             (2, 28): 'ebike_ride', (2, 47): 'ebike_ride', (1, 45): 'treadmill_run', (1, 1): 'treadmill_run', (1, 3): 'trail_run', (1, 4): 'track_run',
+             (1, 58): 'virtual_run', (5, 17): 'swim', (5, 18): 'open_water_swim', (10, 20): 'strength',
+             (10, 43): 'yoga', (10, 44): 'pilates', (4, 15): 'elliptical', (4, 14): 'row'}
+SPORT = {1: 'run', 2: 'ride', 5: 'swim', 11: 'walk', 12: 'nordic_ski', 13: 'alpine_ski', 14: 'alpine_ski',
+         15: 'row', 17: 'hike', 21: 'ebike_ride', 27: 'horse_riding', 31: 'climb', 8: 'racket', 3: 'other', 0: 'other'}
+
+
+def sport(sp, sub):
+    return SUB_SPORT.get((sp, sub)) or SPORT.get(sp, 'unknown')

@@ -1,0 +1,16 @@
+"""Composition root: parses arguments, wires paths + config into the use cases, prints results.
+The only layer that prints or exits; every other layer returns values or raises ToolkitError."""
+import sys
+
+from trainingload.platform.errors import ToolkitError
+
+
+def run(main, argv=None):
+    """Call main(argv); a ToolkitError becomes its message (and details) on stderr and exit status 1."""
+    try:
+        return main(argv)
+    except ToolkitError as e:
+        print(f'Error: {e}', file=sys.stderr)
+        for line in e.details:
+            print(f'  - {line}', file=sys.stderr)
+        sys.exit(1)

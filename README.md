@@ -39,11 +39,36 @@ python3 scripts/garmin.py window                      # what to pull ("full" the
    ```
 3. Open `Dashboard.html`.
 
+## Other sources
+
+The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`SCHEMA.md`](SCHEMA.md)) at ingest.
+
+```bash
+python3 scripts/ingest.py ingest ~/Downloads/export_12345.zip       # Strava account export (summaries + FIT/TCX/GPX files)
+python3 scripts/ingest.py ingest strava_pull.json                   # Strava API JSON, e.g. saved from a Strava connector
+python3 scripts/ingest.py ingest ride.fit --option source=wahoo     # any FIT / TCX / GPX file
+python3 scripts/ingest.py ingest my_bundle.json                     # a canonical bundle from anything else
+# your files are kept after ingest (--remove deletes them); a read-only copy goes into extracts/
+```
+
+Sources can be mixed. A ride recorded by both Garmin and Strava is counted once, and you choose which source wins in `config.json → source_priority`. Power TSS, NP and the power curve are computed from the samples when a source doesn't provide them.
+
 [`RUNBOOK.md`](RUNBOOK.md) covers the full workflow: first-time setup, the routine refresh, plans, method, config, troubleshooting and the Garmin endpoints used. [`CHANGELOG.md`](CHANGELOG.md) lists every capability by version.
+
+## Development
+
+The code is the `trainingload/` package, organised in layers with rules about which may import which. Every push to GitHub runs these checks in CI:
+
+```bash
+python3 tools/check_architecture.py                 # layering, no import cycles, pure core, file ownership
+python3 -m unittest discover -s tests -t .          # unit + golden-output tests (standard library only, no personal data)
+```
+
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the structure and its rules, and [`docs/adr/`](docs/adr/) records the decisions behind it. `scripts/*.py` are thin entry points, so the commands above work exactly as before.
 
 ## Privacy by design
 
-- **`.gitignore` is a whitelist.** Only the toolkit (scripts, docs, examples) is tracked. Raw extracts, the master dataset, analysis runs, plans, `config.json`, `Dashboard.html`, `LOCAL_NOTES.md` and any personal folders are ignored by default, including new files you add later.
+- **`.gitignore` is a whitelist.** Only the toolkit (code, tests, docs, examples) is tracked. Raw extracts, the master dataset, analysis runs, plans, `config.json`, `Dashboard.html`, `LOCAL_NOTES.md` and any personal folders are ignored by default, including new files you add later.
 - **Owner and profile fields** (name, display name, profile images, IDs) are stripped at pull time and again at ingest.
 - **Credentials:** no password, token or cookie is ever written to disk.
 

@@ -1,0 +1,101 @@
+"""Source adapters. Each turns one source's raw export into a canonical bundle (see schema.py, SCHEMA.md).
+
+Two kinds of adapter module:
+  JSON adapters (raw export is a JSON document)
+    KEY, detect(raw) -> bool, validate_raw(raw) -> (errors, warnings), to_canonical(raw, options) -> bundle
+  File adapters (raw export is a zip, FIT, TCX, GPX, ...)
+    KEY, EXTENSIONS, read(path, options) -> (bundle, errors, warnings)
+
+A file that is already a canonical bundle (schema 2, e.g. written by an agent from an MCP connector) needs
+no adapter: it is ingested as-is and validated against the canonical schema.
+
+options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They are recorded in the manifest so
+`rebuild` re-runs the adapter exactly as at ingest.
+"""
+import hashlib, json, os
+
+from trainingload.domain import metrics, schema
+from trainingload.sources import activity_files, garmin, strava_api, strava_export
+
+JSON_ADAPTERS = {m.KEY: m for m in (garmin, strava_api)}
+FILE_ADAPTERS = {m.KEY: m for m in (strava_export, activity_files)}
+ADAPTERS = {**JSON_ADAPTERS, **FILE_ADAPTERS}
+
+
+_CODE_VERSION = None
+
+
+def code_version():
+    """A hash of the code that turns a raw file into a canonical bundle (every adapter, plus the schema and the
+    stream metrics). Cached conversions are only reused while it is unchanged."""
+    global _CODE_VERSION
+    if _CODE_VERSION is None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        parts = sorted(os.path.join(here, f) for f in os.listdir(here) if f.endswith('.py')) + [schema.__file__, metrics.__file__]
+        h = hashlib.sha256()
+        for p in parts:
+            with open(p, 'rb') as f:
+                h.update(f.read())
+        _CODE_VERSION = h.hexdigest()[:16]
+    return _CODE_VERSION
+
+
+def _file_adapter_for(path):
+    p = path.lower()
+    for m in FILE_ADAPTERS.values():
+        if p.endswith(m.EXTENSIONS):
+            return m.KEY
+    return None
+
+
+def detect(raw):
+    if raw.get('schema') == schema.CANONICAL_SCHEMA:
+        return 'canonical'
+    for key, m in JSON_ADAPTERS.items():
+        if m.detect(raw):
+            return key
+    return None
+
+
+def load(path, adapter=None, options=None):
+    """Raw file -> canonical bundle. Returns (bundle, adapter_key, errors, warnings, options).
+    The bundle is None when errors are found. options comes back with any defaults the adapter resolved."""
+    options = dict(options or {})
+    key = adapter or _file_adapter_for(path)
+    if key in FILE_ADAPTERS:
+        bundle, errs, warns = FILE_ADAPTERS[key].read(path, options)
+        if errs:
+            return None, key, errs, warns, options
+        return _finish(bundle, key, errs, warns, options)
+    try:
+        with open(path) as f:
+            raw = json.load(f)
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        return None, key, [f'not JSON and no file adapter for this extension ({os.path.basename(path)}): {e}'], [], options
+    if isinstance(raw, list):   # a bare list of activities (e.g. a connector's raw response)
+        raw = {'activities': raw}
+    key = key or detect(raw)
+    if key is None:
+        return None, None, ['unrecognised file: not a canonical bundle (schema 2) and no adapter matched '
+                            f'({", ".join(ADAPTERS)})'], [], options
+    errs, warns = [], []
+    if key == 'canonical':
+        bundle = raw
+        bundle.setdefault('meta', {}).setdefault('adapter', 'canonical')
+    else:
+        if key not in JSON_ADAPTERS:
+            return None, key, [f'no adapter "{key}" (have: {", ".join(ADAPTERS)})'], [], options
+        errs, warns = JSON_ADAPTERS[key].validate_raw(raw)
+        if errs:
+            return None, key, errs, warns, options
+        bundle = JSON_ADAPTERS[key].to_canonical(raw, options)
+    return _finish(bundle, key, errs, warns, options)
+
+
+def _finish(bundle, key, errs, warns, options):
+    e2, w2 = schema.validate(bundle)
+    if e2:
+        return None, key, errs + e2, warns + w2, options
+    # reduce any streams to summary fields; the master never stores samples (the extract keeps them)
+    bundle['activities'] = [metrics.derive_activity(dict(a)) for a in bundle['activities']]
+    return bundle, key, errs, warns + w2, options

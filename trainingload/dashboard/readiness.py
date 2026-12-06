@@ -1,0 +1,79 @@
+"""The readiness verdict: today's recovery signals against the plan's rules (config readiness_rules). Pure.
+
+Levels: good < warning < serious; the verdict is the worst signal's level.
+"""
+
+TSB_ZONES = [(25, 'Transition', 'Very fresh: fitness is fading. Fine after a break, not for long.'),
+             (5, 'Fresh', 'Ready for a key session or event.'),
+             (-10, 'Neutral', 'Maintaining.'),
+             (-30, 'Productive', 'Building fitness. Typical training load.'),
+             (-999, 'Overreaching risk', 'High fatigue. Plan rule: swap the hard session.')]
+VERDICTS = {'good': ('Green light', 'Do the planned session as written.'),
+            'warning': ('Train, cap intensity', 'Ride as planned but keep quality at sweet spot or below, and keep an eye on recovery.'),
+            'serious': ('Recovery first', 'Swap any hard session for Z1–Z2 or rest today.')}
+SOURCE_NAMES = {'garmin': 'Garmin', 'strava': 'Strava', 'config': 'config.json', 'computed': 'computed', 'file': 'activity files'}
+
+
+def label(src):
+    """Source key -> display name: garmin -> Garmin, config -> config.json, None -> ''."""
+    return SOURCE_NAMES.get(src, (src or '').replace('_', ' ').title())
+
+
+def status(level, label, detail=''):
+    return {'level': level, 'label': label, 'detail': detail}
+
+
+def tsb_zone(tsb):
+    return next((n, d) for t, n, d in TSB_ZONES if tsb > t)
+
+
+def assess(m, cfg, rhr):
+    """m: metrics.json; cfg: the run's config; rhr: [[date, bpm]]. Returns (signals, level, verdict, advice, zone)."""
+    rules = cfg.get('readiness_rules', {})
+    sig = []
+    h = m.get('hrv_latest')
+    if h and h.get('weekly_avg') is not None:
+        lo, hi = h['baseline']
+        v = h['weekly_avg']
+        band = (f"{'Computed' if h.get('baseline_source') == 'computed' else label(h.get('baseline_source'))} band {lo:.0f}–{hi:.0f} ms"
+                if lo is not None and hi is not None else 'No baseline band yet (needs 3 weeks of nights)')
+        if v < rules.get('hrv_7d_min_ms', 0):
+            sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('warning', 'Below plan threshold',
+                        f"< {rules['hrv_7d_min_ms']} ms: keep hard sessions at sweet spot or below. {band}.")))
+        elif lo and v < lo:
+            sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('warning', 'Below baseline', band)))
+        else:
+            sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('good', 'Within baseline' if lo else 'Above plan threshold', band)))
+    r = m.get('rhr')
+    if r and r.get('last_7d_avg') is not None:
+        v, base = r['last_7d_avg'], r['baseline_avg']
+        last = rhr[-1][1] if rhr else None
+        delta = f"{v - base:+.1f} bpm vs {cfg['baseline_window']['name']} ({base:.1f})" if base else ''
+        if v >= rules.get('rhr_7d_max_bpm', 999) or (last and last >= rules.get('rhr_single_day_max_bpm', 999)):
+            sig.append(dict(key='Resting HR 7-day', value=f'{v:.1f} bpm', **status('serious', 'Above plan threshold',
+                        f"≥ {rules['rhr_7d_max_bpm']} (7-day) or ≥ {rules['rhr_single_day_max_bpm']} (single day): swap hard session for Z2 or rest. {delta}")))
+        elif base and v - base > 3:
+            sig.append(dict(key='Resting HR 7-day', value=f'{v:.1f} bpm', **status('warning', 'Elevated vs baseline', delta)))
+        else:
+            sig.append(dict(key='Resting HR 7-day', value=f'{v:.1f} bpm', **status('good', 'Normal', delta)))
+    sl = m.get('sleep')
+    if sl and sl.get('last_7d_hours') is not None:
+        hrs, score, need = sl['last_7d_hours'], sl.get('last_7d_score'), sl.get('need_hours')
+        short = round(need - hrs, 1) if need else None
+        val = f"{int(hrs)}h {round(hrs % 1 * 60):02d}m"
+        ctx = f"score {score:.0f}" if score is not None else ''
+        ctx += f" · need {int(need)}h {round(need % 1 * 60):02d}m" if need else ''
+        ctx += f" · {cfg['baseline_window']['name']}: {sl['baseline_hours']} h, score {sl['baseline_score']}" if sl.get('baseline_hours') else ''
+        if score is not None and score < rules.get('sleep_7d_min_score', 0):
+            sig.append(dict(key='Sleep 7-day', value=val, **status('warning', 'Poor sleep score', f"< {rules['sleep_7d_min_score']}: {ctx}")))
+        elif short is not None and short > rules.get('sleep_7d_max_shortfall_h', 99):
+            sig.append(dict(key='Sleep 7-day', value=val, **status('warning', f'{short} h short of need', ctx)))
+        else:
+            sig.append(dict(key='Sleep 7-day', value=val, **status('good', 'Adequate', ctx)))
+    tsb = m['now']['tsb']
+    zname, zdesc = tsb_zone(tsb)
+    tsb_level = 'serious' if tsb < rules.get('tsb_min', -999) else 'neutral'
+    sig.append(dict(key='Form (TSB)', value=f'{tsb:+.0f}', **status(tsb_level, zname, zdesc)))
+    worst = 'serious' if any(s['level'] == 'serious' for s in sig) else 'warning' if any(s['level'] == 'warning' for s in sig) else 'good'
+    verdict = VERDICTS[worst]
+    return sig, worst, verdict[0], verdict[1], zname

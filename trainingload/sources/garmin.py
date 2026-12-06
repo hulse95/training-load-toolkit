@@ -1,0 +1,93 @@
+"""Garmin Connect adapter: bundles from scripts/garmin_pull.js (schema 1) -> canonical bundle (schema 2)."""
+from trainingload.domain import schema
+
+KEY = 'garmin'
+RAW_SCHEMA = 1
+REQUIRED = ('activityId', 'startTimeLocal', 'activityType', 'duration')
+PII_FIELDS = ('ownerDisplayName', 'ownerFullName', 'ownerProfileImageUrlSmall', 'ownerProfileImageUrlMedium',
+              'ownerProfileImageUrlLarge', 'userRoles', 'ownerId')
+
+# Garmin activityType.typeKey -> canonical sport (see schema.SPORTS). Unlisted types become "unknown".
+SPORT_MAP = {
+    'cycling': 'ride', 'road_biking': 'ride', 'virtual_ride': 'virtual_ride', 'indoor_cycling': 'indoor_ride',
+    'mountain_biking': 'mtb_ride', 'gravel_cycling': 'gravel_ride', 'e_bike_fitness': 'ebike_ride',
+    'e_bike_mountain': 'ebike_ride',
+    'running': 'run', 'trail_running': 'trail_run', 'treadmill_running': 'treadmill_run',
+    'track_running': 'track_run', 'virtual_run': 'virtual_run',
+    'walking': 'walk', 'hiking': 'hike', 'yoga': 'yoga', 'pilates': 'pilates', 'breathwork': 'breathwork',
+    'horseback_riding': 'horse_riding', 'other': 'other',
+    'lap_swimming': 'swim', 'open_water_swimming': 'open_water_swim', 'indoor_rowing': 'row', 'rowing': 'row',
+    'strength_training': 'strength', 'resort_skiing': 'alpine_ski', 'resort_skiing_snowboarding_ws': 'alpine_ski',
+    'cross_country_skiing_ws': 'nordic_ski', 'skate_skiing_ws': 'nordic_ski', 'backcountry_skiing': 'alpine_ski',
+    'snow_shoe_ws': 'snowshoe', 'pickleball': 'racket', 'tennis': 'racket', 'padel': 'racket',
+    'elliptical': 'elliptical', 'indoor_climbing': 'climb', 'bouldering': 'climb', 'rock_climbing': 'climb',
+}
+PROFILE_VENDOR = ('vo2max_cycling', 'vo2max_running', 'hr_zone_floors_cycling')
+
+
+def detect(raw):
+    return raw.get('schema') == RAW_SCHEMA and 'Garmin' in str((raw.get('meta') or {}).get('source', ''))
+
+
+def validate_raw(raw):
+    """Checks that only make sense on the raw Garmin pull (truncation, failed API windows, owner fields)."""
+    errs, warns = [], []
+    meta, acts = raw.get('meta') or {}, raw.get('activities')
+    if not isinstance(acts, list):
+        return ['activities missing or not a list'], warns
+    if meta.get('n_activities') is not None and meta['n_activities'] != len(acts):
+        errs.append(f"meta.n_activities={meta['n_activities']} but bundle holds {len(acts)} (truncated download?)")
+    for a in acts:
+        miss = [k for k in REQUIRED if a.get(k) in (None, '')]
+        if miss:
+            errs.append(f"activity {a.get('activityId')} missing {miss}")
+            break
+    if meta.get('partial'):
+        warns.append(f"PARTIAL bundle (pull stopped early: {meta.get('error')}); merged as-is, re-pull to complete")
+    fw = meta.get('failed_windows') or []
+    if fw:
+        warns.append(f'{len(fw)} API windows failed during the pull (data gap; listed in manifest, re-pull those dates): '
+                     + ', '.join(x['path'].rsplit('/', 2)[-2] for x in fw[:5]))
+    leaked = sorted({k for a in acts for k in PII_FIELDS if k in a})
+    if leaked:
+        warns.append(f'stripping owner fields at ingest: {leaked}')
+    return errs, warns
+
+
+def _ts(s):
+    return s.replace('T', ' ')[:19] if s else None
+
+
+def activity(a):
+    tk = a['activityType']['typeKey']
+    mmp = {k.split('_', 1)[1]: v for k, v in a.items() if k.startswith('maxAvgPower_') and v}
+    out = dict(
+        uid=f"{KEY}:{a['activityId']}", source=KEY, source_id=str(a['activityId']),
+        start_local=_ts(a['startTimeLocal']), start_utc=_ts(a.get('startTimeGMT')),
+        sport=SPORT_MAP.get(tk, 'unknown'), sport_raw=tk, name=a.get('activityName'),
+        duration_s=a.get('duration'), moving_s=a.get('movingDuration'), distance_m=a.get('distance'),
+        elev_gain_m=a.get('elevationGain'), avg_hr=a.get('averageHR'), max_hr=a.get('maxHR'),
+        avg_power_w=a.get('avgPower'), np_w=a.get('normPower'), intensity_factor=a.get('intensityFactor'),
+        vendor_tss=a.get('trainingStressScore'), mean_max_power=mmp or None, calories=a.get('calories'),
+    )
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def thresholds(p):
+    if not p or not (p.get('lthr_cycling') and p.get('resting_hr')):
+        return None   # incomplete snapshot: a profile call failed during the pull
+    out = dict(ftp_w=p.get('ftp_w'), ftp_date=p.get('ftp_date'), lthr=p.get('lthr_cycling'),
+               resting_hr=p.get('resting_hr'), max_hr=p.get('max_hr'), weight_kg=p.get('weight_kg'),
+               vendor={k: p[k] for k in PROFILE_VENDOR if p.get(k) is not None})
+    return out
+
+
+def to_canonical(raw, options=None):
+    meta = dict(raw.get('meta') or {})
+    meta.update(source=KEY, adapter=KEY, source_detail=meta.get('source'))
+    out = dict(schema=schema.CANONICAL_SCHEMA, meta=meta,
+               activities=[activity(a) for a in raw['activities']],
+               thresholds=thresholds(raw.get('profile')))
+    for k, cols in schema.DAILY.items():
+        out[k] = [{c: r[c] for c in cols if c in r} for r in raw.get(k) or []]
+    return out

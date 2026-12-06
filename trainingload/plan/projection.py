@@ -1,0 +1,48 @@
+"""Pure: sessions + starting CTL/ATL -> dated schedule rows with projected CTL and TSB."""
+from datetime import timedelta
+
+from trainingload.domain import load
+from trainingload.platform.errors import DataError
+
+DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+COLUMNS = ['week', 'phase', 'date', 'day', 'session', 'hours', 'planned_tss', 'projected_ctl', 'projected_tsb']
+
+
+def parse_sessions(records):
+    """sessions.csv rows -> {(week, day): row}. Omitted days are rest."""
+    sessions = {}
+    for n, r in enumerate(records, start=2):   # line numbers as a spreadsheet shows them (header is line 1)
+        if r.get('day') not in DAYS:
+            raise DataError(f"sessions.csv line {n}: day must be one of {DAYS}, got {r.get('day')!r}")
+        try:
+            week = int(r.get('week') or '')
+            float(r.get('hours') or 0); float(r.get('planned_tss') or 0)
+        except ValueError:
+            raise DataError(f'sessions.csv line {n}: week must be a whole number, hours and planned_tss numbers')
+        if week < 1:
+            raise DataError(f'sessions.csv line {n}: week starts at 1')
+        sessions[(week, r['day'])] = r
+    if not sessions:
+        raise DataError('sessions.csv has no sessions.')
+    return sessions
+
+
+def project(sessions, start, ctl, atl):
+    """Returns schedule rows (COLUMNS order), one per day from start (a Monday) to the end of the last week."""
+    if start.weekday() != 0:
+        raise DataError(f'plan.json start {start} is a {DAYS[start.weekday()]}; use a Monday.')
+    weeks = max(w for w, _ in sessions)
+    phases = {int(r['week']): r['phase'] for r in sessions.values()}
+    rows, d = [], start
+    for wk in range(1, weeks + 1):
+        for day in DAYS:
+            s = sessions.get((wk, day))
+            name, hours, tss = (s['session'], float(s['hours'] or 0), float(s['planned_tss'] or 0)) if s else ('Rest', 0.0, 0.0)
+            ctl, atl, tsb = load.step(ctl, atl, tss)
+            rows.append([wk, phases.get(wk, ''), d, day, name, hours, round(tss), round(ctl, 1), round(tsb, 1)])
+            d += timedelta(days=1)
+    return rows
+
+
+def goal_date(rows, goal_ctl):
+    return next((r[2] for r in rows if goal_ctl and r[7] >= goal_ctl), None)

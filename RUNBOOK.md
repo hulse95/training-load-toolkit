@@ -6,7 +6,9 @@ Personal notes (your own coverage figures, caveats, medical context) belong in `
 
 ## Foreword: what data this includes (and doesn't)
 
-The pipeline pulls **four datasets** from Garmin Connect. Everything else Garmin holds is **not** extracted yet. Each analysis run's `summary.md` opens with the exact coverage dates for that run, and `python3 scripts/garmin.py status` shows what you hold.
+This section covers the **Garmin** pipeline. For other sources, see *Other sources* below and `SCHEMA.md`. They can supply any subset of the same datasets, and the dashboard hides what no source provides.
+
+The Garmin pipeline pulls **four datasets** from Garmin Connect. Everything else Garmin holds is **not** extracted yet. Each analysis run's `summary.md` opens with the exact coverage dates for that run, and `python3 scripts/ingest.py status` shows what you hold.
 
 ### Included
 
@@ -28,12 +30,13 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 | **Body Battery, all-day stress, SpO2, all-day respiration, steps, intensity minutes** | Daily wellness data, not pulled. Only the per-activity Body Battery and stress fields above. |
 | **Training Readiness, Training Status, Garmin acute/chronic load, recovery time** | Not pulled. The analysis computes its own CTL/ATL/TSB instead. |
 | **Second-by-second activity data (FIT files)**: power/HR streams, laps, GPS tracks | Not pulled. The analysis uses summary values, so it can't do things like aerobic decoupling within a ride, interval detection, or a full mean-maximal power curve beyond Garmin's preset durations. |
-| **History of FTP, weight, VO2max changes before your first pull** | Only current values at pull time. Earlier power TSS uses whatever FTP Garmin had then. |
+| **History of FTP, weight, VO2max changes before your first pull** | Only current values at pull time. Garmin's own power TSS uses the FTP Garmin had then. NP-based TSS uses `thresholds.ftp_history` if you set it, otherwise the current FTP. |
 | **Planned workouts, calendar, courses, gear/bike mileage, personal records, nutrition/hydration logs** | Not pulled. |
 | **Anything outside Garmin**: Strava, Zwift (except rides synced to Garmin), TrainingPeaks, medical data | Only what's in Garmin Connect. Record context such as illness, injury or surgery as `config.json → events`. |
 
 ### Known data-quality caveats
 
+- **Rides with NP but no source TSS** (often virtual rides synced from another app) get NP-based TSS, which uses your current FTP unless you set `thresholds.ftp_history`. Set `"tss_from_np": false` in `config.json` to use HR-based TSS for them instead.
 - **Activities without power** get an HR-based TSS estimate, and **activities with neither power nor HR** get a flat rate per hour. `metrics.json → tss_method_counts` shows how many of each you have.
 - **Very long single activities** (multi-day ultras) can dominate daily TSS scales. The dashboard caps the axis and clips them.
 - **HR source isn't recorded** (chest strap or wrist), so EF comparisons between rides can be skewed by sensor changes.
@@ -42,53 +45,67 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 
 ```
 <repo>/                          tracked in git: only the toolkit (see .gitignore)
-├── README.md, RUNBOOK.md (this file), CHANGELOG.md, LICENSE, requirements.txt
+├── README.md, RUNBOOK.md (this file), SCHEMA.md, CHANGELOG.md, LICENSE, requirements.txt
 ├── examples/plan/              example plan.json + sessions.csv for scripts/plan.py
-├── scripts/                    the code, plus config.example.json
 │
 │                               git-ignored: your data and outputs, never committed
 ├── Dashboard.html              ← open this: interactive dashboard for the latest analysis run
 ├── LOCAL_NOTES.md              your personal notes (coverage, caveats, context)
 ├── 00_*/ (optional)            any personal documents you keep alongside, e.g. medical letters
 ├── 01_Raw fitness files/
-│   ├── extracts/<YYYY_MM_DD>[_n]/bundle.json   one folder per pull, read-only, never edited
+│   ├── extracts/<YYYY_MM_DD>[_n]/bundle.json   one folder per pull, read-only, never edited (source.zip / .fit … for file exports)
 │   ├── manifest.json           register of every extract: hash, counts, coverage, merge result
+│   ├── cache/                  DERIVED: each extract's converted bundle, so rebuild skips slow adapters; safe to delete
 │   └── master/                 DERIVED, rebuildable from extracts at any time
-│       ├── activities.json     deduped by activityId; latest extract wins
-│       ├── hrv.csv             one row per night
-│       ├── rhr.csv             daily resting HR, one row per day
-│       ├── sleep.csv           nightly sleep summary, one row per night
-│       └── profile_history.json  FTP / LTHR / weight snapshot per extract
+│       ├── activities.json     canonical activities (SCHEMA.md), deduped by uid; latest extract wins
+│       ├── hrv.csv             one row per night and source
+│       ├── rhr.csv             daily resting HR, one row per day and source
+│       ├── sleep.csv           nightly sleep summary, one row per night and source
+│       ├── thresholds.json     FTP / LTHR / resting HR / weight snapshot per extract
+│       └── master_meta.json    master schema version
 ├── 02_Fitness analysis/
 │   └── <YYYY_MM_DD> analysis/  one self-contained folder per run (see "What a run contains")
 ├── 03_Training plan/
 │   └── <YYYY_MM_DD> plan/      plan.json + sessions.csv → plan_schedule.csv, pinned to an analysis run
-└── scripts/
-    ├── garmin_pull.js          runs in a logged-in Garmin Connect browser tab → one bundle download
-    ├── garmin.py               status | window | ingest | rebuild | verify
-    ├── analyse.py              master → dated analysis run (builds the dashboard at the end)
-    ├── dashboard.py            run folder + latest plan → dashboard.html (self-contained, works offline)
-    ├── dashboard_template.html layout and charts for the dashboard
-    ├── plan.py                 plan.json + sessions.csv → plan_schedule.csv + projected CTL chart
-    ├── config.example.json     template: copy to config.json
-    └── config.json             YOUR events, comparison windows, goal, thresholds (git-ignored)
+├── scripts/                    entry points (thin wrappers: same commands as always)
+│   ├── garmin_pull.js          runs in a logged-in Garmin Connect browser tab → one bundle download
+│   ├── ingest.py               status | window | ingest | rebuild | verify, for every source (garmin.py = alias)
+│   ├── analyse.py              master → dated analysis run (builds the dashboard at the end)
+│   ├── dashboard.py            run folder + latest plan → dashboard.html (self-contained, works offline)
+│   ├── plan.py                 plan.json + sessions.csv → plan_schedule.csv + projected CTL chart
+│   ├── config.example.json     template: copy to config.json
+│   └── config.json             YOUR events, comparison windows, goal, thresholds (git-ignored)
+├── trainingload/               the code, by layer (docs/ARCHITECTURE.md)
+│   ├── cli/                    argument parsing and output for each script
+│   ├── ingestion/              ingest, rebuild, window, status
+│   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
+│   ├── dashboard/              readiness verdict, page builder, template.html
+│   ├── plan/                   projection and plan files
+│   ├── sources/                adapters → canonical bundle: garmin, strava_api, strava_export, activity_files (FIT/TCX/GPX), fit
+│   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/
+│   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe)
+│   └── platform/               paths, config validation, errors, file helpers
+├── tests/                      unit tests (python3 -m unittest discover -s tests -t .)
+├── tools/check_architecture.py the layering rules, checked in CI
+└── docs/                       ARCHITECTURE.md and decision records (adr/)
 ```
 
 ## Principles
 
 1. **Extracts are immutable.** A pull is filed exactly as downloaded, made read-only, and its SHA-256 is recorded in the manifest. Nothing edits it afterwards.
-2. **The master is derived.** `garmin.py rebuild` recreates `master/` from the extracts. Never hand-edit the master. Fix problems by ingesting a new extract.
+2. **The master is derived.** `ingest.py rebuild` recreates `master/` from the extracts, re-running each source's adapter. Never hand-edit the master. Fix problems by ingesting a new extract.
 3. **Pull only what's new, plus a safety overlap.** Incremental pulls start **14 days before** the latest activity already held, and HRV 7 days before. That catches late syncs and edits to recent activities. The merge is idempotent: re-pulled activities show as `unchanged` or `updated`, never as duplicates.
-4. **Validate before writing.** A bundle with a truncated download (count mismatch), duplicate IDs, missing required fields or a wrong schema is rejected and nothing is written. Re-ingesting an identical file is refused (hash match).
-5. **Runs are reproducible.** Each analysis run records the as-of date, the analysis version, the hashes of the script, config and master data, and which extracts were included (`run_meta.json`). It also keeps a copy of the config it used. `--as-of` ignores later data, so you can regenerate any past snapshot.
-6. **Runs never overwrite each other.** A second run on the same date gets `(2)`, `(3)`, … Extracts get `_2`, `_3`, ….
-7. **Minimal personal data.** Garmin owner/profile fields are stripped at pull and again at ingest. No credentials are ever stored: the pull uses your existing browser session.
+4. **One data model.** Every source is converted to the canonical schema (`SCHEMA.md`) before it touches the master, so the analysis never reads vendor fields. An agent can write a canonical bundle from an MCP connector and ingest it directly; see `SCHEMA.md → Writing a bundle from an MCP connector`.
+5. **Validate before writing.** A bundle with a truncated download (count mismatch), duplicate IDs, missing required fields or a wrong schema is rejected and nothing is written. Re-ingesting an identical file is refused (hash match).
+6. **Runs are reproducible.** Each analysis run records the as-of date, the analysis version, the hashes of the code, config and master data, and which extracts were included (`run_meta.json`). It also keeps a copy of the config it used. `--as-of` ignores later data, so you can regenerate any past snapshot.
+7. **Runs never overwrite each other.** A second run on the same date gets `(2)`, `(3)`, … Extracts get `_2`, `_3`, ….
+8. **Minimal personal data.** Garmin owner/profile fields are stripped at pull and again at ingest. No credentials are ever stored: the pull uses your existing browser session.
 
 ## First-time setup
 
 1. **Requirements:** Python 3.9+ with `pip install -r requirements.txt` (matplotlib), Chrome (or any browser with a DevTools console), and a Garmin Connect account with a recent watch.
 2. **Config:** `cp scripts/config.example.json scripts/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and any `events`.
-3. **First pull:** `python3 scripts/garmin.py window` returns `"mode": "full"` because no master exists yet. Run `scripts/garmin_pull.js` with `SINCE = null` and the window's `*_SINCE` dates (step 2 of the routine refresh), then ingest it. A full history pull can take a few minutes.
+3. **First pull:** `python3 scripts/ingest.py window --source garmin` returns `"mode": "full"` because no master exists yet. Run `scripts/garmin_pull.js` with `SINCE = null` and the window's `*_SINCE` dates (step 2 of the routine refresh), then ingest it. A full history pull can take a few minutes.
 4. **First analysis:** `python3 scripts/analyse.py`, then open `Dashboard.html`.
 5. **A plan (optional):** see step 6 of the routine refresh. Without a plan, the dashboard hides the plan projection and plan tiles.
 
@@ -98,7 +115,7 @@ You can ask Claude: *"refresh my Garmin data and run a new analysis"*. It follow
 
 1. **Get the pull window**
    ```
-   python3 scripts/garmin.py window
+   python3 scripts/ingest.py window --source garmin
    ```
    → `{"mode": "incremental", "since": "2026-11-22", "hrv_since": "2026-11-29", "rhr_since": "2026-11-29", "sleep_since": "2026-11-29", ...}`
    A dataset that's new to the master gets a backfill window (HRV 1 year, resting HR 10 years, sleep 2 years). For more history, set that `*_SINCE` date earlier by hand; the merge skips nights you already hold.
@@ -112,7 +129,7 @@ You can ask Claude: *"refresh my Garmin data and run a new analysis"*. It follow
 
 3. **Ingest**
    ```
-   python3 scripts/garmin.py ingest ~/Downloads/garmin_bundle_<timestamp>.json
+   python3 scripts/ingest.py ingest ~/Downloads/garmin_bundle_<timestamp>.json
    ```
    This validates the bundle, files it in `extracts/<date>/`, merges it into the master, appends to `manifest.json`, then deletes the download (add `--keep` to keep it).
 
@@ -133,15 +150,32 @@ You can ask Claude: *"refresh my Garmin data and run a new analysis"*. It follow
    → `plan_schedule.csv` and `projected_ctl.png`. The dashboard picks up the newest plan dated on or before the run. Sessions with "test" in the name appear as test days.
    A hand-written plan works too, as long as it writes a `plan_schedule.csv` with the same columns plus `projected_ctl` and `projected_tsb`.
 
+## Other sources
+
+The routine refresh above is for Garmin. Other sources are ingested the same way, and the analysis combines them (`SCHEMA.md → Several sources at once`). Set `source_priority` in `config.json` once you use more than one source.
+
+| Source | How | Command |
+|---|---|---|
+| Strava, full history | strava.com → Settings → My Account → *Download or delete your account* → *Request your archive*. Strava emails a zip. | `python3 scripts/ingest.py ingest ~/Downloads/export_<n>.zip` (add `--option files=no` for summaries only; parsing every file takes a while for years of rides) |
+| Strava, incremental | Ask Claude: *"pull my new Strava activities with the Strava connector and ingest them"*. It follows `SCHEMA.md → Getting data from an MCP connector` and saves the API JSON as-is. | `python3 scripts/ingest.py ingest <file>` |
+| Any device's files | Export the FIT (preferred), TCX or GPX file. | `python3 scripts/ingest.py ingest ride.fit --option source=wahoo` |
+| Anything else (Oura, Whoop, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `python3 scripts/ingest.py ingest bundle.json` |
+
+Use `python3 scripts/ingest.py status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
+
+Your own files (FIT, TCX, GPX, export zips, JSON) are **kept** after ingest; add `--remove` to delete them. Only Garmin bundle downloads are deleted by default (`--keep` keeps them). Either way, a read-only copy is filed in `extracts/`.
+
+The first ingest of a large Strava export parses every activity file and can take several minutes. Later `rebuild`s reuse the converted result from `cache/`, unless the adapter code or options change.
+
 ## Periodic maintenance
 
 | When | Command | Why |
 |---|---|---|
-| Monthly | `python3 scripts/garmin.py verify` | Re-hashes every extract against the manifest to catch corruption or accidental edits. |
+| Monthly | `python3 scripts/ingest.py verify` | Re-hashes every extract against the manifest to catch corruption or accidental edits. |
 | Quarterly, or after bulk edits/deletions in Garmin | Full pull: run `garmin_pull.js` with `SINCE = null` and `HRV_SINCE` ~365 days back, then ingest | Picks up edits older than the 14-day overlap and activities you uploaded late with old dates. It lists activities deleted in Garmin in the manifest (`merge.missing_from_source`); they stay in the master and aren't deleted silently. |
-| After changing `garmin.py` merge logic | `python3 scripts/garmin.py rebuild` | Regenerates the master from extracts. |
-| After changing `analyse.py` or `config.json` | Bump `ANALYSIS_VERSION` in `analyse.py` | Older runs stay labelled with the version that made them. |
-| Any time | `python3 scripts/garmin.py status` | Shows extracts, master coverage and latest thresholds. |
+| After changing the merge logic (`store/master.py`), an adapter or `domain/schema.py`, or when told the master is an old schema | `python3 scripts/ingest.py rebuild` | Regenerates the master from extracts. |
+| After changing `analyse.py` or `config.json` | Bump `ANALYSIS_VERSION` in `trainingload/analysis/report.py` | Older runs stay labelled with the version that made them. |
+| Any time | `python3 scripts/ingest.py status` | Shows extracts, master coverage per source and latest thresholds. |
 
 ## What a run contains
 
@@ -158,18 +192,22 @@ You can ask Claude: *"refresh my Garmin data and run a new analysis"*. It follow
 | `run_meta.json`, `config_used.json` | Provenance |
 | *your commentary .md* | Optional narrative |
 
-## Method (analysis v2.4: adds sleep; v2.3 the dashboard; v2.2 resting HR; v2.1 data-coverage foreword)
+## Method (analysis v3.2: combines sources, one record per session; v3.1 NP-based TSS and a fallback HRV band; v3.0 reads the canonical schema; v2.4 adds sleep; v2.3 the dashboard; v2.2 resting HR; v2.1 data-coverage foreword)
 
-- **TSS:** Garmin power TSS where available; otherwise hrTSS = hours × 100 × ((avgHR − RHR)/(LTHR − RHR))²; otherwise duration × a fallback rate (bike 50/h, run 60/h, yoga/walk 20/h). Yoga, walking and similar are capped at 30 TSS/h.
+- **TSS:** the source's power TSS where available (Garmin's, for example). Otherwise, for rides with normalised power, power TSS = hours × IF² × 100 with IF = NP ÷ FTP, using the FTP in force on the ride's date (`config.json → thresholds.ftp_history`, else the current FTP; method `np`). Otherwise hrTSS = hours × 100 × ((avgHR − RHR)/(LTHR − RHR))²; otherwise duration × a fallback rate (bike 50/h, run 60/h, yoga/walk 20/h). Yoga, walking and similar are capped at 30 TSS/h.
 - **Sleep:** Garmin's nightly summary. The dashboard compares the 7-day average score and hours with `readiness_rules` and with Garmin's sleep need, and shows the `baseline_window` average for context. Dates are the morning the night ended.
 - **Resting HR:** daily values with a 7-day rolling mean, compared with the `baseline_window` average. A sustained rise of 3+ bpm suggests detraining, fatigue, illness or poor recovery.
 - **CTL / ATL:** exponentially weighted, 42 / 7 days. TSB = yesterday's CTL − ATL.
 - **EF:** NP ÷ average HR on rides ≥ 75 min. Only comparable when the same HR sensor is used (chest strap).
-- **Thresholds:** taken from the latest profile snapshot on or before the as-of date. Override them in `config.json → thresholds`, e.g. after an FTP test, since Garmin's auto-FTP can be out of date.
+- **Computed from streams:** when a source sends power or HR samples (`SCHEMA.md → streams`), ingest calculates average power, NP (30 s rolling, 4th-power mean), mean-max power at the standard durations, and average and max HR. Gaps of up to 5 s are filled with the last value; longer gaps count as stopped. Values the source gives directly are never overwritten.
+- **HRV band:** the source's band where it gives one (Garmin's). Otherwise it's computed as the mean ± 1 SD of the 7-day averages over the previous 60 days, once at least 21 are available. A missing 7-day average is computed from at least 4 of the last 7 nights. On Garmin data the computed lower edge tracks Garmin's to about 1 ms, and the upper edge is narrower. Only the lower edge feeds the readiness verdict. `metrics.json → hrv_latest.baseline_source` says which was used.
+- **Thresholds:** each one is taken from the latest snapshot on or before the as-of date that has it, so sources can be mixed. Override them in `config.json → thresholds`, e.g. after an FTP test, since Garmin's auto-FTP can be out of date.
 
 ## The dashboard
 
 Open `Dashboard.html` (double-click it, or drag it into Chrome). All data is embedded, so nothing is fetched from the internet and it works offline.
+
+**The dashboard adapts to your sources.** A card with no data behind it is hidden, such as HRV when no source provides it, sleep, the power curve, or EF. A section with nothing left is removed from the page and the navigation, and a section with one card left shows it full width. The wording names the real source: "Garmin band" or a computed HRV band, the FTP's source, and sleep need and stages only when a source records them. The *Data & provenance* footer lists each dataset's source and how many sessions more than one source recorded. A **Source** column appears in Recent activities once you use more than one source.
 
 | Section | Inspired by | What it shows |
 |---|---|---|
@@ -194,7 +232,7 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 - **New life events** (illness, races, travel): add to `events`. They're shaded on charts.
 - **New goal:** edit `goal` and `baseline_window`. Keep `power_curve_windows` to 4 or fewer for chart legibility.
 - **Readiness thresholds:** `readiness_rules` drives the dashboard's verdict. `sleep_7d_min_score` (60) and `sleep_7d_max_shortfall_h` (1.0 h under Garmin's need) set the sleep signal, which is amber only and never forces "Recovery first" on its own. Keep it in step with the plan's "How to adjust" rules.
-- **After an FTP test:** set `thresholds.ftp_override_w` (or update it in Garmin and do a new pull).
+- **After an FTP test:** set `thresholds.ftp_override_w` (or update it in Garmin and do a new pull). To keep older rides scored against the FTP you had then, add an entry to `thresholds.ftp_history`, e.g. `[{"from": "2024-01-01", "ftp_w": 240}, {"from": "2025-03-01", "ftp_w": 265}]`.
 
 ## Troubleshooting
 
@@ -207,21 +245,28 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 | `hash mismatch` on verify/rebuild | An extract was modified. Restore it from backup (it should be read-only), or re-pull that window. |
 | Pull very slow, or many `failed_windows` | Garmin is throttling. The script paces calls and retries 400/401/429/5xx with backoff. Windows that still fail are listed in the manifest; re-pull those dates later. |
 | `401` partway through a long pull | The web app rotated its session token. The script now re-reads the token on every retry. If it persists, reload the Garmin tab and re-run. |
-| Garmin API shape changes | `ingest` validates required fields, and a clear error means the pull script needs updating. Old extracts stay valid. |
+| Garmin API shape changes | `ingest` validates required fields, and a clear error means the pull script or `trainingload/sources/garmin.py` needs updating. Old extracts stay valid. |
+| `master/ is schema 1` | The toolkit's data model was upgraded. Run `python3 scripts/ingest.py rebuild`; it re-derives the master from your extracts. |
+| `unrecognised file` on ingest | The file isn't a canonical bundle and no adapter recognised it. Check `SCHEMA.md`, or pass `--source <key>`. |
+| A ride counted twice (it shows in two sources) | They didn't overlap by 80% (e.g. one recording started much later). Check `run_meta.json → cross_source_merges`; if it's a one-off, delete the extra in the source app and re-pull. |
+| Wrong local times from TCX/GPX/Strava CSV | Those formats hold UTC only. Re-ingest with `--option tz=<Area/City>`, or ingest the FIT file instead, which carries the device's offset. |
+| `file is truncated` / `checksum does not match` warning | The FIT file is damaged. What could be read was ingested; re-export it from the device or app if you can. |
+| `unclassified activity types` warning | Add the type to the adapter's `SPORT_MAP`, then `rebuild`. Until then those activities count as `unknown` (group other). |
 
 ## Change management
 
 `CHANGELOG.md` is the record of what the toolkit can do and when that changed. Its header lists the versioned components and where each version is stamped.
 
-Every change to `scripts/`, to the meaning of a `config.json` key, or to the datasets the pipeline can pull gets an entry. Write it in the same session as the change:
+Every change to `scripts/` or `trainingload/`, to the meaning of a `config.json` key, or to the datasets the pipeline can pull gets an entry. Write it in the same session as the change:
 
 1. **Add the entry under `[Unreleased]`** while working. Use Added, Changed, Fixed, Data or Removed, and tag the component, e.g. **Added (pipeline):**.
 2. **Bump the version of each component the change touches:**
-   - **Analysis:** `ANALYSIS_VERSION` in `analyse.py`. Bump the minor version for new outputs or a method change. Bump the major version if old runs are no longer comparable. Update the "Method" heading here too.
-   - **Dashboard:** `DASHBOARD_VERSION` in `dashboard.py`. Bump the minor version for a new section or capability, and the patch version for a fix or refinement.
-   - **Pipeline:** bump `BUNDLE_SCHEMA` in `garmin.py` only if the bundle format breaks. Ingest refuses other schemas, so older extracts would need a migration. Adding a dataset key is backward-compatible: list it in the changelog, no bump needed.
+   - **Analysis:** `ANALYSIS_VERSION` in `trainingload/analysis/report.py`. Bump the minor version for new outputs or a method change. Bump the major version if old runs are no longer comparable. Update the "Method" heading here too.
+   - **Dashboard:** `DASHBOARD_VERSION` in `trainingload/dashboard/build.py`. Bump the minor version for a new section or capability, and the patch version for a fix or refinement.
+   - **Pipeline:** bump `CANONICAL_SCHEMA` / `MASTER_SCHEMA` in `trainingload/domain/schema.py` only if the canonical format breaks, and update `SCHEMA.md`. Raw formats are versioned by their adapter (`RAW_SCHEMA` in `trainingload/sources/garmin.py`). Because extracts are stored raw and `rebuild` re-runs the adapters, a schema change needs only a rebuild, never a migration of extracts. Adding an optional field or dataset is backward-compatible: list it in the changelog, no bump needed.
 3. **Release:** move the `[Unreleased]` items under a dated heading (`## YYYY-MM-DD`) and a `### <Component> <version> · <title>` line.
-4. **Keep the rest of the docs in step:** update this runbook (foreword, layout, method, dashboard, endpoints) wherever the change shows up.
+4. **Check before committing:** `python3 tools/check_architecture.py` and `python3 -m unittest discover -s tests -t .` must pass (CI runs both). If you meant to change outputs, `tests/test_golden.py` will fail: regenerate it with `UPDATE_GOLDEN=1 python3 -m unittest tests.test_golden`, review the diff of `tests/golden/`, and bump the version. Follow the conformance checklist in `docs/ARCHITECTURE.md`. For a refactor that should not change results, rebuild and re-run an analysis on a scratch copy, then compare the run files byte for byte with the previous code's output.
+5. **Keep the rest of the docs in step:** update this runbook (foreword, layout, method, dashboard, endpoints) wherever the change shows up.
 
 Analysis runs and plans already record their versions (`run_meta.json`, folder dates). **Your own data changes** (new extracts, backfills) are recorded in `manifest.json` and, if you like, `LOCAL_NOTES.md`, not in the public changelog.
 

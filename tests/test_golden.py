@@ -1,0 +1,89 @@
+"""Golden output: a fixed synthetic history run through compute -> report -> dashboard, compared file by file
+with tests/golden/. Guards the formats the dashboard and plan builder read, and every number in them.
+
+A change here is either a bug or an intended output change. For an intended one, regenerate and review the diff:
+  UPDATE_GOLDEN=1 python3 -m unittest tests.test_golden
+then bump ANALYSIS_VERSION / DASHBOARD_VERSION and add a CHANGELOG entry (RUNBOOK -> Change management).
+Charts are not compared: PNG bytes vary with the matplotlib version.
+"""
+import json, os, re, shutil, tempfile, unittest
+from datetime import date, timedelta
+
+from tests.helpers import CONFIG, activity, bundle
+from trainingload.analysis import compute, report
+from trainingload.dashboard import build as dashboard
+from trainingload.platform import config, files
+from trainingload.platform.paths import Paths
+from trainingload.store import master
+
+GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'golden')
+AS_OF = date(2026, 3, 31)
+VOLATILE = ('generated', 'code_sha', 'analysis_version', 'dashboard_version')   # change with every release
+
+
+def history():
+    """90 days: rides with power and HR, runs with HR only, yoga, one ride in two sources; HRV, RHR, sleep."""
+    d0, acts = date(2026, 1, 1), []
+    for i in range(90):
+        day = d0 + timedelta(days=i)
+        if i % 3 == 0:
+            acts.append(activity(f'garmin:{i}', f'{day} 07:00:00', hours=1.5 + (i % 7) / 10, np_w=180 + i % 40,
+                                 avg_hr=135 + i % 15, avg_power_w=170 + i % 30, distance_m=40000 + i * 100,
+                                 mean_max_power={'5': 700 + i, '60': 400 + i % 50, '300': 300 + i % 30,
+                                                 '1200': 250 + i % 20, '3600': 230 + i % 15}))
+        elif i % 3 == 1:
+            acts.append(activity(f'garmin:{i}', f'{day} 18:00:00', sport='run', hours=0.75, avg_hr=150, distance_m=9000))
+        elif i % 9 == 2:
+            acts.append(activity(f'garmin:{i}', f'{day} 20:00:00', sport='yoga', hours=1.0))
+    daily = lambda f: [dict(date=str(d0 + timedelta(days=i)), **f(i)) for i in range(90)]
+    b = bundle(acts, thresholds={'ftp_w': 250, 'lthr': 170, 'resting_hr': 45, 'ftp_date': '2026-02-01'},
+               hrv=daily(lambda i: {'last_night_avg': 50 + i % 9}),
+               rhr=daily(lambda i: {'resting_hr': 44 + i % 4}),
+               sleep=daily(lambda i: {'sleep_score': 70 + i % 20, 'total_min': 400 + i % 60, 'deep_min': 80,
+                                      'light_min': 220, 'rem_min': 90, 'awake_min': 20, 'need_min': 480,
+                                      'quality': 'GOOD', 'bedtime': '23:00', 'wake_time': '07:00'}))
+    m, _ = master.merge(master.Master(), b, 'e1')
+    strava = bundle([activity('strava:1', '2026-01-01 07:02:00', hours=1.6, np_w=185, avg_hr=136)], source='strava')
+    m, _ = master.merge(m, strava, 'e2')
+    return m
+
+
+class Golden(unittest.TestCase):
+    maxDiff = None
+
+    def test_outputs_match_golden(self):
+        cfg = {**config.DEFAULTS, **CONFIG, 'source_priority': ['garmin', 'strava'],
+               'markers': [{'name': 'Start', 'date': '2026-01-01'}],
+               'readiness_rules': {'hrv_7d_min_ms': 40, 'rhr_7d_max_bpm': 55, 'rhr_single_day_max_bpm': 60,
+                                   'sleep_7d_min_score': 60, 'sleep_7d_max_shortfall_h': 1.5, 'tsb_min': -30}}
+        cfg['baseline_window'] = {'name': 'Base', 'start': '2026-01-15', 'end': '2026-02-15'}
+        root = tempfile.mkdtemp()
+        try:
+            paths = Paths(root)
+            res = compute.analyse(history(), cfg, AS_OF)
+            out = report.new_run_folder(paths.runs, AS_OF, 'analysis')
+            report.write_data(res, out)
+            report.write_summary(res, cfg, out)
+            report.write_provenance(res, cfg, out, dict(config_sha256='-', master_activities_sha256='-' * 12,
+                                                         extracts_in_master=['e1', 'e2']))
+            files.write_json(os.path.join(out, 'config_used.json'), cfg)
+            page = dashboard.build(paths, out)
+            payload = json.loads(re.search(r'const DATA = (\{.*?\});\n', files.read_text(page)).group(1).replace('<\\/', '</'))
+            for k in VOLATILE:
+                payload.pop(k, None)
+            produced = {f: files.read_text(os.path.join(out, f)) for f in sorted(os.listdir(out))
+                        if f.endswith(('.csv', '.json', '.md')) and f not in ('run_meta.json', 'config_used.json')}
+            produced['summary.md'] = produced['summary.md'].replace(f'v{report.ANALYSIS_VERSION}', 'v<version>')
+            produced['dashboard_data.json'] = json.dumps(payload, indent=1, sort_keys=True) + '\n'
+            if os.environ.get('UPDATE_GOLDEN'):
+                shutil.rmtree(GOLDEN, ignore_errors=True)
+                os.makedirs(GOLDEN)
+                for f, text in produced.items():
+                    with open(os.path.join(GOLDEN, f), 'w') as fh:
+                        fh.write(text)
+            expected = {f: files.read_text(os.path.join(GOLDEN, f)) for f in sorted(os.listdir(GOLDEN))}
+            self.assertEqual(sorted(produced), sorted(expected), 'a file was added or removed')
+            for f in expected:
+                self.assertEqual(produced[f], expected[f], f'{f} differs from tests/golden/{f}')
+        finally:
+            shutil.rmtree(root)

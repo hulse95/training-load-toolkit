@@ -1,0 +1,113 @@
+"""Training metrics computed by the toolkit itself, so every source is analysed the same way.
+
+Per activity, at ingest (independent of thresholds), from optional 1 Hz-ish streams in a canonical bundle:
+  normalised power, average power, best mean-max power per duration, average HR.
+(TSS and the fitness model live in trainingload.domain.load.)
+Daily:
+  HRV 7-day average and a personal baseline band, for sources that don't supply one.
+"""
+import statistics
+from datetime import timedelta
+
+# durations (s) for mean-max power; matches the set Garmin reports, so sources are comparable
+MMP_DURATIONS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200, 18000)
+MAX_FILL_GAP_S = 5   # gaps up to this are smart-recording gaps (hold the last value); longer = stopped, skipped
+
+
+# ---------------------------------------------------------------- streams
+def resample_1hz(values, time=None):
+    """Stream -> list at 1 Hz. time: seconds from start (any spacing). Without time, values are taken as 1 Hz.
+    Gaps <= MAX_FILL_GAP_S hold the previous value; longer gaps (pauses) are dropped, not filled with zeros."""
+    if time is None:
+        return [float(v) if v is not None else 0.0 for v in values]
+    out, prev_t, prev_v = [], None, None
+    for t, v in zip(time, values):
+        v = float(v) if v is not None else 0.0
+        if prev_t is not None:
+            gap = int(round(t - prev_t))
+            if 1 < gap <= MAX_FILL_GAP_S:
+                out.extend([prev_v] * (gap - 1))
+        out.append(v)
+        prev_t, prev_v = t, v
+    return out
+
+
+def normalized_power(w):
+    """Coggan NP: 30 s rolling mean, 4th power, mean, 4th root. None if under 30 s of data."""
+    if len(w) < 30:
+        return None
+    s = sum(w[:30])
+    acc, n = (s / 30) ** 4, 1
+    for i in range(30, len(w)):
+        s += w[i] - w[i - 30]
+        acc += (s / 30) ** 4
+        n += 1
+    return (acc / n) ** 0.25
+
+
+def mean_max(w, durations=MMP_DURATIONS):
+    """{"<seconds>": best average watts over any window of that length}, for durations the ride covers."""
+    pre = [0.0]
+    for v in w:
+        pre.append(pre[-1] + v)
+    out = {}
+    for d in durations:
+        if d > len(w):
+            break
+        out[str(d)] = round(max(pre[i + d] - pre[i] for i in range(len(w) - d + 1)) / d, 1)
+    return out
+
+
+def derive_activity(a):
+    """Fill power/HR summary fields from a.streams where the source didn't give them; drop the streams.
+    Values the source supplied are kept as they are."""
+    st = a.pop('streams', None)
+    if not st:
+        return a
+
+    def fill(k, v):   # a field that is absent, None or empty counts as missing
+        if v not in (None, {}) and a.get(k) in (None, '', {}):
+            a[k] = v
+    t = st.get('time')
+    if st.get('watts'):
+        w = resample_1hz(st['watts'], t)
+        if w:
+            fill('avg_power_w', round(statistics.mean(w), 1))
+            np_ = normalized_power(w)
+            fill('np_w', round(np_, 1) if np_ else None)
+            fill('mean_max_power', mean_max(w))
+    hr = [v for v in (st.get('heartrate') or []) if v]
+    if hr:
+        fill('avg_hr', round(statistics.mean(hr), 1))
+        fill('max_hr', max(hr))
+    return a
+
+
+# ---------------------------------------------------------------- HRV
+HRV_BASELINE_DAYS = 60   # look-back for the computed band
+HRV_BASELINE_MIN = 21    # nights needed before a band is shown
+HRV_WEEK_MIN = 4         # nights needed for a 7-day average
+
+
+def hrv_fill(rows):
+    """rows: [(date, last_night, weekly_avg|None, low|None, high|None)] sorted by date.
+    Fills a missing 7-day average (mean of the last 7 nights, >= 4 nights), and a missing band:
+    mean +/- 1 SD of the 7-day averages over the previous 60 days (>= 21 of them).
+    Returns (rows, n_weekly_computed, n_band_computed)."""
+    nightly = {d: v for d, v, *_ in rows if v is not None}
+    weekly, out, nw, nb = {}, [], 0, 0
+    for d, v, wk, lo, hi in rows:
+        if wk is None:
+            last7 = [nightly[d - timedelta(days=i)] for i in range(7) if d - timedelta(days=i) in nightly]
+            if len(last7) >= HRV_WEEK_MIN:
+                wk, nw = round(statistics.mean(last7), 1), nw + 1
+        if wk is not None:
+            weekly[d] = wk
+        if lo is None or hi is None:
+            prior = [weekly[d - timedelta(days=i)] for i in range(1, HRV_BASELINE_DAYS + 1)
+                     if d - timedelta(days=i) in weekly]
+            if len(prior) >= HRV_BASELINE_MIN:
+                m, sd = statistics.mean(prior), statistics.stdev(prior)
+                lo, hi, nb = round(m - sd, 1), round(m + sd, 1), nb + 1
+        out.append((d, v, wk, lo, hi))
+    return out, nw, nb

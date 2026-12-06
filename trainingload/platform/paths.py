@@ -1,0 +1,46 @@
+"""The folder layout, in one place. Everything that reads or writes the user's folders gets a Paths.
+
+Pass a Paths built on another root (Paths('/tmp/x')) to run the toolkit against a different tree; tests do this.
+Only trainingload.store may use the raw-data attributes (raw, extracts, master, manifest), and only
+trainingload.platform.config may use config_file: tools/check_architecture.py enforces both.
+"""
+import os
+from dataclasses import dataclass
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+@dataclass(frozen=True)
+class Paths:
+    root: str = REPO_ROOT
+
+    # ---- raw data: owned by trainingload.store
+    @property
+    def raw(self): return os.path.join(self.root, '01_Raw fitness files')
+
+    @property
+    def extracts(self): return os.path.join(self.raw, 'extracts')
+
+    @property
+    def master(self): return os.path.join(self.raw, 'master')
+
+    @property
+    def manifest(self): return os.path.join(self.raw, 'manifest.json')
+
+    # ---- outputs
+    @property
+    def runs(self): return os.path.join(self.root, '02_Fitness analysis')
+
+    @property
+    def plans(self): return os.path.join(self.root, '03_Training plan')
+
+    @property
+    def dashboard_copy(self): return os.path.join(self.root, 'Dashboard.html')
+
+    # ---- configuration: owned by trainingload.platform.config
+    @property
+    def config_file(self): return os.path.join(self.root, 'scripts', 'config.json')
+
+
+def default():
+    return Paths(os.environ.get('TRAININGLOAD_ROOT') or REPO_ROOT)

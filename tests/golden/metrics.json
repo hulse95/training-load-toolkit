@@ -1,0 +1,175 @@
+{
+ "as_of": "2026-03-31",
+ "thresholds": {
+  "ftp_w": 250,
+  "lthr": 170,
+  "resting_hr": 45,
+  "source_extract": "e1",
+  "sources": {
+   "ftp_w": "garmin",
+   "lthr": "config",
+   "resting_hr": "config"
+  }
+ },
+ "now": {
+  "ctl": 50.0,
+  "atl": 48.9,
+  "tsb": -5.2
+ },
+ "markers": {
+  "Start": 1.8
+ },
+ "baseline": {
+  "name": "Base",
+  "avg_ctl": 29.2,
+  "ctl_at_end": 39.1,
+  "weekly_hours": 6.5,
+  "weekly_bike_hours": 4.2,
+  "weekly_tss": 410,
+  "ef_median": 1.43
+ },
+ "last_28d": {
+  "hours": 25.6,
+  "tss": 1578,
+  "sessions": 21,
+  "ef_rides": [
+   [
+    "2026-03-05",
+    1.47
+   ],
+   [
+    "2026-03-08",
+    1.46
+   ],
+   [
+    "2026-03-11",
+    1.45
+   ],
+   [
+    "2026-03-14",
+    1.44
+   ],
+   [
+    "2026-03-17",
+    1.59
+   ],
+   [
+    "2026-03-20",
+    1.58
+   ],
+   [
+    "2026-03-23",
+    1.28
+   ],
+   [
+    "2026-03-26",
+    1.28
+   ],
+   [
+    "2026-03-29",
+    1.27
+   ]
+  ]
+ },
+ "hrv_latest": {
+  "date": "2026-03-31",
+  "weekly_avg": 55.0,
+  "baseline": [
+   53.4,
+   54.6
+  ],
+  "source": "garmin",
+  "baseline_source": "computed"
+ },
+ "hrv_computed": {
+  "weekly_avg_days": 87,
+  "band_days": 66
+ },
+ "rhr": {
+  "last_7d_avg": 45.4,
+  "baseline_avg": 45.5,
+  "last_365d_avg": 45.5,
+  "latest": [
+   "2026-03-31",
+   45.0
+  ]
+ },
+ "sleep": {
+  "last_7d_hours": 7.1,
+  "last_7d_score": 76.0,
+  "nights_7d": 7,
+  "baseline_hours": 7.16,
+  "baseline_score": 79.5,
+  "need_hours": 8.0,
+  "latest": {
+   "date": "2026-03-31",
+   "sleep_score": "79",
+   "quality": "GOOD",
+   "total_min": "429",
+   "deep_min": "80",
+   "light_min": "220",
+   "rem_min": "90",
+   "awake_min": "20",
+   "need_min": "480",
+   "bedtime": "23:00",
+   "wake_time": "07:00",
+   "avg_hr": "",
+   "respiration": "",
+   "body_battery_change": ""
+  }
+ },
+ "goal": {
+  "name": "Goal",
+  "ctl": 80
+ },
+ "gap_to_goal_ctl": 30.0,
+ "power_curve": {
+  "All-time": {
+   "5s": 787,
+   "1min": 448,
+   "5min": 327,
+   "20min": 269,
+   "60min": 242
+  },
+  "Last 28 days": {
+   "5s": 787,
+   "1min": 437,
+   "5min": 327,
+   "20min": 268,
+   "60min": 242
+  }
+ },
+ "yearly_peak_ctl": {
+  "2026": [
+   51.2,
+   "2026-03-30"
+  ]
+ },
+ "last_session": "2026-03-30",
+ "longest_gap_days": [
+  1,
+  "2026-03-27",
+  "2026-03-29"
+ ],
+ "sources": {
+  "activities": {
+   "garmin": 70
+  },
+  "cross_source_duplicates_merged": 1,
+  "hrv": {
+   "garmin": 90
+  },
+  "rhr": {
+   "garmin": 90
+  },
+  "sleep": {
+   "garmin": 90
+  }
+ },
+ "tss_method_counts": {
+  "power": 0,
+  "np": 30,
+  "hr": 30,
+  "est": 10
+ }
+}
