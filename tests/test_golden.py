@@ -10,7 +10,7 @@ import json, os, re, shutil, tempfile, unittest
 from datetime import date, timedelta
 
 from tests.helpers import CONFIG, activity, bundle
-from trainingload.analysis import compute, report
+from trainingload.analysis import charts, compute, report
 from trainingload.dashboard import build as dashboard
 from trainingload.platform import config, files
 from trainingload.platform.paths import Paths
@@ -48,15 +48,35 @@ def history():
     return m
 
 
+def golden_cfg():
+    cfg = {**config.DEFAULTS, **CONFIG, 'source_priority': ['garmin', 'strava'],
+           'markers': [{'name': 'Start', 'date': '2026-01-01'}],
+           'readiness_rules': {'hrv_7d_min_ms': 40, 'rhr_7d_max_bpm': 55, 'rhr_single_day_max_bpm': 60,
+                               'sleep_7d_min_score': 60, 'sleep_7d_max_shortfall_h': 1.5, 'tsb_min': -30}}
+    cfg['baseline_window'] = {'name': 'Base', 'start': '2026-01-15', 'end': '2026-02-15'}
+    return cfg
+
+
 class Golden(unittest.TestCase):
     maxDiff = None
 
+    def test_charts_draw(self):
+        """Every chart renders with the installed matplotlib (CI runs the oldest supported and the newest).
+        The images aren't compared; this catches API changes between matplotlib versions."""
+        cfg = dict(golden_cfg(), events=[{'name': 'Block', 'kind': 'block', 'start': '2026-02-01', 'end': '2026-02-14'}])
+        res = compute.analyse(history(), cfg, AS_OF)
+        out = tempfile.mkdtemp()
+        try:
+            charts.draw(res, cfg, out)
+            pngs = sorted(f for f in os.listdir(out) if f.endswith('.png'))
+            self.assertGreaterEqual(len(pngs), 5, pngs)
+            for f in pngs:
+                self.assertTrue(files.read_bytes(os.path.join(out, f)).startswith(b'\x89PNG'), f)
+        finally:
+            shutil.rmtree(out)
+
     def test_outputs_match_golden(self):
-        cfg = {**config.DEFAULTS, **CONFIG, 'source_priority': ['garmin', 'strava'],
-               'markers': [{'name': 'Start', 'date': '2026-01-01'}],
-               'readiness_rules': {'hrv_7d_min_ms': 40, 'rhr_7d_max_bpm': 55, 'rhr_single_day_max_bpm': 60,
-                                   'sleep_7d_min_score': 60, 'sleep_7d_max_shortfall_h': 1.5, 'tsb_min': -30}}
-        cfg['baseline_window'] = {'name': 'Base', 'start': '2026-01-15', 'end': '2026-02-15'}
+        cfg = golden_cfg()
         root = tempfile.mkdtemp()
         try:
             paths = Paths(root)

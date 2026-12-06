@@ -20,6 +20,8 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 ## [Unreleased]
 
 - **Changed (all):** the minimum Python is now 3.11, the oldest version still getting security fixes (3.9 and 3.10 are end of life). CI tests 3.11 and 3.15. No code changes were needed.
+- **Changed (all):** `requirements.txt` asks for matplotlib 3.6 or later, the first release that supports Python 3.11. CI uses `actions/checkout` v7.0.1, still pinned by commit, and Dependabot opens a monthly pull request when a CI action has a new release.
+- **Added (tests):** a test that draws every chart. CI runs it on Python 3.11 with matplotlib 3.6, the oldest supported, and on Python 3.15 with the newest.
 
 ---
 
