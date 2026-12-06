@@ -13,12 +13,17 @@ jobs:
     strategy:
       fail-fast: false            # report every version, not just the first failure
       matrix:
-        python: ['3.11', '3.15']  # the oldest Python still getting security fixes, and the newest
+        include:   # the oldest supported Python with the oldest supported matplotlib, and the newest of both
+          - python: '3.11'
+            pins: "'matplotlib==3.6.*' 'numpy<2'"   # matplotlib 3.6 was built against NumPy 1
+          - python: '3.15'
+            pins: ''
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt ${{ matrix.pins }}
+      - run: pip list | grep -iE '^(matplotlib|numpy) '
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
       - name: Tests

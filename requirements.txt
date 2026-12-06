@@ -1,1 +1,1 @@
-matplotlib>=3.5
+matplotlib>=3.6   # the first release with Python 3.11 support

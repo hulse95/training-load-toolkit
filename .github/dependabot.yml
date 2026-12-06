@@ -1,0 +1,10 @@
+# Opens a pull request when a GitHub Action used by CI has a new release, keeping the commit pin current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
