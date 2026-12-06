@@ -8,12 +8,12 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # the official Python image: runner images drop end-of-life versions (3.9 is the oldest this toolkit supports)
+    # the official Python image: runner images drop end-of-life versions so the oldest supported version stays testable
     container: python:${{ matrix.python }}-slim
     strategy:
       fail-fast: false            # report every version, not just the first failure
       matrix:
-        python: ['3.9', '3.13']   # the oldest supported and a current one
+        python: ['3.11', '3.15']  # the oldest Python still getting security fixes, and the newest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
