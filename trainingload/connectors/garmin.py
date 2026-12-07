@@ -48,14 +48,18 @@ def pull(ctx):
     host.open_url(URL)
     host.say(f'Garmin Connect pull: {what}.')
     host.say('  1. In the Garmin Connect tab that just opened, make sure you are signed in.')
-    host.say('  2. Open the browser console: Cmd-Opt-J (Mac) or Ctrl-Shift-J (Windows/Linux).')
+    host.say('  2. Open the browser console:')
+    host.say('       Chrome, Edge, Brave: Cmd-Opt-J (Mac) or Ctrl-Shift-J (Windows/Linux)')
+    host.say('       Firefox: Cmd-Opt-K (Mac) or Ctrl-Shift-K (Windows/Linux)')
+    host.say('       Safari: turn on Settings > Advanced > "Show features for web developers" once, then Cmd-Opt-C')
     if copied:
         host.say('  3. Paste the script (it is on your clipboard) and press Enter. If the browser asks, type')
         host.say('     "allow pasting" first, then paste again.')
     else:
         host.say('  3. Run `tl pull garmin --print-script`, paste its output into the console and press Enter')
         host.say('     (an agent runs it in the signed-in tab instead).')
-    host.say(f'Waiting for garmin_bundle_*.json in {folder} (Ctrl-C to stop)...')
+    host.say(f'Waiting for garmin_bundle_*.json in {folder} (Ctrl-C to stop). If your browser asks where to save')
+    host.say('downloads, save it there.')
     started = time.time()
     path = host.wait_for_file(folder, 'garmin_bundle_*.json', after=started - 5,
                               timeout=float(ctx.settings.get('timeout_min') or 15) * 60)

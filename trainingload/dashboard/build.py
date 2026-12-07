@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import config, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.10.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.11.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -165,7 +165,7 @@ def build(paths, run_dir):
         # per sport (Analysis 3.8+); older runs: cycling only
         ef_info=m.get('ef') or {'bike': {'unit': 'W per bpm', 'baseline_median': m['baseline']['ef_median']}},
         sports=m.get('sports') or [{'group': 'bike', 'hours': None, 'share': 1}],
-        recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent'][:20]],
+        recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent']],   # the last 90 days; the table shows 20 until asked
         plan=plan, plan_info=plan_info,
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,

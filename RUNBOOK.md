@@ -107,7 +107,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 
 ## First-time setup
 
-1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum) with `pip install -r requirements.txt` (matplotlib), Chrome (or any browser with a DevTools console), and a Garmin Connect account with a recent watch.
+1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum) with `pip install -r requirements.txt` (matplotlib), a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and a Garmin Connect account with a recent watch.
 2. **Config:** `cp scripts/config.example.json scripts/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and any `events`.
 3. **First pull and analysis:** `python3 scripts/tl.py refresh` (see the routine refresh below). With no master yet, it requests your full history, which can take a few minutes. It then analyses and opens `Dashboard.html`.
 4. **A plan (optional):** see step 6 of the routine refresh. Without a plan, the dashboard hides the plan projection and plan tiles.
@@ -121,7 +121,7 @@ tl refresh          # or: python3 scripts/tl.py refresh
 That's the whole routine. It runs each connector in `config.json → connectors.refresh` (default: the inbox, then Garmin), ingests what they bring, analyses, and opens the dashboard:
 
 - **Inbox:** every file in `01_Raw fitness files/inbox/` is ingested and removed; a file that fails stays there with the reason shown.
-- **Garmin:** `tl` copies the pull script, filled in with the dates to request, to your clipboard and opens Garmin Connect. Paste it into the browser console (Cmd-Opt-J) and press Enter. `tl` waits for the download (up to 15 minutes), then ingests it and deletes the download.
+- **Garmin:** `tl` copies the pull script, filled in with the dates to request, to your clipboard and opens Garmin Connect. Paste it into the browser console and press Enter: Cmd-Opt-J / Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K / Ctrl-Shift-K in Firefox, Cmd-Opt-C in Safari (turn on Settings → Advanced → "Show features for web developers" first). `tl` waits for the download (up to 15 minutes), then ingests it and deletes the download.
 - **Analysis** runs if anything new arrived, or if today hasn't been analysed yet. Then it prints the readiness verdict and today's numbers.
 
 If one connector fails, the others still run and the analysis still happens; `tl` reports the failure at the end. Add `--no-open` to keep it off your screen (no dashboard, browser tab or clipboard; for agents and scripts), `--json` for one machine-readable result, or `--source garmin` to run one connector. `tl status` shows how fresh each source is and suggests a refresh when one is 3+ days old. Its **Health** section lists anything that needs attention, each with the fix: a failed, partial or skipped pull, an incomplete extract, an analysis that doesn't include the latest data (`!`, warnings), and data-quality notes such as activities deleted at the source, flat-rate TSS or back-filled thresholds (`-`, information). `tl status --json → health` has the same list.
@@ -141,7 +141,7 @@ These are what `tl refresh` does for Garmin, for debugging or when you can't use
 
 2. **Pull from Garmin Connect**
    - Sign in at https://connect.garmin.com in Chrome.
-   - Run the pull script in that tab: `tl pull garmin --print-script` prints it with `__SINCE__`, `__HRV_SINCE__`, `__RHR_SINCE__` and `__SLEEP_SINCE__` filled in (the source is `trainingload/connectors/garmin_pull.js`). Claude does this with Claude in Chrome. Otherwise, paste it into the DevTools console (Cmd-Opt-J).
+   - Run the pull script in that tab: `tl pull garmin --print-script` prints it with `__SINCE__`, `__HRV_SINCE__`, `__RHR_SINCE__` and `__SLEEP_SINCE__` filled in (the source is `trainingload/connectors/garmin_pull.js`). Claude does this with Claude in Chrome. Otherwise, paste it into the browser console (see above for each browser's shortcut).
    - It starts in the background and returns at once. Check `window.__garminPull` until `status` is `done`; an incremental pull takes about 10 seconds.
    - It saves **one** file: `~/Downloads/garmin_bundle_<timestamp>.json`. It's one file on purpose, because Chrome blocks a second automatic download.
    - If a step fails, whatever was collected is still saved as `…_PARTIAL.json`. Ingest accepts it with a warning and the manifest marks it `partial`; re-pull to complete.
@@ -265,7 +265,7 @@ Open `Dashboard.html` (double-click it, or drag it into Chrome). All data is emb
 | **HRV / resting HR** | Whoop / Garmin Health | Nightly values, 7-day trend, Garmin baseline band, baseline-window average |
 | **Sleep** | Whoop Sleep / Garmin | Nightly stacked stages (deep, REM, light, awake) against sleep need; sleep score with 7-day average and baseline; a table of the last 30 nights with bedtime and wake time |
 | **Power curve / EF** | WKO / TrainingPeaks | Best power by window; output per heartbeat on steady sessions (cycling: watts; running: speed). Switch sports above each chart |
-| **Recent activities** | Any training log | Last 90 days with distance, pace (runs, swims) or speed (rides) from time in motion, elevation and the TSS method; each source links to the activity on Garmin Connect or Strava |
+| **Recent activities** | Any training log | Last 90 days with distance, pace (runs, swims) or speed (rides) from time in motion, elevation and the TSS method; each source links to the activity on Garmin Connect or Strava. Click a header to sort; click a week in Weekly volume to list only that week |
 
 The header (title, range buttons, theme) stays locked at the top while you scroll. The left sidebar jumps to each section and highlights where you are. ☰ collapses it to an icon rail, and the choice is remembered. On narrow screens it slides in as a drawer. Section links are shareable anchors, e.g. `Dashboard.html#sec-recovery`.
 
@@ -290,6 +290,7 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 | `Not signed in to Garmin Connect` | Sign in at connect.garmin.com, then rerun the pull in that tab. |
 | 404 from `/gc-api/…` | You're on the SSO page, not the app. Open `connect.garmin.com/modern/activities` first. |
 | `Bundle rejected … truncated download?` | The download was interrupted. Re-run the pull. |
+| `No Garmin bundle arrived` though the console says `downloaded` | The browser saved it somewhere else, or is waiting for you to pick a folder ("Ask where to save each file"). Save or move it into `~/Downloads` (or set `connectors.garmin.downloads`), then re-run the pull. |
 | `Already ingested as extract …` | That exact file is already in the manifest. Nothing to do. |
 | `hash mismatch` on verify/rebuild | An extract was modified. Restore it from backup (it should be read-only), or re-pull that window. |
 | Pull very slow, or many `failed_windows` | Garmin is throttling. The script paces calls and retries 400/401/429/5xx with backoff. Windows that still fail are listed in the manifest; re-pull those dates later. |

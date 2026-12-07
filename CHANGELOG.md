@@ -19,6 +19,17 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.11.0 · browsers, motion and print
+- **Fixed (dashboard):** the light/dark theme choice is remembered in the browser, like units and the nav. It's applied before the page draws, so there's no flash. Picking the theme your system already uses goes back to following the system.
+- **Changed (dashboard):** the menu and theme buttons use drawn icons instead of the ☰ and ◐ characters, so they look the same in every browser and on every OS.
+- **Added (dashboard):** respects the system "reduce motion" setting: no animated nav or smooth scrolling.
+- **Added (dashboard):** a print / save-as-PDF layout: no nav or controls, light colours, data tables expanded, charts scaled to the page and cards not split across pages.
+- **Added (dashboard):** click a legend key to highlight that series and fade the rest; click it again or press Esc to clear, hover to preview. Works on weekly volume (each sport and planned), sleep stages, fitness & form and the power-duration curve. The tooltip fades the other rows too, and the highlight stays when you change the range, zoom or theme.
+- **Added (dashboard):** click a week in Weekly volume to select it: the bar is marked and Recent activities lists only that week's sessions. Clear it with the chip above the table, the "clear" link under the chart, or by clicking the week again.
+- **Added (dashboard):** Recent activities sorts by any column: click a header, and click again to reverse. Pace / speed sorts fastest first. The table holds the last 90 days (it was cut to 20 before, despite the "last 90 days" label) and shows the newest 20 until you click "Show all".
+- **Added (dashboard):** the key-number tiles show the change over 7 days for CTL, ATL and TSB, and the change in hours against the 28 days before for "Last 28 days". A rise in CTL is green and a fall red; the others are neutral.
+- **Changed (Garmin pull):** the instructions give the console shortcut for Chrome/Edge, Firefox and Safari, and say what to do if the browser asks where to save the download. README and RUNBOOK updated to match.
+
 ---
 
 ## 2026-12-07 · v0.5 (pre-release)

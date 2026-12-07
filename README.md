@@ -42,7 +42,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 ## Requirements
 
 - Python 3.11 or newer (3.15 recommended) and matplotlib: `python3 -m pip install -r requirements.txt`
-- For Garmin pulls: Chrome, or any browser with a DevTools console, and your Garmin Connect account
+- For Garmin pulls: a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and your Garmin Connect account
 - Tested on macOS and Linux (CI). Nothing else to set up: no database, server or sign-up
 
 ## Your first hour (Garmin)
@@ -70,7 +70,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    ```bash
    tl refresh
    ```
-   It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console (Cmd-Opt-J on a Mac, Ctrl-Shift-J elsewhere), paste and press Enter; Chrome may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
+   It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console, paste and press Enter. The console is Cmd-Opt-J (Mac) or Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K or Ctrl-Shift-K in Firefox, and Cmd-Opt-C in Safari once Settings → Advanced → "Show features for web developers" is on. The browser may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
 4. **Look around.** `Dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers.
 5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`.
 
