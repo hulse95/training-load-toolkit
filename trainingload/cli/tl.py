@@ -327,6 +327,12 @@ def health(p, src, latest):
             if n and b / n >= BACKFILL_SHARE_NOTE:
                 add('info', 'analysis', f'{b} of {n} sessions scored with {label} use a back-filled value (none known '
                     'for their date)', 'add dated test results to config.json -> thresholds.history')
+        n_runs = (m.get('thresholds') or {}).get('runs_on_general_lthr') or 0
+        if n_runs:
+            add('info', 'analysis', f"{n_runs} run{'s' if n_runs > 1 else ''} scored from heart rate with your general "
+                '(cycling) LTHR; a running threshold (LTHR, pace or running FTP) scores runs more accurately',
+                'set thresholds.run_lthr or run_threshold_pace in config.json, or pull again from Garmin (tl refresh) '
+                'if your watch knows them')
     return out
 
 

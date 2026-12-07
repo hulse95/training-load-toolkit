@@ -9,7 +9,7 @@ TSB_ZONES = [(25, 'Transition', 'Very fresh: fitness is fading. Fine after a bre
              (-30, 'Productive', 'Building fitness. Typical training load.'),
              (-999, 'Overreaching risk', 'High fatigue. Plan rule: swap the hard session.')]
 VERDICTS = {'good': ('Green light', 'Do the planned session as written.'),
-            'warning': ('Train, cap intensity', 'Ride as planned but keep quality at sweet spot or below, and keep an eye on recovery.'),
+            'warning': ('Train, cap intensity', 'Train as planned but keep quality at tempo or sweet spot, below threshold, and keep an eye on recovery.'),
             'serious': ('Recovery first', 'Swap any hard session for Z1–Z2 or rest today.')}
 SOURCE_NAMES = {'garmin': 'Garmin', 'strava': 'Strava', 'config': 'config.json', 'computed': 'computed', 'file': 'activity files'}
 
@@ -39,7 +39,7 @@ def assess(m, cfg, rhr):
                 if lo is not None and hi is not None else 'No baseline band yet (needs 3 weeks of nights)')
         if v < rules.get('hrv_7d_min_ms', 0):
             sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('warning', 'Below plan threshold',
-                        f"< {rules['hrv_7d_min_ms']} ms: keep hard sessions at sweet spot or below. {band}.")))
+                        f"< {rules['hrv_7d_min_ms']} ms: keep hard sessions below threshold (tempo or sweet spot). {band}.")))
         elif lo and v < lo:
             sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('warning', 'Below baseline', band)))
         else:

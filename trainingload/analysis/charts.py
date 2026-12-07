@@ -3,6 +3,13 @@ import os, statistics
 from datetime import date, timedelta
 
 from trainingload.analysis.compute import DUR, LBL, d
+from trainingload.domain.schema import GROUPS
+
+GROUP_LABELS = {'bike': 'Cycling', 'run': 'Running', 'swim': 'Swimming', 'low': 'Light activity', 'other': 'Other'}
+EF_TEXT = {   # sport group -> (points label, y-axis label, title)
+    'bike': ('Steady rides ≥75 min', 'EF (NP ÷ avg HR)', 'Aerobic efficiency: watts per heartbeat'),
+    'run': ('Steady flat runs ≥30 min', 'EF (m/min ÷ avg HR)', 'Running efficiency: metres per minute per heartbeat'),
+}
 
 
 def draw(res, cfg, ch_dir):
@@ -60,59 +67,68 @@ def draw(res, cfg, ch_dir):
     pmc_chart(cs, 'pmc_recent.png', f'Performance Management Chart: {cs:%b %Y} to {AS_OF:%d %b %Y}', True)
     pmc_chart(date(AS_OF.year - 7, 1, 1), 'pmc_long_term.png', 'Performance Management Chart: long term', False)
 
-    # weekly hours
+    # weekly hours, stacked by sport group (groups with no hours in the range are left out)
     wk0 = cs - timedelta(days=cs.weekday())
     allw, w = [], wk0
     while w <= AS_OF:
         allw.append(w); w += timedelta(days=7)
-    bike = [weekly[w]['bike_h'] if w in weekly else 0 for w in allw]
-    oth = [(weekly[w]['hours'] - weekly[w]['bike_h']) if w in weekly else 0 for w in allw]
     fig, ax = plt.subplots(figsize=(11, 3.6))
-    ax.bar(allw, bike, width=5, color=BLUE, label='Bike hours')
-    ax.bar(allw, oth, width=5, bottom=bike, color=AQUA, label='Other', edgecolor='white', lw=1)
-    title(ax, 'Weekly training hours'); ax.legend(frameon=False, loc='upper left')
-    ax.set_ylim(0, max(b + o for b, o in zip(bike, oth)) * 1.1 + 1); shade(ax, cs)
+    bottom = [0.0] * len(allw)
+    for g, col in zip(GROUPS, (BLUE, ORANGE, AQUA, GREY, '#8e7cc3')):
+        hrs = [weekly[w]['h'][g] if w in weekly else 0 for w in allw]
+        if any(hrs):
+            ax.bar(allw, hrs, width=5, bottom=bottom, color=col, label=GROUP_LABELS[g], edgecolor='white', lw=0.6)
+            bottom = [b + x for b, x in zip(bottom, hrs)]
+    title(ax, 'Weekly training hours by sport'); ax.legend(frameon=False, loc='upper left', ncol=5)
+    ax.set_ylim(0, max(bottom + [0]) * 1.15 + 1); shade(ax, cs)
     ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
     fig.tight_layout(); fig.savefig(os.path.join(CH, 'weekly_hours.png')); plt.close(fig)
 
-    # power curve (first 3 windows + last28 if present; fixed colour order)
-    fig, ax = plt.subplots(figsize=(8, 4.2))
-    cols = [GREY, BLUE, ORANGE, AQUA]
-    for (k, v), col in zip(pc.items(), cols):
-        xx = [i for i, s in enumerate(DUR) if v[s]]
-        yy = [v[s] for s in DUR if v[s]]
-        if not yy:
-            continue
-        ax.plot(xx, yy, '-o', color=col, lw=2, ms=6, mec='white', mew=1.2, label=k)
-        if col in (BLUE, ORANGE):
-            for i, y in zip(xx, yy):
-                ax.annotate(str(y), (i, y), textcoords='offset points', xytext=(0, 8 if col == BLUE else -14),
-                            ha='center', fontsize=8.5, color=INK)
-    ax.set_xticks(range(len(DUR))); ax.set_xticklabels([LBL[s] for s in DUR]); ax.set_yscale('log')
-    ax.yaxis.set_minor_formatter(mticker.NullFormatter())
-    ax.set_yticks([150, 200, 300, 500, 800, 1200]); ax.set_yticklabels(['150', '200', '300', '500', '800', '1200'])
-    ax.set_ylabel('Best average power (W)'); title(ax, 'Power-duration curve')
-    if ax.get_legend_handles_labels()[0]:   # no power data from any source: no lines, so no legend
-        ax.legend(frameon=False)
-    fig.tight_layout(); fig.savefig(os.path.join(CH, 'power_curve.png')); plt.close(fig)
+    # power curves, one chart per sport with power (first 3 windows + last28 if present; fixed colour order)
+    for g, curves in pc.items():
+        fig, ax = plt.subplots(figsize=(8, 4.2))
+        cols = [GREY, BLUE, ORANGE, AQUA]
+        for (k, v), col in zip(curves.items(), cols):
+            xx = [i for i, s in enumerate(DUR) if v[s]]
+            yy = [v[s] for s in DUR if v[s]]
+            if not yy:
+                continue
+            ax.plot(xx, yy, '-o', color=col, lw=2, ms=6, mec='white', mew=1.2, label=k)
+            if col in (BLUE, ORANGE):
+                for i, y in zip(xx, yy):
+                    ax.annotate(str(y), (i, y), textcoords='offset points', xytext=(0, 8 if col == BLUE else -14),
+                                ha='center', fontsize=8.5, color=INK)
+        ax.set_xticks(range(len(DUR))); ax.set_xticklabels([LBL[s] for s in DUR]); ax.set_yscale('log')
+        ax.yaxis.set_minor_formatter(mticker.NullFormatter())
+        ax.set_yticks([150, 200, 300, 500, 800, 1200]); ax.set_yticklabels(['150', '200', '300', '500', '800', '1200'])
+        ax.set_ylabel('Best average power (W)')
+        title(ax, 'Power-duration curve' if g == 'bike' else f'{GROUP_LABELS[g]}: power-duration curve')
+        if ax.get_legend_handles_labels()[0]:   # no power data from any source: no lines, so no legend
+            ax.legend(frameon=False)
+        fig.tight_layout(); fig.savefig(os.path.join(CH, 'power_curve.png' if g == 'bike' else f'power_curve_{g}.png'))
+        plt.close(fig)
 
-    # EF
+    # EF, one chart per sport (bike: efficiency_factor.png, as before)
     lo = AS_OF - timedelta(days=540)
-    e = [(x, v) for x, v in ef if x >= lo]
     recent = AS_OF - timedelta(days=28)
-    fig, ax = plt.subplots(figsize=(11, 3.6))
-    ax.plot([x for x, v in e if x <= recent], [v for x, v in e if x <= recent], 'o', color=BLUE, ms=5, alpha=0.75,
-            label='Steady rides ≥75 min')
-    ax.plot([x for x, v in e if x > recent], [v for x, v in e if x > recent], 'o', color=ORANGE, ms=8, mec='white',
-            mew=1.2, label='Last 28 days')
-    if ef_base:
-        med = statistics.median(ef_base)
-        ax.axhline(med, color=BLUE, lw=1, ls='--')
-        ax.text(lo, med + 0.03, f"  {cfg['baseline_window']['name']} median {med:.2f}", fontsize=9, color=INK2)
-    ax.set_ylabel('EF (NP ÷ avg HR)'); title(ax, 'Aerobic efficiency: watts per heartbeat')
-    ax.legend(frameon=False, loc='upper left', bbox_to_anchor=(0.62, 1.16), ncol=2); shade(ax, lo)
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
-    fig.tight_layout(); fig.savefig(os.path.join(CH, 'efficiency_factor.png')); plt.close(fig)
+    for g, series in ef.items():
+        e = [(x, v) for x, v in series if x >= lo]
+        what, axis, headline = EF_TEXT[g]
+        fig, ax = plt.subplots(figsize=(11, 3.6))
+        ax.plot([x for x, v in e if x <= recent], [v for x, v in e if x <= recent], 'o', color=BLUE, ms=5, alpha=0.75,
+                label=what)
+        ax.plot([x for x, v in e if x > recent], [v for x, v in e if x > recent], 'o', color=ORANGE, ms=8, mec='white',
+                mew=1.2, label='Last 28 days')
+        if ef_base[g]:
+            med = statistics.median(ef_base[g])
+            ax.axhline(med, color=BLUE, lw=1, ls='--')
+            ax.text(lo, med + 0.03, f"  {cfg['baseline_window']['name']} median {med:.2f}", fontsize=9, color=INK2)
+        ax.set_ylabel(axis); title(ax, headline)
+        ax.legend(frameon=False, loc='upper left', bbox_to_anchor=(0.62, 1.16), ncol=2); shade(ax, lo)
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))
+        fig.tight_layout()
+        fig.savefig(os.path.join(CH, 'efficiency_factor.png' if g == 'bike' else f'efficiency_factor_{g}.png'))
+        plt.close(fig)
 
     # HRV
     if hrv:

@@ -7,22 +7,33 @@ number; removing or renaming anything a reader needs bumps it.
 import os, shutil
 
 from trainingload.analysis.compute import SLEEP_COLS
+from trainingload.domain.schema import GROUPS
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 RUN_FORMAT = 1
+OTHER_GROUPS = [g for g in GROUPS if g != 'bike']
 COLUMNS = {   # file -> columns, in the order written
-    'daily_load.csv': ['date', 'tss', 'ctl_fitness', 'atl_fatigue', 'tsb_form', 'hours', 'bike_hours'],
-    'weekly_summary.csv': ['week_start', 'activities', 'hours', 'bike_hours', 'bike_km', 'tss', 'ctl_end_of_week'],
-    'ef.csv': ['date', 'ef'],
+    'daily_load.csv': ['date', 'tss', 'ctl_fitness', 'atl_fatigue', 'tsb_form', 'hours', 'bike_hours']
+                      + [f'{g}_hours' for g in OTHER_GROUPS],
+    'weekly_summary.csv': ['week_start', 'activities', 'hours', 'bike_hours', 'bike_km', 'tss', 'ctl_end_of_week']
+                          + [f'{g}_{u}' for g in OTHER_GROUPS for u in ('hours', 'km')],
+    'ef.csv': ['date', 'ef', 'sport'],   # sport: the group (EF is in that sport's own unit)
     'hrv.csv': ['date', 'last_night_avg', 'weekly_avg', 'baseline_low', 'baseline_high'],
     'rhr.csv': ['date', 'resting_hr'],
     'sleep.csv': SLEEP_COLS,
     'recent_activities.csv': ['start', 'name', 'type', 'hours', 'km', 'tss', 'tss_method', 'np', 'avg_power', 'avg_hr',
-                              'if', 'elev_m', 'source', 'source_ids'],
-    'power_curve.csv': None,   # 'window' plus one column per duration (compute.DUR)
+                              'if', 'elev_m', 'source', 'source_ids', 'moving_hours'],
+    'power_curve.csv': None,   # 'window', one column per duration (compute.DUR), then 'sport' (Analysis 3.8+)
 }
-OPTIONAL_COLUMNS = {'recent_activities.csv': {'source_ids'}}   # added in Analysis 3.5; older runs lack it
+OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
+    # recent_activities.csv: source_ids (Analysis 3.5), moving_hours (below)
+    'daily_load.csv': {f'{g}_hours' for g in OTHER_GROUPS},                          # Analysis 3.8: volume per sport
+    'weekly_summary.csv': {f'{g}_{u}' for g in OTHER_GROUPS for u in ('hours', 'km')},
+    'ef.csv': {'sport'},                                                             # older runs: bike only
+    # Analysis 3.9: time in motion, so pace and speed aren't diluted by stops
+    'recent_activities.csv': {'source_ids', 'moving_hours'},
+}
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')

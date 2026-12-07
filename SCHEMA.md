@@ -114,18 +114,20 @@ Numbers must be JSON numbers, not strings. Leave out any field you don't have; d
 
 ### Sports
 
-The sport decides the **group**. The group sets the TSS fallback rate and which volume bar the activity counts towards.
+The sport decides the **group**. The group decides which thresholds score the session (RUNBOOK.md → Method), its flat-rate fallback, and which volume bar it counts towards.
 
 | Group | Sports |
 |---|---|
 | bike | `ride`, `virtual_ride`, `indoor_ride`, `mtb_ride`, `gravel_ride`, `ebike_ride` |
 | run | `run`, `trail_run`, `treadmill_run`, `track_run`, `virtual_run` |
 | low | `walk`, `hike`, `yoga`, `pilates`, `breathwork`, `horse_riding`, `other` |
-| other | `swim`, `open_water_swim`, `row`, `strength`, `alpine_ski`, `nordic_ski`, `snowshoe`, `racket`, `elliptical`, `climb`, `unknown` |
+| swim | `swim`, `open_water_swim` |
+| other | `row`, `strength`, `alpine_ski`, `nordic_ski`, `snowshoe`, `racket`, `elliptical`, `climb`, `unknown` |
 
 - Use `unknown` for a type you can't map, and keep the original name in `sport_raw`. Ingest lists unknown types as a warning.
 - The EF trend uses only `ride`, `virtual_ride` and `indoor_ride`, so mountain-bike and gravel noise stays out.
-- To move a sport into a different group for your own analysis, set `"sport_groups": {"strength": "low"}` in `config.json`.
+- To move a sport into a different group for your own analysis, set `"sport_groups": {"strength": "low"}` in `config.json`. Groups: `bike`, `run`, `swim`, `low`, `other`.
+- For pace-based scoring, give runs and swims `distance_m` and `moving_s`; for running power, `np_w` from the watch or pod.
 
 Typical Strava mappings: `Ride`→`ride`, `VirtualRide`→`virtual_ride`, `MountainBikeRide`→`mtb_ride`, `GravelRide`→`gravel_ride`, `EBikeRide`→`ebike_ride`, `Run`→`run`, `TrailRun`→`trail_run`, `VirtualRun`→`virtual_run`, `Walk`→`walk`, `Hike`→`hike`, `Swim`→`swim`, `WeightTraining`→`strength`, `Yoga`→`yoga`, `Rowing`→`row`, `AlpineSki`→`alpine_ski`, `NordicSki`→`nordic_ski`. For Strava fields: `weighted_average_watts`→`np_w`, `average_watts`→`avg_power_w`, `moving_time`→`moving_s`, `elapsed_time`→`duration_s`, `total_elevation_gain`→`elev_gain_m`, `start_date_local`→`start_local` (drop the `T` and `Z`).
 
@@ -156,10 +158,11 @@ Sleep rows without `total_min` are ignored by the analysis.
 ## Thresholds
 
 ```json
-{"ftp_w": 272, "ftp_date": "2026-11-30", "lthr": 172, "resting_hr": 43, "max_hr": 190, "weight_kg": 74.7}
+{"ftp_w": 250, "ftp_date": "2026-01-15", "lthr": 170, "resting_hr": 48, "max_hr": 188, "weight_kg": 70.0,
+ "run_ftp_w": 300, "run_ftp_date": "2026-01-10", "run_lthr": 175, "run_threshold_pace": 270, "swim_css": 105}
 ```
 
-Every field is optional. Values are numbers, and `ftp_date` is `YYYY-MM-DD`. The analysis takes each field separately from the latest snapshot that has it, so you can get FTP from one source and LTHR from another. Values set in `config.json → thresholds` override them all.
+Every field is optional. Values are numbers: `run_threshold_pace` in seconds per km, `swim_css` (critical swim speed) in seconds per 100 m. `ftp_date` and `run_ftp_date` are `YYYY-MM-DD`. `lthr` is the general LTHR (cycling, and any sport without its own); `run_ftp_w` is on the running-power scale of the source's watch or pod. The analysis takes each field separately from the latest snapshot that has it, so you can get FTP from one source and LTHR from another. Values set in `config.json → thresholds` override them all.
 
 ## Several sources at once
 

@@ -5,7 +5,12 @@
     "lthr": null,
     "resting_hr": null,
     "ftp_override_w": null,
-    "_comment_history": "Optional, the most accurate: what you know from tests, each in force from its date until the next. Example: [{\"from\": \"2024-01-01\", \"ftp_w\": 240, \"lthr\": 168}, {\"from\": \"2025-03-01\", \"ftp_w\": 255}]. (The older ftp_history list still works.)",
+    "_comment_sports": "Optional sport-specific thresholds (Garmin pulls supply them if your watch knows them). Runs use run_ftp_w with running power, else run_threshold_pace (min:sec per km) on flat runs, else run_lthr; swims use swim_css (min:sec per 100 m). Without them runs and swims are scored from heart rate with lthr.",
+    "run_lthr": null,
+    "run_ftp_w": null,
+    "run_threshold_pace": null,
+    "swim_css": null,
+    "_comment_history": "Optional, the most accurate: what you know from tests, each in force from its date until the next. Example: [{\"from\": \"2024-01-01\", \"ftp_w\": 240, \"lthr\": 168}, {\"from\": \"2025-03-01\", \"ftp_w\": 255, \"run_threshold_pace\": \"4:10\"}]. (The older ftp_history list still works.)",
     "history": [],
     "_comment_estimate": "Optional: estimate history from your data where nothing else covers a period: \"ftp_w\" (95% of the best 20-min power in the previous 90 days) and/or \"resting_hr\" (median of daily resting HR over 28 days). Changes past scores; each run reports how many sessions used estimates.",
     "estimate": []

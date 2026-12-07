@@ -8,6 +8,7 @@ what-if calculator (which receives MODEL in its data) all use it, so their curve
   TSB (form)     yesterday's CTL - ATL, i.e. form going into the day
 """
 import math
+from typing import NamedTuple, Optional
 from datetime import timedelta
 
 CTL_DAYS, ATL_DAYS = 42, 7
@@ -15,11 +16,21 @@ K_CTL = 1 - math.exp(-1 / CTL_DAYS)   # daily update weight
 K_ATL = 1 - math.exp(-1 / ATL_DAYS)
 MODEL = {'ctl_days': CTL_DAYS, 'atl_days': ATL_DAYS, 'k_ctl': K_CTL, 'k_atl': K_ATL}   # for the dashboard
 
-# TSS rules, in order of preference (see tss_for)
-FALLBACK_TSS_PER_H = {'bike': 50, 'run': 60, 'low': 20, 'other': 40}
+# TSS rules, in order of preference for each sport group (see tss_for)
+FALLBACK_TSS_PER_H = {'bike': 50, 'run': 60, 'swim': 40, 'low': 20, 'other': 40}
 LOW_INTENSITY_CAP_PER_H = 30   # yoga, walking and similar never score more than this from heart rate
 HR_TSS_MIN_ABOVE_RHR = 10      # below resting HR + 10 bpm the HR is too low to say anything about load
-TSS_METHODS = ('power', 'np', 'hr', 'est')
+PACE_MAX_CLIMB_M_PER_KM = 20   # pace says little about effort on hilly runs (no grade adjustment): use HR there
+PACE_SPORTS_EXCLUDED = {'trail_run'}
+SOURCE_TSS_GROUPS = {'bike', 'run', 'swim'}   # groups whose source TSS (power- or pace-based) is used as given
+TSS_METHODS = ('power', 'np', 'pace', 'hr', 'est')
+
+
+class Score(NamedTuple):
+    tss: float
+    method: str              # one of TSS_METHODS
+    uses: tuple = ()         # the threshold fields the score rests on
+    if_: Optional[float] = None
 
 
 def step(ctl, atl, tss):
@@ -52,21 +63,49 @@ def hr_tss(hours, avg_hr, rhr, lthr):
     return hours * 100 * ((avg_hr - rhr) / (lthr - rhr)) ** 2
 
 
-def tss_for(a, group, ftp_w, rhr, lthr, tss_from_np=True):
-    """TSS for one canonical activity. Returns (tss, method), method one of TSS_METHODS:
-    power  the source's own power TSS (bike)
-    np     NP and the FTP in force that day (bike, when the source gives no TSS)
-    hr     heart-rate TSS (capped for low-intensity activities)
-    est    a flat rate per hour for the activity's group"""
-    hours = (a.get('moving_s') or a.get('duration_s') or 0) / 3600
-    if group == 'bike' and a.get('vendor_tss'):
-        return a['vendor_tss'], 'power'
-    if group == 'bike' and tss_from_np and a.get('np_w'):
-        t, _ = power_tss(a['np_w'], ftp_w, hours * 3600)
+def pace_tss(seconds, speed, threshold_speed, exponent=2):
+    """Pace-based TSS: hours x IF^n x 100 with IF = speed / threshold speed (n = 2 running, 3 swimming)."""
+    i_f = speed / threshold_speed
+    return seconds / 3600 * i_f ** exponent * 100, i_f
+
+
+def lthr_for(group, th):
+    """The LTHR field that scores this group from heart rate: a run-specific one when known."""
+    return 'run_lthr' if group == 'run' and th.get('run_lthr') else 'lthr'
+
+
+def tss_for(a, group, th, tss_from_np=True):
+    """TSS for one canonical activity, given th = {threshold field: value in force that day}. Returns a Score.
+
+    Methods (TSS_METHODS), tried in order:
+      power  the source's own TSS (bike, run, swim; Garmin gives it only from power)
+      np     NP and the FTP for the sport: ftp_w (bike) or run_ftp_w (run)
+      pace   speed against threshold pace: run_threshold_pace (s/km; flat, road and treadmill runs only, as
+             pace without grade adjustment understates hills) or swim_css (s/100 m, IF cubed)
+      hr     heart-rate reserve against the LTHR (run_lthr for runs when known, else lthr); capped for low intensity
+      est    a flat rate per hour for the group"""
+    secs = a.get('moving_s') or a.get('duration_s') or 0
+    hours = secs / 3600
+    if group in SOURCE_TSS_GROUPS and a.get('vendor_tss'):
+        return Score(a['vendor_tss'], 'power', (), a.get('intensity_factor'))
+    ftp_field = {'bike': 'ftp_w', 'run': 'run_ftp_w'}.get(group)
+    if ftp_field and tss_from_np and a.get('np_w') and th.get(ftp_field):
+        t, i_f = power_tss(a['np_w'], th[ftp_field], secs)
         if t is not None:
-            return t, 'np'
-    hr = a.get('avg_hr')
-    if hr and hr > rhr + HR_TSS_MIN_ABOVE_RHR:
-        t = hr_tss(hours, hr, rhr, lthr)
-        return (min(t, hours * LOW_INTENSITY_CAP_PER_H) if group == 'low' else t), 'hr'
-    return hours * FALLBACK_TSS_PER_H[group], 'est'
+            return Score(t, 'np', (ftp_field,), i_f)
+    dist = a.get('distance_m') or 0
+    if dist and secs:
+        speed = dist / secs
+        climb = (a.get('elev_gain_m') or 0) / (dist / 1000)
+        if (group == 'run' and th.get('run_threshold_pace') and a.get('sport') not in PACE_SPORTS_EXCLUDED
+                and climb <= PACE_MAX_CLIMB_M_PER_KM):
+            t, i_f = pace_tss(secs, speed, 1000 / th['run_threshold_pace'])
+            return Score(t, 'pace', ('run_threshold_pace',), i_f)
+        if group == 'swim' and th.get('swim_css'):
+            t, i_f = pace_tss(secs, speed, 100 / th['swim_css'], exponent=3)
+            return Score(t, 'pace', ('swim_css',), i_f)
+    hr, rhr, lthr_f = a.get('avg_hr'), th.get('resting_hr'), lthr_for(group, th)
+    if hr and rhr and th.get(lthr_f) and hr > rhr + HR_TSS_MIN_ABOVE_RHR:
+        t = hr_tss(hours, hr, rhr, th[lthr_f])
+        return Score(min(t, hours * LOW_INTENSITY_CAP_PER_H) if group == 'low' else t, 'hr', (lthr_f, 'resting_hr'))
+    return Score(hours * FALLBACK_TSS_PER_H.get(group, FALLBACK_TSS_PER_H['other']), 'est')

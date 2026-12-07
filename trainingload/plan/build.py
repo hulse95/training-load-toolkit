@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
+from trainingload.domain import schema, thresholds as thr
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import projection
@@ -23,7 +24,7 @@ def build(paths, folder):
         raise DataError(f'No sessions.csv in {folder} (start from examples/plan/).')
     hist = files.read_csv(os.path.join(run_dir, 'daily_load.csv'))
     goal = (files.read_json(os.path.join(run_dir, 'config_used.json')) or {}).get('goal', {}).get('ctl')
-    sessions = projection.parse_sessions(files.read_csv(os.path.join(folder, 'sessions.csv')))
+    sessions = projection.parse_sessions(files.read_csv(os.path.join(folder, 'sessions.csv')), meta.get('sport'))
     prev = [h for h in hist if h['date'] < str(start)]   # the last day of history before the plan
     if not prev:
         raise DataError(f'The analysis run {os.path.basename(run_dir)} has no history before {start}.')
@@ -36,7 +37,9 @@ def build(paths, folder):
 
 
 def read_plan_json(folder):
-    """plan.json, validated: start (a date), analysis_run (a run folder name or null), working_ftp, notes."""
+    """plan.json, validated: start (a date), analysis_run (a run folder name or null), sport (a sport group, optional),
+    working (the thresholds the sessions are written against, e.g. {"ftp_w": 250} or {"run_threshold_pace": "4:15"};
+    the older working_ftp still works), notes. Adds working_values: {field: number}."""
     path = os.path.join(folder, 'plan.json')
     try:
         meta = files.read_json(path)
@@ -53,6 +56,10 @@ def read_plan_json(folder):
         problems.append(f"start: expected a date \"YYYY-MM-DD\" (a Monday), got {meta.get('start')!r}")
     if meta.get('analysis_run') is not None and not isinstance(meta['analysis_run'], str):
         problems.append('analysis_run: expected a run folder name or null (the latest run)')
+    if meta.get('sport') is not None and meta['sport'] not in schema.GROUPS:
+        problems.append(f"sport: expected one of {', '.join(schema.GROUPS)} or null, got {meta['sport']!r}")
+    meta['working_values'], bad = thr.working(meta)
+    problems += bad
     if problems:
         raise DataError(f'plan.json has {len(problems)} problem(s):', problems)
     return meta
