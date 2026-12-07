@@ -118,7 +118,7 @@ class Health(unittest.TestCase):
             host = FakeHost()
             with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': r.dir}):
                 tl.main(['status'], host=host)
-            self.assertIn('Health:', host.text())
+            self.assertIn('\nHealth\n', host.text())
             self.assertIn('skipped 1 file', host.text())
 
 

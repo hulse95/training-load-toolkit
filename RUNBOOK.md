@@ -176,16 +176,18 @@ Other sources go through the inbox or `tl ingest`, and the analysis combines the
 
 | Source | How | Command |
 |---|---|---|
-| Strava, full history | strava.com → Settings → My Account → *Download or delete your account* → *Request your archive*. Strava emails a zip. | `python3 scripts/ingest.py ingest ~/Downloads/export_<n>.zip` (add `--option files=no` for summaries only; parsing every file takes a while for years of rides) |
-| Strava, incremental | Ask Claude: *"pull my new Strava activities with the Strava connector and ingest them"*. It follows `SCHEMA.md → Getting data from an MCP connector` and saves the API JSON as-is. | `python3 scripts/ingest.py ingest <file>` |
-| Any device's files | Export the FIT (preferred), TCX or GPX file. | `python3 scripts/ingest.py ingest ride.fit --option source=wahoo` |
-| Anything else (Oura, Whoop, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `python3 scripts/ingest.py ingest bundle.json` |
+| Strava, full history | strava.com → Settings → My Account → *Download or delete your account* → *Request your archive*. Strava emails a zip. | Drop the zip, or the folder it unzips to, into `01_Raw fitness files/inbox/` and run `tl refresh --source inbox`; or `tl ingest ~/Downloads/export_<n>.zip` (add `--option files=no` for summaries only) |
+| Strava, incremental | Ask Claude: *"pull my new Strava activities with the Strava connector and ingest them"*. It follows `SCHEMA.md → Getting data from an MCP connector` and saves the API JSON as-is. | `tl ingest <file>` |
+| Any device's files | Export the FIT (preferred), TCX or GPX file. | `tl ingest ride.fit --option source=wahoo` |
+| Anything else (Oura, Whoop, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `tl ingest bundle.json` |
 
-Use `python3 scripts/ingest.py status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
+Only `01_Raw fitness files/inbox/` is read: a file put in `01_Raw fitness files/` itself is ignored. `tl refresh` runs every connector, so it also waits (up to 15 minutes) for a Garmin pull; `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
 
 Your own files (FIT, TCX, GPX, export zips, JSON) are **kept** after ingest; add `--remove` to delete them. Only Garmin bundle downloads are deleted by default (`--keep` keeps them). Either way, a read-only copy is filed in `extracts/`.
 
 The first ingest of a large Strava export parses every activity file and can take several minutes. Later `rebuild`s reuse the converted result from `cache/`, unless the adapter code or options change.
+
+**What's stored from a Strava export** (ADR 0016): `activities.csv`, without its description, private-note and gear columns, and the activity files it names. Nothing else from the account (messages, contacts, logins, photos, routes) reaches `extracts/`. The cut-down copy is built the same way every time, so the same export, zipped or unzipped, is recognised as already ingested before anything is read; in the inbox, a repeat is simply removed. An export stored whole by an older toolkit is cut down with `tl data trim <id>` (`tl status` names it), which first checks the trimmed copy gives exactly the same activities. Each export holds your whole history, so after a newer one `tl status` suggests `tl data retire <older id>`.
 
 ## Periodic maintenance
 

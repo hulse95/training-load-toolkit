@@ -68,6 +68,9 @@ def _streams(points, t0):
 
 
 # ---------------------------------------------------------------- FIT
+MAX_OFFSET_S = 14 * 3600   # the widest UTC offset in use (UTC+14); anything larger isn't a time zone
+
+
 def parse_fit(data, tz, problems=None):
     msgs = fit.read(data)
     if problems is not None:
@@ -75,6 +78,8 @@ def parse_fit(data, tz, problems=None):
     acts = []
     act = msgs['activity'][0] if msgs['activity'] else {}
     offset = (act['local_timestamp'] - act['timestamp']) if 'local_timestamp' in act and 'timestamp' in act else None
+    if offset is not None and (not fit.is_absolute(act['local_timestamp']) or abs(offset) > MAX_OFFSET_S):
+        offset = None   # some apps write 0 or junk: not an offset (local time then comes from the time zone)
     for s in msgs['session'] or [{}]:
         recs = msgs['record']
         start = s.get('start_time') or next((r['timestamp'] for r in recs if 'timestamp' in r), None)
@@ -87,8 +92,13 @@ def parse_fit(data, tz, problems=None):
         points = [(fit.to_datetime(r['timestamp']), r.get('heart_rate'), r.get('power')) for r in recs if 'timestamp' in r]
         local = t0 + timedelta(seconds=offset) if offset is not None else t0.astimezone(tz)
         last = points[-1][0] if points else t0
+        # relative clock: the samples line up with each other, but the file doesn't say when it was; the start is
+        # left out (an export's summary has it; a lone file is refused)
+        dated = fit.is_absolute(start)
+        if not dated and problems is not None:
+            problems.append('its clock counts from when the device was switched on, so it has no date')
         acts.append(dict(
-            start_utc=_fmt(t0), start_local=_fmt(local),
+            start_utc=_fmt(t0) if dated else None, start_local=_fmt(local) if dated else None,
             sport=fit.sport(s.get('sport'), s.get('sub_sport')), sport_raw=f"fit:{s.get('sport')}/{s.get('sub_sport')}",
             duration_s=s.get('total_elapsed_time') or (last - t0).total_seconds(), moving_s=s.get('total_timer_time'),
             distance_m=s.get('total_distance'), elev_gain_m=s.get('total_ascent'), avg_hr=s.get('avg_heart_rate'),
@@ -196,7 +206,7 @@ def finish(a, source, source_id):
 
 
 # ---------------------------------------------------------------- "file" adapter: one activity file
-def read(path, options):
+def read(path, options, progress=None):
     src = options.get('source', KEY)
     if not re.fullmatch(r'[a-z][a-z0-9_]*', src):
         return None, [f'source name "{src}" must be lowercase letters, digits or _'], []
@@ -207,6 +217,9 @@ def read(path, options):
         return None, [f'could not read {os.path.basename(path)}: {e}'], []
     if not acts:
         return None, [f'no activity found in {os.path.basename(path)}'], []
+    if any(not a.get('start_utc') for a in acts):
+        return None, [f'{os.path.basename(path)} has no date: its clock counts from when the device was switched on. '
+                      "Ingest it from the app's own export (e.g. a Strava export), which records when it was"], []
     out = [finish(a, src, a['start_utc'].replace('-', '').replace(':', '').replace(' ', 'T') + (f'_{i}' if i else ''))
            for i, a in enumerate(acts)]
     bundle = dict(schema=schema.CANONICAL_SCHEMA,

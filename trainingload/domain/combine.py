@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from trainingload.domain import schema
 
 MIN_OVERLAP = 0.8   # two activities are the same session if they overlap by >= 80% of the shorter one
+CROSS_SPORT_START_S = 600   # ...and, when each source calls it a different sport, also start within 10 minutes
 
 
 def priority(cfg, dataset):
@@ -38,11 +39,15 @@ def _span(a, use_utc):
 
 
 def same_session(a, b, group):
-    """Different sources, same sport group, and their time spans overlap by >= MIN_OVERLAP of the shorter."""
-    if a['source'] == b['source'] or group(a['sport']) != group(b['sport']):
+    """Different sources whose time spans overlap by >= MIN_OVERLAP of the shorter. In different sport groups
+    (one source says hike, the other ride: an activity re-typed in one app) they must also start within
+    CROSS_SPORT_START_S, since one person can't record two sessions that start together and overlap."""
+    if a['source'] == b['source']:
         return False
     use_utc = bool(a.get('start_utc') and b.get('start_utc'))
     (s1, e1), (s2, e2) = _span(a, use_utc), _span(b, use_utc)
+    if group(a['sport']) != group(b['sport']) and abs((s1 - s2).total_seconds()) > CROSS_SPORT_START_S:
+        return False
     shorter = min(e1 - s1, e2 - s2).total_seconds()
     if shorter <= 0:
         return abs((s1 - s2).total_seconds()) <= 120
@@ -55,7 +60,8 @@ def dedupe(acts, cfg=None, group=None):
     Activities overlapping across sources form a cluster (transitively). Each cluster is represented by one
     source, chosen by its best record (priority, then most data, then longest, then uid):
     - one record per source (the usual case): that record is kept, with fields it lacks filled from the others
-      (e.g. NP from a Strava stream when the Garmin summary has none);
+      (e.g. NP from a Strava stream when the Garmin summary has none), but only from records of the same sport
+      group: a ride's power and TSS say nothing about the hike another source made of the session;
     - a source with several records in the cluster (e.g. a ride the watch saved as two files, which another
       source holds as one): those records are different activities, so all of the chosen source's records are
       kept and nothing is filled. Keeping only one of them would silently lose the rest.
@@ -96,6 +102,8 @@ def dedupe(acts, cfg=None, group=None):
         if one_each:
             best = mine[0]
             for other in dropped:
+                if group(other['sport']) != group(best['sport']):
+                    continue
                 for k, v in other.items():
                     if not k.startswith('_') and k in schema.ACTIVITY_FIELDS and best.get(k) in (None, '', {}) \
                             and v not in (None, '', {}):

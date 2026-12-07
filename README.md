@@ -131,7 +131,7 @@ The RUNBOOK's *Method* section gives the exact formulas.
 The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`SCHEMA.md`](SCHEMA.md)) at ingest. The easy way: drop the file into `01_Raw fitness files/inbox/` and run `tl refresh`. Or ingest it directly:
 
 ```bash
-tl ingest ~/Downloads/export_12345.zip       # Strava account export (summaries + FIT/TCX/GPX files)
+tl ingest ~/Downloads/export_12345.zip       # Strava account export (below), zipped or unzipped
 tl ingest strava_pull.json                   # Strava API JSON, e.g. saved from a Strava connector
 tl ingest ride.fit --option source=wahoo     # any FIT / TCX / GPX file
 tl ingest my_bundle.json                     # a canonical bundle from anything else
@@ -141,6 +141,30 @@ tl ingest my_bundle.json                     # a canonical bundle from anything 
 `tl sources` lists the connectors (where `tl refresh` pulls from) and the formats ingest reads. New connectors, e.g. a service's API or an MCP server, plug in as one module each (SCHEMA.md → Adding a connector).
 
 Sources can be mixed. A ride recorded by both Garmin and Strava is counted once, and you choose which source wins in `config.json → source_priority`. Power TSS, NP and the power curve are computed from the samples when a source doesn't provide them.
+
+### Your Strava history
+
+1. On strava.com: **Settings → My Account → Download or delete your account → Request your archive**. Strava emails a
+   link to a zip (`export_<number>.zip`), usually within a few hours.
+2. Put the zip, or the folder it unzips to (Safari unzips downloads), into **`01_Raw fitness files/inbox/`**. Not
+   `01_Raw fitness files/` itself: only the `inbox` folder is read.
+3. Run `tl refresh --source inbox` (just the inbox; a plain `tl refresh` also waits for a Garmin pull), or
+   `tl ingest ~/Downloads/export_<number>.zip` without moving it. Or ask Claude to do it.
+
+Reading every activity file takes a few minutes for a few thousand activities. What you get:
+
+- **One session, two links.** A session on both Garmin and Strava is counted once and links to both. Set
+  `"source_priority": ["garmin", "strava"]` in `config.json` to keep Garmin's record (its ids, race tags and sport
+  labels) with Strava filling gaps; without it, whichever record holds more data wins. A session given a different
+  sport in each app (a hike in one, a ride in the other) still counts once.
+- **History only Strava has** (older rides, Zwift, phone-recorded sessions) is added.
+- **Only the activities are kept.** The toolkit stores `activities.csv` (without descriptions, private notes or gear)
+  and the activity files (which include your GPS tracks). Messages, contacts, logins, photos, routes and the rest of
+  your account are left out. The zip you downloaded is yours: it's kept unless it came through the inbox, so delete
+  it when you're done if you don't want it around.
+- **Safe to repeat.** Ingesting the same export again, as a zip or a folder, is recognised in seconds and changes
+  nothing. A newer export brings in what's new; `tl status` then suggests retiring the older one
+  (`tl data retire <id>`), since the newest holds your whole history.
 
 ## Documentation
 
@@ -185,6 +209,8 @@ python3 -m unittest discover -s tests -t .          # unit + golden-output tests
 Check `git status` before committing. If a data file ever shows up, add it to `.gitignore` instead of committing it.
 
 ## Notes
+
+- **Terminal output:** colour and the live progress line appear only in a terminal. Set `NO_COLOR=1` for plain text, or `NO_UNICODE=1` for ASCII marks and bars. `--json` prints only the JSON result on stdout.
 
 - **Unofficial API:** this uses Garmin Connect's web endpoints through your logged-in browser session, not an official API. Garmin can change them, and `RUNBOOK.md → API endpoints` lists what's used. Respect Garmin's terms of use, and only pull your own data.
 - **Not medical advice:** the readiness verdict is training guidance based on your own thresholds. If you're returning from illness, injury or surgery, your clinician's guidance takes priority.

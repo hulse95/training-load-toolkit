@@ -4,7 +4,8 @@ Two kinds of adapter module:
   JSON adapters (raw export is a JSON document)
     KEY, detect(raw) -> bool, validate_raw(raw) -> (errors, warnings), to_canonical(raw, options) -> bundle
   File adapters (raw export is a zip, FIT, TCX, GPX, ...)
-    KEY, EXTENSIONS, read(path, options) -> (bundle, errors, warnings)
+    KEY, EXTENSIONS, read(path, options, progress=None) -> (bundle, errors, warnings)
+    progress, if given, is called as progress(done, total) while a long read goes on (the CLI shows it).
 
 A file that is already a canonical bundle (schema 2, e.g. written by an agent from an MCP connector) needs
 no adapter: it is ingested as-is and validated against the canonical schema.
@@ -40,6 +41,14 @@ def code_version():
     return _CODE_VERSION
 
 
+def trimmer(path, adapter=None):
+    """The adapter module that stores a cut-down copy of this input (trim(src, dest)), or None to store it as is.
+    An unzipped Strava export folder counts as a Strava export."""
+    key = adapter or ('strava_export' if strava_export.is_export_folder(path) else _file_adapter_for(path))
+    m = FILE_ADAPTERS.get(key)
+    return m if m is not None and hasattr(m, 'trim') else None
+
+
 def _file_adapter_for(path):
     p = path.lower()
     for m in FILE_ADAPTERS.values():
@@ -57,13 +66,13 @@ def detect(raw):
     return None
 
 
-def load(path, adapter=None, options=None):
+def load(path, adapter=None, options=None, progress=None):
     """Raw file -> canonical bundle. Returns (bundle, adapter_key, errors, warnings, options).
     The bundle is None when errors are found. options comes back with any defaults the adapter resolved."""
     options = dict(options or {})
     key = adapter or _file_adapter_for(path)
     if key in FILE_ADAPTERS:
-        bundle, errs, warns = FILE_ADAPTERS[key].read(path, options)
+        bundle, errs, warns = FILE_ADAPTERS[key].read(path, options, progress=progress)
         if errs:
             return None, key, errs, warns, options
         return _finish(bundle, key, errs, warns, options)

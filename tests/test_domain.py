@@ -89,10 +89,22 @@ class Dedupe(unittest.TestCase):
         self.assertEqual(kept[0]['merged_from'], ['garmin:1'])
         self.assertEqual(len(merges), 1)
 
-    def test_different_sports_or_times_are_kept(self):
+    def test_different_times_are_kept(self):
         a = activity('garmin:1', '2026-01-05 07:00:00')
-        self.assertEqual(len(combine.dedupe([a, activity('strava:2', '2026-01-05 07:00:00', sport='run')])[0]), 2)
         self.assertEqual(len(combine.dedupe([a, activity('strava:3', '2026-01-05 12:00:00')])[0]), 2)
+
+    def test_a_session_re_typed_in_one_app_is_still_one_session(self):
+        # Garmin says hike, Strava says ride: same start, the shorter inside the longer
+        g = activity('garmin:1', '2016-08-03 10:02:00', sport='hike', hours=5.4)
+        s = activity('strava:2', '2016-08-03 10:02:00', sport='ride', hours=7.8, np_w=210, vendor_tss=180)
+        kept, _ = combine.dedupe([g, s], {'source_priority': ['garmin', 'strava']})
+        self.assertEqual([(k['uid'], k['sport'], k['merged_from']) for k in kept], [('garmin:1', 'hike', ['strava:2'])])
+        self.assertIsNone(kept[0].get('np_w'))   # the ride's power and TSS aren't the hike's
+        self.assertIsNone(kept[0].get('vendor_tss'))
+        self.assertNotIn('filled', kept[0])
+        # different sports that don't start together stay apart, however they overlap
+        late = activity('strava:3', '2016-08-03 10:20:00', sport='run', hours=1)
+        self.assertEqual(len(combine.dedupe([g, late])[0]), 2)
 
     def test_pick_daily_prefers_priority_source_with_values(self):
         rows = [dict(date='2026-01-01', source='garmin', resting_hr='45'),
