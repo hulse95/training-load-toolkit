@@ -82,12 +82,12 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   └── events.example.csv      template: copy to events.csv in the project folder
 ├── trainingload/               the code, by layer (docs/ARCHITECTURE.md)
 │   ├── cli/                    argument parsing and output for each script; tl.py, and host.py (clipboard, browser, waiting)
-│   ├── connectors/             fetch data: garmin (browser-assisted, garmin_pull.js), inbox (a drop folder)
+│   ├── connectors/             fetch data: garmin (Personal API, garmin_api.py; else browser-assisted, garmin_pull.js), strava, inbox
 │   ├── ingestion/              ingest, rebuild, window, status
 │   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
 │   ├── dashboard/              readiness verdict, page builder, template.html
 │   ├── plan/                   projection and plan files
-│   ├── sources/                adapters → canonical bundle: garmin, strava_api, strava_export, whoop_export, activity_files (FIT/TCX/GPX), fit
+│   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, activity_files (FIT/TCX/GPX), fit
 │   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/
 │   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe)
 │   └── platform/               paths, config validation, errors, file helpers
@@ -105,7 +105,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 5. **Validate before writing.** A bundle with a truncated download (count mismatch), duplicate IDs, missing required fields or a wrong schema is rejected and nothing is written. Re-ingesting an identical file is refused (hash match).
 6. **Runs are reproducible.** Each analysis run records the as-of date, the analysis version, the hashes of the code, config and master data, and which extracts were included (`run_meta.json`). It also keeps a copy of the config it used. `--as-of` ignores later data, so you can regenerate any past snapshot.
 7. **Runs never overwrite each other.** A second run on the same date gets `(2)`, `(3)`, … Extracts get `_2`, `_3`, ….
-8. **Minimal personal data.** Garmin owner/profile fields are stripped at pull and again at ingest. No credentials are ever stored: the pull uses your existing browser session.
+8. **Minimal personal data.** Garmin owner/profile fields are stripped at pull and again at ingest. No credentials are stored in files: the browser pull uses your existing browser session, and API keys and tokens (Garmin, Strava) live only in the OS keychain.
 
 ## First-time setup
 
@@ -123,12 +123,13 @@ tl refresh          # or: python3 scripts/tl.py refresh
 That's the whole routine. It runs each connector in `config.json → connectors.refresh` (default: the inbox, then Garmin), ingests what they bring, analyses, and opens the dashboard:
 
 - **Inbox:** every file in `01_Raw fitness files/inbox/` is ingested and removed; a file that fails stays there with the reason shown.
-- **Garmin:** `tl` copies the pull script, filled in with the dates to request, to your clipboard and opens Garmin Connect. Paste it into the browser console and press Enter: Cmd-Opt-J / Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K / Ctrl-Shift-K in Firefox, Cmd-Opt-C in Safari (turn on Settings → Advanced → "Show features for web developers" first). `tl` waits for the download (up to 15 minutes), then ingests it and deletes the download.
+- **Garmin, with a personal API key** (`tl connect garmin` once; README → Garmin without the browser): fetched directly, nothing to do. `tl status` warns before the key expires.
+- **Garmin, without a key:** `tl` copies the pull script, filled in with the dates to request, to your clipboard and opens Garmin Connect. Paste it into the browser console and press Enter: Cmd-Opt-J / Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K / Ctrl-Shift-K in Firefox, Cmd-Opt-C in Safari (turn on Settings → Advanced → "Show features for web developers" first). `tl` waits for the download (up to 15 minutes), then ingests it and deletes the download.
 - **Analysis** runs if anything new arrived, or if today hasn't been analysed yet. Then it prints the readiness verdict and today's numbers.
 
 If one connector fails, the others still run and the analysis still happens; `tl` reports the failure at the end. Add `--no-open` to keep it off your screen (no dashboard, browser tab or clipboard; for agents and scripts), `--json` for one machine-readable result, or `--source garmin` to run one connector. `tl status` shows how fresh each source is and suggests a refresh when one is 3+ days old. Its **Health** section lists anything that needs attention, each with the fix: a failed, partial or skipped pull, an incomplete extract, an analysis that doesn't include the latest data (`!`, warnings), and data-quality notes such as activities deleted at the source, flat-rate TSS or back-filled thresholds (`-`, information). `tl status --json → health` has the same list.
 
-You can also ask Claude: *"refresh my training data"*. `CLAUDE.md` tells it the steps: run `tl refresh --no-open --json` in the background, run the pull script (`tl pull garmin --print-script`) in your signed-in Garmin tab, and report the result.
+You can also ask Claude: *"refresh my training data"*. `CLAUDE.md` tells it the steps: run `tl refresh --no-open --json` (in the background without a Garmin key), run the pull script (`tl pull garmin --print-script`) in your signed-in Garmin tab if one is needed, and report the result.
 
 ### The same steps by hand
 
@@ -184,7 +185,7 @@ Other sources go through the inbox or `tl ingest`, and the analysis combines the
 | WHOOP, full history | WHOOP app → App Settings → *Data Export*. WHOOP emails a zip. | As for Strava: the inbox, or `tl ingest ~/Downloads/my_whoop_data_<date>.zip` |
 | Anything else (Oura, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `tl ingest bundle.json` |
 
-Only `01_Raw fitness files/inbox/` is read: a file put in `01_Raw fitness files/` itself is ignored. `tl refresh` runs every connector, so it also waits (up to 15 minutes) for a Garmin pull; `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
+Only `01_Raw fitness files/inbox/` is read: a file put in `01_Raw fitness files/` itself is ignored. `tl refresh` runs every connector, so without a Garmin API key it also waits (up to 15 minutes) for a browser pull; `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
 
 Your own files (FIT, TCX, GPX, export zips, JSON) are **kept** after ingest; add `--remove` to delete them. Only Garmin bundle downloads are deleted by default (`--keep` keeps them). Either way, a read-only copy is filed in `extracts/`.
 
@@ -290,7 +291,7 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 - **Matching a race to its sessions:** sessions a source tags as a race (Garmin's event type, Strava's workout type) win. Otherwise the longest session on the race's dates and in its sport counts, with any at least 20% of its length (a run split in two by a flat watch counts whole, a warm-up doesn't). No `sport`: the longest session's sport. `multi`: every leg of 10 minutes or more. `dns`: none.
 - **New goal:** edit `goal` and `baseline_window`. Keep `power_curve_windows` to 4 or fewer for chart legibility.
 - **Readiness thresholds:** `readiness_rules` drives the dashboard's verdict. `sleep_7d_min_score` (60) and `sleep_7d_max_shortfall_h` (1.0 h under Garmin's need) set the sleep signal, which is amber only and never forces "Recovery first" on its own. Keep it in step with the plan's "How to adjust" rules.
-- **Connectors:** `connectors.refresh` lists what `tl refresh` runs, in order (default `["inbox", "garmin"]`). `connectors.garmin.downloads` is your browser's download folder if it isn't `~/Downloads`; `connectors.inbox.folder` moves the inbox.
+- **Connectors:** `connectors.refresh` lists what `tl refresh` runs, in order (default `["inbox", "garmin"]`). `connectors.garmin.method` is `auto` (the Personal API when a key is connected, else the browser), `api` or `browser`. `connectors.garmin.downloads` is your browser's download folder if it isn't `~/Downloads`; `connectors.inbox.folder` moves the inbox.
 - **After an FTP or LTHR test:** add a dated entry to `thresholds.history`, e.g. `{"from": "2026-12-01", "ftp_w": 280}` (or update it in Garmin and pull). Don't use `ftp_override_w` for this: a fixed value applies to every day and rescores your whole history.
 
 ## Troubleshooting
@@ -300,6 +301,8 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 | `Not signed in to Garmin Connect` | Sign in at connect.garmin.com, then rerun the pull in that tab. |
 | 404 from `/gc-api/…` | You're on the SSO page, not the app. Open `connect.garmin.com/modern/activities` first. |
 | `Bundle rejected … truncated download?` | The download was interrupted. Re-run the pull. |
+| `Garmin refused the API key` | The key expired or was deleted at Garmin. Create a new one on Garmin Connect's Personal API Key page, then `tl connect garmin`. |
+| A Garmin pull notes `response not recognised` | Garmin answered a path in a shape the toolkit doesn't read. Run `tl connect garmin --check` (field names only) and compare with `parse_sleep` / `parse_rhr_summaries` in `connectors/garmin_api.py`. |
 | `No Garmin bundle arrived` though the console says `downloaded` | The browser saved it somewhere else, or is waiting for you to pick a folder ("Ask where to save each file"). Save or move it into `~/Downloads` (or set `connectors.garmin.downloads`), then re-run the pull. |
 | `Already ingested as extract …` | That exact file is already in the manifest. Nothing to do. |
 | `hash mismatch` on verify/rebuild | An extract was modified. Restore it from backup (it should be read-only), or re-pull that window. |
@@ -348,3 +351,5 @@ Analysis runs and plans already record their versions (`run_meta.json`, folder d
 | Resting HR | `userstats-service/wellness/daily/{displayName}?fromDate&untilDate&metricId=60` | 1-year windows | A single all-history request returns capped results, so pull one year at a time. Avoid `usersummary-service/stats/heartRate/daily/{from}/{to}`: it's capped at 28 days and throttles hard on backfills. |
 | Sleep | `sleep-service/stats/sleep/daily/{from}/{to}` | 28-day windows | Longer ranges return 400. `individualStats[].values` holds the nightly summary; nights without a watch are absent. |
 | Profile | `userprofile-service/userprofile/user-settings`, `biometric-service/biometric/latestFunctionalThresholdPower/CYCLING`, `biometric-service/heartRateZones` | | Incomplete snapshots are skipped at ingest |
+
+**With a Personal API key** (`connectors/garmin_api.py`, ADR 0018) the same paths are called on `https://personal.connectapi.garmin.com` (no `/gc-api` prefix) with `Authorization: Bearer <token>`. The token comes from `POST /personalapitoken-service/personal-api/personal-api-key/token` with `Authorization: ApiKey <key>`; the body is the token itself, valid 24 hours. Where Garmin doesn't offer a path to a personal key (403/404), the documented one is used instead: resting HR from `usersummary-service/v2/dailysummaries?startDate&endDate`, sleep from `sleep-service/sleep/dailySleepSummariesByDate?startDate&endDate`, profile from `userprofile-service/userprofile/settings` and `biometric-service/heartRateZones/v2`. The path that worked is kept in `connectors/garmin.json → state.endpoints`. As seen on a personal key (December 2026): activities and HRV answer on the web paths; resting HR, sleep, profile and zones only on the documented ones; weight comes from `weight-service/weight/range/{from}/{to}?includeAll=true` (the settings carry none); **FTP (cycling and running) and the running threshold pace aren't offered**, so they come from earlier browser pulls, `config.json → thresholds`, or an occasional `connectors.garmin.method: "browser"` pull. Sleep respiration comes as whole breaths per minute (the browser pull had decimals), and Body Battery gained overnight is absent. Garmin documents no rate limits: calls are paced (0.3 s) and 429/5xx are retried with back-off. `tl connect garmin --check` shows which paths answer and their field names.

@@ -18,9 +18,9 @@ options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They a
 import hashlib, json, os
 
 from trainingload.domain import metrics, schema
-from trainingload.sources import activity_files, garmin, strava_api, strava_export, whoop_export
+from trainingload.sources import activity_files, garmin, garmin_api, strava_api, strava_export, whoop_export
 
-JSON_ADAPTERS = {m.KEY: m for m in (garmin, strava_api)}
+JSON_ADAPTERS = {m.KEY: m for m in (garmin_api, garmin, strava_api)}   # garmin_api first: garmin would match it too
 FILE_ADAPTERS = {m.KEY: m for m in (whoop_export, strava_export, activity_files)}
 ADAPTERS = {**JSON_ADAPTERS, **FILE_ADAPTERS}
 

@@ -11,6 +11,8 @@ Data
   tl pull garmin --full      request all history again (quarterly: picks up old edits and deletions)
   tl ingest <file>           ingest one file you already have (Strava export, FIT/TCX/GPX, JSON bundle)
   tl sources                 list connectors and the file formats ingest reads
+  tl connect garmin          once: keep your Garmin personal API key in the keychain, so pulls need no browser
+                             (--check: what Garmin offers the key; --disconnect: remove it)
   tl data <status|window|rebuild|verify>   extract management (same as scripts/ingest.py)
   tl data <retire|restore|deleted|forget|unforget>   leave an extract or activities out, reversibly
   tl data backup <folder>    one verified zip of everything that can't be regenerated (keep it off this machine)
@@ -277,9 +279,17 @@ def cmd_connect(p, a, host):
     con = connectors.get(a.connector)
     ui = term.reporter_for(host)
     if a.disconnect:
+        if not hasattr(con, 'disconnect'):
+            raise ToolkitError(f'{con.NAME} has nothing to disconnect (its kind is {con.KIND}).')
         con.disconnect()
         ui.ok(f'{con.NAME} disconnected: its credentials are removed from the keychain.')
+        if getattr(con, 'KEY_PAGE', None):
+            ui.info(f'The key still exists at Garmin until you delete it there: {con.KEY_PAGE}')
         return
+    if a.check:
+        return connect_check(con, a, host)
+    if getattr(con, 'CONNECT_KEY', False):
+        return connect_key(con, ui, host)
     if not hasattr(con, 'connect_url'):
         raise ToolkitError(f'{con.NAME} needs no connecting (its kind is {con.KIND}).')
     if not term.interactive():
@@ -313,6 +323,49 @@ def cmd_connect(p, a, host):
     con.finish_connect(client_id, client_secret, got['code'], got.get('scope', ''))
     ui.footer(f'{con.NAME} connected', facts=[('stored', 'client ID, secret and refresh token, in your keychain')],
               next=f'tl pull {con.KEY} (or tl refresh, which now includes {con.NAME})')
+
+
+def connect_key(con, ui, host):
+    """tl connect for a connector that takes a personal API key (Garmin): read it without echo, check it with the
+    service, keep it in the keychain."""
+    import getpass
+    if not term.interactive():
+        raise ToolkitError(f'tl connect {con.KEY} asks for your {con.NAME} API key, so it needs your own terminal: '
+                           f'run `python3 scripts/tl.py connect {con.KEY}` there.')
+    ui.section(f'Connect {con.NAME}')
+    ui.say(f'1. In the page that opens ({con.KEY_PAGE}), sign in if asked, choose Create Key, accept the terms and')
+    ui.say('   pick an expiry. Garmin shows the key once: copy it (and keep it in your password manager if you like).')
+    host.open_url(con.KEY_PAGE)
+    ui.say('2. Paste it here. It is not shown as you type, and it goes only into your keychain.')
+    key = getpass.getpass('   API key: ').strip()
+    choices = '/'.join(str(d) for d in con.EXPIRY_CHOICES)
+    days = input(f'3. The expiry you chose, in days ({choices}; Enter to skip): ').strip()
+    if days and (not days.isdigit() or int(days) not in con.EXPIRY_CHOICES):
+        raise ToolkitError(f'Expected one of {choices} (or Enter); nothing saved.')
+    with ui.progress('checking the key with Garmin'):
+        con.connect_key(key, int(days) if days else None)
+    facts = [('stored', 'the API key, in your keychain (access tokens are never stored)')]
+    if days:
+        facts.append(('expires', f'in {days} days; tl status warns before'))
+    ui.footer(f'{con.NAME} connected', facts=facts,
+              next=f'tl pull {con.KEY} (or tl refresh): no browser needed now. tl connect {con.KEY} --check shows '
+                   'what Garmin offers the key.')
+
+
+def connect_check(con, a, host):
+    """tl connect <key> --check: which API paths answer, with the field names they return (never values)."""
+    if not hasattr(con, 'check'):
+        raise ToolkitError(f'{con.NAME} has no --check.')
+    results = con.check()
+    if a.json:
+        emit_json(dict(ok=any(r['status'] == 200 for r in results), connector=con.KEY, paths=results))
+        return
+    ui = term.reporter_for(host)
+    ui.section(f'{con.NAME}: what the key can reach')
+    for r in results:
+        (ui.ok if r['status'] == 200 else ui.info)(f"{r['name']}: {r['status']}  {r['path']}")
+        if r['shape'] is not None:
+            ui.detail(json.dumps(r['shape'])[:400], indent=4)
 
 
 def cmd_event_links(p, a, host):
@@ -434,8 +487,10 @@ def cmd_prune(p, a, host):
 def cmd_sources(p, a, host):
     host.say('Connectors (tl pull <key>; tl refresh runs ' + ', '.join(
         (config.load_optional(p).get('connectors') or {}).get('refresh') or connectors.DEFAULT_REFRESH) + '):')
+    cfg = config.load_optional(p).get('connectors') or {}
     for k, m in connectors.CONNECTORS.items():
-        host.say(f'  {k:<8} {m.KIND:<8} {m.SUMMARY}')
+        kind = m.kind(cfg.get(k)) if hasattr(m, 'kind') else m.KIND
+        host.say(f'  {k:<8} {kind:<8} {m.SUMMARY}')
     host.say('File formats ingest reads (tl ingest <file>, or drop the file in the inbox):')
     host.say('  canonical      a bundle in the toolkit\'s own format (SCHEMA.md), from any source or agent')
     for k, m in sources.ADAPTERS.items():
@@ -451,7 +506,10 @@ def health(p, src, latest, cfg=None):
     Reads the connector run logs, the manifest and the latest run; changes nothing."""
     out = []
     add = lambda level, about, message, fix='': out.append(dict(level=level, about=about, message=message, fix=fix))
-    for key in connectors.CONNECTORS:
+    for key, con in connectors.CONNECTORS.items():
+        note = con.attention() if hasattr(con, 'attention') else None   # e.g. an API key about to expire
+        if note:
+            add(note[0], key, note[1], note[2])
         log = connector_state.runs(p, key)
         last = log[-1] if log else None
         if not last:
@@ -648,9 +706,12 @@ def parser():
     i.set_defaults(f=cmd_ingest)
 
     sp.add_parser('sources', help='list connectors and readable formats').set_defaults(f=cmd_sources)
-    cn = sp.add_parser('connect', help='set up an API connector once (asks for its app credentials; e.g. strava)')
+    cn = sp.add_parser('connect', help='set up an API connector once (asks for its key or app credentials; e.g. garmin, strava)')
     cn.add_argument('connector')
     cn.add_argument('--disconnect', action='store_true', help='remove its credentials from the keychain')
+    cn.add_argument('--check', action='store_true',
+                    help='show which API paths answer the stored credentials, with field names only (e.g. garmin)')
+    cn.add_argument('--json', action='store_true', help='with --check: one JSON object on stdout')
     cn.set_defaults(f=cmd_connect)
     pr = sp.add_parser('prune', help='list or delete old analysis runs')
     pr.add_argument('--keep', type=int, default=runs.KEEP_LAST, help=f'newest runs always kept (default {runs.KEEP_LAST})')

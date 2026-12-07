@@ -14,7 +14,8 @@ stderr.
 |---|---|
 | "how am I doing / should I train today" | `tl status --json`: freshness per source, readiness verdict and signals, CTL/ATL/TSB, `next`, `health`. If `next` says refresh, offer it. Mention `health` items of level `warn` with their `fix`; `info` items only if relevant. |
 | "refresh my data" / "run a new analysis" | The Garmin refresh below. |
-| "connect Strava" | Ask the user to run `! python3 scripts/tl.py connect strava` themselves: it asks for their Strava app's client ID and secret. Never ask for, see or type those values. Afterwards `tl pull strava --no-open` (or `tl refresh`) fetches. |
+| "connect Garmin" / they have a Garmin API key | Ask the user to run `python3 scripts/tl.py connect garmin` themselves in a separate terminal window (not with `!`: it needs a real terminal, so it refuses there). It opens Garmin's Personal API Key page and reads the key without echo. Never ask for, see or type the key; if they paste it in chat, tell them to delete that key at Garmin and create a new one. Then `tl connect garmin --check --json` (field names only) shows what the key can reach. |
+| "connect Strava" | Ask the user to run `python3 scripts/tl.py connect strava` themselves in a separate terminal window (not with `!`, which it refuses). It asks for their Strava app's client ID and secret. Never ask for, see or type those values. Afterwards `tl pull strava --no-open` (or `tl refresh`) fetches. |
 | Something from an MCP connector (e.g. Strava) | Fetch it, save it into `01_Raw fitness files/inbox/` in a format an adapter reads (SCHEMA.md → Getting data from an MCP connector), then `tl refresh --source inbox --no-open --json`. |
 | A file they have (export zip, FIT/TCX/GPX) | `tl ingest <file> --analyse --no-open`. |
 | A Strava or WHOOP export in the inbox (zip or unzipped folder) | `tl refresh --source inbox --no-open --json` (not a plain refresh, which waits for Garmin). It analyses straight after, so for a first export check `source_priority` in config.json beforehand and ask if it's unset. Only its activities are stored; a repeat is recognised and removed. `tl status` suggests `tl data trim` / `tl data retire` for old exports: ask before retiring. |
@@ -22,6 +23,14 @@ stderr.
 | "that race picked the wrong activities" | `tl events --json` for the event id, find the activity uids (`garmin:<activity number>`), show the user, then `tl events link <id> <uid>...` (or `unlink <id>` to go back to automatic) and `tl analyse --no-open`. Prefer this to `tl data forget`, which hides an activity from everything. |
 
 ### Garmin refresh
+
+**With a Garmin API key connected** (`tl sources` shows garmin as `api`), `tl refresh --no-open --json` pulls Garmin
+itself: run it in the foreground (or background for a long first pull) and report, as in step 4. No browser. If it
+says the key was refused or `tl status` warns it expires soon, ask the user to create a new key and run
+`python3 scripts/tl.py connect garmin` in their own terminal window. A note `response not recognised` means a parser needs fixing: run
+`tl connect garmin --check --json` and compare (RUNBOOK → API endpoints).
+
+**Without a key**, the browser pull:
 
 1. Start `python3 scripts/tl.py refresh --no-open --json` **in the background**. It ingests the inbox, then waits
    (up to 15 min) for `garmin_bundle_*.json` in `~/Downloads`.

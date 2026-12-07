@@ -53,7 +53,7 @@
   "connectors": {
     "_comment": "Where `tl refresh` pulls from, in order (tl sources lists them), and each connector's settings. All optional.",
     "refresh": ["inbox", "garmin"],
-    "garmin": {"_comment": "downloads: the folder your browser saves to; timeout_min: how long to wait for the pull", "downloads": "~/Downloads", "timeout_min": 15},
+    "garmin": {"_comment": "method: auto (the Personal API once `tl connect garmin` has a key, else the browser), api or browser. downloads: the folder your browser saves to; timeout_min: how long to wait for a browser pull", "method": "auto", "downloads": "~/Downloads", "timeout_min": 15},
     "inbox": {"_comment": "folder: use a different drop folder (default: 01_Raw fitness files/inbox)"}
   },
   "sport_groups": {

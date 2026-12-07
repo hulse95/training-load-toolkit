@@ -16,6 +16,7 @@ You can get data into this format in two ways:
 | Adapter (`--source`) | Input | Source key | Notes |
 |---|---|---|---|
 | `garmin` | `garmin_bundle_*.json` from `tl pull garmin` (`trainingload/connectors/garmin_pull.js`) | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
+| `garmin_api` | the same bundle layout, written by `tl pull garmin` with a Personal API key (`trainingload/connectors/garmin_api.py`; `meta.source` = `Garmin Connect Personal API`) | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
 | `strava` | Strava API JSON (below), e.g. saved from a Strava connector | `strava` | Activities, optional streams, athlete FTP and weight |
 | `strava_export` | The account-export zip from strava.com, or the folder it unzips to | `strava` | `activities.csv` plus each activity's FIT/TCX/GPX file. `--option files=no` reads summaries only. Stored cut down to those (ADR 0016) |
 | `whoop_export` | The data-export zip from the WHOOP app, or the folder it unzips to | `whoop` | `physiological_cycles.csv` (resting HR, HRV, sleep, dated by the morning) and `workouts.csv` (summaries; uid `whoop:<UTC start>`). Stored cut down to those two: no journal (ADR 0016) |
@@ -213,7 +214,7 @@ An adapter may import only `trainingload.domain` and `trainingload.platform` (`d
 
 ## Adding a connector
 
-An adapter converts a file; a **connector** fetches it. `tl refresh` and `tl pull <key>` run connectors, then ingest what they return through the adapters. Three exist: `inbox` (a drop folder), `strava` (the Strava API, ADR 0017) and `garmin` (browser-assisted). A new one is one module in `trainingload/connectors/`, registered in `CONNECTORS` in its `__init__.py`:
+An adapter converts a file; a **connector** fetches it. `tl refresh` and `tl pull <key>` run connectors, then ingest what they return through the adapters. Three exist: `inbox` (a drop folder), `strava` (the Strava API, ADR 0017) and `garmin` (the Garmin Personal API with a key, ADR 0018, else browser-assisted). A new one is one module in `trainingload/connectors/`, registered in `CONNECTORS` in its `__init__.py`:
 
 ```python
 KEY = 'strava'            # the source key; settings live in config.json -> connectors.strava
@@ -229,7 +230,7 @@ def pull(ctx):            # ctx.window: the since-dates to request; ctx.settings
 - **Return files in a format an adapter already reads**, written as the service returned them (e.g. Strava API JSON, above). The extract keeps that raw file, so `rebuild` re-converts it whenever an adapter improves. For a service with no adapter, write a canonical bundle.
 - **Remember things between pulls in `ctx.state`** (a dict: a sync cursor, the last id you saw). Update it in place; it is saved to `01_Raw fitness files/connectors/<key>.json` only after everything the pull returned was ingested, so a cursor never skips data that didn't land. JSON values only; anything that looks like a credential is refused. Every run is also logged there, and `tl status` reports a failed or partial last run (ADR 0010).
 - **Talk to the user only through `ctx.host`:** `say`, `copy`, `open_url` and `wait_for_file`. Connectors never print, so they work the same from the terminal, from tests (a fake host) and from an agent.
-- **Never write credentials to disk.** An `api` connector that needs a token (e.g. Strava's OAuth) keeps it in the operating system's keychain through `platform/secrets.py` (macOS `security`, or the `keyring` package), not in `config.json` or the data folders. Set-up that asks for credentials belongs in `tl connect <key>` (the connector provides `connect_url`, `new_state` and `finish_connect`), which runs only in the person's own terminal.
+- **Never write credentials to disk.** An `api` connector that needs a token (e.g. Strava's OAuth) keeps it in the operating system's keychain through `platform/secrets.py` (macOS `security`, or the `keyring` package), not in `config.json` or the data folders. Set-up that asks for credentials belongs in `tl connect <key>`, which runs only in the person's own terminal: for OAuth the connector provides `connect_url`, `new_state` and `finish_connect` (Strava); for a personal API key, `CONNECT_KEY = True`, `connect_key(key, days)`, `EXPIRY_CHOICES` and `KEY_PAGE` (Garmin). Optional: `disconnect()`, `check()` (for `--check`: which paths answer, field names only) and `attention()` (a `tl status` health item, e.g. a key about to expire).
 - **Say whether it's set up:** an optional `ready() -> (bool, what to do)`. `tl refresh` skips a connector that isn't, unless it was asked for by name.
 - **An `mcp` connector** calls an MCP server's tools directly (e.g. through the `mcp` Python client) and saves their responses the same way. Until one exists, an agent using an MCP connector can do the same job by saving into the inbox (the recipe above).
 - **Raise `ToolkitError`** (usually `DataError`) with a message saying what to do; `tl refresh` reports it and carries on with the other connectors.
