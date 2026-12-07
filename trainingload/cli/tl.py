@@ -36,7 +36,7 @@ from datetime import date, datetime
 from trainingload import connectors, sources
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
-from trainingload.cli import analyse as analyse_cli, ingest as ingest_cli, plan as plan_cli
+from trainingload.cli import analyse as analyse_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.host import TerminalHost, open_file
 from trainingload.dashboard import build as dashboard
 from trainingload.dashboard.readiness import assess
@@ -69,42 +69,46 @@ def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False):
 
 
 def _ingest_pulled(p, con, ctx, host, ingest_options, run):
+    ui = term.reporter_for(host)
     pulled = con.pull(ctx)
     if not pulled:
-        host.say(f'  Nothing new from {con.NAME}.')
+        ui.info(f'Nothing new from {con.NAME}.')
     results = []
     for f in pulled:
+        name = os.path.basename(f.path.rstrip(os.sep))
         if f.note:
-            host.say(f'  Note: {f.note}')
+            ui.warn(f'Note: {f.note}')
             run['notes'].append(f.note)
         try:
-            r = service.ingest(p, f.path, f.adapter, ingest_options, keep=not f.remove_after_ingest)
+            with ui.progress(f'reading {name}') as prog:
+                r = service.ingest(p, f.path, f.adapter, ingest_options, keep=not f.remove_after_ingest, progress=prog)
+        except service.AlreadyIngested as e:
+            if not f.remove_after_ingest:
+                raise
+            if e.retired:   # the user may mean to use it again: keep the file and say how (tl data restore)
+                ui.warn(f'{name} (left in place): {e}')
+                run['skipped'].append(name)
+                continue
+            service.remove_input(f.path)   # an identical copy is already in extracts/
+            ui.info(f'{name}: already ingested as extract {e.extract_id}; removed from the inbox.')
+            continue
         except DataError as e:
             if con.KIND != 'folder':
                 raise
-            host.say(f'  Skipped {os.path.basename(f.path)} (left in place): {e}')
-            run['skipped'].append(os.path.basename(f.path))
+            ui.warn(f'Skipped {name} (left in place): {e}')
+            run['skipped'].append(name)
             for d in e.details[:5]:
-                host.say(f'    - {d}')
+                ui.detail(f'- {d}', indent=4)
             continue
         for w in r['warnings']:
-            host.say(f'  Warning: {w}')
-        host.say(f"  Ingested {os.path.basename(f.path)} as {r['source']}: {merge_summary(r['merge'])}.")
+            ui.warn(w)
+        ui.ok(f"Ingested {name} as {r['source']}: {merge_summary(r['merge'])}.")
         results.append(dict(r, file=os.path.basename(f.path)))
-        run['files'].append(os.path.basename(f.path))
+        run['files'].append(name)
     return results
 
 
-def merge_summary(m):
-    """What an ingest changed, in words: '2 new activities, 3 HRV nights' or 'nothing new (2 activities already held)'."""
-    parts = [f"{m[k]} {label}" for k, label in (('activities_new', 'new activities'), ('activities_updated', 'updated activities'),
-                                                  ('hrv_rows_written', 'HRV nights'), ('rhr_rows_written', 'resting HR days'),
-                                                  ('sleep_rows_written', 'sleep nights')) if m.get(k)]
-    same = m.get('activities_unchanged', 0)
-    acts = f"{same} {'activity' if same == 1 else 'activities'}"
-    if not parts:
-        return f'nothing new ({acts} already held)' if same else 'nothing new'
-    return ', '.join(parts) + (f' ({acts} unchanged)' if same else '')
+merge_summary = ingest_cli.merge_summary   # what an ingest changed, in words
 
 
 def latest_as_of(p):
@@ -133,22 +137,43 @@ def headline(s):
             f"goal CTL {s['goal_ctl']} (gap {s['gap_to_goal_ctl']})"]
 
 
+LEVEL_MARK = {'good': 'ok', 'warning': 'warn', 'serious': 'fail', 'neutral': 'info'}   # readiness level -> mark
+
+
+def today_facts(s):
+    """[(label, value)]: today's numbers, for a footer or a facts block."""
+    nr = s.get('next_a_race') or s.get('next_race')
+    return [('advice', s['readiness']['advice']),
+            ('fitness', f"CTL {s['ctl']} · fatigue (ATL) {s['atl']} · form (TSB) {s['tsb']:+} ({s['form_zone']})"),
+            ('goal', f"CTL {s['goal_ctl']} (gap {s['gap_to_goal_ctl']})"),
+            ('next race', f"{nr['name']}{' (' + nr['priority'] + ')' if nr.get('priority') else ''}, {nr['date']}, "
+                          f"in {nr['days']} days" if nr else None)]
+
+
 def finish_with_dashboard(p, run, host, open_it):
-    """Say today's numbers and where the dashboard is (opening it if asked). Returns the run summary."""
+    """Close with today's numbers and where the dashboard is (opening it if asked). Returns the run summary."""
     s = run_summary(run)
-    for line in headline(s):
-        host.say(line)
     page = p.dashboard_copy
-    if open_it and open_file(page):
-        host.say(f'Opened {page}')
-    else:
-        host.say(f'Dashboard: {page}')
+    opened = open_it and open_file(page)
+    term.reporter_for(host).footer(f"Readiness: {s['readiness']['verdict']}",
+                                   level=LEVEL_MARK.get(s['readiness']['level'], 'info'),
+                                   facts=today_facts(s) + [('opened' if opened else 'dashboard', page),
+                                                           ('run', os.path.basename(run))])
     return dict(s, dashboard=page)
 
 
 def emit_json(obj):
     """The one machine-readable result of a --json command, on stdout."""
     print(json.dumps(obj, indent=1, default=str))
+
+
+def analyse(p, as_of, host, label='analysis'):
+    """One analysis run, with a live line while it works. Returns the run folder."""
+    ui = term.reporter_for(host)
+    with ui.waiting('analysing'):
+        out, _ = analyse_cli.run_analysis(p, as_of, label)
+    ui.ok(f'Wrote {out}')
+    return out
 
 
 # ---------------------------------------------------------------- commands
@@ -158,8 +183,9 @@ def cmd_refresh(p, a, host):
     for k in keys:
         connectors.get(k)   # unknown keys fail before anything runs
     ingested, failed, report = 0, [], {}
+    ui = term.reporter_for(host)
     for k in keys:
-        host.say(f'{connectors.get(k).NAME}:')
+        ui.section(connectors.get(k).NAME)
         try:
             results = pull_and_ingest(p, cfg, k, host)
             ingested += len(results)
@@ -168,19 +194,18 @@ def cmd_refresh(p, a, host):
         except ToolkitError as e:
             failed.append(k)
             report[k] = dict(ok=False, error=str(e), details=list(e.details))
-            host.say(f'  Failed: {e}')
+            ui.fail(f'Failed: {e}')
             for d in e.details[:5]:
-                host.say(f'    - {d}')
+                ui.detail(f'- {d}', indent=4)
     today = str(date.today())
     analysed = bool(ingested or latest_as_of(p) != today)
     try:
+        ui.section('Analysis')
         if analysed:
-            host.say('Analysing...')
-            out, _ = analyse_cli.run_analysis(p, date.today())
-            host.say(f'  Wrote {out}')
+            out = analyse(p, date.today(), host)
         else:
             out = latest_run(p)
-            host.say(f'No new data, and today is already analysed ({os.path.basename(out)}).')
+            ui.info(f'No new data, and today is already analysed ({os.path.basename(out)}).')
         summary = finish_with_dashboard(p, out, host, not a.no_open)
     except ToolkitError as e:
         if a.json:   # an agent still gets one parseable result
@@ -199,29 +224,24 @@ def cmd_pull(p, a, host):
             raise ToolkitError(f'{con.NAME} has no script to print (only browser connectors do).')
         host.say(con.script(service.window(p, a.connector, full=a.full)))
         return
-    host.say(f'{con.NAME}:')
+    ui = term.reporter_for(host)
+    ui.section(con.NAME)
     results = pull_and_ingest(p, config.load_optional(p), a.connector, host, service.parse_options(a.option), a.full)
     if results and a.analyse:
-        out, _ = analyse_cli.run_analysis(p, date.today())
-        host.say(f'Wrote {out}')
-        finish_with_dashboard(p, out, host, not a.no_open)
+        finish_with_dashboard(p, analyse(p, date.today(), host), host, not a.no_open)
     elif results:
-        host.say('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
+        ui.info('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
 
 
 def cmd_ingest(p, a, host):
-    ingest_cli.cmd_ingest(p, a)
+    ingest_cli.cmd_ingest(p, a, term.reporter_for(host))
     if a.analyse:
-        out, _ = analyse_cli.run_analysis(p, date.today())
-        host.say(f'Wrote {out}')
-        finish_with_dashboard(p, out, host, not a.no_open)
+        finish_with_dashboard(p, analyse(p, date.today(), host), host, not a.no_open)
 
 
 def cmd_analyse(p, a, host):
     as_of = datetime.strptime(a.as_of, '%Y-%m-%d').date() if a.as_of else date.today()
-    out, _ = analyse_cli.run_analysis(p, as_of, a.label)
-    host.say(f'Wrote {out}')
-    finish_with_dashboard(p, out, host, not a.no_open)
+    finish_with_dashboard(p, analyse(p, as_of, host, a.label), host, not a.no_open)
 
 
 def cmd_plan(p, a, host):
@@ -339,18 +359,22 @@ def cmd_events(p, a, host):
 
 
 def cmd_prune(p, a, host):
+    ui = term.reporter_for(host)
     keep, drop = runs.prune_plan(p, a.keep)
     mb = sum(b for _, b in drop) / 1e6
-    host.say(f'{len(keep)} runs kept, {len(drop)} could go ({mb:.1f} MB).')
-    for name, why in keep:
-        host.say(f'  keep  {name}  ({why})')
-    for name, b in drop:
-        host.say(f"  {'delete' if a.delete else 'could go'}  {name}  ({b / 1e6:.1f} MB)")
+    ui.say(f'{len(keep)} runs kept, {len(drop)} could go ({mb:.1f} MB).')
+    ui.table([['keep', name, why] for name, why in keep]
+             + [['delete' if a.delete else 'could go', name, f'{b / 1e6:.1f} MB'] for name, b in drop],
+             head=['', 'run', 'why kept / size'])
     if drop and a.delete:
+        if not a.yes and term.interactive():   # on a terminal, permanent deletion is confirmed once; --yes skips
+            if not term.confirm(f'Delete these {len(drop)} runs ({mb:.1f} MB)? This cannot be undone.'):
+                ui.info('Nothing deleted.')
+                return
         runs.delete(p, [n for n, _ in drop])
-        host.say(f'Deleted {len(drop)} runs. `tl analyse` can make a run for any date again (with today\'s code).')
+        ui.ok(f'Deleted {len(drop)} runs. `tl analyse` can make a run for any date again (with today\'s code).')
     elif drop:
-        host.say('Nothing deleted. Run `tl prune --delete` to remove the runs listed as "could go".')
+        ui.info('Nothing deleted. Run `tl prune --delete` to remove the runs listed as "could go".')
 
 
 def cmd_sources(p, a, host):
@@ -403,6 +427,13 @@ def health(p, src, latest, cfg=None):
         add('info', 'events', "config.json's events and markers are all in events.csv now",
             'delete "events" and "markers" from config.json')
     man = extracts.load_manifest(p)
+    for x in service.superseded_exports(man):
+        add('info', 'data', f"Strava export {x['id']} ({x['mb']:.0f} MB) is superseded by the newer full export "
+            f"{x['by']}, which holds all its history", f"tl data retire {x['id']}")
+    for e in extracts.active(man):
+        if sources.trimmer(extracts.path_of(p, e), e.get('adapter')) and not e.get('trimmed'):
+            add('info', 'data', f"Strava export {e['id']} is stored whole ({(e.get('bytes') or 0) / 1e6:.0f} MB, with "
+                'messages, contacts and photos the toolkit never reads)', f"tl data trim {e['id']}")
     newest = {}
     for e in extracts.active(man):
         newest[service.source_of(e)] = e
@@ -497,31 +528,34 @@ def cmd_status(p, a, host):
     if a.json:
         emit_json(d)
         return
-    host.say('Data:')
+    ui = term.reporter_for(host)
+    ui.section('Data')
     if not d['sources']:
-        host.say('  Nothing ingested yet.')
-    for k, v in d['sources'].items():
-        age = v['days_since_pull']
-        host.say(f"  {k:<8} {v['activities']} activities to {v['last_activity']}; last pull {v['last_pull'] or '-'}"
-                 + ('' if age is None else ' (today)' if age == 0 else f' ({age} day{"s" if age != 1 else ""} ago)'))
-    if d['inbox_waiting']:
-        host.say(f"  inbox    {len(d['inbox_waiting'])} file(s) waiting: " + ', '.join(d['inbox_waiting'][:3]))
-    if d['latest_analysis']:
-        host.say(f"Latest analysis: {d['latest_analysis']['run']}")
-        for line in headline(d['latest_analysis']):
-            host.say('  ' + line)
+        ui.info('Nothing ingested yet.')
     else:
-        host.say('Analysis: none yet.')
-    host.say(f"Plan: {d['plan'] or 'none (optional: tl plan <folder>, see README)'}")
-    nr = d.get('next_race')
-    if nr:
-        host.say(f"Next race: {nr['name']}{' (' + nr['priority'] + ')' if nr['priority'] else ''}, {nr['date']}, in {nr['days']} days")
+        ago = lambda n: '' if n is None else 'today' if n == 0 else f'{n} day{"s" if n != 1 else ""} ago'
+        ui.table([[k, v['activities'], v['last_activity'] or '-', f"{v['last_pull'] or '-'} {ago(v['days_since_pull'])}".strip()]
+                  for k, v in d['sources'].items()], head=['source', 'activities', 'latest activity', 'last pull'],
+                 align=['left', 'right'])
+    if d['inbox_waiting']:
+        ui.warn(f"inbox: {len(d['inbox_waiting'])} waiting: " + ', '.join(d['inbox_waiting'][:3]))
+    la = d['latest_analysis']
+    ui.section('Today' + (f" · {la['as_of']}" if la else ''))
+    if la:
+        r = la['readiness']
+        ui.say(f"{ui.mark(LEVEL_MARK.get(r['level'], 'info'))} Readiness: {r['verdict']}")
+        ui.checklist([dict(name=x['key'], level=LEVEL_MARK.get(x['level'], 'info'),
+                           detail=f"{x['value']}  {x['label']}") for x in r['signals']])
+        ui.facts(today_facts(la) + [('plan', d['plan'] or 'none (optional: tl plan <folder>, see README)'),
+                                    ('run', la['run'])])
+    else:
+        ui.info('Analysis: none yet.')
     if d['health']:
-        host.say('Health:')
-        for h in sorted(d['health'], key=lambda h: h['level'] != 'warn'):
-            host.say(f"  {'!' if h['level'] == 'warn' else '-'} {h['about']}: {h['message']}" + (f" → {h['fix']}" if h['fix'] else ''))
-    if d['next']:
-        host.say(f"Next: {d['next']}")
+        ui.section('Health')
+        ui.checklist([dict(name=h['about'], level='warn' if h['level'] == 'warn' else 'info', detail=h['message'],
+                           fix=h['fix']) for h in sorted(d['health'], key=lambda h: h['level'] != 'warn')])
+    ui.footer('Up to date' if not d['next'] else 'Something to do', level='ok' if not d['next'] else 'warn',
+              next=d['next'] or 'nothing: train, and tl refresh tomorrow')
 
 
 # ---------------------------------------------------------------- argument parsing
@@ -563,6 +597,7 @@ def parser():
     pr = sp.add_parser('prune', help='list or delete old analysis runs')
     pr.add_argument('--keep', type=int, default=runs.KEEP_LAST, help=f'newest runs always kept (default {runs.KEEP_LAST})')
     pr.add_argument('--delete', action='store_true', help='delete the runs listed as "could go" (default: only list them)')
+    pr.add_argument('--yes', action='store_true', help='with --delete: don\'t ask (on a terminal it asks once)')
     pr.set_defaults(f=cmd_prune)
     d = sp.add_parser('data', help='extract management: status, window, rebuild, verify, backup, retire, deleted, forget')
     d.add_argument('args', nargs=argparse.REMAINDER)

@@ -2,7 +2,7 @@
 
 Each function returns data and raises ToolkitError on a problem the user can fix; printing is the CLI's job.
 """
-import json, os
+import json, os, shutil, zipfile, zlib
 from datetime import date, datetime, timedelta
 
 from trainingload import sources
@@ -10,6 +10,15 @@ from trainingload.domain import combine, schema
 from trainingload.platform import files
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import cache, extracts, lock, master
+
+class AlreadyIngested(DataError):
+    """The input is an extract already held (the same bytes, or the same export cut down the same way)."""
+    def __init__(self, entry):
+        self.extract_id, self.retired = entry['id'], bool(entry.get('retired'))
+        why = f", which is retired ({entry['retired'].get('reason') or 'no reason'}); to use it again: tl data restore {entry['id']}" \
+            if entry.get('retired') else ''
+        super().__init__(f"Already ingested as extract {entry['id']}{why}; nothing written.")
+
 
 LOOKBACK_DAYS = 14   # re-pull overlap: catches late syncs and edits to recent activities
 DAILY_REPULL_DAYS = 7   # overnight values can finalise late
@@ -26,22 +35,23 @@ def parse_options(pairs):
     return out
 
 
-def load_bundle(path, adapter=None, options=None, label=''):
-    """Raw file -> canonical bundle via its adapter. Returns (bundle, adapter_key, warnings, options)."""
-    bundle, key, errs, warns, options = sources.load(path, adapter, options)
+def load_bundle(path, adapter=None, options=None, label='', progress=None):
+    """Raw file -> canonical bundle via its adapter. Returns (bundle, adapter_key, warnings, options).
+    progress(done, total): called during a long read (a Strava export's files)."""
+    bundle, key, errs, warns, options = sources.load(path, adapter, options, progress)
     if errs:
         raise DataError(f'Bundle rejected{" " + label if label else ""}; nothing written.', errs)
     return bundle, key, warns, options
 
 
-def load_cached(paths, path, sha, adapter, options, label=''):
+def load_cached(paths, path, sha, adapter, options, label='', progress=None):
     """load_bundle, reusing the cached conversion of this exact file, adapter, options and code when there is one.
     Returns (result, cache key)."""
     k = cache.key(sha, adapter, options, sources.code_version())
     hit = cache.get(paths, k)
     if hit is not None:
         return hit, k
-    res = load_bundle(path, adapter, options, label)
+    res = load_bundle(path, adapter, options, label, progress)
     cache.put(paths, k, res)
     return res, k
 
@@ -49,30 +59,54 @@ def load_cached(paths, path, sha, adapter, options, label=''):
 REMOVE_BY_DEFAULT = ('garmin',)   # adapters whose input is a throwaway download (garmin_pull.js); others are kept
 
 
-def ingest(paths, src, adapter=None, options=None, keep=None):
+def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
     """Validate src, file it as an immutable extract, merge it into the master. Returns a result dict.
     keep: True keeps src, False removes it, None (default) removes it only for REMOVE_BY_DEFAULT adapters, so a
     user's own FIT file or export zip is never deleted unless asked. A read-only copy is kept in extracts/ either way.
     If anything fails after the extract is stored, the extract is removed again and nothing is half-written.
     Holds the store lock throughout, so concurrent tl processes take turns."""
     src = os.path.abspath(src)
-    if not os.path.isfile(src):
+    if not os.path.exists(src):
         raise DataError(f'No such file: {src}')
+    trim_mod = sources.trimmer(src, adapter)
+    if os.path.isdir(src) and not trim_mod:
+        raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Strava export (no activities.csv at '
+                        'its top). Ingest the files in it one by one, or zip the export again.')
     with lock.held(paths):
-        return _ingest(paths, src, adapter, options, keep)
+        work = extracts.scratch(paths, '.ingest-') if trim_mod else None
+        try:
+            return _ingest(paths, src, adapter, options, keep, trim_mod, work, progress)
+        finally:
+            if work:
+                shutil.rmtree(work, ignore_errors=True)
 
 
-def _ingest(paths, src, adapter, options, keep):
+def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progress=None):
     master.require_current(paths)
-    bundle, key, warns, options = load_bundle(src, adapter, options)
     man = extracts.load_manifest(paths)
-    src_hash = files.sha256(src)
-    dup = extracts.find_by_hash(man, src_hash)
-    if dup and dup.get('retired'):
-        raise DataError(f"Already ingested as extract {dup['id']}, which is retired ({dup['retired'].get('reason') or 'no reason'}); "
-                        f"nothing written. To use it again: tl data restore {dup['id']}")
+    source_sha = files.sha256(src) if os.path.isfile(src) else None
+    stored = src
+    if trim_mod:   # store only what the analysis reads (ADR 0016); the same export always trims to the same bytes
+        try:
+            dup = extracts.find_by_hash(man, source_sha)   # the very file again: known without trimming it
+            if dup:
+                raise AlreadyIngested(dup)
+            stored = os.path.join(work, 'source.zip')
+            trimmed = trim_mod.trim(src, stored)
+        except ValueError as e:
+            raise DataError(f'Rejected {os.path.basename(src)}; nothing written.', [str(e)])
+        dup = same_contents(paths, man, trim_mod, trimmed['content_sha256'])   # whatever compressed it
+        if dup:
+            raise AlreadyIngested(dup)
+    src_hash = files.sha256(stored)
+    dup = extracts.find_by_hash(man, src_hash, source_sha)   # before reading it: a repeat costs a hash, not a parse
     if dup:
-        raise DataError(f"Already ingested as extract {dup['id']}; nothing written.")
+        raise AlreadyIngested(dup)
+    bundle, key, warns, options = load_bundle(stored, adapter, options, progress=progress)
+    if trim_mod and trimmed['unreadable']:
+        u = trimmed['unreadable']
+        warns.append(f"{len(u)} activity file(s) in the export are damaged and were left out; their summaries from "
+                     f"activities.csv are used ({', '.join(u[:3])}{', ...' if len(u) > 3 else ''})")
     # cache the conversion under the options as resolved (what the manifest records), so rebuild reuses it
     cache.put(paths, cache.key(src_hash, key, options, sources.code_version()), (bundle, key, warns, options))
 
@@ -87,7 +121,7 @@ def _ingest(paths, src, adapter, options, keep):
         if missing:
             warns.append(f'{len(missing)} master activities absent from this full pull (kept; listed in manifest)')
     before = master.built_from(man)
-    eid, dest = extracts.store(paths, src, meta.get('pulled_at'))
+    eid, dest = extracts.store(paths, stored, meta.get('pulled_at'))
     ingested_at = datetime.now().isoformat(timespec='seconds')
     try:
         m1, res = master.merge(m0, bundle, eid, schema.observed_at(meta.get('pulled_at'), ingested_at))
@@ -109,6 +143,10 @@ def _ingest(paths, src, adapter, options, keep):
             'failed_windows': meta.get('failed_windows', []), 'partial': bool(meta.get('partial')),
             'warnings': warns, 'notes': meta.get('notes', ''),
         }
+        if trim_mod:
+            entry.update(trimmed=trim_mod.TRIM_NOTE, source_sha256=source_sha, content_sha256=trimmed['content_sha256'],
+                         source_bytes=os.path.getsize(src) if source_sha else None,
+                         source_files_left_out=trimmed['left_out'], source_files_unreadable=trimmed['unreadable'])
         man['extracts'].append(entry)
         extracts.save_manifest(paths, man)
     except BaseException:
@@ -120,28 +158,57 @@ def _ingest(paths, src, adapter, options, keep):
         raise
     removed = (key in REMOVE_BY_DEFAULT) if keep is None else not keep
     if removed:
-        os.remove(src)
+        remove_input(src)
     return dict(source=meta['source'], extract_id=eid, adapter=key, merge=res, warnings=warns,
                 before=len(m0.activities), after=len(m1.activities), removed_input=removed)
 
 
-def rebuild(paths):
-    """Re-derive the master from every extract. Returns (Master, n_extracts, stale files removed).
+def same_contents(paths, man, trim_mod, digest):
+    """The trimmed extract with these contents (content_sha256), if any. One trimmed before content_sha256 was
+    recorded is fingerprinted from its stored file, so it too is recognised."""
+    dup = extracts.find_by_hash(man, digest)
+    if dup:
+        return dup
+    for e in man['extracts']:
+        if e.get('trimmed') and not e.get('content_sha256') and e.get('adapter') == trim_mod.KEY:
+            try:
+                if trim_mod.stored_digest(extracts.path_of(paths, e)) == digest:
+                    return e
+            except (OSError, zipfile.BadZipFile, zlib.error):
+                continue   # verify reports a damaged extract; this check only looks for a match
+    return None
+
+
+def remove_input(src):
+    """Remove an ingested input: a file, or an unzipped export folder."""
+    if os.path.isdir(src):
+        shutil.rmtree(src)
+    else:
+        os.remove(src)
+
+
+def rebuild(paths, progress=None):
+    """Re-derive the master from every extract. progress(done, total, label): per extract, and within one that has to
+    be read again (a Strava export after an adapter change). Returns (Master, n_extracts, stale files removed).
     The result doesn't depend on manifest order (records are ordered by when they were observed), except between
     records observed at the same moment, where the later extract wins."""
     with lock.held(paths):
-        return _rebuild(paths)
+        return _rebuild(paths, progress)
 
 
-def _rebuild(paths):
+def _rebuild(paths, progress=None):
     man = extracts.load_manifest(paths)
     m, used = master.Master(), set()
-    for e in extracts.active(man):
+    active = extracts.active(man)
+    for i, e in enumerate(active):
+        if progress:
+            progress(i, len(active), f"extract {e['id']}")
+        inner = (lambda d, t, i=i, e=e: progress(d, t, f"reading {e['id']} ({i + 1}/{len(active)})")) if progress else None
         p = extracts.path_of(paths, e)
         if files.sha256(p) != e['sha256']:
             raise DataError(f"Extract {e['id']} hash mismatch; refusing to rebuild.")
         (bundle, _, _, _), k = load_cached(paths, p, e['sha256'], e.get('adapter'), e.get('adapter_options'),
-                                           label=f"[{e['id']}]")
+                                           label=f"[{e['id']}]", progress=inner)
         used.add(k)
         m, _ = master.merge(m, bundle, e['id'], schema.observed_at(bundle['meta'].get('pulled_at'), e.get('ingested_at')))
     m, _ = master.without(m, extracts.tombstones(man))
@@ -200,6 +267,77 @@ def restore(paths, extract_id):
         del e['retired']
         return {'extract': extract_id, 'source': source_of(e)}
     return _change_manifest(paths, change)
+
+
+def superseded_exports(man):
+    """Active Strava exports that a newer active one makes redundant: each export holds the account's whole
+    history, so the newest has everything the older ones do, except activities since deleted on Strava (which
+    retiring the older one then leaves out too, as it should). [{id, mb, by}]."""
+    ex = [e for e in extracts.active(man) if e.get('adapter') == 'strava_export' and e.get('mode') == 'full']
+    if len(ex) < 2:
+        return []
+    newest = max(ex, key=lambda e: (e.get('pulled_at') or '', e['id']))
+    # an older export read with its activity files isn't made redundant by a newer one read without them (files=no)
+    files_read = lambda e: str((e.get('adapter_options') or {}).get('files', 'yes')).lower() not in ('no', 'false', '0')
+    return [dict(id=e['id'], mb=(e.get('bytes') or 0) / 1e6, by=newest['id']) for e in ex
+            if e is not newest and (files_read(newest) or not files_read(e))]
+
+
+def trim(paths, extract_id):
+    """Cut an extract stored whole (before ADR 0016) down to what its adapter reads, as ingest now does. The trimmed
+    copy must convert to exactly the same activities, or nothing changes. The manifest keeps the original's hash
+    and size (source_sha256, source_bytes), so the original file is still recognised if ingested again.
+    Returns {extract, bytes_before, bytes_after, files_left_out}."""
+    with lock.held(paths):
+        man = extracts.load_manifest(paths)
+        e = extracts.find(man, extract_id)
+        if e is None:
+            raise DataError(f'No extract {extract_id!r}. `tl data status` lists them.')
+        if e.get('trimmed'):
+            raise DataError(f"Extract {extract_id} is already trimmed ({e['trimmed']}).")
+        p = extracts.path_of(paths, e)
+        mod = sources.trimmer(p, e.get('adapter'))
+        if mod is None:
+            raise DataError(f"Extract {extract_id} ({e.get('adapter')}) is stored as received; only Strava account "
+                            'exports are trimmed.')
+        if files.sha256(p) != e['sha256']:
+            raise DataError(f'Extract {extract_id} hash mismatch; refusing to change it.')
+        work = extracts.scratch(paths, '.trim-')   # same disk as the extract: the swap is a rename
+        try:
+            new = os.path.join(work, os.path.basename(p))
+            try:
+                info = mod.trim(p, new)
+            except (ValueError, zipfile.BadZipFile, zlib.error, OSError) as x:
+                raise DataError(f'Extract {extract_id} could not be trimmed; left as it is.', [str(x)])
+            if info['unreadable']:
+                raise DataError(f"Extract {extract_id} has {len(info['unreadable'])} damaged activity file(s); left as it "
+                                'is (trimming would drop them).', info['unreadable'][:5])
+            (before, _, _, _), _ = load_cached(paths, p, e['sha256'], e.get('adapter'), e.get('adapter_options'))
+            after, key, warns, opts = load_bundle(new, e.get('adapter'), e.get('adapter_options'))
+            if before['activities'] != after['activities']:
+                raise DataError(f'Trimming extract {extract_id} would change its activities; left as it is.')
+            new_sha = files.sha256(new)
+            cache.put(paths, cache.key(new_sha, key, opts, sources.code_version()), (after, key, warns, opts))
+            old, before_entry = dict(sha256=e['sha256'], bytes=e.get('bytes')), dict(e)
+            orig = os.path.join(work, 'untrimmed')
+            os.chmod(p, 0o644)
+            os.replace(p, orig)   # same disk: renames, so the original is kept until the manifest says otherwise
+            try:
+                os.replace(new, p)
+                os.chmod(p, 0o444)
+                e.update(sha256=new_sha, bytes=os.path.getsize(p), trimmed=mod.TRIM_NOTE, trimmed_at=_now(),
+                         source_sha256=old['sha256'], source_bytes=old['bytes'], source_files_left_out=info['left_out'],
+                         content_sha256=info['content_sha256'])
+                extracts.save_manifest(paths, man)
+            except BaseException:   # Ctrl-C, a full disk: put the original back, so file and manifest still agree
+                os.replace(orig, p)
+                os.chmod(p, 0o444)
+                e.clear()
+                e.update(before_entry)
+                raise
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        return dict(extract=extract_id, bytes_before=old['bytes'], bytes_after=e['bytes'], files_left_out=info['left_out'])
 
 
 def forget(paths, uids, reason=''):

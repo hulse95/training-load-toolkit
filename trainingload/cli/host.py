@@ -1,6 +1,8 @@
 """The terminal's implementation of connectors.base.Host: messages, clipboard, browser, waiting for a download."""
 import glob, os, shutil, subprocess, sys, time, webbrowser
 
+from trainingload.cli.term import Reporter
+
 CLIPBOARD = (['pbcopy'], ['wl-copy'], ['xclip', '-selection', 'clipboard'], ['clip'])   # macOS, Wayland, X11, Windows
 
 
@@ -8,9 +10,10 @@ class TerminalHost:
     def __init__(self, out=None, open_browser=True, clipboard=True, poll=1.0):
         """open_browser/clipboard False: touch nothing on screen (agents, scripts: tl ... --no-open)."""
         self.out, self.open_browser, self.clipboard, self.poll = out or sys.stdout, open_browser, clipboard, poll
+        self.reporter = Reporter(stream=self.out)   # marks, sections, live lines (cli/term.py)
 
     def say(self, message):
-        print(message, file=self.out, flush=True)
+        self.reporter.say(message)
 
     def copy(self, text):
         if not self.clipboard:
@@ -38,6 +41,7 @@ class TerminalHost:
         """Poll until a matching file newer than `after` exists and its size has stopped changing (the browser has
         finished writing it). Ctrl-C cancels and returns None."""
         deadline, seen = time.monotonic() + timeout, {}
+        wait = self.reporter.waiting(f'waiting for {pattern} in {folder}', timeout=timeout)
         try:
             while time.monotonic() < deadline:
                 for p in sorted(glob.glob(os.path.join(folder, pattern)), key=os.path.getmtime, reverse=True):
@@ -48,11 +52,14 @@ class TerminalHost:
                     if st.st_mtime < after:
                         continue
                     if seen.get(p) == st.st_size and st.st_size > 0:
+                        wait.done()
                         return p
                     seen[p] = st.st_size
                 time.sleep(self.poll)
         except KeyboardInterrupt:
-            self.say('\nStopped waiting.')
+            wait.done()
+            self.say('Stopped waiting.')
+        wait.done()
         return None
 
 

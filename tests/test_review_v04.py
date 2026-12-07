@@ -73,7 +73,7 @@ class OpenByRunName(unittest.TestCase):
             host = FakeHost()
             with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}), mock.patch.object(tl, 'open_file', return_value=True):
                 tl.main(['open', os.path.basename(out)], host=host)
-                self.assertIn('Opened', host.text())
+                self.assertIn('  opened ', host.text())
                 with self.assertRaisesRegex(DataError, "No analysis run 'nope'"):
                     tl.main(['open', 'nope'], host=FakeHost())
 

@@ -104,6 +104,8 @@ service and returns files; a **source adapter** (`sources/`) converts a file int
 separate so that a new way of fetching (an API, an MCP server) reuses an existing adapter, and the extract always
 keeps the raw response. Connectors interact with the user only through the `Host` the CLI passes them
 (`cli/host.py` in the terminal, a fake in tests), so rule 5 holds and they can be driven by an agent (ADR 0006).
+How the terminal looks (marks, sections, tables, the live progress line) lives in `cli/term.py`; lower layers that
+take long report through an optional `progress(done, total)` callback the CLI renders, never by printing.
 
 A source adapter is registered in `sources/__init__.py`:
 

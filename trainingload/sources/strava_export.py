@@ -8,8 +8,14 @@ Reads activities.csv for the summary of each activity and, unless files=no, its 
 for power and HR samples (power curve, NP) and the device's local time. Activity uids are "strava:<Activity ID>",
 the same as the Strava API adapter, so an export and later API pulls update the same records.
 Only training fields are read: descriptions, private notes, gear, media, other people and GPS points are not.
+
+trim() is what gets stored (ADR 0016): the export, zipped or unzipped, cut down to activities.csv (without its
+free-text and gear columns) and the activity files it names. Messages, contacts, logins, photos, routes and the
+rest of the account never reach extracts/. The result is built the same way every time, so one export always
+gives the same bytes, whichever form it came in, and a repeat is recognised before anything is read.
 """
-import csv, io, os, zipfile
+import csv, hashlib, io, os, zipfile, zlib
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from trainingload.domain import schema
@@ -20,6 +26,99 @@ KEY = 'strava_export'
 SOURCE = 'strava'
 EXTENSIONS = ('.zip',)
 DATE_FORMATS = ('%b %d, %Y, %I:%M:%S %p', '%d %b %Y, %H:%M:%S', '%Y-%m-%d %H:%M:%S', '%b %d, %Y %I:%M:%S %p')
+
+
+TRIM_NOTE = 'activities.csv (no descriptions, notes or gear) and the activity files it names; nothing else (ADR 0016)'
+DROP_COLUMNS = {'activity description', 'activity private note', 'activity gear', 'bike', 'gear', 'media'}
+_FIXED_TIME = (1980, 1, 1, 0, 0, 0)   # zip entries carry no real timestamps, so the same export gives the same bytes
+
+
+def is_export_folder(path):
+    """An unzipped Strava export (Safari unzips downloads): a folder with activities.csv at its top."""
+    return os.path.isdir(path) and os.path.isfile(os.path.join(path, 'activities.csv'))
+
+
+UNREADABLE = (zipfile.BadZipFile, zlib.error, OSError, EOFError, RuntimeError)   # a damaged member or file
+
+
+@contextmanager
+def _members(src):
+    """(names, read(name) -> bytes, mtime) for a zip or an unzipped export folder; the zip is closed afterwards."""
+    if os.path.isdir(src):
+        names = [os.path.relpath(os.path.join(d, n), src).replace(os.sep, '/') for d, _, ns in os.walk(src) for n in ns]
+
+        def read_(n):
+            with open(os.path.join(src, *n.split('/')), 'rb') as f:
+                return f.read()
+        yield names, read_, os.path.getmtime(os.path.join(src, 'activities.csv'))
+        return
+    try:
+        z = zipfile.ZipFile(src)
+    except (zipfile.BadZipFile, OSError) as e:
+        raise ValueError(f'not a zip file: {e}')
+    with z:
+        yield z.namelist(), z.read, os.path.getmtime(src)
+
+
+def content_digest(entries):
+    """A fingerprint of a trimmed export's contents, [(name, bytes)] in order: the same whatever compressed it, so an
+    export is recognised again after a Python or zlib upgrade changes the zip's bytes."""
+    h = hashlib.sha256()
+    for name, data in entries:
+        h.update(name.encode('utf-8') + b'\0' + hashlib.sha256(data).digest())
+    return h.hexdigest()
+
+
+def stored_digest(path):
+    """content_digest of a stored trimmed zip (one written by trim())."""
+    with zipfile.ZipFile(path) as z:
+        return content_digest((n, z.read(n)) for n in z.namelist())
+
+
+def trim(src, dest):
+    """Write the training part of a Strava export (a zip, or the folder it unzips to) to dest, a zip:
+    activities.csv without DROP_COLUMNS, and the activity files its Filename column names. Entries are sorted and
+    carry fixed timestamps, so the same export always gives the same bytes. dest takes src's modification time
+    (the export's date). An activity file that can't be read (a damaged zip member) is left out and counted.
+    Returns {kept, left_out, unreadable: [names], content_sha256}."""
+    with _members(src) as (names, read_, mtime):
+        csvs = sorted((n for n in names if n.lower().endswith('activities.csv')), key=lambda n: n.count('/'))
+        if not csvs:
+            raise ValueError('no activities.csv: is this a Strava account export?')
+        root = csvs[0][:-len('activities.csv')]
+        try:
+            rows = list(csv.reader(io.StringIO(read_(csvs[0]).decode('utf-8-sig'))))
+        except UNREADABLE + (UnicodeDecodeError,) as e:
+            raise ValueError(f'activities.csv could not be read: {e}')
+        head = rows[0] if rows else []
+        keep = [i for i, h in enumerate(head) if h.strip().lower() not in DROP_COLUMNS]
+        fcol = next((i for i, h in enumerate(head) if h.strip() == 'Filename'), None)
+        out = io.StringIO()
+        w = csv.writer(out, lineterminator='\n')
+        w.writerows([[r[i] if i < len(r) else '' for i in keep] for r in rows])
+        by_lower = {n.lower(): n for n in names}
+        wanted = sorted({by_lower[(root + r[fcol]).lower()] for r in rows[1:]
+                         if fcol is not None and fcol < len(r) and r[fcol] and (root + r[fcol]).lower() in by_lower})
+
+        def put(z, name, data):
+            info = zipfile.ZipInfo(name, date_time=_FIXED_TIME)
+            info.create_system, info.external_attr = 3, 0o644 << 16
+            info.compress_type = zipfile.ZIP_STORED if name.lower().endswith('.gz') else zipfile.ZIP_DEFLATED
+            z.writestr(info, data, compresslevel=6)
+        entries, unreadable = [('activities.csv', out.getvalue().encode('utf-8'))], []
+        with zipfile.ZipFile(dest, 'w') as z:
+            put(z, *entries[0])
+            for n in wanted:
+                try:
+                    data = read_(n)
+                except UNREADABLE:
+                    unreadable.append(n[len(root):])
+                    continue
+                put(z, n[len(root):], data)
+                entries.append((n[len(root):], data))
+    os.utime(dest, (mtime, mtime))
+    return dict(kept=len(entries), left_out=len(names) - len(entries), unreadable=unreadable,
+                content_sha256=content_digest(entries))
 
 
 def _num(x):
@@ -35,12 +134,17 @@ def _date(s):
     raise ValueError(f'unrecognised Activity Date "{s}"')
 
 
-def read(path, options):
-    errs, warns = [], []
+def read(path, options, progress=None):
     try:
         z = zipfile.ZipFile(path)
     except zipfile.BadZipFile as e:
         return None, [f'not a zip file: {e}'], []
+    with z:
+        return _read(z, path, options, progress)
+
+
+def _read(z, path, options, progress):
+    errs, warns = [], []
     names = z.namelist()
     csvs = sorted((n for n in names if n.lower().endswith('activities.csv')), key=lambda n: n.count('/'))
     if not csvs:
@@ -70,8 +174,10 @@ def read(path, options):
     tz = activity_files.resolve_tz(options)
     use_files = str(options.setdefault('files', 'yes')).lower() not in ('no', 'false', '0')
     member = {n.lower(): n for n in names}
-    acts, file_errors, est_power, problems = [], 0, 0, []
-    for r in rows[1:]:
+    acts, file_errors, est_power, problems, relative = [], 0, 0, [], 0
+    for n_row, r in enumerate(rows[1:], start=1):
+        if progress:
+            progress(n_row, len(rows) - 1)
         if not r or not col(r, 'Activity ID'):
             continue
         try:
@@ -99,10 +205,13 @@ def read(path, options):
                 parsed = activity_files.parse(m, z.read(m), options, mine) if m else []
             except Exception:
                 parsed, file_errors = [], file_errors + 1
-            problems += [f'{fn}: {p}' for p in mine]
+            undated = [p for p in mine if 'no date' in p]
+            problems += [f'{fn}: {p}' for p in mine if p not in undated]
+            relative += bool(undated)
             if parsed:
                 f = parsed[0]
-                a['start_utc'], a['start_local'] = f['start_utc'], f['start_local']   # device clock and offset
+                if f.get('start_utc'):   # device clock and offset; a file with no date keeps activities.csv's time
+                    a['start_utc'], a['start_local'] = f['start_utc'], f['start_local']
                 for k in ('streams', 'vendor_tss', 'np_w', 'avg_power_w', 'intensity_factor', 'avg_hr', 'max_hr',
                           'elev_gain_m', 'moving_s'):
                     if a.get(k) is None and f.get(k) is not None:
@@ -113,6 +222,9 @@ def read(path, options):
     if problems:
         warns.append(f'{len(problems)} activity files are damaged and were read as far as possible, e.g. '
                      + '; '.join(problems[:3]))
+    if relative:
+        warns.append(f'{relative} activity files had no date (a clock counting from switch-on, as some indoor apps '
+                     "write); their time comes from activities.csv, in time zone " + options['tz'])
     if file_errors:
         warns.append(f'{file_errors} activity files could not be read; their summaries from activities.csv are used')
     if not use_files:

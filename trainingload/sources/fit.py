@@ -34,6 +34,15 @@ class FitError(ValueError):
     pass
 
 
+# FIT date_time values below this are not dates but seconds since the device powered on ("system time", FIT SDK
+# Profile: date_time). Some indoor apps write only these; read as dates they would land on 31 Dec 1989.
+MIN_ABSOLUTE = 0x10000000
+
+
+def is_absolute(v):
+    return v is not None and v >= MIN_ABSOLUTE
+
+
 def to_datetime(v):
     return FIT_EPOCH + timedelta(seconds=v)
 

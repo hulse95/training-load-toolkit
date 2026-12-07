@@ -36,34 +36,52 @@ Layout (under "01_Raw fitness files/")
   master/thresholds.json                  FTP / LTHR / resting HR snapshot per extract               (derived)
   master/master_meta.json                 master schema version and the manifest state it reflects      (derived)
 """
-import argparse, json
+import argparse, json, os, sys
 
+from trainingload.cli import term
 from trainingload.ingestion import service
 from trainingload.platform import config, paths as paths_mod
 
 
-def cmd_ingest(p, a):
-    r = service.ingest(p, a.bundle, a.source, service.parse_options(a.option), a.keep)
+def merge_summary(m):
+    """What an ingest changed, in words: '2 new activities, 3 HRV nights' or 'nothing new (2 activities already held)'."""
+    parts = [f"{m[k]} {label}" for k, label in (('activities_new', 'new activities'), ('activities_updated', 'updated activities'),
+                                                  ('hrv_rows_written', 'HRV nights'), ('rhr_rows_written', 'resting HR days'),
+                                                  ('sleep_rows_written', 'sleep nights')) if m.get(k)]
+    same = m.get('activities_unchanged', 0)
+    acts = f"{same} {'activity' if same == 1 else 'activities'}"
+    if not parts:
+        return f'nothing new ({acts} already held)' if same else 'nothing new'
+    return ', '.join(parts) + (f' ({acts} unchanged)' if same else '')
+
+
+def cmd_ingest(p, a, ui=None):
+    ui = ui or term.Reporter(sys.stdout)
+    with ui.progress(f'reading {os.path.basename(a.bundle.rstrip(os.sep))}') as prog:
+        r = service.ingest(p, a.bundle, a.source, service.parse_options(a.option), a.keep, progress=prog)
     for w in r['warnings']:
-        print('WARN ', w)
-    print(f"Ingested {r['source']} extract {r['extract_id']} (adapter {r['adapter']}): {r['merge']}. "
+        ui.warn(w)
+    ui.ok(f"Ingested {r['source']} extract {r['extract_id']} (adapter {r['adapter']}): {merge_summary(r['merge'])}. "
           f"Master {r['before']} -> {r['after']} activities."
           + (' Input file removed (a copy is in extracts/).' if r['removed_input'] else ''))
+    return r
 
 
 def cmd_rebuild(p, a):
-    m, n, removed = service.rebuild(p)
+    ui = term.Reporter(sys.stdout)
+    with ui.progress('rebuilding the master') as prog:
+        m, n, removed = service.rebuild(p, progress=prog)
     for f in removed:
-        print(f'Removed {f} (replaced by thresholds.json).')
-    print(f"Rebuilt master from {n} extracts: {len(m.activities)} activities, "
+        ui.info(f'Removed {f} (replaced by thresholds.json).')
+    ui.ok(f"Rebuilt master from {n} extracts: {len(m.activities)} activities, "
           + ', '.join(f'{len(v)} {k.upper()} days' for k, v in m.daily.items()) + '.')
 
 
 def cmd_verify(p, a):
     from trainingload.store import extracts
     res = extracts.verify(p)
-    for eid, good in res:
-        print(f"{eid:<14} {'OK' if good else 'HASH MISMATCH'}")
+    ui = term.Reporter(sys.stdout)
+    ui.checklist([dict(name=eid, level='ok' if good else 'fail', detail='OK' if good else 'HASH MISMATCH') for eid, good in res])
     raise SystemExit(0 if all(g for _, g in res) else 1)
 
 
@@ -71,6 +89,12 @@ def cmd_retire(p, a):
     r = service.retire(p, a.extract, a.reason or '')
     print(f"Retired {r['extract']} ({r['source']}). Master rebuilt: {r['activities']} activities from "
           f"{r['extracts_active']} active extracts. Undo: tl data restore {r['extract']}")
+
+
+def cmd_trim(p, a):
+    r = service.trim(p, a.extract)
+    print(f"Trimmed {r['extract']}: {r['bytes_before'] / 1e6:.0f} MB -> {r['bytes_after'] / 1e6:.0f} MB, "
+          f"{r['files_left_out']} files that weren't activities left out. Same activities; the master is unchanged.")
 
 
 def cmd_restore(p, a):
@@ -158,6 +182,8 @@ def main(argv=None):
     r = sp.add_parser('retire', help='leave an extract out of the master'); r.add_argument('extract')
     r.add_argument('--reason'); r.set_defaults(f=cmd_retire)
     r = sp.add_parser('restore', help='undo retire'); r.add_argument('extract'); r.set_defaults(f=cmd_restore)
+    r = sp.add_parser('trim', help='keep only the activities of a Strava export stored whole (ADR 0016)')
+    r.add_argument('extract'); r.set_defaults(f=cmd_trim)
     b = sp.add_parser('backup', help='zip everything rebuild cannot regenerate'); b.add_argument('folder')
     b.add_argument('--with-runs', action='store_true', help='include analysis runs (re-creatable; larger)')
     b.set_defaults(f=cmd_backup)
