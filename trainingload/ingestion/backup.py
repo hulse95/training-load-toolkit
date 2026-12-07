@@ -1,6 +1,6 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
-Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; events.csv;
+Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; events.csv and event_activities.csv;
 your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents you keep alongside (00_*/) are never included.
@@ -43,7 +43,7 @@ def members(paths, with_runs=False):
     """[(absolute path, name in the zip)], names relative to the toolkit root."""
     raw = extracts.raw_folder_name(paths)
     out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)]
-    for f in (config.file_path(paths), events.file_path(paths)):   # both are yours alone: nothing regenerates them
+    for f in (config.file_path(paths), events.file_path(paths), events.links_path(paths)):   # both are yours alone: nothing regenerates them
         if os.path.isfile(f):
             out.append((f, os.path.relpath(f, paths.root)))
     notes = os.path.join(paths.root, 'LOCAL_NOTES.md')

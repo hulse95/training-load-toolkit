@@ -20,13 +20,14 @@ from datetime import date, datetime
 
 from trainingload.analysis import charts, compute, report
 from trainingload.dashboard import build as dashboard
-from trainingload.platform import config, paths as paths_mod
+from trainingload.platform import config, events, paths as paths_mod
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, master
 
 
 def run_analysis(p, as_of, label='analysis'):
     """One analysis run: compute, write the run folder and its charts, build the dashboard. Returns (folder, Result)."""
+    events.assign_ids(p)   # ids written into events.csv before they're used as keys in the run
     cfg = config.load(p)
     m = master.load(p)
     if not m.activities:

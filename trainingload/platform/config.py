@@ -5,7 +5,8 @@ Optional keys get their defaults here, so the rest of the code never has to gues
 
 load() also reads events.csv (platform/events.py) and adds the merged list as cfg["calendar"]. cfg["events"] and
 cfg["markers"] then become views of it (shaded spans and labelled dates), so code written for the old config keys
-keeps working, now fed by events.csv as well.
+keeps working, now fed by events.csv as well. cfg["event_links"] is event_activities.csv (event id -> activity uid),
+and cfg["event_link_problems"] what was wrong with it (reported, not fatal).
 """
 import os, re, shutil
 
@@ -193,13 +194,15 @@ def load(paths):
     """The validated config with defaults filled, and its events (cfg["calendar"]). Raises ConfigError listing every
     problem in config.json, or else in events.csv."""
     cfg = load_config(paths)
-    return with_calendar(cfg, events_mod.load(paths, cfg))
+    calendar = events_mod.load(paths, cfg)
+    return with_calendar(cfg, calendar, *events_mod.load_links(paths, calendar))
 
 
-def with_calendar(cfg, calendar):
-    """cfg with its events: the full list, and the old keys' views of it."""
+def with_calendar(cfg, calendar, links=(), link_problems=()):
+    """cfg with its events: the full list, the old keys' views of it, and the event-activity links."""
     return {**cfg, 'calendar': calendar, 'legacy_events': events_mod.from_config(cfg),
-            'events': events_mod.spans(calendar), 'markers': events_mod.markers(calendar)}
+            'events': events_mod.spans(calendar), 'markers': events_mod.markers(calendar),
+            'event_links': list(links), 'event_link_problems': list(link_problems)}
 
 
 def load_optional(paths):

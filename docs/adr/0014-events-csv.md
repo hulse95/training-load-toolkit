@@ -1,6 +1,6 @@
 # 0014 · Races and other events live in events.csv; the analysis matches past races to their sessions
 
-**Status:** Accepted (2026-12-07)
+**Status:** Accepted (2026-12-07). Event ids and the event–activity link table: [0015](0015-event-keys-and-links.md), which replaces `act_uids` below.
 
 ## Context
 Events lived in `config.json` in two lists: `events` (shaded spans, kind `block` or `medical`) and `markers`
