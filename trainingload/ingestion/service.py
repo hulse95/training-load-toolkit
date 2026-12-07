@@ -70,8 +70,9 @@ def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
         raise DataError(f'No such file: {src}')
     trim_mod = sources.trimmer(src, adapter)
     if os.path.isdir(src) and not trim_mod:
-        raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Strava export (no activities.csv at '
-                        'its top). Ingest the files in it one by one, or zip the export again.')
+        raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Strava or WHOOP export (no '
+                        'activities.csv or physiological_cycles.csv at its top). Ingest the files in it one by one, '
+                        'or zip the export again.')
     with lock.held(paths):
         work = extracts.scratch(paths, '.ingest-') if trim_mod else None
         try:
@@ -121,7 +122,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
         if missing:
             warns.append(f'{len(missing)} master activities absent from this full pull (kept; listed in manifest)')
     before = master.built_from(man)
-    eid, dest = extracts.store(paths, stored, meta.get('pulled_at'))
+    eid, dest = extracts.store(paths, stored, meta.get('pulled_at'), name_for(meta['source'], key, meta.get('mode')))
     ingested_at = datetime.now().isoformat(timespec='seconds')
     try:
         m1, res = master.merge(m0, bundle, eid, schema.observed_at(meta.get('pulled_at'), ingested_at))
@@ -273,14 +274,17 @@ def superseded_exports(man):
     """Active Strava exports that a newer active one makes redundant: each export holds the account's whole
     history, so the newest has everything the older ones do, except activities since deleted on Strava (which
     retiring the older one then leaves out too, as it should). [{id, mb, by}]."""
-    ex = [e for e in extracts.active(man) if e.get('adapter') == 'strava_export' and e.get('mode') == 'full']
-    if len(ex) < 2:
-        return []
-    newest = max(ex, key=lambda e: (e.get('pulled_at') or '', e['id']))
-    # an older export read with its activity files isn't made redundant by a newer one read without them (files=no)
     files_read = lambda e: str((e.get('adapter_options') or {}).get('files', 'yes')).lower() not in ('no', 'false', '0')
-    return [dict(id=e['id'], mb=(e.get('bytes') or 0) / 1e6, by=newest['id']) for e in ex
-            if e is not newest and (files_read(newest) or not files_read(e))]
+    out = []
+    for adapter in ('strava_export', 'whoop_export'):
+        ex = [e for e in extracts.active(man) if e.get('adapter') == adapter and e.get('mode') == 'full']
+        if len(ex) < 2:
+            continue
+        newest = max(ex, key=lambda e: (e.get('pulled_at') or '', e['id']))
+        # an older export read with its activity files isn't made redundant by a newer one read without them (files=no)
+        out += [dict(id=e['id'], mb=(e.get('bytes') or 0) / 1e6, by=newest['id']) for e in ex
+                if e is not newest and (files_read(newest) or not files_read(e))]
+    return out
 
 
 def trim(paths, extract_id):
@@ -413,6 +417,41 @@ def window(paths, source, today=None, full=False):
             out[f'{k}_since'] = str(today - timedelta(days=DAILY_FIRST_PULL_DAYS[k]))
             out[f'last_{k}_in_master'] = None
     return out
+
+
+def name_for(source, adapter, mode):
+    """What follows the date in an extract's folder name: where the data came from and how."""
+    m = sources.method(adapter)
+    return extracts.label(source, m, mode, pull=m in sources.PULLS)
+
+
+def relabel(paths):
+    """Rename extracts named by date alone (before labels) to <date>_<source>_<method>[_mode], then rebuild the
+    master, which records extract ids. Each keeps its old id as renamed_from, which every tl data command still
+    accepts. Nothing in a file changes. Returns [(old id, new id)]."""
+    with lock.held(paths):
+        man = extracts.load_manifest(paths)
+        done, taken = [], set()
+        try:
+            for e in man['extracts']:
+                if not extracts.OLD_ID.fullmatch(e['id']):
+                    continue
+                base = e['id'][:10] + '_' + name_for(source_of(e), e.get('adapter') or 'garmin', e.get('mode'))
+                new = extracts.free_id(paths, base, taken)
+                taken.add(new)
+                old_id = e['id']
+                old_dir, new_dir = extracts.rename(paths, e, new)
+                done.append((old_id, new, old_dir, new_dir))
+            if done:
+                extracts.save_manifest(paths, man)
+        except BaseException:   # put every folder back: the manifest on disk still names them
+            for _, _, old_dir, new_dir in reversed(done):
+                if os.path.isdir(new_dir) and not os.path.exists(old_dir):
+                    os.rename(new_dir, old_dir)
+            raise
+        if done:
+            _rebuild(paths)
+        return [(o, n) for o, n, _, _ in done]
 
 
 def source_of(entry):

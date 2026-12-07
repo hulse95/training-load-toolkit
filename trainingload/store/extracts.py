@@ -36,7 +36,25 @@ def tombstones(man):
 
 
 def find(man, extract_id):
-    return next((e for e in man['extracts'] if e['id'] == extract_id), None)
+    """The entry with this id, or the one renamed from it (tl data relabel keeps the old id as renamed_from)."""
+    return next((e for e in man['extracts'] if e['id'] == extract_id), None) \
+        or next((e for e in man['extracts'] if e.get('renamed_from') == extract_id), None)
+
+
+OLD_ID = re.compile(r'\d{4}_\d{2}_\d{2}(_\d+)?')   # an id from before labels: the date alone
+
+
+def label(source, method, mode=None, pull=False):
+    """The part of an extract's name after the date: 'garmin_browser_full', 'strava_export', 'wahoo_file'."""
+    parts = [source, method] + ([mode] if pull and mode in ('full', 'incremental') else [])
+    return '_'.join(re.sub(r'[^a-z0-9]+', '-', str(p).lower()).strip('-') for p in parts if p)
+
+
+def free_id(paths, base, taken=()):
+    eid, n = base, 2
+    while os.path.exists(os.path.join(paths.extracts, eid)) or eid in taken:
+        eid = f'{base}_{n}'; n += 1
+    return eid
 
 
 def find_by_hash(man, *shas):
@@ -56,15 +74,14 @@ def path_of(paths, entry):
     return os.path.join(paths.raw, entry['path'])
 
 
-def store(paths, src, pulled_at):
-    """Copy src into a new extracts/<YYYY_MM_DD>[_n]/ folder, read-only. Returns (extract_id, stored path)."""
+def store(paths, src, pulled_at, name=''):
+    """Copy src into a new extracts/<YYYY_MM_DD>_<name>[_n]/ folder, read-only; name is label()'s.
+    Returns (extract_id, stored path)."""
     day = (pulled_at or '')[:10]
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):   # validated upstream; never let a name leave extracts/
         day = datetime.now().strftime('%Y-%m-%d')
-    pulled = day.replace('-', '_')
-    eid, n = pulled, 2
-    while os.path.exists(os.path.join(paths.extracts, eid)):
-        eid = f'{pulled}_{n}'; n += 1
+    name = re.sub(r'[^a-z0-9_-]+', '-', name.lower()).strip('-_')
+    eid = free_id(paths, day.replace('-', '_') + (f'_{name}' if name else ''))
     dest_dir = os.path.join(paths.extracts, eid)
     os.makedirs(dest_dir)
     low = src.lower()
@@ -73,6 +90,17 @@ def store(paths, src, pulled_at):
     shutil.copy2(src, dest)   # the raw file as received; rebuild re-runs the adapter on it
     os.chmod(dest, 0o444)     # read-only: extracts are immutable
     return eid, dest
+
+
+def rename(paths, entry, new_id):
+    """Move an extract's folder to extracts/<new_id>/ and update its entry (not saved): the old id is kept as
+    renamed_from. The file itself, and so its hash, is unchanged."""
+    old_dir = os.path.dirname(path_of(paths, entry))
+    new_dir = os.path.join(paths.extracts, new_id)
+    os.rename(old_dir, new_dir)
+    entry.update(renamed_from=entry.get('renamed_from') or entry['id'], id=new_id,
+                 path=relpath(paths, os.path.join(new_dir, os.path.basename(entry['path']))))
+    return old_dir, new_dir
 
 
 def scratch(paths, prefix):

@@ -13,7 +13,8 @@ after the whole export had been parsed (minutes), and an unzipped export (Safari
 - **File adapters may define `trim(src, dest)`.** Ingest stores what it writes instead of the input. The Strava
   export adapter keeps `activities.csv` without its free-text and gear columns (description, private note, gear,
   bike, media) and the activity files its `Filename` column names; nothing else. It accepts the zip or the folder
-  it unzips to.
+  it unzips to. The WHOOP export adapter keeps `physiological_cycles.csv` and `workouts.csv`; journal answers and
+  the duplicate sleep list are left out.
 - **Trimming is deterministic** (entries sorted, fixed timestamps, fixed compression), so one export always gives the
   same bytes, zipped or unzipped. The manifest records the stored file's hash as `sha256` (verify and rebuild use
   it, as before) and the input's as `source_sha256` and `source_bytes`, with `trimmed` saying what was kept.

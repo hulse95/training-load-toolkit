@@ -179,13 +179,21 @@ def analyse(p, as_of, host, label='analysis'):
 # ---------------------------------------------------------------- commands
 def cmd_refresh(p, a, host):
     cfg = config.load_config(p)   # a problem in events.csv shouldn't stop a pull; the analysis reports it
-    keys = a.source or (cfg.get('connectors') or {}).get('refresh') or list(connectors.DEFAULT_REFRESH)
+    chosen = a.source or (cfg.get('connectors') or {}).get('refresh')
+    keys = chosen or list(connectors.DEFAULT_REFRESH)
     for k in keys:
         connectors.get(k)   # unknown keys fail before anything runs
     ingested, failed, report = 0, [], {}
     ui = term.reporter_for(host)
     for k in keys:
         ui.section(connectors.get(k).NAME)
+        ready = getattr(connectors.get(k), 'ready', None)
+        if ready and not chosen:   # not set up, and only here by default: say so and go on
+            ok, why = ready()
+            if not ok:
+                ui.info(f'Skipped: {why}')
+                report[k] = dict(ok=True, skipped=why, ingested=[])
+                continue
         try:
             results = pull_and_ingest(p, cfg, k, host)
             ingested += len(results)
@@ -259,6 +267,52 @@ def cmd_open(p, a, host):
             raise DataError(f'No analysis run {a.run!r} in {p.runs}.')
     dashboard.build(p, run)
     finish_with_dashboard(p, run, host, True)
+
+
+def cmd_connect(p, a, host):
+    """Set up an api connector: ask for its app credentials here, approve access in the browser, keep the tokens in
+    the keychain. Interactive by design: an agent never handles these values."""
+    import getpass
+    from trainingload.cli.oauth import Catcher
+    con = connectors.get(a.connector)
+    ui = term.reporter_for(host)
+    if a.disconnect:
+        con.disconnect()
+        ui.ok(f'{con.NAME} disconnected: its credentials are removed from the keychain.')
+        return
+    if not hasattr(con, 'connect_url'):
+        raise ToolkitError(f'{con.NAME} needs no connecting (its kind is {con.KIND}).')
+    if not term.interactive():
+        raise ToolkitError(f'tl connect {con.KEY} asks for your {con.NAME} app\'s client ID and secret, so it needs your '
+                           f'own terminal: run `python3 scripts/tl.py connect {con.KEY}` there.')
+    ui.section(f'Connect {con.NAME}')
+    if con.KEY == 'strava':
+        ui.say('   (Strava lets only subscribers create an API app; without a subscription, use a Strava export.)')
+    ui.say(f'1. In the {con.NAME} page that opens ({con.APP_SETTINGS}), create an API application: any name and')
+    ui.say('   website, "Authorization Callback Domain" 127.0.0.1. It then shows a Client ID and Client Secret.')
+    host.open_url(con.APP_SETTINGS)
+    ui.say('2. Paste them here. The secret is not shown as you type, and both go only into your keychain.')
+    client_id = input('   Client ID: ').strip()
+    client_secret = getpass.getpass('   Client Secret: ').strip()
+    if not client_id.isdigit() or not client_secret:
+        raise ToolkitError('That doesn\'t look like a Strava client ID (a number) and secret; nothing saved.')
+    state = con.new_state()
+    with Catcher('/' + con.KEY) as c:
+        url = con.connect_url(client_id, c.redirect_uri, state)
+        ui.say('3. Approve access in the browser tab that opens (leave "private activities" ticked).')
+        if not host.open_url(url):
+            ui.say(f'   Open: {url}')
+        with ui.waiting('waiting for your approval', timeout=300):
+            got = c.wait(300)
+    if not got:
+        raise ToolkitError('No approval arrived within 5 minutes; nothing saved. Run tl connect strava again.')
+    if got.get('state') != state:
+        raise ToolkitError('The approval didn\'t match this request; nothing saved.')
+    if 'code' not in got:
+        raise ToolkitError(f"Strava access wasn't approved ({got.get('error', 'denied')}); nothing saved.")
+    con.finish_connect(client_id, client_secret, got['code'], got.get('scope', ''))
+    ui.footer(f'{con.NAME} connected', facts=[('stored', 'client ID, secret and refresh token, in your keychain')],
+              next=f'tl pull {con.KEY} (or tl refresh, which now includes {con.NAME})')
 
 
 def cmd_event_links(p, a, host):
@@ -594,6 +648,10 @@ def parser():
     i.set_defaults(f=cmd_ingest)
 
     sp.add_parser('sources', help='list connectors and readable formats').set_defaults(f=cmd_sources)
+    cn = sp.add_parser('connect', help='set up an API connector once (asks for its app credentials; e.g. strava)')
+    cn.add_argument('connector')
+    cn.add_argument('--disconnect', action='store_true', help='remove its credentials from the keychain')
+    cn.set_defaults(f=cmd_connect)
     pr = sp.add_parser('prune', help='list or delete old analysis runs')
     pr.add_argument('--keep', type=int, default=runs.KEEP_LAST, help=f'newest runs always kept (default {runs.KEEP_LAST})')
     pr.add_argument('--delete', action='store_true', help='delete the runs listed as "could go" (default: only list them)')

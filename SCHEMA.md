@@ -18,6 +18,7 @@ You can get data into this format in two ways:
 | `garmin` | `garmin_bundle_*.json` from `tl pull garmin` (`trainingload/connectors/garmin_pull.js`) | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
 | `strava` | Strava API JSON (below), e.g. saved from a Strava connector | `strava` | Activities, optional streams, athlete FTP and weight |
 | `strava_export` | The account-export zip from strava.com, or the folder it unzips to | `strava` | `activities.csv` plus each activity's FIT/TCX/GPX file. `--option files=no` reads summaries only. Stored cut down to those (ADR 0016) |
+| `whoop_export` | The data-export zip from the WHOOP app, or the folder it unzips to | `whoop` | `physiological_cycles.csv` (resting HR, HRV, sleep, dated by the morning) and `workouts.csv` (summaries; uid `whoop:<UTC start>`). Stored cut down to those two: no journal (ADR 0016) |
 | `file` | One `.fit`, `.tcx` or `.gpx` file (optionally `.gz`) | `file`, or `--option source=<name>` | From any device or app |
 | (none) | A canonical bundle, `"schema": 2` | `meta.source` | |
 
@@ -169,10 +170,12 @@ Every field is optional. Values are numbers: `run_threshold_pace` in seconds per
 
 The master keeps every source's records side by side. The analysis decides which record represents each real session or night, so the choice can be changed in `config.json` without re-ingesting:
 
-- **Activities:** records from different sources are treated as the same session if their time spans overlap by at least 80% of the shorter one and they're in the same sport group, or, when one app calls it a different sport (a hike re-typed as a ride), they also start within 10 minutes of each other. The session is represented by one source, chosen by `source_priority`, then by which record has more data. With one record per source, that record is kept and any fields it lacks are filled from the others. If the chosen source holds several records in the group (for example, the watch saved a ride as two files that another source holds as one), all of them are kept and nothing is filled, so no activity is lost or double-counted. `recent_activities.csv` shows the combination (e.g. `garmin+strava`), and `run_meta.json → cross_source_merges` lists every merge.
+- **Activities:** records from different sources are treated as the same session if their time spans overlap by at least 80% of the shorter one and they're in the same sport group, or, when one app calls it a different sport (a hike re-typed as a ride), they also start within 10 minutes of each other. The session is represented by one source, chosen by `source_priority`, then by which record has more data. With one record per source, that record is kept and any fields it lacks are filled from the others, but only from records in the same sport group. If the chosen source holds several records in the group (for example, the watch saved a ride as two files that another source holds as one), all of them are kept and nothing is filled, so no activity is lost or double-counted. `recent_activities.csv` shows the combination (e.g. `garmin+strava`), and `run_meta.json → cross_source_merges` lists every merge.
+- **Fallback sources** (`fallback_sources`, default `["whoop"]`): their workouts count only where no other source recorded anything at the time. One that overlaps another source's activity by any amount is dropped and fills nothing in; it is still listed against that session. Use it for a source whose data is worse, such as wrist heart rate against a chest strap. `[]` makes every source ordinary.
 - **Daily data:** each source's row is kept per date. The analysis uses the preferred source's row for each date.
 
 ```json
+"fallback_sources": ["whoop"]
 "source_priority": ["garmin", "strava"]
 "source_priority": {"default": ["garmin", "strava"], "hrv": ["oura", "garmin"], "sleep": ["oura", "garmin"]}
 ```
@@ -202,7 +205,7 @@ Save what the Strava API (or a connector built on it) returns. Don't map it your
 ## Adding an adapter
 
 - **A JSON adapter** defines `KEY`, `detect(raw)`, `validate_raw(raw)` and `to_canonical(raw, options)`. See `trainingload/sources/garmin.py` and `strava_api.py`.
-- **A file adapter** (zip, binary or XML) defines `KEY`, `EXTENSIONS` and `read(path, options)`, and optionally `trim(src, dest)` and `TRIM_NOTE` when only part of the input should be stored (it must give the same bytes for the same input, so repeats are recognised). See `trainingload/sources/strava_export.py` and `activity_files.py`, which has reusable FIT/TCX/GPX parsers.
+- **A file adapter** (zip, binary or XML) defines `KEY`, `EXTENSIONS` and `read(path, options)`, and optionally `trim(src, dest)` and `TRIM_NOTE` when only part of the input should be stored, `is_export_folder(path)` to accept the unzipped folder, and `claims(path)` when it shares an extension with another adapter (a WHOOP zip vs a Strava zip) (it must give the same bytes for the same input, so repeats are recognised). See `trainingload/sources/strava_export.py` and `activity_files.py`, which has reusable FIT/TCX/GPX parsers.
 
 Register the module in `trainingload/sources/__init__.py`. The canonical validator runs on its output, and streams are reduced afterwards, so an adapter only has to map fields correctly.
 
@@ -210,7 +213,7 @@ An adapter may import only `trainingload.domain` and `trainingload.platform` (`d
 
 ## Adding a connector
 
-An adapter converts a file; a **connector** fetches it. `tl refresh` and `tl pull <key>` run connectors, then ingest what they return through the adapters. Two exist: `garmin` (browser-assisted) and `inbox` (a drop folder). A new one is one module in `trainingload/connectors/`, registered in `CONNECTORS` in its `__init__.py`:
+An adapter converts a file; a **connector** fetches it. `tl refresh` and `tl pull <key>` run connectors, then ingest what they return through the adapters. Three exist: `inbox` (a drop folder), `strava` (the Strava API, ADR 0017) and `garmin` (browser-assisted). A new one is one module in `trainingload/connectors/`, registered in `CONNECTORS` in its `__init__.py`:
 
 ```python
 KEY = 'strava'            # the source key; settings live in config.json -> connectors.strava
@@ -226,7 +229,8 @@ def pull(ctx):            # ctx.window: the since-dates to request; ctx.settings
 - **Return files in a format an adapter already reads**, written as the service returned them (e.g. Strava API JSON, above). The extract keeps that raw file, so `rebuild` re-converts it whenever an adapter improves. For a service with no adapter, write a canonical bundle.
 - **Remember things between pulls in `ctx.state`** (a dict: a sync cursor, the last id you saw). Update it in place; it is saved to `01_Raw fitness files/connectors/<key>.json` only after everything the pull returned was ingested, so a cursor never skips data that didn't land. JSON values only; anything that looks like a credential is refused. Every run is also logged there, and `tl status` reports a failed or partial last run (ADR 0010).
 - **Talk to the user only through `ctx.host`:** `say`, `copy`, `open_url` and `wait_for_file`. Connectors never print, so they work the same from the terminal, from tests (a fake host) and from an agent.
-- **Never write credentials to disk.** An `api` connector that needs a token (e.g. Strava's OAuth) keeps it in the operating system's keychain (macOS `security`, or the `keyring` package), not in `config.json` or the data folders.
+- **Never write credentials to disk.** An `api` connector that needs a token (e.g. Strava's OAuth) keeps it in the operating system's keychain through `platform/secrets.py` (macOS `security`, or the `keyring` package), not in `config.json` or the data folders. Set-up that asks for credentials belongs in `tl connect <key>` (the connector provides `connect_url`, `new_state` and `finish_connect`), which runs only in the person's own terminal.
+- **Say whether it's set up:** an optional `ready() -> (bool, what to do)`. `tl refresh` skips a connector that isn't, unless it was asked for by name.
 - **An `mcp` connector** calls an MCP server's tools directly (e.g. through the `mcp` Python client) and saves their responses the same way. Until one exists, an agent using an MCP connector can do the same job by saving into the inbox (the recipe above).
 - **Raise `ToolkitError`** (usually `DataError`) with a message saying what to do; `tl refresh` reports it and carries on with the other connectors.
 - **Tests:** build any input in code and pass a fake host, as `tests/test_tl.py` does for `garmin` and `inbox`. The registry test checks every connector declares the contract.

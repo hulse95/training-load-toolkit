@@ -1,0 +1,136 @@
+"""The Strava API connector against a fake Strava: tokens in a fake keychain, GPS and identity stripped, streams
+fetched once, rate limits respected, refresh skipping it until it's connected, and tl connect's redirect catcher."""
+import contextlib, io, json, os, threading, unittest, urllib.error, urllib.parse, urllib.request
+from unittest import mock
+
+from tests.helpers import TempRoot
+from trainingload import connectors
+from trainingload.cli import tl
+from trainingload.cli.oauth import Catcher
+from trainingload.connectors import strava
+from trainingload.platform import secrets
+from trainingload.platform.errors import DataError, ToolkitError
+from trainingload.store import extracts, master
+
+
+def act(i, start, manual=False):
+    return {'id': i, 'name': f'Ride {i}', 'sport_type': 'Ride', 'type': 'Ride', 'start_date': start + 'Z',
+            'start_date_local': start + 'Z', 'elapsed_time': 3600, 'moving_time': 3500, 'distance': 30000.0,
+            'average_heartrate': 140.0, 'manual': manual, 'device_watts': True, 'average_watts': 200.0,
+            'map': {'summary_polyline': 'abc'}, 'athlete': {'id': 99}, 'start_latlng': [51.5, -0.1],
+            'description': 'private words'}
+
+
+class FakeStrava:
+    def __init__(self, acts, rate_limit_after=None):
+        self.acts, self.calls, self.rate_limit_after = acts, [], rate_limit_after
+
+    def __call__(self, method, url, data=None, token=None):
+        u = urllib.parse.urlparse(url)
+        q = dict(urllib.parse.parse_qsl(u.query))
+        self.calls.append((method, u.path, q))
+        if url.startswith(strava.TOKEN):
+            assert data['client_secret'] == 'sec'
+            return {'access_token': 'acc', 'refresh_token': 'ref2'}, {}
+        assert token == 'acc'
+        if u.path.endswith('/athlete/activities'):
+            return (self.acts if q.get('page') == '1' else []), {}
+        if u.path.endswith('/athlete'):
+            return {'ftp': 260, 'weight': 70.0, 'firstname': 'Someone', 'id': 99}, {}
+        if '/streams' in u.path:
+            n = sum(1 for c in self.calls if '/streams' in c[1])
+            if self.rate_limit_after is not None and n > self.rate_limit_after:
+                raise urllib.error.HTTPError(url, 429, 'Too Many Requests', {}, io.BytesIO(b''))
+            return ({'time': {'data': list(range(600))}, 'watts': {'data': [200] * 600},
+                     'heartrate': {'data': [140] * 600}},
+                    {'X-ReadRateLimit-Limit': '100,1000', 'X-ReadRateLimit-Usage': f'{n},{n}'})
+        raise AssertionError(url)
+
+
+@contextlib.contextmanager
+def keychain(values=None):
+    store = dict(values if values is not None else {'client_id': '123', 'client_secret': 'sec', 'refresh_token': 'ref1'})
+    with mock.patch.object(secrets, 'get', lambda c, a: store.get(a)), \
+            mock.patch.object(secrets, 'put', lambda c, a, v: store.__setitem__(a, v)), \
+            mock.patch.object(secrets, 'delete', lambda c, a: store.pop(a, None)):
+        yield store
+
+
+def run_tl(t, args, said=None):
+    host = mock.Mock(say=(said.append if said is not None else (lambda m: None)))
+    with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}), contextlib.redirect_stdout(io.StringIO()):
+        tl.main(args, host=host)
+
+
+class StravaConnector(unittest.TestCase):
+    def test_pull_stores_training_data_only_and_keeps_the_rotated_token(self):
+        fake = FakeStrava([act(1, '2026-01-05T07:00:00'), act(2, '2026-01-06T07:00:00', manual=True)])
+        with TempRoot() as t, keychain() as kc, mock.patch.object(strava, 'http_json', fake):
+            run_tl(t, ['pull', 'strava', '--no-open'])
+            man = extracts.load_manifest(t.paths)
+            e = man['extracts'][0]
+            self.assertTrue(e['id'].endswith('_strava_api_full'))   # nothing from Strava held yet: a full pull
+            with open(extracts.path_of(t.paths, e)) as f:
+                raw = json.load(f)
+            text = json.dumps(raw)
+            for gone in ('summary_polyline', 'start_latlng', 'private words', 'Someone', '"id": 99'):
+                self.assertNotIn(gone, text)
+            self.assertEqual(raw['athlete'], {'ftp': 260, 'weight': 70.0})
+            self.assertEqual(list(raw['streams']), ['1'])           # the manual activity has none to fetch
+            self.assertEqual(kc['refresh_token'], 'ref2')
+            m = master.load(t.paths).activities
+            self.assertEqual(sorted(m), ['strava:1', 'strava:2'])
+            self.assertEqual(m['strava:1']['np_w'], 200.0)          # from the stream
+            # the next pull doesn't ask for the same streams again
+            fake.calls.clear()
+            fake.acts = [act(1, '2026-01-05T07:00:00'), act(3, '2026-01-07T07:00:00')]
+            run_tl(t, ['pull', 'strava', '--no-open'])
+            asked = [c[1] for c in fake.calls if '/streams' in c[1]]
+            self.assertEqual(asked, ['/api/v3/activities/3/streams'])
+            q = next(c[2] for c in fake.calls if c[1].endswith('/athlete/activities'))
+            self.assertIn('after', q)                               # incremental now
+
+    def test_a_rate_limit_stops_streams_but_keeps_the_summaries(self):
+        fake = FakeStrava([act(i, f'2026-01-{i:02d}T07:00:00') for i in range(1, 6)], rate_limit_after=2)
+        said = []
+        with TempRoot() as t, keychain(), mock.patch.object(strava, 'http_json', fake):
+            run_tl(t, ['pull', 'strava', '--no-open'], said)
+            self.assertEqual(len(master.load(t.paths).activities), 5)
+        self.assertTrue(any('without streams (Strava rate limit)' in s for s in said))
+
+    def test_not_connected(self):
+        with keychain({}):
+            self.assertFalse(strava.ready()[0])
+            with self.assertRaisesRegex(DataError, 'tl connect strava'):
+                strava.access_token()
+
+    def test_refresh_skips_strava_until_it_is_connected(self):
+        with TempRoot() as t, keychain({}), mock.patch.object(connectors, 'DEFAULT_REFRESH', ('inbox', 'strava')):
+            os.makedirs(t.paths.inbox)
+            said = []
+            with self.assertRaisesRegex(DataError, 'No data yet'):   # nothing else to analyse here
+                run_tl(t, ['refresh', '--no-open'], said)
+        self.assertTrue(any('Skipped: Strava is not connected' in s for s in said))
+
+    def test_connect_needs_your_own_terminal(self):
+        with TempRoot() as t, self.assertRaisesRegex(ToolkitError, 'needs your own terminal'):
+            run_tl(t, ['connect', 'strava'])
+
+    def test_the_redirect_catcher_returns_the_code_once(self):
+        with Catcher('/strava') as c:
+            threading.Thread(target=lambda: urllib.request.urlopen(c.redirect_uri + '?code=abc&state=s1&scope=read',
+                                                                   timeout=10).read()).start()
+            got = c.wait(10)
+        self.assertEqual(got, {'code': 'abc', 'state': 's1', 'scope': 'read'})
+        self.assertTrue(c.redirect_uri.startswith('http://127.0.0.1:'))
+
+    def test_the_approval_page_asks_for_private_activities(self):
+        url = strava.connect_url('123', 'http://127.0.0.1:5000/strava', 'st')
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+        self.assertEqual((q['client_id'], q['scope'], q['state']), ('123', strava.SCOPE, 'st'))
+        with keychain({}), self.assertRaisesRegex(DataError, 'private activities'):
+            strava.finish_connect('123', 'sec', 'code', granted_scope='read')
+
+
+if __name__ == '__main__':
+    unittest.main()

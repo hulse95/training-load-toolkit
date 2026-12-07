@@ -132,6 +132,7 @@ The analysis doesn't read Garmin's fields directly. Every source is converted to
 
 ```bash
 tl ingest ~/Downloads/export_12345.zip       # Strava account export (below), zipped or unzipped
+tl ingest ~/Downloads/my_whoop_data_<date>.zip     # WHOOP data export (below), zipped or unzipped
 tl ingest strava_pull.json                   # Strava API JSON, e.g. saved from a Strava connector
 tl ingest ride.fit --option source=wahoo     # any FIT / TCX / GPX file
 tl ingest my_bundle.json                     # a canonical bundle from anything else
@@ -141,6 +142,18 @@ tl ingest my_bundle.json                     # a canonical bundle from anything 
 `tl sources` lists the connectors (where `tl refresh` pulls from) and the formats ingest reads. New connectors, e.g. a service's API or an MCP server, plug in as one module each (SCHEMA.md → Adding a connector).
 
 Sources can be mixed. A ride recorded by both Garmin and Strava is counted once, and you choose which source wins in `config.json → source_priority`. Power TSS, NP and the power curve are computed from the samples when a source doesn't provide them.
+
+### Strava, kept up to date
+
+Needs a Strava subscription: since June 2026 Strava only lets subscribers create the API app this uses, and
+Claude's Strava connector needs one too. Without one, request a new Strava export now and then (below); repeats
+and overlaps are handled.
+
+Once, in your own terminal, run `python3 scripts/tl.py connect strava`. It walks you through creating a free Strava API
+app (strava.com/settings/api, callback domain `127.0.0.1`), asks for its client ID and secret, and opens Strava to
+approve access. The credentials go into your keychain, never a file. From then on `tl refresh` (or `tl pull strava`)
+fetches new Strava activities with their power and heart-rate data. GPS maps and descriptions are left out.
+`tl connect strava --disconnect` removes the credentials.
 
 ### Your Strava history
 
@@ -165,6 +178,21 @@ Reading every activity file takes a few minutes for a few thousand activities. W
 - **Safe to repeat.** Ingesting the same export again, as a zip or a folder, is recognised in seconds and changes
   nothing. A newer export brings in what's new; `tl status` then suggests retiring the older one
   (`tl data retire <id>`), since the newest holds your whole history.
+
+### Your WHOOP history
+
+In the WHOOP app: **App Settings → Data Export**. WHOOP emails a link to a zip (`my_whoop_data_<date>.zip`). Drop it, or
+the folder it unzips to, into `01_Raw fitness files/inbox/` and run `tl refresh --source inbox`, or `tl ingest` it.
+
+- **Resting HR, HRV and sleep** for every night WHOOP recorded, dated by the morning, as Garmin dates them. WHOOP
+  measures HRV in deep sleep and Garmin over the whole night, so the two read differently: where both have a night,
+  `source_priority` picks one (WHOOP ranks after the sources you list). WHOOP's sleep performance isn't a sleep
+  score, so the sleep score stays empty for WHOOP nights.
+- **Workouts** with their average and max heart rate, used only where Garmin and Strava recorded nothing: wrist heart
+  rate is worse than a strap's. A WHOOP workout that overlaps another source's activity at all is dropped and lends
+  it nothing (`config.json → fallback_sources`, default `["whoop"]`). WHOOP exports no second-by-second heart
+  rate, so a WHOOP-only workout is scored from its average.
+- **Only cycles and workouts are kept.** Your journal answers and the duplicate sleep list never reach `extracts/`.
 
 ## Documentation
 

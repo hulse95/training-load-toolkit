@@ -87,7 +87,12 @@ class Reporter(unittest.TestCase):
 
     def test_progress_logs_now_and_then_without_a_terminal(self):
         r, out = self.rep()
+        with r.progress('reading export') as quick:
+            for i in range(1, 101):
+                quick(i, 100)
+        self.assertEqual(out.getvalue(), '')   # a quick job prints no progress
         with r.progress('reading export') as prog:
+            prog.QUIET_S = 0
             for i in range(1, 101):
                 prog(i, 100)
         lines = out.getvalue().splitlines()

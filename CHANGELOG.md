@@ -19,9 +19,28 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-> **Upgrading (3.11):** run `tl events` once; it writes an id into each row of `events.csv`. Keep the ids when you edit the file.
+## 2026-12-07 · v0.6 (pre-release)
+
+> **Upgrading:** once, in this order:
+> 1. **Races:** copy `scripts/events.example.csv` to `events.csv` in the project folder and list your races, or run `tl events import` to start it from the `events` and `markers` in your `config.json` (they keep working until you delete them). Then run `tl events`; it writes an id into each row. Keep the ids when you edit the file.
+> 2. **Extract names:** `tl data relabel` renames your extracts to `<date>_<source>_<method>`. The old names still work.
+> 3. **Rebuild and analyse:** `tl data rebuild` (so activities you tagged as races in Garmin are recognised), then `tl analyse`.
 >
-> **Upgrading (3.10):** copy `scripts/events.example.csv` to `events.csv` in the project folder and list your races, or run `tl events import` to start it from the `events` and `markers` in your `config.json` (which keep working until you delete them). Run `tl data rebuild` once so activities you tagged as races in Garmin are recognised, then `tl analyse`.
+> New this version: drop a Strava or WHOOP export (zip or unzipped folder) into the inbox and run `tl refresh --source inbox`. With a Strava subscription, `tl connect strava` once makes `tl refresh` pull Strava too.
+
+### Connectors · Strava API
+- **Added (connectors):** a `strava` API connector. After a one-time `tl connect strava`, `tl refresh` and `tl pull strava` fetch new activities from the pull window, with their time, power and heart-rate streams (newest first, up to `max_streams`, within Strava's rate limits, each activity once), plus FTP and weight. Maps, GPS points, descriptions and the athlete's identity are removed before anything is written. ADR 0017.
+- **Added (CLI):** `tl connect <connector>` (and `--disconnect`). It asks for the API app's credentials in your own terminal only, approves access through a one-shot redirect on 127.0.0.1, and keeps the client ID, secret and refresh token in the OS keychain (`platform/secrets.py`).
+- **Changed (CLI):** `tl refresh` runs inbox, strava, garmin. A connector that isn't set up yet is skipped with a note, unless it was asked for by name.
+
+### Pipeline · extract names
+- **Changed (pipeline):** a new extract's folder, which is also its id, is named `<date>_<source>_<method>`, e.g. `2026_12_07_garmin_browser_full`, `2026_12_07_strava_export` or `2026_12_08_wahoo_file`. The method is `browser`, `api`, `export`, `file` or `bundle`, and pulls add `_full` or `_incremental`.
+- **Added (CLI):** `tl data relabel` renames extracts named by date alone and rebuilds the master. Each keeps its old id as `renamed_from`, which every `tl data` command still accepts. No file changes, so every hash still verifies. If it is interrupted, every folder is put back.
+
+### Pipeline · WHOOP data export
+- **Added (pipeline):** a `whoop_export` adapter for the zip the WHOOP app emails, or the folder it unzips to, ingested from the inbox or with `tl ingest`. Resting HR, HRV and sleep are dated by the morning the night ended. Workouts keep their average and max HR, with uid `whoop:<UTC start>`, and are matched with the same session from Garmin or Strava. Only `physiological_cycles.csv` and `workouts.csv` are stored; journal answers never reach `extracts/` (ADR 0016). A zip is recognised as WHOOP's by its contents (`claims()`), so Strava zips still go to `strava_export`.
+- **Added (analysis, config):** `fallback_sources` (default `["whoop"]`). A fallback source's workouts count only where no other source recorded anything at the time. One that overlaps another source's activity by any amount is dropped and fills in none of its fields. Wrist heart rate is worse than a chest strap's.
+- **Changed (CLI):** without a terminal, a job that finishes within 2 s prints no progress lines.
 
 ### CLI · terminal output
 - **Changed (CLI):** `tl` output uses one terminal grammar, ported from Ultraroute's `scripts/lib/term.mjs`, `progress.mjs` and `prompts.mjs` into `trainingload/cli/term.py`. Commands now use ✓ / ! / ✗ / ▸ marks, bold section headings and aligned tables. `tl status` shows readiness signals as a checklist and health items with their fix underneath. Refresh, analyse and ingest close with a footer: the verdict, today's numbers and the dashboard. Formatting matches Ultraroute's shared fixtures (`tests/test_term.py`).

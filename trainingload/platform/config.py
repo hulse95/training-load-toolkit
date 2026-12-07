@@ -21,6 +21,7 @@ PACE_EG = {'run_threshold_pace': '4:30', 'swim_css': '1:45'}
 DEFAULTS = {
     'thresholds': {}, 'events': [], 'markers': [], 'readiness_rules': {}, 'dashboard_sleep_start': '',
     'tss_from_np': True, 'sport_groups': {}, 'source_priority': [], 'connectors': {},
+    'fallback_sources': ['whoop'],
     'power_curve_windows': [{'name': 'All-time', 'start': '2000-01-01', 'end': None}, {'name': 'Last 28 days', 'days': 28}],
 }
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -157,6 +158,9 @@ def validate(cfg):
     sp = cfg.get('source_priority')
     if not (isinstance(sp, list) or (isinstance(sp, dict) and all(isinstance(v, list) for v in sp.values()))):
         p.append('source_priority: expected a list of source keys, or {"default": [...], "<dataset>": [...]}')
+    fb = cfg.get('fallback_sources')
+    if not (isinstance(fb, list) and all(isinstance(k, str) for k in fb)):
+        p.append('fallback_sources: expected a list of source keys, e.g. ["whoop"] (or [] for none)')
     if not isinstance(cfg.get('readiness_rules'), dict):
         p.append('readiness_rules: expected an object')
     if cfg.get('dashboard_sleep_start'):

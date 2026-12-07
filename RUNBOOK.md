@@ -53,7 +53,8 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 ├── LOCAL_NOTES.md              your personal notes (coverage, caveats, context)
 ├── 00_*/ (optional)            any personal documents you keep alongside, e.g. medical letters
 ├── 01_Raw fitness files/
-│   ├── extracts/<YYYY_MM_DD>[_n]/bundle.json   one folder per pull, read-only, never edited (source.zip / .fit … for file exports)
+│   ├── extracts/<YYYY_MM_DD>_<source>_<method>[_n]/   one folder per pull, read-only, never edited: bundle.json, or source.zip / .fit … for file exports.
+│   │                           method: browser, api, export, file or bundle; pulls add _full or _incremental (e.g. 2026_12_07_garmin_browser_incremental)
 │   ├── manifest.json           register of every extract: hash, counts, coverage, merge result
 │   ├── inbox/                  drop files here (exports, FIT/TCX/GPX, JSON); tl refresh ingests and removes them
 │   ├── connectors/<key>.json   each connector's state between pulls (e.g. a sync cursor) and a log of its recent runs
@@ -86,7 +87,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
 │   ├── dashboard/              readiness verdict, page builder, template.html
 │   ├── plan/                   projection and plan files
-│   ├── sources/                adapters → canonical bundle: garmin, strava_api, strava_export, activity_files (FIT/TCX/GPX), fit
+│   ├── sources/                adapters → canonical bundle: garmin, strava_api, strava_export, whoop_export, activity_files (FIT/TCX/GPX), fit
 │   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/
 │   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe)
 │   └── platform/               paths, config validation, errors, file helpers
@@ -177,9 +178,11 @@ Other sources go through the inbox or `tl ingest`, and the analysis combines the
 | Source | How | Command |
 |---|---|---|
 | Strava, full history | strava.com → Settings → My Account → *Download or delete your account* → *Request your archive*. Strava emails a zip. | Drop the zip, or the folder it unzips to, into `01_Raw fitness files/inbox/` and run `tl refresh --source inbox`; or `tl ingest ~/Downloads/export_<n>.zip` (add `--option files=no` for summaries only) |
-| Strava, incremental | Ask Claude: *"pull my new Strava activities with the Strava connector and ingest them"*. It follows `SCHEMA.md → Getting data from an MCP connector` and saves the API JSON as-is. | `tl ingest <file>` |
+| Strava, ongoing (needs a Strava subscription for the API app) | Once, in your own terminal: `tl connect strava` (create a free API app at strava.com/settings/api with callback domain `127.0.0.1`, paste its client ID and secret, approve access). Credentials stay in the keychain. | `tl refresh` (includes Strava once connected), or `tl pull strava` |
+| Strava, via Claude (Claude's Strava connector needs Strava premium) | Ask Claude: *"pull my new Strava activities with the Strava connector and ingest them"*. It follows `SCHEMA.md → Getting data from an MCP connector` and saves the API JSON as-is. | `tl ingest <file>` |
 | Any device's files | Export the FIT (preferred), TCX or GPX file. | `tl ingest ride.fit --option source=wahoo` |
-| Anything else (Oura, Whoop, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `tl ingest bundle.json` |
+| WHOOP, full history | WHOOP app → App Settings → *Data Export*. WHOOP emails a zip. | As for Strava: the inbox, or `tl ingest ~/Downloads/my_whoop_data_<date>.zip` |
+| Anything else (Oura, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `tl ingest bundle.json` |
 
 Only `01_Raw fitness files/inbox/` is read: a file put in `01_Raw fitness files/` itself is ignored. `tl refresh` runs every connector, so it also waits (up to 15 minutes) for a Garmin pull; `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
 

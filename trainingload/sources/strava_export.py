@@ -23,6 +23,7 @@ from trainingload.platform.numbers import to_float
 from trainingload.sources import activity_files, strava_api
 
 KEY = 'strava_export'
+METHOD = 'export'   # how the data was got; part of the extract folder's name
 SOURCE = 'strava'
 EXTENSIONS = ('.zip',)
 DATE_FORMATS = ('%b %d, %Y, %I:%M:%S %p', '%d %b %Y, %H:%M:%S', '%Y-%m-%d %H:%M:%S', '%b %d, %Y %I:%M:%S %p')

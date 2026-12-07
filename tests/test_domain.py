@@ -106,6 +106,23 @@ class Dedupe(unittest.TestCase):
         late = activity('strava:3', '2016-08-03 10:20:00', sport='run', hours=1)
         self.assertEqual(len(combine.dedupe([g, late])[0]), 2)
 
+    def test_a_fallback_source_counts_only_where_nothing_else_recorded(self):
+        g = activity('garmin:1', '2026-01-05 16:57:00', hours=1.1, start_utc='2026-01-05 16:57:00')
+        s = activity('strava:1', '2026-01-05 16:57:30', hours=1.1, start_utc='2026-01-05 16:57:30')
+        w_part = activity('whoop:1', '2026-01-05 15:47:00', hours=1.25, start_utc='2026-01-05 15:47:00', avg_hr=134)
+        w_same = activity('whoop:2', '2026-01-06 07:00:00', hours=1, start_utc='2026-01-06 07:00:00', avg_hr=150)
+        g2 = activity('garmin:2', '2026-01-06 07:01:00', hours=1, start_utc='2026-01-06 07:01:00')
+        w_alone = activity('whoop:3', '2026-01-07 07:00:00', hours=1, start_utc='2026-01-07 07:00:00', avg_hr=140)
+        kept, merges = combine.dedupe([g, s, w_part, w_same, g2, w_alone], {'source_priority': ['garmin', 'strava']})
+        by = {k['uid']: k for k in kept}
+        self.assertEqual(sorted(by), ['garmin:1', 'garmin:2', 'whoop:3'])
+        self.assertEqual(by['garmin:1']['merged_from'], ['strava:1', 'whoop:1'])   # a 5-minute overlap is enough
+        self.assertIsNone(by['garmin:2'].get('avg_hr'))                           # nothing borrowed from WHOOP
+        self.assertEqual(by['whoop:3']['avg_hr'], 140)                           # alone, it counts
+        # with fallback_sources [] WHOOP is an ordinary source again
+        kept, _ = combine.dedupe([w_same, g2], {'fallback_sources': []})
+        self.assertEqual(kept[0]['avg_hr'], 150)
+
     def test_pick_daily_prefers_priority_source_with_values(self):
         rows = [dict(date='2026-01-01', source='garmin', resting_hr='45'),
                 dict(date='2026-01-01', source='oura', resting_hr='47'),

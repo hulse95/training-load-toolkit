@@ -10,6 +10,8 @@ Adding a connector: one module in this package, registered in CONNECTORS below. 
   KIND     one of base.KINDS: browser | folder | api | mcp
   SUMMARY  one line on what it pulls
   pull(ctx: base.Context) -> [base.Pulled]   fetch, write files, return them; raise ToolkitError on a problem
+  ready() -> (bool, what to do)              optional: whether it's set up (an api connector's credentials);
+                                             tl refresh skips one that isn't, unless it was asked for by name
 The CLI supplies ctx: the pull window (since dates), the connector's settings from config.json, a Host for any
 interaction (messages, clipboard, opening a page, waiting for a download), and ctx.state, the connector's own memory
 between pulls (saved only after a successful ingest). See SCHEMA.md -> Adding a connector.
@@ -19,12 +21,12 @@ Rules (docs/adr/0006-connectors.md)
   - Never write credentials to disk. An API or MCP connector that needs a token keeps it in the OS keychain.
   - Write raw data as the service returns it, in a format an adapter reads; don't convert here.
 """
-from trainingload.connectors import garmin, inbox
+from trainingload.connectors import garmin, inbox, strava
 from trainingload.connectors.base import KINDS, Context, Pulled  # noqa: F401  (the contract, for connector authors)
 from trainingload.platform.errors import ToolkitError
 
-CONNECTORS = {m.KEY: m for m in (inbox, garmin)}   # refresh order when none is configured: inbox first, it's instant
-DEFAULT_REFRESH = ('inbox', 'garmin')
+CONNECTORS = {m.KEY: m for m in (inbox, strava, garmin)}   # refresh order when none is configured: quick ones first
+DEFAULT_REFRESH = ('inbox', 'strava', 'garmin')   # a connector with ready() that isn't set up is skipped by default
 
 
 def get(key):
