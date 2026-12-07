@@ -1,7 +1,7 @@
 # Architecture
 
 How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
-Version 1.7 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+Version 1.8 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
 
 **Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
 (`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
@@ -43,7 +43,7 @@ trainingload/
 ├── plan/         projection (pure) + build (plan folder → schedule + chart)     ─┘
 │
 ├── connectors/   fetch raw data from a service into files (garmin, inbox; later APIs, MCP)        ports & adapters
-├── sources/      adapters: raw export → canonical bundle (garmin, strava, strava_export, file, fit)
+├── sources/      adapters: raw export → canonical bundle (garmin, strava, strava_export, whoop_export, file, fit)
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe)   pure core
@@ -132,12 +132,88 @@ exception is a bug and is shown with its traceback.
 
 ## 7. State and data flow
 
+The whole pipeline, from a service to the dashboard. Paths are relative to the project folder; `raw/` is
+`01_Raw fitness files/`. Module names are under `trainingload/`.
+
 ```
-raw export ─▶ sources (adapter) ─▶ canonical bundle ─▶ store.extracts (immutable, hashed)
-                                                    └▶ store.master.merge (pure) ─▶ master/ (derived)
-master/ + config ─▶ analysis.compute (pure) ─▶ report + charts ─▶ run folder ─▶ dashboard.build ─▶ Dashboard.html
-run folder + plan folder ─▶ plan.projection (pure) ─▶ plan_schedule.csv ─▶ (read by the dashboard)
+ ① FETCH                       connectors/ · cli/tl.py · cli/host.py (TerminalHost)
+ ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │ tl pull garmin · tl refresh       ingestion.service.window(): since = latest activity held − 14 days,      │
+ │                                   daily data − 7 days (--full: all history)                                │
+ │   garmin (browser) ──▶ script run in the signed-in Garmin Connect tab ──▶ ~/Downloads/garmin_bundle_*.json │
+ │                        (host.wait_for_file, up to 15 min)                                                  │
+ │   inbox  (folder)   ──▶ raw/inbox/: files, and unzipped Strava / WHOOP exports (other folders left alone)  │
+ │   tl ingest <file>  ──▶ any file or export folder, directly                                                │
+ │   strava (api)      ──▶ Strava API: activities + streams (tl connect strava once; tokens in the keychain)  │
+ │                                                                                                            │
+ │ each pull ──▶ connectors.base.Pulled(path, adapter?, remove_after_ingest) ──▶ ② INGEST, one file at a time │
+ │ store.connector_state ──▶ raw/connectors/<key>.json: cursor + run log (saved only after a clean ingest)    │
+ └───────────────────────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                                     ▼
+ ② INGEST                      ingestion.service.ingest() · holds store.lock throughout
+ ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │ a. cut down   sources.trimmer(): an account export (strava_export, whoop_export) is trimmed into a scratch │
+ │               zip of its training files only: no messages, photos, journal (ADR 0016)                      │
+ │ b. repeat?    sha256 / source_sha256 / content_sha256 already in the manifest ──▶ AlreadyIngested          │
+ │               (an inbox copy is removed, unless that extract is retired)                                   │
+ │ c. convert    sources.load(): JSON adapter by detect(raw) (garmin, strava_api), file adapter by extension  │
+ │               and claims() (whoop_export, strava_export, file: FIT/TCX/GPX) ──▶ canonical bundle           │
+ │               ──▶ domain.schema.validate (the one edge check) ──▶ domain.metrics.derive_activity           │
+ │               (streams ──▶ NP, avg power, mean-max power; samples are not kept)                            │
+ │ d. cache      store.cache: the bundle, keyed by hash + adapter + options + adapter code version            │
+ │ e. file       store.extracts.store ──▶ raw/extracts/<date>_<source>_<method>[_full|_incremental][_n]/      │
+ │               read-only; manifest.json entry: hashes, counts, coverage, merge result, warnings             │
+ │ f. merge      store.master.merge (pure; newest observation wins) ──▶ master.without(tombstones)            │
+ │               ──▶ master/ saved with built_from = the manifest state it reflects                           │
+ │ any failure after (e): the extract is discarded and the master put back; nothing is half-written           │
+ └───────────────────────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                                     ▼
+ STORED                        store/ (the only package that uses paths.raw; §4 rule 6)
+ ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │ raw/extracts/<id>/        bundle.json or source.zip/.fit/…   immutable, hashed: the record of what arrived │
+ │ raw/manifest.json         one entry per extract; retired flags; tombstones (forgotten uids)                │
+ │ raw/master/               activities.json (one record per activity per source), hrv/rhr/sleep.csv          │
+ │                           (one row per date per source), thresholds.json, master_meta.json   ◀ derived     │
+ │ raw/cache/                converted bundles                                                   ◀ derived    │
+ │                                                                                                            │
+ │ lifecycle (tl data): rebuild · verify · retire/restore · forget/unforget · deleted · trim · relabel ·      │
+ │ backup. Each is a manifest change, then a rebuild; extracts are never edited (ADR 0008)                    │
+ └───────────────────────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                                     ▼
+ ③ ANALYSE                     analysis.compute (pure) · tl analyse, or tl refresh when something arrived
+ ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │ in: master/ · scripts/config.json · events.csv + event_activities.csv (platform.events)                    │
+ │                                                                                                            │
+ │ domain.combine.dedupe: one record per real session                                                         │
+ │   1. fallback_sources (default whoop): dropped where they overlap another source at all; lend nothing      │
+ │   2. one session: overlap ≥ 80% of the shorter, same sport group (other groups: start ≤ 10 min apart too)  │
+ │   3. source_priority picks the record, then the one with more data; gaps filled from the same sport group  │
+ │   4. merged_from keeps every source's uid ──▶ links to Garmin Connect, Strava, …                           │
+ │ domain.combine.pick_daily: HRV, resting HR, sleep: one row per date, by source_priority per dataset        │
+ │ domain.thresholds: FTP / LTHR / pace as dated series ──▶ domain.load: TSS per session (power, HR, pace,    │
+ │   flat-rate estimate) ──▶ daily load ──▶ CTL / ATL / TSB                                                   │
+ │ event_results: each event's sessions (linked, race_tag, longest, part, multi) · power curve · EF ·         │
+ │   HRV / RHR / sleep baselines                                                                              │
+ └───────────────────────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                                     ▼
+ ④ REPORT AND VIEW             analysis.report · analysis.charts · dashboard.build · plan
+ ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │ 02_Fitness analysis/<date> analysis/   versioned run format (analysis/runs.py)                             │
+ │   activities.csv, event_activities.csv, events.csv, daily_load.csv, weekly_summary.csv, hrv/rhr/sleep.csv, │
+ │   power_curve.csv, ef.csv, metrics.json, run_meta.json (versions, extracts used), config_used.json,        │
+ │   summary.md, charts/, dashboard.html                                                                      │
+ │ dashboard.build ──▶ Dashboard.html (a copy of the latest run's page, offline; readiness from               │
+ │   dashboard.readiness)                                                                                     │
+ │ 03_Training plan/<date> plan/ ──▶ plan.projection (pure) ──▶ plan_schedule.csv ──▶ read by the dashboard   │
+ │ tl status: manifest + connector run logs + latest run ──▶ freshness, readiness, health, next step          │
+ │ tl prune: old runs (keeps recent ones, one a month, any with notes or a plan)                              │
+ └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+Where a decision is made decides what it costs to change it. What *arrived* is fixed at ingest (extracts never
+change). Which record *represents* a session or a night is decided at analysis time from config, so changing
+`source_priority` or `fallback_sources` needs only a new `tl analyse`, never a re-pull. A new adapter or a change
+to one needs `tl data rebuild` (the cache misses, so every extract is converted again).
 
 - `store.master.merge(master, bundle, extract_id, observed)` returns a **new** `Master` and leaves its input
   unchanged. Ingest and rebuild share this one definition of how data accumulates. Competing values are ordered by
@@ -222,4 +298,5 @@ run folder + plan folder ─▶ plan.projection (pure) ─▶ plan_schedule.csv 
 | 1.4 | 2026-12-07 | Extract lifecycle: retire/restore, forget/unforget (tombstones), deletions at the source; ADR 0008 |
 | 1.5 | 2026-12-07 | Dated thresholds (`domain/thresholds.py`) and the versioned run format (`analysis/runs.py`); ADR 0009 |
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
+| 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
 | 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `platform.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |

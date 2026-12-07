@@ -5,6 +5,8 @@ Two kinds of adapter module:
     KEY, detect(raw) -> bool, validate_raw(raw) -> (errors, warnings), to_canonical(raw, options) -> bundle
   File adapters (raw export is a zip, FIT, TCX, GPX, ...)
     KEY, EXTENSIONS, read(path, options, progress=None) -> (bundle, errors, warnings)
+    optional: claims(path) -> bool, for a file whose extension another adapter shares (a WHOOP zip vs a Strava zip);
+    trim(src, dest) and is_export_folder(path), to store a cut-down copy and to accept the unzipped folder (ADR 0016).
     progress, if given, is called as progress(done, total) while a long read goes on (the CLI shows it).
 
 A file that is already a canonical bundle (schema 2, e.g. written by an agent from an MCP connector) needs
@@ -16,10 +18,10 @@ options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They a
 import hashlib, json, os
 
 from trainingload.domain import metrics, schema
-from trainingload.sources import activity_files, garmin, strava_api, strava_export
+from trainingload.sources import activity_files, garmin, strava_api, strava_export, whoop_export
 
 JSON_ADAPTERS = {m.KEY: m for m in (garmin, strava_api)}
-FILE_ADAPTERS = {m.KEY: m for m in (strava_export, activity_files)}
+FILE_ADAPTERS = {m.KEY: m for m in (whoop_export, strava_export, activity_files)}
 ADAPTERS = {**JSON_ADAPTERS, **FILE_ADAPTERS}
 
 
@@ -43,18 +45,33 @@ def code_version():
 
 def trimmer(path, adapter=None):
     """The adapter module that stores a cut-down copy of this input (trim(src, dest)), or None to store it as is.
-    An unzipped Strava export folder counts as a Strava export."""
-    key = adapter or ('strava_export' if strava_export.is_export_folder(path) else _file_adapter_for(path))
+    An unzipped export folder (Strava, WHOOP) counts as that export."""
+    key = adapter or folder_adapter(path) or _file_adapter_for(path)
     m = FILE_ADAPTERS.get(key)
     return m if m is not None and hasattr(m, 'trim') else None
 
 
+def folder_adapter(path):
+    """The adapter whose unzipped export this folder is, or None."""
+    return next((m.KEY for m in FILE_ADAPTERS.values() if hasattr(m, 'is_export_folder') and m.is_export_folder(path)), None)
+
+
 def _file_adapter_for(path):
     p = path.lower()
-    for m in FILE_ADAPTERS.values():
-        if p.endswith(m.EXTENSIONS):
-            return m.KEY
-    return None
+    fits = [m for m in FILE_ADAPTERS.values() if p.endswith(m.EXTENSIONS)]
+    claimed = next((m for m in fits if hasattr(m, 'claims') and m.claims(path)), None)
+    if claimed:
+        return claimed.KEY
+    return next((m.KEY for m in fits if not hasattr(m, 'claims')), None)
+
+
+PULLS = ('browser', 'api', 'mcp')   # methods that fetch a window of data, so the name says full or incremental
+
+
+def method(adapter):
+    """How data reached the toolkit, from the adapter that read it: browser, api, export, file or bundle."""
+    m = ADAPTERS.get(adapter or '')
+    return getattr(m, 'METHOD', None) or 'bundle'
 
 
 def detect(raw):

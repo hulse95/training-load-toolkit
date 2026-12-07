@@ -6,6 +6,7 @@ Commands
   ingest <file> [--source X] [--option k=v ...]
                                validate a raw export or canonical bundle, file it as an immutable extract, merge
   rebuild                      rebuild master/ from every active extract (master is always derivable)
+  relabel                      rename extracts named by date alone to <date>_<source>_<method>[_mode]
   verify                       re-hash every extract and compare with the manifest
 
 Backup
@@ -21,14 +22,16 @@ Lifecycle (nothing is ever deleted; each is recorded in the manifest and can be 
 
 Sources: a canonical bundle (schema 2, see SCHEMA.md) from anywhere, e.g. an agent using an MCP connector,
 or a raw export with an adapter in trainingload/sources/: garmin (garmin_pull.js bundle), strava (Strava API JSON),
-strava_export (Strava account-export zip), file (one FIT / TCX / GPX file). --source forces the adapter;
+strava_export (Strava account-export zip), whoop_export (WHOOP data-export zip), file (one FIT / TCX / GPX file). --source forces the adapter;
 otherwise it's detected. --option passes adapter settings (tz=Europe/London, files=no, source=wahoo).
 
 The master keeps every source side by side. Which record represents a session or a night is decided at
 analysis time (trainingload/domain/combine.py, config.json -> source_priority), so nothing is lost if you change your mind.
 
 Layout (under "01_Raw fitness files/")
-  extracts/<YYYY_MM_DD>[_n]/bundle.json   exactly what was pulled; never edited after ingest
+  extracts/<YYYY_MM_DD>_<source>_<method>[_full|_incremental][_n]/bundle.json
+                                          exactly what was pulled; never edited after ingest. method: browser,
+                                          api, export, file or bundle; pulls add full or incremental
   manifest.json                           one entry per extract: source, hash, counts, coverage, merge result
   extracts/<id>/source.<ext>              the same, for non-JSON exports (zip, fit, tcx, gpx)
   master/activities.json                  canonical activities by uid; most recently observed value wins (derived)
@@ -91,6 +94,16 @@ def cmd_retire(p, a):
           f"{r['extracts_active']} active extracts. Undo: tl data restore {r['extract']}")
 
 
+def cmd_relabel(p, a):
+    ui = term.Reporter(sys.stdout)
+    done = service.relabel(p)
+    if not done:
+        ui.info('Every extract is already named by date, source and method.')
+        return
+    ui.table([[o, '->', n] for o, n in done], head=['was', '', 'now'])
+    ui.ok(f'Renamed {len(done)} extracts and rebuilt the master. The old names still work in tl data commands.')
+
+
 def cmd_trim(p, a):
     r = service.trim(p, a.extract)
     print(f"Trimmed {r['extract']}: {r['bytes_before'] / 1e6:.0f} MB -> {r['bytes_after'] / 1e6:.0f} MB, "
@@ -149,7 +162,7 @@ def cmd_status(p, a):
     print(f"Extracts: {len(s['extracts'])}" + (f" ({len(retired)} retired, left out of the master)" if retired else ''))
     for e in s['extracts']:
         m = e['merge']
-        print(f"  {e['id']:<14} {e.get('adapter') or 'garmin':<9} {e['mode'] or '-':<11} since={e.get('since') or '-':<10} "
+        print(f"  {e['id']:<38} {e.get('adapter') or 'garmin':<9} {e['mode'] or '-':<11} since={e.get('since') or '-':<10} "
               f"acts={e['n_activities']:<5} new={m['activities_new']} upd={m['activities_updated']} "
               f"same={m['activities_unchanged']} hrv={e['n_hrv']} rhr={e.get('n_rhr', 0)} sleep={e.get('n_sleep', 0)}"
               + (f"  RETIRED {e['retired']['at'][:10]}: {e['retired'].get('reason') or ''}" if e.get('retired') else ''))
@@ -182,6 +195,7 @@ def main(argv=None):
     r = sp.add_parser('retire', help='leave an extract out of the master'); r.add_argument('extract')
     r.add_argument('--reason'); r.set_defaults(f=cmd_retire)
     r = sp.add_parser('restore', help='undo retire'); r.add_argument('extract'); r.set_defaults(f=cmd_restore)
+    sp.add_parser('relabel', help='name extracts from before labels by date, source and method').set_defaults(f=cmd_relabel)
     r = sp.add_parser('trim', help='keep only the activities of a Strava export stored whole (ADR 0016)')
     r.add_argument('extract'); r.set_defaults(f=cmd_trim)
     b = sp.add_parser('backup', help='zip everything rebuild cannot regenerate'); b.add_argument('folder')

@@ -48,6 +48,8 @@
   },
   "source_priority": ["garmin", "strava"],
   "_comment_source_priority": "Which source wins when several recorded the same session or night. Or per dataset: {\"default\": [\"garmin\", \"strava\"], \"hrv\": [\"oura\", \"garmin\"]}. See SCHEMA.md -> Several sources at once.",
+  "fallback_sources": ["whoop"],
+  "_comment_fallback_sources": "Sources whose workouts count only where no other source recorded anything at the time: an overlap of any length drops them, and they fill nothing in (wrist HR is worse than a strap). The default is whoop; an empty list for none. See SCHEMA.md -> Several sources at once.",
   "connectors": {
     "_comment": "Where `tl refresh` pulls from, in order (tl sources lists them), and each connector's settings. All optional.",
     "refresh": ["inbox", "garmin"],

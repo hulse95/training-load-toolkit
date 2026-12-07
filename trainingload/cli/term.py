@@ -280,6 +280,7 @@ class Reporter:
 
 
 class Progress:
+    QUIET_S = 2.0   # without a terminal, progress lines start only once a job has run this long
     def __init__(self, rep, label, total, timeout=None):
         self.rep, self.label, self.total, self.timeout = rep, label, total, timeout
         self.done_n, self.t0, self._last = 0, time.monotonic(), (None, None)
@@ -305,6 +306,8 @@ class Progress:
         if self.line or not self.total:
             return
         pct, now = 100 * done / self.total, time.monotonic()
+        if now - self.t0 < self.QUIET_S:   # a quick job says nothing until it's done
+            return
         if should_emit(self._last[0], pct, self._last[1], now, False) and done < self.total:
             self._last = (pct, now)
             self.rep.detail(self.render())

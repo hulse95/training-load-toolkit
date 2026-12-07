@@ -2,6 +2,7 @@
 from trainingload.domain import schema
 
 KEY = 'garmin'
+METHOD = 'browser'   # how the data was got; part of the extract folder's name
 RAW_SCHEMA = 1
 REQUIRED = ('activityId', 'startTimeLocal', 'activityType', 'duration')
 PII_FIELDS = ('ownerDisplayName', 'ownerFullName', 'ownerProfileImageUrlSmall', 'ownerProfileImageUrlMedium',

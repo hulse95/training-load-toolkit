@@ -17,6 +17,7 @@ from trainingload.platform.numbers import to_float as _num
 from trainingload.sources import fit
 
 KEY = 'file'
+METHOD = 'file'   # how the data was got; part of the extract folder's name
 EXTENSIONS = ('.fit', '.fit.gz', '.tcx', '.tcx.gz', '.gpx', '.gpx.gz')
 
 # TCX Sport attribute / GPX <type> (lowercased, letters only) -> canonical sport

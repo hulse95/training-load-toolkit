@@ -183,7 +183,7 @@ class StoredExports(unittest.TestCase):
     def test_a_folder_that_is_not_an_export_is_refused(self):
         with TempRoot() as t:
             os.makedirs(os.path.join(t.dir, 'photos'))
-            with self.assertRaisesRegex(DataError, 'not an unzipped Strava export'):
+            with self.assertRaisesRegex(DataError, 'not an unzipped Strava or WHOOP export'):
                 service.ingest(t.paths, os.path.join(t.dir, 'photos'))
 
     def test_the_inbox_takes_an_unzipped_export_and_clears_a_repeat(self):

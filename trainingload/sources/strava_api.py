@@ -14,6 +14,7 @@ import re
 from trainingload.domain import schema
 
 KEY = 'strava'
+METHOD = 'api'   # how the data was got; part of the extract folder's name
 
 # Strava sport_type / type (letters only, lowercased, so "Virtual Ride" and "VirtualRide" match) -> canonical sport
 SPORT_MAP = {
