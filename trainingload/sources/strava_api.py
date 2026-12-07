@@ -90,6 +90,7 @@ def activity(a, st=None):
         avg_power_w=a.get('average_watts') if power else None,
         np_w=a.get('weighted_average_watts') if power else None,
         calories=a.get('calories'), streams=streams(st, power),
+        race=True if a.get('workout_type') in (1, 11) else None,   # Strava workout type: 1 = race (runs), 11 = race (rides)
     )
     return {k: v for k, v in out.items() if v not in (None, '')}
 

@@ -19,6 +19,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+> **Upgrading:** copy `scripts/events.example.csv` to `events.csv` in the project folder and list your races, or run `tl events import` to start it from the `events` and `markers` in your `config.json` (which keep working until you delete them). Run `tl data rebuild` once so activities you tagged as races in Garmin are recognised, then `tl analyse`.
+
+### Analysis 3.10 · Dashboard 1.12.0 · races and events
+- **Added (config):** `events.csv` in the project folder: one row per race, camp, illness, injury, test or other event, with optional end date, priority (A/B/C, as in TrainingPeaks), sport, distance, climb, target, result, status (finished/DNF/DNS) and notes. Validated on load with every problem listed by line. It replaces `config.json → events` and `markers`, which still work and are merged in; `tl events import` copies them across. ADR 0014.
+- **Added (CLI):** `tl events` lists and checks `events.csv` (`--json` for agents); `tl events import`. `tl status` warns when `events.csv` has problems, says when `config.json` still holds old events, lists sessions tagged as races that aren't in the file, and shows the next race.
+- **Added (analysis):** past races are matched to the sessions recorded on their dates (tagged races first, else the longest session and its split parts, not warm-ups), and every started event gets the CTL, ATL and TSB going in. Each run writes `events.csv` with these, and `metrics.json → races` has the next race, the next A race and the suggestions. `summary.md` has a Races section.
+- **Added (pipeline):** an optional canonical `race` field, set from Garmin's event type and Strava's workout type. Additive: `CANONICAL_SCHEMA` stays 2; `tl data rebuild` fills it in for activities already held.
+- **Added (dashboard):** a Races and events table (upcoming with days to go and the plan's projected CTL / TSB, then past with time, TSS and form going in; races or all events), race flags on the fitness chart by priority with a legend key to highlight them (a one-day race also gets a dashed line; a race over several days is shaded grey on every chart, like camps and illness), a *Next A race* countdown tile, and a RACE badge on matching rows in Recent activities. The fitness chart runs on to the next A race within 26 weeks.
+- **Changed (backup):** `tl data backup` includes `events.csv`.
+
 ### Dashboard 1.11.0 · browsers, motion and print
 - **Fixed (dashboard):** the light/dark theme choice is remembered in the browser, like units and the nav. It's applied before the page draws, so there's no flash. Picking the theme your system already uses goes back to following the system.
 - **Changed (dashboard):** the menu and theme buttons use drawn icons instead of the ☰ and ◐ characters, so they look the same in every browser and on every OS.

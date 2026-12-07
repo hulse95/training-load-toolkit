@@ -58,7 +58,6 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    |---|---|
    | `goal` | The fitness you're aiming for: a CTL (fitness score, see below), and optionally an FTP |
    | `baseline_window` | A period to compare against, e.g. your best recent training block |
-   | `events` | Camps, races, illness or injury, to shade on the charts. Delete the example if you have none |
    | `readiness_rules` | When to warn: HRV, resting HR, sleep and form thresholds. Start from the defaults and tune them after a few weeks |
    | `thresholds` | Leave as is to use your devices' FTP and heart rate values, or set them after a fitness test |
 
@@ -75,6 +74,30 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`.
 
 After that, every refresh is `tl refresh` and one paste. Run `tl --help` for every command.
+
+## Races and events
+
+Keep your races, and anything else that explains your training (camps, illness, injury, tests), in `events.csv` in
+the project folder. It's a plain spreadsheet: start from the example, then open it in Excel, Numbers or a text editor.
+
+```bash
+cp scripts/events.example.csv events.csv
+```
+
+| Column | What to put |
+|---|---|
+| `name`, `start` | Required. Dates as `YYYY-MM-DD` (in a spreadsheet, format the column as text so it isn't changed) |
+| `type` | Required: `race`, `camp`, `block`, `travel`, `illness`, `injury`, `medical`, `test` or `other` |
+| `end` | For events over several days, such as a 100-mile race through the night or a training camp |
+| `priority` | Races, as in TrainingPeaks: **A** the goal you peak and taper for, **B** a short taper, **C** a training race you train through |
+| `sport` | `run`, `bike`, `swim`, `other`, or `multi` for triathlon and adventure racing |
+| `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. `status`: `finished`, `dnf` or `dns` |
+
+You don't type the race's numbers: the analysis finds the sessions recorded on its dates and fills in the time,
+distance, TSS, and your fitness and form going in. Races appear as flags on the fitness chart (so a 600-TSS ultra day
+has a label), with races over several days shaded on every chart and one-day races as a dashed line, in a Races and events table on the dashboard, and as a *Next A race* countdown. Garmin activities you
+tagged as races, but that aren't in the file, are listed for you to add. `tl events` checks the file and lists it;
+if your `config.json` has the older `events` and `markers`, `tl events import` copies them across.
 
 ## Reading the numbers
 

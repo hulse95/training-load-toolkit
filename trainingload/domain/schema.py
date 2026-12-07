@@ -40,6 +40,7 @@ ACTIVITY_FIELDS = {
     'vendor_tss':       (float, False),  # power-based TSS as reported by the source, if any
     'mean_max_power':   (dict,  False),  # {"<seconds>": watts}, best average power per duration
     'calories':         (float, False),
+    'race':             (bool,  False),  # true when the source marks it as a race (Garmin event type, Strava workout type)
     'streams':          (dict,  False),  # optional raw samples, reduced at ingest (see STREAM_KEYS), never stored
 }
 # streams: equal-length lists. "time" = seconds from start (omit for 1 Hz samples). At ingest the toolkit computes

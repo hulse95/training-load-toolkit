@@ -9,6 +9,7 @@ from typing import Optional
 from datetime import date, datetime, timedelta
 
 from trainingload.domain import combine, load, metrics, schema, thresholds as thr
+from trainingload.platform import events as events_mod
 from trainingload.platform.errors import ConfigError, DataError
 
 DUR = [5, 60, 300, 1200, 3600]                                       # power-curve durations reported
@@ -58,6 +59,8 @@ class Result:
     rhr: list             # [(date, bpm)]
     sleep: list           # source rows (dicts of strings)
     metrics: dict         # metrics.json
+    events: list = field(default_factory=list)              # events.csv rows plus what the data says about each
+    race_suggestions: list = field(default_factory=list)    # sessions a source tags as a race that no race event covers
 
     @property
     def by_date(self):
@@ -119,8 +122,70 @@ def analyse(master, cfg, as_of):
     ef_base = {g: [v for x, v in e if blo <= x <= bhi] for g, e in ef.items()}
     ef_recent = {g: [(str(x), round(v, 2)) for x, v in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
+    cal = cfg['calendar'] if 'calendar' in cfg else events_mod.merged([], events_mod.from_config(cfg))
+    res.events, res.race_suggestions = event_results(cal, rows, P, as_of)
     res.metrics = headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb)
     return res
+
+
+# ---------------------------------------------------------------- events and races (events.csv, ADR 0014)
+RACE_MIN_SHARE = 0.2      # a race's sessions: those at least this share of the longest one (drops warm-ups)
+MULTI_MIN_HOURS = 1 / 6   # a multisport race keeps every leg of 10 minutes or more
+
+
+def race_sessions(e, rows):
+    """The sessions that were this race: on its dates, in its sport. Sessions a source tags as a race win; else the
+    longest session and any at least RACE_MIN_SHARE of it (a 100-mile run split in two by a flat watch counts
+    whole, a warm-up jog doesn't). No sport given: the longest session's sport. multi: every sport. DNS: none."""
+    if e['status'] == 'dns':
+        return []   # did not start: that day's sessions were something else
+    lo, hi = d(e['start']), d(e['end'])
+    cand = [r for r in rows if lo <= r['date'] <= hi]
+    if e['sport'] not in ('', 'multi'):
+        cand = [r for r in cand if r['group'] == e['sport']]
+    tagged = [r for r in cand if r['a'].get('race')]
+    if tagged:
+        return tagged
+    if not cand:
+        return []
+    if e['sport'] == 'multi':
+        return [r for r in cand if r['hours'] >= MULTI_MIN_HOURS]
+    top = max(cand, key=lambda r: r['hours'])
+    return [r for r in cand if r['group'] == top['group'] and r['hours'] >= RACE_MIN_SHARE * top['hours']]
+
+
+def event_results(cal, rows, P, as_of):
+    """Each event with days_to_go and, once it has started, the form going in (CTL and ATL the day before, TSB on
+    the day). Past races also get the sessions that were the race and their totals. Returns (events, suggestions):
+    suggestions are sessions a source tags as a race that no race event covers."""
+    out = []
+    for e in cal:
+        lo = d(e['start'])
+        r = dict(e, days_to_go=(lo - as_of).days)
+        before, on = P.get(lo - timedelta(days=1)), P.get(lo)
+        if lo <= as_of:
+            r.update(ctl_before=round(before['ctl'], 1) if before else None, atl_before=round(before['atl'], 1) if before else None,
+                     tsb_before=round(on['tsb'], 1) if on else None)
+        if e['type'] == 'race' and lo <= as_of:
+            ss = race_sessions(e, rows)
+            r.update(act_n=len(ss), act_hours=round(sum(s['hours'] for s in ss), 2) if ss else None,
+                     act_km=round(sum(s['km'] for s in ss), 1) if ss else None,
+                     act_elev_m=round(sum(s['a'].get('elev_gain_m') or 0 for s in ss)) if ss else None,
+                     act_tss=round(sum(s['tss'] for s in ss)) if ss else None,
+                     act_uids=' '.join(u for s in ss for u in [s['a']['uid']] + sorted(s['a'].get('merged_from', []))))
+        out.append(r)
+    races = [(d(e['start']), d(e['end'])) for e in cal if e['type'] == 'race']
+    sugg = [dict(date=str(r['date']), name=r['a'].get('name') or '', sport=r['group'], hours=round(r['hours'], 2),
+                 km=round(r['km'], 1), tss=round(r['tss']), uid=r['a']['uid'])
+            for r in rows if r['a'].get('race') and not any(lo <= r['date'] <= hi for lo, hi in races)]
+    return out, sorted(sugg, key=lambda s: s['date'])
+
+
+def next_race(events, priority=None):
+    """The next race (of that priority) that hasn't started, as {name, date, priority, days, sport}; or None."""
+    up = [e for e in events if e['type'] == 'race' and e['days_to_go'] > 0 and (priority is None or e['priority'] == priority)]
+    e = min(up, key=lambda e: e['start'], default=None)
+    return dict(name=e['name'], date=e['start'], priority=e['priority'], days=e['days_to_go'], sport=e['sport']) if e else None
 
 
 def activity_rows(acts, th, group, tss_from_np):
@@ -267,6 +332,11 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
             runs_on_general_lthr=sum(1 for r in rows if r['group'] == 'run' and 'lthr' in r['basis'])),
         now=dict(ctl=round(P[as_of]['ctl'], 1), atl=round(P[as_of]['atl'], 1), tsb=round(P[as_of]['tsb'], 1)),
         markers={mk['name']: round(P[d(mk['date'])]['ctl'], 1) for mk in cfg['markers'] if d(mk['date']) in P},
+        # races (events.csv): the next one, the next A race, and sessions tagged as races that no event covers
+        races=dict(next=next_race(res.events), next_a=next_race(res.events, 'A'),
+                   past=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] <= 0),
+                   upcoming=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] > 0),
+                   suggestions=res.race_suggestions),
         # a baseline window outside the data (e.g. a new source with short history) gives empty values, not a crash
         baseline=dict(name=bw['name'], avg_ctl=round(statistics.mean(p['ctl'] for p in bdays), 1) if bdays else None,
                       ctl_at_end=round(P[bhi]['ctl'], 1) if bhi in P else None,

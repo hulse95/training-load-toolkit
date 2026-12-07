@@ -95,6 +95,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `vendor_tss` | number | | Power-based TSS as the source reports it. Only a bike activity with this value counts as "power TSS". |
 | `mean_max_power` | object | | Best average power per duration, keyed by seconds as a string: `{"5": 812, "60": 420, "300": 330, "1200": 285, "3600": 260}`. Drives the power curve. |
 | `calories` | number | | |
+| `race` | true | | The source marks this activity as a race (Garmin's event type, Strava's workout type). Leave it out otherwise. Past races in `events.csv` prefer these sessions, and tagged sessions not in `events.csv` are suggested for it (ADR 0014). |
 | `streams` | object | | Raw samples. See below. They're reduced at ingest and never stored in the master. |
 
 ### Streams (optional)

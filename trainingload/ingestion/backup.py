@@ -1,7 +1,7 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
-Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; your training
-plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; events.csv;
+your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents you keep alongside (00_*/) are never included.
 
@@ -11,7 +11,7 @@ after writing, and made readable only by you: it holds health data.
 import hashlib, os, zipfile
 from datetime import datetime
 
-from trainingload.platform import config
+from trainingload.platform import config, events
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock
 
@@ -43,9 +43,9 @@ def members(paths, with_runs=False):
     """[(absolute path, name in the zip)], names relative to the toolkit root."""
     raw = extracts.raw_folder_name(paths)
     out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)]
-    cfg = config.file_path(paths)
-    if os.path.isfile(cfg):
-        out.append((cfg, os.path.relpath(cfg, paths.root)))
+    for f in (config.file_path(paths), events.file_path(paths)):   # both are yours alone: nothing regenerates them
+        if os.path.isfile(f):
+            out.append((f, os.path.relpath(f, paths.root)))
     notes = os.path.join(paths.root, 'LOCAL_NOTES.md')
     if os.path.isfile(notes):
         out.append((notes, 'LOCAL_NOTES.md'))
@@ -71,7 +71,7 @@ def backup(paths, dest_dir, with_runs=False, now=None):
         items = members(paths, with_runs)
         if not items:
             raise DataError('Nothing to back up yet.')
-        what = 'extracts and manifest, connector state, inbox, config, plans, notes' + (', analysis runs' if with_runs else '')
+        what = 'extracts and manifest, connector state, inbox, config, events, plans, notes' + (', analysis runs' if with_runs else '')
         old_umask = os.umask(0o077)   # health data: readable by you only, from the moment it exists
         try:
             try:
