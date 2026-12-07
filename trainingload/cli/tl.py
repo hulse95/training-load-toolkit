@@ -15,6 +15,10 @@ Data
   tl data <retire|restore|deleted|forget|unforget>   leave an extract or activities out, reversibly
   tl data backup <folder>    one verified zip of everything that can't be regenerated (keep it off this machine)
 
+Races and events
+  tl events                  list events.csv (races, camps, illness, injury, tests) and check it for problems
+  tl events import           copy config.json's old events and markers into events.csv (created if missing)
+
 Analysis and plans
   tl analyse [--as-of DATE]  a new analysis run, then the dashboard
   tl plan <folder>           build a training plan, then refresh the dashboard
@@ -37,7 +41,7 @@ from trainingload.cli.host import TerminalHost, open_file
 from trainingload.dashboard import build as dashboard
 from trainingload.dashboard.readiness import assess
 from trainingload.ingestion import service
-from trainingload.platform import config, files, paths as paths_mod
+from trainingload.platform import config, events, files, paths as paths_mod
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state, extracts
 
@@ -119,7 +123,8 @@ def run_summary(run):
     return dict(run=os.path.basename(run), as_of=m['as_of'],
                 readiness=dict(level=level, verdict=verdict, advice=advice, signals=signals),
                 ctl=n['ctl'], atl=n['atl'], tsb=n['tsb'], form_zone=zone,
-                goal_ctl=cfg['goal']['ctl'], gap_to_goal_ctl=m['gap_to_goal_ctl'])
+                goal_ctl=cfg['goal']['ctl'], gap_to_goal_ctl=m['gap_to_goal_ctl'],
+                next_race=(m.get('races') or {}).get('next'), next_a_race=(m.get('races') or {}).get('next_a'))
 
 
 def headline(s):
@@ -148,7 +153,7 @@ def emit_json(obj):
 
 # ---------------------------------------------------------------- commands
 def cmd_refresh(p, a, host):
-    cfg = config.load(p)
+    cfg = config.load_config(p)   # a problem in events.csv shouldn't stop a pull; the analysis reports it
     keys = a.source or (cfg.get('connectors') or {}).get('refresh') or list(connectors.DEFAULT_REFRESH)
     for k in keys:
         connectors.get(k)   # unknown keys fail before anything runs
@@ -236,6 +241,55 @@ def cmd_open(p, a, host):
     finish_with_dashboard(p, run, host, True)
 
 
+def cmd_events(p, a, host):
+    cfg = config.load_config(p)
+    if a.action == 'import':
+        existed = os.path.exists(events.file_path(p))
+        added = events.import_legacy(p, cfg)
+        where = events.file_path(p)
+        if added:
+            host.say(f"Copied {len(added)} event(s) from config.json into {where}:")
+            for e in added:
+                host.say(f"  {e['start']}  {e['type']:<8} {e['name']}")
+            if any(e['legacy'] == 'markers' for e in added):
+                host.say('Markers came in as type "other": change the races to type race (and give them a priority, '
+                         'A/B/C) and any tests to type test.')
+            host.say('Then delete "events" and "markers" from config.json; events.csv is where they live now.')
+        else:
+            host.say(f"Nothing to copy: config.json has no events or markers that {where} lacks."
+                     + ('' if existed else f' Created {where} with the column headers.'))
+        return
+    evs, problems = events.read(p)
+    legacy = events.not_imported(p, cfg)
+    up = [e for e in events.merged(evs, legacy) if e['start'] > str(date.today())]
+    try:
+        m = files.read_json(os.path.join(latest_run(p), 'metrics.json')) or {}
+    except DataError:
+        m = {}
+    sugg = (m.get('races') or {}).get('suggestions') or []
+    if a.json:
+        emit_json(dict(file=events.file_path(p), exists=os.path.exists(events.file_path(p)), problems=problems,
+                       events=evs, from_config=legacy, upcoming=up, race_suggestions=sugg))
+        return
+    if not os.path.exists(events.file_path(p)):
+        host.say(f"No events.csv yet. Create {events.file_path(p)} (copy scripts/events.example.csv) or run "
+                 '`tl events import` to start it from config.json.')
+    for e in events.merged(evs, legacy):
+        pri = f" {e['priority']}" if e['priority'] else ''
+        host.say(f"  {e['start']}{' – ' + e['end'] if e['end'] != e['start'] else '':<13} {e['type'] + pri:<9} {e['name']}"
+                 + (' (config.json)' if e.get('legacy') else ''))
+    if problems:
+        host.say(f'events.csv has {len(problems)} problem(s):')
+        for x in problems:
+            host.say('  ' + x)
+    if legacy:
+        host.say(f'{len(legacy)} of these are still in config.json only: `tl events import` copies them into events.csv.')
+    if sugg:
+        host.say(f"{len(sugg)} session(s) tagged as a race at the source aren't in events.csv:")
+        for x in sugg[-8:]:
+            host.say(f"  {x['date']}  {x['sport']:<5} {x['name']} ({x['hours']} h, {x['km']} km, {x['tss']} TSS)")
+
+
 def cmd_prune(p, a, host):
     keep, drop = runs.prune_plan(p, a.keep)
     mb = sum(b for _, b in drop) / 1e6
@@ -266,7 +320,7 @@ EST_SHARE_NOTE = 0.25        # health: mention flat-rate TSS when at least this 
 BACKFILL_SHARE_NOTE = 0.5    # health: mention back-filled thresholds when at least this share of scores rest on them
 
 
-def health(p, src, latest):
+def health(p, src, latest, cfg=None):
     """Pipeline health: what needs attention, each with how to fix it. [{level: warn|info, about, message, fix}].
     Reads the connector run logs, the manifest and the latest run; changes nothing."""
     out = []
@@ -284,6 +338,17 @@ def health(p, src, latest):
                 + ', '.join(last['skipped'][:3]), 'fix or remove them, then tl refresh (the reason was shown at the time)')
         elif last.get('notes'):
             add('warn', key, f"last pull ({when}): {'; '.join(last['notes'])}", f'tl pull {key}')
+    _, ev_problems = events.read(p)
+    if ev_problems:
+        add('warn', 'events', f'events.csv has {len(ev_problems)} problem(s), e.g. {ev_problems[0]}; the analysis '
+            "won't run until they're fixed", 'fix events.csv (tl events lists every problem)')
+    legacy = events.not_imported(p, cfg) if cfg else []
+    if legacy:
+        add('info', 'events', f"config.json still holds {len(legacy)} event(s) or marker(s) that events.csv doesn't have",
+            'tl events import')
+    elif cfg and cfg.get('legacy_events'):
+        add('info', 'events', "config.json's events and markers are all in events.csv now",
+            'delete "events" and "markers" from config.json')
     man = extracts.load_manifest(p)
     newest = {}
     for e in extracts.active(man):
@@ -327,6 +392,10 @@ def health(p, src, latest):
             if n and b / n >= BACKFILL_SHARE_NOTE:
                 add('info', 'analysis', f'{b} of {n} sessions scored with {label} use a back-filled value (none known '
                     'for their date)', 'add dated test results to config.json -> thresholds.history')
+        sugg = (m.get('races') or {}).get('suggestions') or []
+        if sugg:
+            add('info', 'events', f"{len(sugg)} session(s) tagged as a race at the source aren't in events.csv "
+                f"(latest {sugg[-1]['date']} {sugg[-1]['name']})".rstrip(), 'tl events lists them; add a row to events.csv for each race')
         n_runs = (m.get('thresholds') or {}).get('runs_on_general_lthr') or 0
         if n_runs:
             add('info', 'analysis', f"{n_runs} run{'s' if n_runs > 1 else ''} scored from heart rate with your general "
@@ -362,7 +431,8 @@ def status_data(p, host):
     elif latest is None:
         nxt = 'tl analyse'
     return dict(today=str(today), sources=src, inbox_waiting=[os.path.basename(f.path) for f in waiting],
-                deleted_at_source=gone, health=health(p, src, latest), latest_analysis=latest, plan=os.path.basename(plan) if plan else None, next=nxt)
+                deleted_at_source=gone, health=health(p, src, latest, cfg), latest_analysis=latest,
+                next_race=(latest or {}).get('next_race'), plan=os.path.basename(plan) if plan else None, next=nxt)
 
 
 def cmd_status(p, a, host):
@@ -386,6 +456,9 @@ def cmd_status(p, a, host):
     else:
         host.say('Analysis: none yet.')
     host.say(f"Plan: {d['plan'] or 'none (optional: tl plan <folder>, see README)'}")
+    nr = d.get('next_race')
+    if nr:
+        host.say(f"Next race: {nr['name']}{' (' + nr['priority'] + ')' if nr['priority'] else ''}, {nr['date']}, in {nr['days']} days")
     if d['health']:
         host.say('Health:')
         for h in sorted(d['health'], key=lambda h: h['level'] != 'warn'):
@@ -442,6 +515,10 @@ def parser():
     an.add_argument('--as-of', help='YYYY-MM-DD (default today)')
     an.add_argument('--label', default='analysis')
     an.set_defaults(f=cmd_analyse)
+
+    ev = sp.add_parser('events', parents=[as_json], help='list and check events.csv; import old config events')
+    ev.add_argument('action', nargs='?', choices=['list', 'import'], default='list')
+    ev.set_defaults(f=cmd_events)
 
     pn = sp.add_parser('plan', parents=[no_open], help='build a training plan folder')
     pn.add_argument('folder')

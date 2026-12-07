@@ -1,0 +1,214 @@
+"""events.csv (platform/events.py), matching races to sessions (analysis/compute.py), tl events and its health notes."""
+import contextlib, io, json, os, unittest
+from datetime import date
+from unittest import mock
+
+from tests.helpers import CONFIG, TempRoot, activity, bundle
+from trainingload.analysis import compute
+from trainingload.cli import tl
+from trainingload.platform import config, events
+from trainingload.platform.errors import ConfigError
+from trainingload.sources import garmin, strava_api
+from trainingload.store import master
+
+CFG = {**CONFIG, 'thresholds': {**CONFIG['thresholds'], 'ftp_override_w': 250}}
+HEAD = 'name,start,end,type,priority,sport,distance_km,elevation_m,target,result,status,notes\n'
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def write(root, text, bom=False):
+    with open(root.paths.events_file, 'w', encoding='utf-8-sig' if bom else 'utf-8', newline='') as f:
+        f.write(text)
+
+
+class Reading(unittest.TestCase):
+    def test_a_good_file_is_normalised(self):
+        with TempRoot() as r:
+            write(r, HEAD + 'Mountain 100,2026-08-28,2026-08-29,Race,a,Run,"1,171",10000,sub 40 h,,,\n'
+                  'Camp,2026-06-01,2026-06-08,camp,,,,,,,,\n', bom=True)   # Excel's BOM, mixed case, a thousands comma
+            evs, problems = events.read(r.paths)
+            self.assertEqual(problems, [])
+            race = evs[0]
+            self.assertEqual((race['type'], race['priority'], race['sport'], race['distance_km'], race['elevation_m']),
+                             ('race', 'A', 'run', 1171.0, 10000.0))
+            self.assertEqual(evs[1]['end'], '2026-06-08')
+
+    def test_end_defaults_to_start_and_extra_columns_and_comments_are_kept_out_of_the_way(self):
+        with TempRoot() as r:
+            write(r, 'name,start,type,my notes\nFTP test,2026-07-05,test,felt good\n#Old race,2026-01-01,race,\n,,,\n')
+            evs, problems = events.read(r.paths)
+            self.assertEqual(problems, [])
+            self.assertEqual(len(evs), 1)
+            self.assertEqual((evs[0]['end'], evs[0]['my notes']), ('2026-07-05', 'felt good'))
+
+    def test_every_problem_is_reported_with_its_line(self):
+        with TempRoot() as r:
+            write(r, HEAD + 'Bad date,24/07/2026,,race,,,,,,,,\n'
+                  ',2026-07-01,,race,D,,,,,,,\n'
+                  'Backwards,2026-07-10,2026-07-01,camp,,,,,,,,\n'
+                  'Odd,2026-07-01,,party,,ski,far,,,,maybe,\n')
+            _, problems = events.read(r.paths)
+            text = '\n'.join(problems)
+            for want in ('line 2 (Bad date): start: expected a date', 'line 3: name: required', 'priority: A, B, C',
+                         'line 4 (Backwards): end 2026-07-01 is before start', 'type: one of', 'sport: one of',
+                         'distance_km: expected a number', 'status: finished, dnf, dns'):
+                self.assertIn(want, text)
+            with self.assertRaises(ConfigError):
+                config.load(r.paths)
+
+    def test_a_missing_header_is_one_clear_problem(self):
+        with TempRoot() as r:
+            write(r, 'Mountain 100,2026-08-28,race\n')
+            _, problems = events.read(r.paths)
+            self.assertEqual(len(problems), 1)
+            self.assertIn('the first line must name the columns', problems[0])
+
+    def test_no_file_is_fine(self):
+        with TempRoot() as r:
+            self.assertEqual(events.read(r.paths), ([], []))
+            self.assertEqual(config.load(r.paths)['calendar'], [])
+
+
+class ConfigIntegration(unittest.TestCase):
+    LEGACY = {**CONFIG, 'events': [{'name': 'Flu', 'start': '2026-02-02', 'end': '2026-02-06', 'kind': 'medical'}],
+              'markers': [{'name': 'Spring race', 'date': '2026-03-01'}]}
+
+    def test_events_csv_and_legacy_config_merge_without_repeats(self):
+        with TempRoot(self.LEGACY) as r:
+            write(r, HEAD + 'Spring race,2026-03-01,,race,B,run,,,,,,\nCamp,2026-06-01,2026-06-08,camp,,,,,,,,\n')
+            cfg = config.load(r.paths)
+            names = [(e['name'], e['type']) for e in cfg['calendar']]
+            self.assertEqual(names, [('Flu', 'medical'), ('Spring race', 'race'), ('Camp', 'camp')])   # the csv's race wins
+            self.assertEqual(cfg['events'], [dict(name='Flu', start='2026-02-02', end='2026-02-06', kind='medical'),
+                                             dict(name='Camp', start='2026-06-01', end='2026-06-08', kind='block')])
+            self.assertEqual(cfg['markers'], [dict(name='Spring race', date='2026-03-01')])
+
+    def test_a_broken_events_csv_does_not_hide_the_rest_of_the_config(self):
+        with TempRoot(self.LEGACY) as r:
+            write(r, HEAD + 'Bad,soon,,race,,,,,,,,\n')
+            cfg = config.load_optional(r.paths)
+            self.assertEqual(cfg['goal']['ctl'], 80)
+            self.assertEqual([e['name'] for e in cfg['calendar']], ['Flu', 'Spring race'])
+
+    def test_import_copies_legacy_entries_once_and_leaves_config_alone(self):
+        with TempRoot(self.LEGACY) as r:
+            before = read(r.paths.config_file)
+            added = events.import_legacy(r.paths, config.load_config(r.paths))
+            self.assertEqual([e['name'] for e in added], ['Flu', 'Spring race'])
+            self.assertEqual(events.import_legacy(r.paths, config.load_config(r.paths)), [])
+            evs, problems = events.read(r.paths)
+            self.assertEqual((len(evs), problems), (2, []))
+            self.assertEqual(evs[1]['type'], 'other')   # a marker: the user says whether it was a race
+            self.assertEqual(read(r.paths.config_file), before)
+            self.assertEqual(events.not_imported(r.paths, config.load(r.paths)), [])
+
+    def test_import_creates_an_empty_file_with_headers(self):
+        with TempRoot() as r:
+            self.assertEqual(events.import_legacy(r.paths, config.load_config(r.paths)), [])
+            with open(r.paths.events_file, encoding='utf-8-sig') as f:
+                self.assertEqual(f.read().strip(), HEAD.strip())
+
+
+def ev(**kw):
+    return events.check([dict({'type': 'race'}, **kw)])[0][0]
+
+
+class RaceMatching(unittest.TestCase):
+    def analyse(self, acts, cal, as_of=date(2026, 3, 31)):
+        m, _ = master.merge(master.Master(), bundle(acts), 'e1', '2026-03-01T08:00:00Z')
+        cfg = config.with_calendar({**config.DEFAULTS, **CFG}, cal)
+        return compute.analyse(m, cfg, as_of)
+
+    def test_the_longest_session_and_its_split_parts_count_but_not_a_warm_up(self):
+        acts = [activity('garmin:1', '2026-03-14 06:00:00', sport='trail_run', hours=14, avg_hr=140, distance_m=100000),
+                activity('garmin:2', '2026-03-14 20:30:00', sport='trail_run', hours=6, avg_hr=135, distance_m=40000),
+                activity('garmin:3', '2026-03-14 05:30:00', sport='run', hours=0.25, avg_hr=120, distance_m=2500),
+                activity('garmin:4', '2026-03-14 05:00:00', sport='walk', hours=8),
+                activity('garmin:5', '2026-03-01 07:00:00', sport='run', hours=1, avg_hr=140)]   # history before it
+        res = self.analyse(acts, [ev(name='Ultra', start='2026-03-14', end='2026-03-15')])
+        e = res.events[0]
+        self.assertEqual((e['act_n'], e['act_hours'], e['act_km']), (2, 20.0, 140.0))
+        self.assertEqual(e['act_uids'], 'garmin:1 garmin:2')
+        self.assertGreater(e['act_tss'], 500)
+        self.assertIsNotNone(e['ctl_before'])
+
+    def test_sessions_tagged_as_races_win_and_untagged_tagged_ones_are_suggested(self):
+        acts = [activity('garmin:1', '2026-03-14 09:00:00', sport='run', hours=0.7, avg_hr=170, race=True),
+                activity('garmin:2', '2026-03-14 16:00:00', sport='run', hours=1.5, avg_hr=130),
+                activity('garmin:3', '2026-03-21 09:00:00', sport='ride', hours=3, avg_hr=150, race=True, name='Gran fondo')]
+        res = self.analyse(acts, [ev(name='Parkrun PB', start='2026-03-14', sport='run', priority='C')])
+        self.assertEqual(res.events[0]['act_uids'], 'garmin:1')
+        self.assertEqual([(s['date'], s['name']) for s in res.race_suggestions], [('2026-03-21', 'Gran fondo')])
+        self.assertEqual(res.metrics['races']['suggestions'][0]['uid'], 'garmin:3')
+
+    def test_sport_filter_multisport_dns_and_the_future(self):
+        acts = [activity('garmin:1', '2026-03-14 07:00:00', sport='open_water_swim', hours=0.5),
+                activity('garmin:2', '2026-03-14 07:40:00', sport='ride', hours=2.5, avg_hr=140),
+                activity('garmin:3', '2026-03-14 10:15:00', sport='run', hours=1.5, avg_hr=150),
+                activity('garmin:4', '2026-03-20 07:00:00', sport='run', hours=1, avg_hr=140)]
+        res = self.analyse(acts, [ev(name='Tri', start='2026-03-14', sport='multi', priority='A'),
+                                  ev(name='Bike only', start='2026-03-14', sport='bike'),
+                                  ev(name='Sick', start='2026-03-20', sport='run', status='dns'),
+                                  ev(name='Next', start='2026-05-01', priority='A'),
+                                  ev(name='Soon', start='2026-04-10', priority='B')])
+        by = {e['name']: e for e in res.events}
+        self.assertEqual(by['Tri']['act_n'], 3)
+        self.assertEqual(by['Bike only']['act_uids'], 'garmin:2')
+        self.assertEqual(by['Sick']['act_n'], 0)
+        self.assertNotIn('act_n', by['Next'])
+        self.assertEqual(by['Next']['days_to_go'], 31)
+        self.assertEqual(res.metrics['races']['next']['name'], 'Soon')
+        self.assertEqual(res.metrics['races']['next_a']['name'], 'Next')
+
+    def test_a_race_with_no_session_says_so(self):
+        res = self.analyse([activity('garmin:1', '2026-03-01 07:00:00', hours=1, avg_hr=140)],
+                           [ev(name='Missed', start='2026-03-10', sport='run')])
+        self.assertEqual(res.events[0]['act_n'], 0)
+        self.assertIsNone(res.events[0]['act_tss'])
+
+
+class SourceRaceTags(unittest.TestCase):
+    def test_garmin_event_type_and_strava_workout_type(self):
+        g = dict(activityId=1, startTimeLocal='2026-03-14 07:00:00', activityType={'typeKey': 'running'}, duration=3600)
+        self.assertTrue(garmin.activity(dict(g, eventType={'typeKey': 'race'}))['race'])
+        self.assertNotIn('race', garmin.activity(dict(g, eventType={'typeKey': 'uncategorized'})))
+        s = dict(id=1, start_date_local='2026-03-14T07:00:00Z', sport_type='Run', elapsed_time=3600)
+        self.assertTrue(strava_api.activity(dict(s, workout_type=1))['race'])
+        self.assertNotIn('race', strava_api.activity(dict(s, workout_type=3)))
+
+
+class Command(unittest.TestCase):
+    def run_tl(self, root, argv):
+        out, said = io.StringIO(), []
+        host = mock.Mock(say=said.append)
+        with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': root.dir}), contextlib.redirect_stdout(out):
+            tl.main(argv, host=host)
+        return out.getvalue(), '\n'.join(said)
+
+    def test_list_import_and_health(self):
+        legacy = {**CFG, 'markers': [{'name': 'Old race', 'date': '2026-03-01'}]}
+        with TempRoot(legacy) as r:
+            _, said = self.run_tl(r, ['events'])
+            self.assertIn('No events.csv yet', said)
+            self.assertIn('Old race (config.json)', said)
+            out, _ = self.run_tl(r, ['status', '--json'])
+            self.assertIn('tl events import', [h['fix'] for h in json.loads(out)['health']])
+            _, said = self.run_tl(r, ['events', 'import'])
+            self.assertIn('Copied 1 event(s)', said)
+            self.assertIn('change the races to type race', said)
+            out, _ = self.run_tl(r, ['status', '--json'])
+            self.assertIn('delete "events" and "markers" from config.json', [h['fix'] for h in json.loads(out)['health']])
+            write(r, HEAD + 'Old race,2026-03-01,,race,Z,,,,,,,\n')
+            out, _ = self.run_tl(r, ['events', '--json'])
+            self.assertIn('priority: A, B, C', json.loads(out)['problems'][0])
+            out, _ = self.run_tl(r, ['status', '--json'])
+            warn = [h for h in json.loads(out)['health'] if h['about'] == 'events' and h['level'] == 'warn']
+            self.assertEqual(len(warn), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,8 +1,9 @@
 """The folder layout, in one place. Everything that reads or writes the user's folders gets a Paths.
 
 Pass a Paths built on another root (Paths('/tmp/x')) to run the toolkit against a different tree; tests do this.
-Only trainingload.store may use the raw-data attributes (raw, extracts, master, manifest), and only
-trainingload.platform.config may use config_file: tools/check_architecture.py enforces both.
+Only trainingload.store may use the raw-data attributes (raw, extracts, master, manifest), only
+trainingload.platform.config may use config_file, and only trainingload.platform.events may use events_file:
+tools/check_architecture.py enforces all three.
 """
 import os
 from dataclasses import dataclass
@@ -44,6 +45,10 @@ class Paths:
     # ---- configuration: owned by trainingload.platform.config
     @property
     def config_file(self): return os.path.join(self.root, 'scripts', 'config.json')
+
+    # ---- races and other events (a spreadsheet the user edits): owned by trainingload.platform.events
+    @property
+    def events_file(self): return os.path.join(self.root, 'events.csv')
 
 
 def default():

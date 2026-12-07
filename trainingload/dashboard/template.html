@@ -12,7 +12,7 @@
   --ring: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04);
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s1-light: #84b9f3; --neg: #ec4647; --neutral: #9c9c9c;
   --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --good-text: #006c10;
-  --ev-block: rgba(244,114,48,0.10); --ev-medical: rgba(236,70,71,0.08);
+  --ev-block: rgba(244,114,48,0.10); --ev-medical: rgba(236,70,71,0.08); --ev-race: rgba(11,11,11,0.08);
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -20,7 +20,7 @@
     --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
     --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
     --s1: #338ced; --s2: #e76624; --s3: #00a888; --s1-light: #1757ac; --neg: #eb6263; --neutral: #777777;
-    --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09);
+    --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09); --ev-race: rgba(255,255,255,0.09);
   }
 }
 :root[data-theme="dark"] {
@@ -28,7 +28,7 @@
   --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
   --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
   --s1: #338ced; --s2: #e76624; --s3: #00a888; --s1-light: #1757ac; --neg: #eb6263; --neutral: #777777;
-  --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09);
+  --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09); --ev-race: rgba(255,255,255,0.09);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -147,6 +147,21 @@ th.n button.sort { flex-direction: row-reverse; }
 .dim { opacity: .12; }
 .tip .r.faint { opacity: .45; }
 .legend i.dotk { width: 8px; height: 8px; border: 0; border-radius: 50%; }
+.legend i.flag { width: 9px; height: 10px; border: 0; clip-path: polygon(0 0, 100% 35%, 0 70%); }
+/* race priority (TrainingPeaks): A = the goal you peak for, B = short taper, C = train through */
+.pri { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; font-size: 11px; font-weight: 700; border: 1.5px solid var(--ink); }
+.pri.A { background: var(--ink); color: var(--surface); }
+.pri.B { color: var(--ink); }
+.pri.C { color: var(--ink2); border-color: var(--axis); }
+.race-tag { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; padding: 0 5px; border-radius: 4px;
+  background: var(--ink); color: var(--surface); vertical-align: 1px; }
+tr.div td { padding: 4px 8px; font-size: 11.5px; font-weight: 600; color: var(--ink2); background: var(--wash); border-bottom: 1px solid var(--axis); }
+tr.past td { color: var(--ink2); } tr.past td:nth-child(3) { color: var(--ink); }
+#events td.when { white-space: nowrap; color: var(--ink2); }
+#events td:first-child { white-space: nowrap; }
+#events td:nth-child(3) { min-width: 150px; }
+.ev-sugg { margin-top: 10px; font-size: 12.5px; color: var(--ink2); }
+.ev-sugg ul { margin: 4px 0 0 18px; padding: 0; }
 svg { display: block; overflow: visible; }
 svg text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
 .tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
@@ -246,7 +261,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 
   <section class="card section anchor" id="sec-pmc" data-nav="Fitness &amp; form">
     <h2>Performance management</h2>
-    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan projection; the dotted line is the goal. Shaded spans are events.
+    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan projection; the dotted line is the goal. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
       Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
     <div class="legend" id="pmc-legend"></div>
     <div id="pmc"></div>
@@ -289,6 +304,16 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
     <div class="card" id="card-pc"><h2>Power-duration curve</h2><div id="pc-sports"></div><p class="desc" id="pc-desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
       <details><summary>View data table</summary><div class="scroll" id="pc-table"></div></details></div>
     <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div id="ef-sports"></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
+  </section>
+
+  <section class="card section anchor" id="sec-events" data-nav="Races &amp; events">
+    <h2>Races and events</h2>
+    <p class="desc">From <span class="muted">events.csv</span> in the project folder. Upcoming events first, then past ones with what the data says:
+      a race's time, distance and TSS come from the sessions recorded on its dates, and CTL / TSB is your form going in (planned, for races the plan covers).
+      Priority as in TrainingPeaks: <b>A</b> the goal you peak for, <b>B</b> a short taper, <b>C</b> train through.</p>
+    <div class="act-bar" id="ev-bar"></div>
+    <div id="events"></div>
+    <div class="ev-sugg" id="ev-sugg"></div>
   </section>
 
   <section class="card section anchor" id="sec-activities" data-nav="Activities">
@@ -438,7 +463,7 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset,
     const g = el('g', {}, svg);
     if (events) for (const e of DATA.events) {
       const a = Math.max(t(e.start), x0), b = Math.min(t(e.end) + DAY, x1);
-      if (b > a) el('rect', { x: x(a), y: top, width: x(b) - x(a), height: p.height, fill: css(e.kind === 'medical' ? '--ev-medical' : '--ev-block') }, g);
+      if (b > a) el('rect', { x: x(a), y: top, width: x(b) - x(a), height: p.height, fill: css(EV_FILL[e.kind] || '--ev-block') }, g);
     }
     for (const v of (p.ticks || niceTicks(y0, y1, p.height < 90 ? 2 : 4))) {
       el('line', { x1: ML, x2: W - MR, y1: y(v), y2: y(v), stroke: css('--grid'), 'stroke-width': 1 }, g);
@@ -550,6 +575,15 @@ function drawLayer(g, L, x, y, top, ph, x0, x1) {
         acc += v;
       });
     }
+  } else if (L.type === 'flags') {
+    // races: a flag at the top (A filled, B outlined, C a small dot). A one-day race also gets a dashed line down the
+    // panel; a race over several days is a shaded span instead (drawn with the other events)
+    for (const [ms, pri, multiDay] of pts) {
+      const fx = x(ms);
+      if (!multiDay) el('line', { x1: fx, x2: fx, y1: top + 4, y2: top + ph, stroke: L.color, 'stroke-width': 1, 'stroke-dasharray': '2 3', opacity: pri === 'C' ? 0.35 : 0.6 }, g);
+      if (pri === 'C' || !pri) el('circle', { cx: fx, cy: top + 4, r: 3, fill: L.color, opacity: 0.7 }, g);
+      else el('path', { d: `M${fx},${top + 12}V${top}L${fx + 10},${top + 4}L${fx},${top + 8}`, fill: pri === 'A' ? L.color : css('--surface'), stroke: L.color, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, g);
+    }
   } else if (L.type === 'hline') {
     el('line', { x1: x(x0), x2: x(x1), y1: y(L.y), y2: y(L.y), stroke: L.color, 'stroke-width': L.width ?? 1, 'stroke-dasharray': L.dash ?? '2 3' }, g);
     if (L.label) el('text', { x: x(x1) - 4, y: y(L.y) - 5, 'text-anchor': 'end', fill: css('--ink') }, g).textContent = L.label;
@@ -606,6 +640,14 @@ const daily = DATA.daily.map((r) => ({ t: t(r[0]), tss: r[1], ctl: r[2], atl: r[
 const dIdx = new Map(daily.map((d) => [d.t, d]));
 const plan = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));
 const pIdx = new Map(plan.map((p) => [p.t, p]));
+// ---------------- races and events (events.csv): cal = every event, races = the races; raceUids marks their sessions
+const cal = (DATA.calendar || []).map((e) => ({ ...e, t: t(e.start), t1: t(e.end || e.start) }));
+const races = cal.filter((e) => e.type === 'race');
+const raceUids = new Set(races.flatMap((e) => e.act_uids || []));
+const racesOn = (ms) => races.filter((e) => ms >= e.t && ms <= e.t1);
+const PRI_TEXT = { A: 'A race', B: 'B race', C: 'C race' };
+const EV_FILL = { block: '--ev-block', medical: '--ev-medical', race: '--ev-race' };   // shaded spans by kind
+const priBadge = (p) => p ? h('span', { className: 'pri ' + p, textContent: p, title: PRI_TEXT[p] }) : '–';
 const rhr = DATA.rhr.map((r) => [t(r[0]), r[1]]);
 const rhr7 = rhr.map((r, i) => { const w = rhr.filter((q) => q[0] > r[0] - 7 * DAY && q[0] <= r[0]); return [r[0], w.reduce((s, q) => s + q[1], 0) / w.length]; });
 const rIdx = new Map(rhr.map((r, i) => [r[0], [r[1], rhr7[i][1]]]));
@@ -679,6 +721,7 @@ function renderStatic() {
     tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && P.goal_ctl_date ? ' · plan hits it ' + fmtD(t(P.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl, chg(d0?.ctl, d7?.ctl, { tone: 1 })),
     tile('Fatigue (ATL)', fmtN(T.atl), '', 'Load over about the last week', null, chg(d0?.atl, d7?.atl)),
     tile('Form (TSB)', (T.tsb > 0 ? '+' : '') + fmtN(T.tsb), '', T.tsb_zone, null, chg(d0?.tsb, d7?.tsb)),
+    ...raceTile(),
     ...sportTiles(),
     tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS${T.baseline.weekly_hours != null ? ' · baseline ' + T.baseline.weekly_hours + ' h/wk' : ''}`, null,
       daily.length && daily[0].t <= AS_OF - 55 * DAY ? chg(hoursIn(AS_OF - 28 * DAY, AS_OF), hoursIn(AS_OF - 56 * DAY, AS_OF - 28 * DAY), { unit: ' h', since: 'vs the 28 days before' }) : null),
@@ -719,7 +762,8 @@ function renderPMCMain() {
   const markers = DATA.markers.map((m) => [t(m.date), dIdx.get(t(m.date))?.ctl, m.name]).filter((m) => m[1] != null && m[0] >= x0 && m[0] <= x1);
   if (AS_OF >= x0 && AS_OF <= x1) markers.push([AS_OF, dIdx.get(AS_OF)?.ctl, 'Today']);
   legend($('#pmc-legend'), [['Fitness (CTL)', C, '', 'ctl'], ['Fatigue (ATL)', A, '', 'atl'], ['Planned CTL', C, 'dash', 'plan'], [`Goal CTL ${DATA.goal.ctl}`, css('--ink2'), 'dash', 'goal'],
-    ['Form +', css('--s1-light'), 'box', 'form'], ['Form −', css('--neg'), 'box', 'form'], ['Daily TSS (actual / planned)', css('--neutral'), 'box', 'tss']], $('#pmc'));
+    ['Form +', css('--s1-light'), 'box', 'form'], ['Form −', css('--neg'), 'box', 'form'], ['Daily TSS (actual / planned)', css('--neutral'), 'box', 'tss'],
+    ...(races.length ? [['Races (A · B · C)', css('--ink'), 'flag', 'race']] : [])], $('#pmc'));
   timeChart($('#pmc'), {
     x0, x1,
     panels: [
@@ -728,7 +772,8 @@ function renderPMCMain() {
         { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5, key: 'atl' },
         { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5, key: 'ctl' },
         { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...planIn.map((p) => [p.t, p.projected_ctl])], color: C, width: 2, dash: true, key: 'plan' },
-        { type: 'marker', values: markers, color: C, key: 'ctl' } ] },
+        { type: 'marker', values: markers, color: C, key: 'ctl' },
+        { type: 'flags', values: races.map((e) => [e.t, e.priority, e.t1 > e.t]), color: css('--ink'), key: 'race' } ] },
       { height: 80, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10 + 0, 0, Math.round(tmax / 10) * 10].filter((v, i, a) => a.indexOf(v) === i), layers: [
         { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7, key: 'form' },
         { type: 'line', values: planIn.map((p) => [p.t, p.projected_tsb]), color: css('--ink2'), width: 1.2, dash: true, key: 'plan' } ] },
@@ -738,6 +783,15 @@ function renderPMCMain() {
     ],
     tooltip: (ms) => {
       const d = dIdx.get(ms), p = pIdx.get(ms);
+      const rr = racesOn(ms).map((e) => ({ value: e.priority ? PRI_TEXT[e.priority] : 'Race', label: e.name + (e.act_tss ? ` · ${fmtN(e.act_tss)} TSS` : ''), k: 'race' }));
+      const res = pmcTip(ms, d, p);
+      if (!res) return rr.length ? { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: rr } : null;
+      res.rows.unshift(...rr); return res;
+    },
+    brush: (a, b) => setPMCView(a, b),
+    reset: () => setPMCView(...pmcDefault()),
+  });
+  function pmcTip(ms, d, p) {
       if (d) return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
         { value: fmtN(d.ctl, 1), label: 'Fitness (CTL)', color: C, k: 'ctl' }, { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A, k: 'atl' },
         { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)', k: 'form' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h`, k: 'tss' }] };
@@ -745,18 +799,18 @@ function renderPMCMain() {
         { value: fmtN(p.projected_ctl, 1), label: 'Planned CTL', color: C, dash: true }, { value: fmtN(p.projected_tsb, 1), label: 'Planned TSB' },
         { value: fmtN(p.planned_tss), label: `TSS · ${p.session}` }] };
       return null;
-    },
-    brush: (a, b) => setPMCView(a, b),
-    reset: () => setPMCView(...pmcDefault()),
-  });
+  }
 }
 
 // ---------------- fitness chart zoom: brush on the chart; the navigator below shows all history and pans/resizes the view
 const MIN_VIEW = 7 * DAY;
 let pmcView = null;                                   // [from, to] while zoomed; null follows the range buttons
 let pmcFrame = 0, navSync = null;
-const pmcFull = () => [firstDate, Math.max(AS_OF, planEnd)];
-const pmcDefault = () => [lo(), Math.max(AS_OF, planEnd)];
+// the chart runs to the plan's end, or to the next A race (within 26 weeks) so the target is in view
+const nextA = races.filter((e) => e.t > AS_OF && e.priority === 'A' && e.t - AS_OF <= 182 * DAY).sort((a, b) => a.t - b.t)[0];
+const pmcEnd = Math.max(AS_OF, planEnd, nextA ? nextA.t1 + 3 * DAY : 0);
+const pmcFull = () => [firstDate, pmcEnd];
+const pmcDefault = () => [lo(), pmcEnd];
 const pmcWin = () => pmcView || pmcDefault();
 function clampView(a, b) {
   const [f0, f1] = pmcFull(), snap = (v) => Math.round(v / DAY) * DAY;
@@ -789,7 +843,7 @@ function renderPMCNav() {
   el('rect', { x: ML, y: 0, width: W - ML - MR, height: TH, rx: 4, fill: css('--wash') }, svg);
   for (const e of DATA.events) {
     const a = Math.max(t(e.start), f0), b = Math.min(t(e.end) + DAY, f1);
-    if (b > a) el('rect', { x: x(a), y: 0, width: x(b) - x(a), height: TH, fill: css(e.kind === 'medical' ? '--ev-medical' : '--ev-block') }, svg);
+    if (b > a) el('rect', { x: x(a), y: 0, width: x(b) - x(a), height: TH, fill: css(EV_FILL[e.kind] || '--ev-block') }, svg);
   }
   const vmax = Math.max(DATA.goal.ctl, ...daily.map((d) => d.ctl), ...plan.map((p) => p.projected_ctl)) * 1.1;
   const y = lin(0, vmax, TH - 3, 4);
@@ -1229,6 +1283,74 @@ function renderPC() {
   hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); });
   table($('#pc-table'), ['Window', ...labs], curves.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
 }
+// form going into an event: the data for past ones, the plan's projection for future ones it covers
+function formIn(e) {
+  if (e.t <= AS_OF) return e.ctl_before != null ? { ctl: e.ctl_before, tsb: e.tsb_before, plan: false } : null;
+  const b = pIdx.get(e.t - DAY), o = pIdx.get(e.t);
+  return b ? { ctl: b.projected_ctl, tsb: o ? o.projected_tsb : null, plan: true } : null;
+}
+const hmm = (hrs) => hrs == null ? '–' : `${Math.floor(hrs)}:${String(Math.round((hrs % 1) * 60)).padStart(2, '0')}`;
+function whenText(e) {
+  const dd = Math.round((e.t - AS_OF) / DAY);
+  if (dd > 0) return `in ${dd} d`;
+  if (AS_OF <= e.t1) return 'now';
+  const ago = Math.round((AS_OF - e.t1) / DAY);
+  return ago < 60 ? `${ago} d ago` : ago < 730 ? `${Math.round(ago / 30.4)} mo ago` : `${Math.round(ago / 365.25)} y ago`;
+}
+let evAll = false;
+function renderEvents() {
+  const sec = $('#sec-events');
+  const list = (evAll || !races.length ? cal : races);
+  const bar = $('#ev-bar');
+  if (!cal.length) {
+    bar.replaceChildren();
+    $('#events').replaceChildren(h('p', { className: 'muted', textContent: 'No events yet. List your races (and camps, illness, injury, tests) in events.csv in the project folder: one row each with name, start and type. See README → Races and events.' }));
+  } else {
+    const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Which events');
+    for (const [lab, all] of [[`Races (${races.length})`, false], [`All events (${cal.length})`, true]]) {
+      const b = h('button', { type: 'button', textContent: lab }); b.setAttribute('aria-pressed', String(all === (evAll || !races.length)));
+      b.disabled = !all && !races.length;
+      b.addEventListener('click', () => { evAll = all; renderEvents(); }); seg.append(b);
+    }
+    bar.replaceChildren(seg);
+    const up = list.filter((e) => e.t > AS_OF).sort((a, b) => a.t - b.t), past = list.filter((e) => e.t <= AS_OF).sort((a, b) => b.t - a.t);
+    const cols = ['Date', 'When', 'Event', 'Type', 'Priority', 'Sport', U.distUnit(), `Climb ${U.elevUnit()}`, 'Target', 'Result', 'Time', 'TSS', 'CTL / TSB in'];
+    const num = [6, 7, 10, 11, 12];
+    const row = (e, cls) => {
+      const f = formIn(e), dist = e.distance_km ?? e.act_km, elev = e.elevation_m ?? e.act_elev_m;
+      const date = fmtD(e.t, { day: 'numeric', month: 'short', year: 'numeric' }) + (e.t1 > e.t ? ' – ' + fmtD(e.t1, { day: 'numeric', month: 'short' }) : '');
+      const name = h('span', { textContent: e.name }); if (e.notes) name.title = e.notes;
+      const result = e.result || (e.status === 'dnf' ? 'DNF' : e.status === 'dns' ? 'DNS' : e.status === 'finished' ? 'finished' : '');
+      const cells = [date, whenText(e), name, e.type, e.type === 'race' ? priBadge(e.priority) : '', e.sport ? (e.sport === 'multi' ? 'multisport' : sportName(e.sport)) : '',
+        dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', e.target || '', result || (e.t <= AS_OF && e.type === 'race' && !e.act_n ? 'no session found' : ''),
+        e.act_hours ? hmm(e.act_hours) : '–', e.act_tss != null ? fmtN(e.act_tss) : '–',
+        f ? `${fmtN(f.ctl)} / ${f.tsb != null ? (f.tsb > 0 ? '+' : '') + fmtN(f.tsb) : '–'}${f.plan ? ' (plan)' : ''}` : '–'];
+      return h('tr', { className: cls }, ...cells.map((c, i) => c instanceof Node ? h('td', { className: num.includes(i) ? 'n' : i === 1 ? 'when' : '' }, c)
+        : h('td', { className: num.includes(i) ? 'n' : i === 1 ? 'when' : '', textContent: c })));
+    };
+    const divider = (txt) => h('tr', { className: 'div' }, h('td', { colSpan: cols.length, textContent: txt }));
+    const body = h('tbody', {}, ...(up.length ? [divider('Upcoming'), ...up.map((e) => row(e, ''))] : []),
+      divider(`Today · ${fmtD(AS_OF)}`), ...past.map((e) => row(e, 'past')));
+    if (!past.length) body.append(h('tr', {}, h('td', { colSpan: cols.length, className: 'muted', textContent: 'Nothing in the past yet.' })));
+    $('#events').replaceChildren(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { textContent: c, className: num.includes(i) ? 'n' : '' })))), body)));
+  }
+  const sg = DATA.race_suggestions || [];
+  $('#ev-sugg').replaceChildren(...(sg.length ? [
+    h('div', { textContent: `${sg.length} session${sg.length > 1 ? 's are' : ' is'} tagged as a race at the source but not in events.csv. Add a row for each race to see it here:` }),
+    h('ul', {}, ...sg.slice(-8).reverse().map((x) => h('li', { textContent: `${fmtD(t(x.date))} · ${x.name || sportName(x.sport)} · ${sportName(x.sport).toLowerCase()}, ${hmm(x.hours)}, ${U.dist(x.km)} ${U.distUnit()}, ${x.tss} TSS` })))] : []));
+}
+// the next A race, else the next race: days to go, and fitness now against the plan's projection for race day
+function raceTile() {
+  const up = races.filter((e) => e.t > AS_OF).sort((a, b) => a.t - b.t);
+  const e = up.find((r) => r.priority === 'A') || up[0];
+  if (!e) return [];
+  const f = formIn(e), days = Math.round((e.t - AS_OF) / DAY);
+  const c = h('div', { className: 'card tile' }, h('div', { className: 'k' }, h('span', { textContent: e.priority === 'A' ? 'Next A race' : 'Next race' }), e.priority ? priBadge(e.priority) : null),
+    h('div', { className: 'v' }, String(days), h('small', { textContent: days === 1 ? ' day' : ' days' })),
+    h('div', { className: 'd', textContent: `${e.name} · ${fmtD(e.t, { day: 'numeric', month: 'short' })}` + (f ? ` · plan CTL ${fmtN(f.ctl)} on the day` : '') }));
+  return [c];
+}
+const isRace = (a) => (a.source_ids || '').split(' ').some((u) => raceUids.has(u));
 function renderRecent() {
   // Source: each source that recorded the session, linked to its activity page where there is one (Garmin, Strava)
   const multi = CAPS.multi_source || DATA.recent.some((a) => (a.links || []).length);
@@ -1253,7 +1375,8 @@ function renderRecent() {
   // [id, header, cell, sort value, numeric]
   const cols = [
     ['date', 'Date', (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), (a) => a.start, false],
-    ['name', 'Activity', (a) => a.name, (a) => a.name.toLowerCase(), false],
+    ['name', 'Activity', (a) => isRace(a) ? h('span', {}, a.name || sportName(a.group), h('span', { className: 'race-tag', textContent: 'RACE' })) : a.name,
+      (a) => a.name.toLowerCase(), false],
     ['type', 'Type', (a) => a.type.replace(/_/g, ' '), (a) => a.type, false],
     ['time', 'Time', (a) => `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, (a) => num(a.hours), true],
     ['km', U.distUnit(), (a) => Number(a.km) ? U.dist(a.km) : '–', (a) => num(a.km) || null, true],
@@ -1354,7 +1477,7 @@ function renderUnits() {
   const preset = (text, u) => { const b = h('button', { className: 'btn', type: 'button', textContent: text }); b.addEventListener('click', () => setUnits(u)); return b; };
   $('#units').replaceChildren(...groups, h('div', { className: 'presets' }, preset('All metric', METRIC), preset('All imperial', IMPERIAL)));
 }
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderRecent(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderEvents(); renderRecent(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -1380,6 +1503,7 @@ const ICONS = {
   'sec-sleep': 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
   'sec-power': 'M13 2L4 14h7l-1 8 9-12h-7z',
   'sec-activities': 'M4 6h16M4 12h16M4 18h10',
+  'sec-events': 'M5 21V4M5 4h12l-2.5 4L17 12H5',
   'sec-units': 'M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4',
   'foot': 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
 };

@@ -10,10 +10,10 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
-from trainingload.platform import config, files
+from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.11.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.12.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -98,6 +98,23 @@ def read_plan(plan_dir, as_of, goal_ctl):
     return plan, info
 
 
+def read_events(run_dir, cfg):
+    """The run's events (events.csv, Analysis 3.10+), numbers parsed. Older runs: config_used.json's events and
+    markers, without what the data says about them."""
+    path = os.path.join(run_dir, 'events.csv')
+    if not os.path.exists(path):
+        return events_mod.merged([], events_mod.from_config(cfg))
+    out = []
+    for r in files.read_csv(path):
+        e = dict(r)
+        for k in ('distance_km', 'elevation_m', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before', 'act_n',
+                  'act_hours', 'act_km', 'act_elev_m', 'act_tss'):
+            e[k] = num(e.get(k))
+        e['act_uids'] = (e.get('act_uids') or '').split()
+        out.append(e)
+    return out
+
+
 def capabilities(m, s):
     """Which cards have data and where it came from (the template hides cards without data)."""
     src = m.get('sources') or {}
@@ -150,13 +167,17 @@ def build(paths, run_dir):
         last28=m['last_28d'], baseline=m['baseline'],
     )
     hrv, rhr, sleep = s['hrv'], s['rhr'], s['sleep']
+    cal = read_events(run_dir, cfg)
     data = dict(
         as_of=m['as_of'], caps=capabilities(m, s), model=load.MODEL,
         generated=datetime.now().isoformat(timespec='minutes'), run=meta['run_folder'],
         analysis_version=meta['analysis_version'], dashboard_version=DASHBOARD_VERSION, extracts=meta['extracts_in_master'],
         master_sha=meta['master_activities_sha256'][:12], code_sha=(meta.get('code_sha256') or meta.get('script_sha256') or '')[:12],   # script_sha256: runs before 3.4
         tss_counts=m['tss_method_counts'], thresholds=m['thresholds'],
-        events=cfg['events'], markers=cfg['markers'], baseline_window=cfg['baseline_window'], goal=cfg['goal'],
+        # shaded spans and labelled dates come from the events; races are drawn as flags (calendar)
+        events=events_mod.spans(cal), markers=events_mod.markers(cal, races=False), calendar=cal,
+        race_suggestions=(m.get('races') or {}).get('suggestions') or [],
+        baseline_window=cfg['baseline_window'], goal=cfg['goal'],
         readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
         readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},
         tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,

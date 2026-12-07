@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from tests.helpers import CONFIG, activity, bundle
 from trainingload.analysis import charts, compute, report
 from trainingload.dashboard import build as dashboard
-from trainingload.platform import config, files
+from trainingload.platform import config, events, files
 from trainingload.platform.paths import Paths
 from trainingload.store import master
 
@@ -31,8 +31,9 @@ def history():
                                  avg_hr=135 + i % 15, avg_power_w=170 + i % 30, distance_m=40000 + i * 100,
                                  mean_max_power={'5': 700 + i, '60': 400 + i % 50, '300': 300 + i % 30,
                                                  '1200': 250 + i % 20, '3600': 230 + i % 15}))
-        elif i % 3 == 1:
-            acts.append(activity(f'garmin:{i}', f'{day} 18:00:00', sport='run', hours=0.75, avg_hr=150, distance_m=9000))
+        elif i % 3 == 1:   # day 70 (12 Mar) is tagged as a race at the source but isn't in the events: a suggestion
+            acts.append(activity(f'garmin:{i}', f'{day} 18:00:00', sport='run', hours=0.75, avg_hr=150, distance_m=9000,
+                                 **({'race': True} if i == 70 else {})))
         elif i % 9 == 2:
             acts.append(activity(f'garmin:{i}', f'{day} 20:00:00', sport='yoga', hours=1.0))
     daily = lambda f: [dict(date=str(d0 + timedelta(days=i)), **f(i)) for i in range(90)]
@@ -54,7 +55,20 @@ def golden_cfg():
            'readiness_rules': {'hrv_7d_min_ms': 40, 'rhr_7d_max_bpm': 55, 'rhr_single_day_max_bpm': 60,
                                'sleep_7d_min_score': 60, 'sleep_7d_max_shortfall_h': 1.5, 'tsb_min': -30}}
     cfg['baseline_window'] = {'name': 'Base', 'start': '2026-01-15', 'end': '2026-02-15'}
-    return cfg
+    return config.with_calendar(cfg, events.merged(EVENTS, events.from_config(cfg)))
+
+
+# events.csv rows: a past race with a session (21 Feb, a ride), a past race with none (25 Feb), an illness span,
+# a test, and a future A race over two days
+EVENTS, _problems = events.check([
+    dict(name='Spring sportive', start='2026-02-21', type='race', priority='B', sport='bike', distance_km='100',
+         result='3:05:00', status='finished'),
+    dict(name='Cancelled 10k', start='2026-02-25', type='race', priority='C', sport='run', status='dns'),
+    dict(name='Flu', start='2026-02-02', end='2026-02-06', type='illness'),
+    dict(name='FTP test', start='2026-03-01', type='test', sport='bike'),
+    dict(name='Mountain 100', start='2026-04-25', end='2026-04-26', type='race', priority='A', sport='run',
+         distance_km='161', elevation_m='6000', target='sub 30 h')])
+assert not _problems, _problems
 
 
 class Golden(unittest.TestCase):

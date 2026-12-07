@@ -19,3 +19,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0011](0011-stream-store.md) | A derived stream store, built when the first consumer needs it | Proposed |
 | [0012](0012-backup-and-pruning.md) | One verified backup of what can't be regenerated; pruning keeps the record | Accepted |
 | [0013](0013-sport-specific-scoring.md) | Each sport is scored with its own thresholds | Accepted |
+| [0014](0014-events-csv.md) | Races and other events live in events.csv; the analysis matches past races to their sessions | Accepted |

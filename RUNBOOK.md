@@ -32,7 +32,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 | **Second-by-second activity data (FIT files)**: power/HR streams, laps, GPS tracks | Not pulled. The analysis uses summary values, so it can't do things like aerobic decoupling within a ride, interval detection, or a full mean-maximal power curve beyond Garmin's preset durations. |
 | **History of FTP, LTHR, weight, VO2max changes before your first pull** | Only current values at pull time. Garmin's own power TSS uses the FTP Garmin had then. Other scores use the thresholds in force on the day where known (each pull adds a dated value), and back-fill the earliest known value before that. Add what you know to `thresholds.history`, or switch on estimates (see *Thresholds over time*). |
 | **Planned workouts, calendar, courses, gear/bike mileage, personal records, nutrition/hydration logs** | Not pulled. |
-| **Anything outside Garmin**: Strava, Zwift (except rides synced to Garmin), TrainingPeaks, medical data | Only what's in Garmin Connect. Record context such as illness, injury or surgery as `config.json → events`. |
+| **Anything outside Garmin**: Strava, Zwift (except rides synced to Garmin), TrainingPeaks, medical data | Only what's in Garmin Connect. Record context such as races, illness, injury or surgery in `events.csv`. |
 
 ### Known data-quality caveats
 
@@ -77,7 +77,8 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   ├── dashboard.py            run folder + latest plan → dashboard.html (self-contained, works offline)
 │   ├── plan.py                 plan.json + sessions.csv → plan_schedule.csv + projected CTL chart
 │   ├── config.example.json     template: copy to config.json
-│   └── config.json             YOUR events, comparison windows, goal, thresholds (git-ignored)
+│   ├── config.json             YOUR comparison windows, goal, thresholds (git-ignored)
+│   └── events.example.csv      template: copy to events.csv in the project folder
 ├── trainingload/               the code, by layer (docs/ARCHITECTURE.md)
 │   ├── cli/                    argument parsing and output for each script; tl.py, and host.py (clipboard, browser, waiting)
 │   ├── connectors/             fetch data: garmin (browser-assisted, garmin_pull.js), inbox (a drop folder)
@@ -108,7 +109,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 ## First-time setup
 
 1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum) with `pip install -r requirements.txt` (matplotlib), a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and a Garmin Connect account with a recent watch.
-2. **Config:** `cp scripts/config.example.json scripts/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and any `events`.
+2. **Config:** `cp scripts/config.example.json scripts/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and copy `scripts/events.example.csv` to `events.csv` for your races and other events.
 3. **First pull and analysis:** `python3 scripts/tl.py refresh` (see the routine refresh below). With no master yet, it requests your full history, which can take a few minutes. It then analyses and opens `Dashboard.html`.
 4. **A plan (optional):** see step 6 of the routine refresh. Without a plan, the dashboard hides the plan projection and plan tiles.
 
@@ -219,7 +220,8 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
 | `weekly_summary.csv` | Monday-week totals, with hours and km per sport group (`bike_km`, `run_hours`, `run_km`, ...) |
 | `power_curve.csv` | Best 5 s – 60 min per window (from `config.json`), one set of rows per sport with power (`sport`: `bike`, `run`) |
 | `charts/` | PMC (recent and long-term), weekly hours, power curve, EF, HRV |
-| `dashboard.html` | Interactive dashboard for this run: readiness, KPI tiles, PMC with plan projection, weekly volume, plan week, HRV, resting HR, sleep, power curve, EF, recent activities, coverage and provenance |
+| `dashboard.html` | Interactive dashboard for this run: readiness, KPI tiles, PMC with plan projection and race flags, weekly volume, plan week, HRV, resting HR, sleep, power curve, EF, races and events, recent activities, coverage and provenance |
+| `events.csv` | Your events (from `events.csv` and any legacy `config.json` events/markers), each with `days_to_go`, the form going in (`ctl_before`, `atl_before` the day before, `tsb_before` on the day) and, for past races, the sessions that were the race (`act_n`, `act_hours`, `act_km`, `act_elev_m`, `act_tss`, `act_uids`). Optional in the run format: runs before Analysis 3.10 lack it (ADR 0014) |
 | `ef.csv`, `hrv.csv`, `rhr.csv`, `recent_activities.csv` | The series behind the dashboard. `recent_activities.csv → source_ids` lists every source record behind a row (e.g. `garmin:123 strava:456`); the dashboard links each to its Garmin Connect or Strava page |
 | `run_meta.json`, `config_used.json` | Provenance. `run_meta.json → run_format` versions the files above and their columns: the dashboard checks it before reading a run, and an older or broken run gets a clear "run `tl analyse`" message (ADR 0009) |
 | *your commentary .md* | Optional narrative |
@@ -265,6 +267,7 @@ Open `Dashboard.html` (double-click it, or drag it into Chrome). All data is emb
 | **HRV / resting HR** | Whoop / Garmin Health | Nightly values, 7-day trend, Garmin baseline band, baseline-window average |
 | **Sleep** | Whoop Sleep / Garmin | Nightly stacked stages (deep, REM, light, awake) against sleep need; sleep score with 7-day average and baseline; a table of the last 30 nights with bedtime and wake time |
 | **Power curve / EF** | WKO / TrainingPeaks | Best power by window; output per heartbeat on steady sessions (cycling: watts; running: speed). Switch sports above each chart |
+| **Races and events** | TrainingPeaks events (A/B/C priority) | Every row of `events.csv`: upcoming first with days to go and the plan's projected CTL / TSB for the day, then past ones with the race's time, TSS and form going in, all from the sessions recorded on its dates. Races only by default, or all events. Below it, sessions tagged as races at the source that aren't in the file. The *Next A race* tile counts down to the next A race (else the next race), and races are flags on the fitness chart (A filled, B outlined, C a dot) with a dashed line for a one-day race, while a race over several days is shaded grey on every chart; the fitness chart runs on to the next A race within 26 weeks |
 | **Recent activities** | Any training log | Last 90 days with distance, pace (runs, swims) or speed (rides) from time in motion, elevation and the TSS method; each source links to the activity on Garmin Connect or Strava. Click a header to sort; click a week in Weekly volume to list only that week |
 
 The header (title, range buttons, theme) stays locked at the top while you scroll. The left sidebar jumps to each section and highlights where you are. ☰ collapses it to an icon rail, and the choice is remembered. On narrow screens it slides in as a drawer. Section links are shareable anchors, e.g. `Dashboard.html#sec-recovery`.
@@ -277,7 +280,8 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 
 ## Updating `config.json`
 
-- **New life events** (illness, races, travel): add to `events`. They're shaded on charts.
+- **Races and life events** (races, camps, illness, injury, travel, tests): add a row to `events.csv` in the project folder (README → Races and events). Races become flags on the fitness chart and rows in the dashboard's Races and events table; spans are shaded. `tl events` checks the file. Older configs' `events` and `markers` still work: `tl events import` copies them into `events.csv`.
+- **Matching a race to its sessions:** sessions a source tags as a race (Garmin's event type, Strava's workout type) win. Otherwise the longest session on the race's dates and in its sport counts, with any at least 20% of its length (a run split in two by a flat watch counts whole, a warm-up doesn't). No `sport`: the longest session's sport. `multi`: every leg of 10 minutes or more. `dns`: none.
 - **New goal:** edit `goal` and `baseline_window`. Keep `power_curve_windows` to 4 or fewer for chart legibility.
 - **Readiness thresholds:** `readiness_rules` drives the dashboard's verdict. `sleep_7d_min_score` (60) and `sleep_7d_max_shortfall_h` (1.0 h under Garmin's need) set the sleep signal, which is amber only and never forces "Recovery first" on its own. Keep it in step with the plan's "How to adjust" rules.
 - **Connectors:** `connectors.refresh` lists what `tl refresh` runs, in order (default `["inbox", "garmin"]`). `connectors.garmin.downloads` is your browser's download folder if it isn't `~/Downloads`; `connectors.inbox.folder` moves the inbox.

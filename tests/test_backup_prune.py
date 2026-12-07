@@ -32,6 +32,8 @@ class Backup(unittest.TestCase):
         files.write_json(os.path.join(t.paths.plans, '2026_01_05 plan', 'plan.json'), {'start': '2026-01-05'})
         with open(os.path.join(t.dir, 'LOCAL_NOTES.md'), 'w') as f:
             f.write('notes')
+        with open(os.path.join(t.dir, 'events.csv'), 'w') as f:
+            f.write('name,start,type\nSpring race,2026-01-20,race\n')
         analyse.run_analysis(t.paths, date(2026, 2, 1))
 
     def test_holds_what_cannot_be_regenerated_and_nothing_derived(self):
@@ -42,7 +44,7 @@ class Backup(unittest.TestCase):
             names = set(zipfile.ZipFile(r['path']).namelist())
             raw = '01_Raw fitness files/'
             for must in ('BACKUP.txt', raw + 'manifest.json', raw + 'connectors/garmin.json', raw + 'inbox/waiting.fit',
-                         'scripts/config.json', 'LOCAL_NOTES.md', '03_Training plan/2026_01_05 plan/plan.json'):
+                         'scripts/config.json', 'events.csv', 'LOCAL_NOTES.md', '03_Training plan/2026_01_05 plan/plan.json'):
                 self.assertIn(must, names)
             self.assertEqual(sum(1 for n in names if n.startswith(raw + 'extracts/')), 2)
             self.assertFalse([n for n in names if '/master/' in n or '/cache/' in n or n.startswith('02_')

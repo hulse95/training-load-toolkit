@@ -80,6 +80,7 @@ def activity(a):
         elev_gain_m=a.get('elevationGain'), avg_hr=a.get('averageHR'), max_hr=a.get('maxHR'),
         avg_power_w=a.get('avgPower'), np_w=a.get('normPower'), intensity_factor=a.get('intensityFactor'),
         vendor_tss=a.get('trainingStressScore'), mean_max_power=mmp or None, calories=a.get('calories'),
+        race=True if (a.get('eventType') or {}).get('typeKey') == 'race' else None,   # tagged as a race in Garmin Connect
     )
     return {k: v for k, v in out.items() if v is not None}
 

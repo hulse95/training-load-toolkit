@@ -34,6 +34,11 @@ OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
     # Analysis 3.9: time in motion, so pace and speed aren't diluted by stops
     'recent_activities.csv': {'source_ids', 'moving_hours'},
 }
+# events.csv (Analysis 3.10+, optional: older runs lack it and readers fall back to config_used.json): the user's
+# events.csv columns, then what the data says about each event (platform/events.py, compute.event_results)
+EVENT_COLUMNS = ['name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
+                 'status', 'notes', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before',
+                 'act_n', 'act_hours', 'act_km', 'act_elev_m', 'act_tss', 'act_uids']
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')

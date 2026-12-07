@@ -80,7 +80,39 @@
   "tsb": -5.2
  },
  "markers": {
-  "Start": 1.8
+  "Start": 1.8,
+  "Spring sportive": 41.6,
+  "Cancelled 10k": 43.0,
+  "FTP test": 42.9
+ },
+ "races": {
+  "next": {
+   "name": "Mountain 100",
+   "date": "2026-04-25",
+   "priority": "A",
+   "days": 25,
+   "sport": "run"
+  },
+  "next_a": {
+   "name": "Mountain 100",
+   "date": "2026-04-25",
+   "priority": "A",
+   "days": 25,
+   "sport": "run"
+  },
+  "past": 2,
+  "upcoming": 1,
+  "suggestions": [
+   {
+    "date": "2026-03-12",
+    "name": "",
+    "sport": "run",
+    "hours": 0.75,
+    "km": 9.0,
+    "tss": 53,
+    "uid": "garmin:70"
+   }
+  ]
  },
  "baseline": {
   "name": "Base",

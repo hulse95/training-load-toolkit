@@ -2,10 +2,14 @@
 
 Keys starting with "_" are comments and are ignored. Unknown keys are kept (older or newer configs still load).
 Optional keys get their defaults here, so the rest of the code never has to guess.
+
+load() also reads events.csv (platform/events.py) and adds the merged list as cfg["calendar"]. cfg["events"] and
+cfg["markers"] then become views of it (shaded spans and labelled dates), so code written for the old config keys
+keeps working, now fed by events.csv as well.
 """
 import os, re, shutil
 
-from trainingload.platform import files
+from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import ConfigError
 
 GROUPS = ('bike', 'run', 'swim', 'low', 'other')
@@ -167,8 +171,8 @@ def validate(cfg):
     return p
 
 
-def load(paths):
-    """The validated config with defaults filled. Raises ConfigError listing every problem."""
+def load_config(paths):
+    """config.json alone, validated, with defaults filled. Raises ConfigError listing every problem."""
     if not os.path.exists(paths.config_file):
         raise ConfigError('No scripts/config.json. Copy scripts/config.example.json to scripts/config.json and edit it '
                           '(see RUNBOOK.md).')
@@ -185,10 +189,28 @@ def load(paths):
     return cfg
 
 
+def load(paths):
+    """The validated config with defaults filled, and its events (cfg["calendar"]). Raises ConfigError listing every
+    problem in config.json, or else in events.csv."""
+    cfg = load_config(paths)
+    return with_calendar(cfg, events_mod.load(paths, cfg))
+
+
+def with_calendar(cfg, calendar):
+    """cfg with its events: the full list, and the old keys' views of it."""
+    return {**cfg, 'calendar': calendar, 'legacy_events': events_mod.from_config(cfg),
+            'events': events_mod.spans(calendar), 'markers': events_mod.markers(calendar)}
+
+
 def load_optional(paths):
     """The config if present and valid, else {} (for display-only uses such as status output)."""
     try:
         return load(paths)
+    except ConfigError:
+        pass
+    try:   # a problem in events.csv shouldn't hide the rest of the config (tl status reports it separately)
+        cfg = load_config(paths)
+        return with_calendar(cfg, events_mod.from_config(cfg))
     except ConfigError:
         return {}
 

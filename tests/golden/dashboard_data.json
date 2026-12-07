@@ -5,6 +5,154 @@
   "name": "Base",
   "start": "2026-01-15"
  },
+ "calendar": [
+  {
+   "act_elev_m": null,
+   "act_hours": null,
+   "act_km": null,
+   "act_n": null,
+   "act_tss": null,
+   "act_uids": [],
+   "atl_before": null,
+   "ctl_before": null,
+   "days_to_go": -89.0,
+   "distance_km": null,
+   "elevation_m": null,
+   "end": "2026-01-01",
+   "name": "Start",
+   "notes": "",
+   "priority": "",
+   "result": "",
+   "sport": "",
+   "start": "2026-01-01",
+   "status": "",
+   "target": "",
+   "tsb_before": 0.0,
+   "type": "other"
+  },
+  {
+   "act_elev_m": null,
+   "act_hours": null,
+   "act_km": null,
+   "act_n": null,
+   "act_tss": null,
+   "act_uids": [],
+   "atl_before": 62.6,
+   "ctl_before": 31.5,
+   "days_to_go": -57.0,
+   "distance_km": null,
+   "elevation_m": null,
+   "end": "2026-02-06",
+   "name": "Flu",
+   "notes": "",
+   "priority": "",
+   "result": "",
+   "sport": "",
+   "start": "2026-02-02",
+   "status": "",
+   "target": "",
+   "tsb_before": -31.1,
+   "type": "illness"
+  },
+  {
+   "act_elev_m": 0.0,
+   "act_hours": 1.7,
+   "act_km": 45.1,
+   "act_n": 1.0,
+   "act_tss": 99.0,
+   "act_uids": [
+    "garmin:51"
+   ],
+   "atl_before": 52.1,
+   "ctl_before": 40.2,
+   "days_to_go": -38.0,
+   "distance_km": 100.0,
+   "elevation_m": null,
+   "end": "2026-02-21",
+   "name": "Spring sportive",
+   "notes": "",
+   "priority": "B",
+   "result": "3:05:00",
+   "sport": "bike",
+   "start": "2026-02-21",
+   "status": "finished",
+   "target": "",
+   "tsb_before": -11.9,
+   "type": "race"
+  },
+  {
+   "act_elev_m": null,
+   "act_hours": null,
+   "act_km": null,
+   "act_n": 0.0,
+   "act_tss": null,
+   "act_uids": [],
+   "atl_before": 59.4,
+   "ctl_before": 42.7,
+   "days_to_go": -34.0,
+   "distance_km": null,
+   "elevation_m": null,
+   "end": "2026-02-25",
+   "name": "Cancelled 10k",
+   "notes": "",
+   "priority": "C",
+   "result": "",
+   "sport": "run",
+   "start": "2026-02-25",
+   "status": "dns",
+   "target": "",
+   "tsb_before": -16.6,
+   "type": "race"
+  },
+  {
+   "act_elev_m": null,
+   "act_hours": null,
+   "act_km": null,
+   "act_n": null,
+   "act_tss": null,
+   "act_uids": [],
+   "atl_before": 58.6,
+   "ctl_before": 44.0,
+   "days_to_go": -30.0,
+   "distance_km": null,
+   "elevation_m": null,
+   "end": "2026-03-01",
+   "name": "FTP test",
+   "notes": "",
+   "priority": "",
+   "result": "",
+   "sport": "bike",
+   "start": "2026-03-01",
+   "status": "",
+   "target": "",
+   "tsb_before": -14.7,
+   "type": "test"
+  },
+  {
+   "act_elev_m": null,
+   "act_hours": null,
+   "act_km": null,
+   "act_n": null,
+   "act_tss": null,
+   "act_uids": [],
+   "atl_before": null,
+   "ctl_before": null,
+   "days_to_go": 25.0,
+   "distance_km": 161.0,
+   "elevation_m": 6000.0,
+   "end": "2026-04-26",
+   "name": "Mountain 100",
+   "notes": "",
+   "priority": "A",
+   "result": "",
+   "sport": "run",
+   "start": "2026-04-25",
+   "status": "",
+   "target": "sub 30 h",
+   "tsb_before": null,
+   "type": "race"
+  }
+ ],
  "caps": {
   "activity_sources": {
    "Garmin": 70
@@ -1164,7 +1312,20 @@
    "unit": "m/min per bpm"
   }
  },
- "events": [],
+ "events": [
+  {
+   "end": "2026-02-06",
+   "kind": "medical",
+   "name": "Flu",
+   "start": "2026-02-02"
+  },
+  {
+   "end": "2026-04-26",
+   "kind": "race",
+   "name": "Mountain 100",
+   "start": "2026-04-25"
+  }
+ ],
  "extracts": [
   "e1",
   "e2"
@@ -1809,6 +1970,10 @@
   {
    "date": "2026-01-01",
    "name": "Start"
+  },
+  {
+   "date": "2026-03-01",
+   "name": "FTP test"
   }
  ],
  "master_sha": "------------",
@@ -1842,6 +2007,17 @@
     268.0,
     242.0
    ]
+  }
+ ],
+ "race_suggestions": [
+  {
+   "date": "2026-03-12",
+   "hours": 0.75,
+   "km": 9.0,
+   "name": "",
+   "sport": "run",
+   "tss": 53,
+   "uid": "garmin:70"
   }
  ],
  "readiness": {

@@ -23,7 +23,7 @@ def draw(res, cfg, ch_dir):
     plt.rcParams.update({'font.size': 10, 'axes.edgecolor': GREY, 'axes.labelcolor': INK2, 'xtick.color': INK2,
                          'ytick.color': INK2, 'axes.spines.top': False, 'axes.spines.right': False, 'axes.grid': True,
                          'grid.color': '#eeeeee', 'grid.linewidth': 0.8, 'figure.dpi': 130})
-    EV = [(d(e['start']), d(e['end']), ORANGE if e['kind'] == 'block' else RED) for e in cfg['events']]
+    EV = [(d(e['start']), d(e['end']), {'block': ORANGE, 'race': INK2}.get(e['kind'], RED)) for e in cfg['events']]
 
     def shade(ax, lo):
         for a, b, c in EV:
