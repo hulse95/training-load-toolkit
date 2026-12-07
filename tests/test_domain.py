@@ -35,14 +35,6 @@ class LoadModel(unittest.TestCase):
         t, m = load.tss_for(activity(sport='yoga', avg_hr=160), 'low', 200, 45, 170)
         self.assertEqual((t, m), (load.LOW_INTENSITY_CAP_PER_H, 'hr'))
 
-    def test_ftp_on_the_day(self):
-        h = [(date(2026, 1, 1), 250), (date(2026, 3, 1), 270)]
-        self.assertEqual(load.ftp_on(date(2025, 12, 31), h, 260), 260)
-        self.assertEqual(load.ftp_on(date(2026, 2, 1), h, 260), 250)
-        self.assertEqual(load.ftp_on(date(2026, 3, 1), h, 260), 270)
-
-
-class StreamMetrics(unittest.TestCase):
     def test_np_of_constant_power_is_that_power(self):
         self.assertAlmostEqual(metrics.normalized_power([200.0] * 600), 200.0)
         self.assertIsNone(metrics.normalized_power([200.0] * 29))

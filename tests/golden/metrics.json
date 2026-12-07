@@ -4,11 +4,61 @@
   "ftp_w": 250,
   "lthr": 170,
   "resting_hr": 45,
-  "source_extract": "e1",
+  "source_extract": "config.json",
   "sources": {
    "ftp_w": "garmin",
    "lthr": "config",
    "resting_hr": "config"
+  },
+  "history": {
+   "ftp_w": [
+    [
+     "2026-02-01",
+     250,
+     "source",
+     "e1"
+    ]
+   ],
+   "lthr": [
+    [
+     null,
+     170,
+     "config",
+     "config.json (fixed)"
+    ],
+    [
+     "2026-02-01",
+     170,
+     "source",
+     "e1"
+    ]
+   ],
+   "resting_hr": [
+    [
+     null,
+     45,
+     "config",
+     "config.json (fixed)"
+    ],
+    [
+     "2026-02-01",
+     45,
+     "source",
+     "e1"
+    ]
+   ]
+  },
+  "scored_with": {
+   "ftp_w": {
+    "backfill": 11,
+    "source": 19
+   },
+   "lthr": {
+    "config": 30
+   },
+   "resting_hr": {
+    "config": 30
+   }
   }
  },
  "now": {

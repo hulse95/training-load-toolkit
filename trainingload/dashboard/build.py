@@ -6,13 +6,14 @@ display-only setting) the live config. All data is embedded, so the page works o
 import json, os, re, shutil
 from datetime import date, datetime, timedelta
 
+from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard.readiness import assess, label
-from trainingload.domain import load
+from trainingload.domain import load, schema
 from trainingload.platform import config, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.5.1'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.7.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -32,6 +33,7 @@ def find_plan(paths, as_of):
 
 def read_run(run_dir):
     """The run folder's series, as the arrays the template expects."""
+    runs.check(run_dir)   # a clear error for a folder in a format this toolkit doesn't read, not a KeyError
     rows = lambda name: files.read_csv(os.path.join(run_dir, name))
     return dict(
         daily=[[r['date'], num(r['tss']), num(r['ctl_fitness']), num(r['atl_fatigue']), num(r['tsb_form']), num(r['hours'])]
@@ -46,8 +48,19 @@ def read_run(run_dir):
         sleep=[[r['date'], num(r['sleep_score']), num(r['total_min']), num(r['deep_min']), num(r['light_min']), num(r['rem_min']),
                 num(r['awake_min']), num(r['need_min']), r['bedtime'], r['wake_time'], num(r['avg_hr']), num(r['respiration']),
                 num(r['body_battery_change']), r['quality']] for r in rows('sleep.csv')],
-        recent=rows('recent_activities.csv'),
+        recent=[dict(r, links=activity_links(r.get('source_ids', ''))) for r in rows('recent_activities.csv')],
     )
+
+
+def activity_links(source_ids):
+    """'garmin:1 strava:2' -> [{'source': 'garmin', 'url': ...}, ...] for the ids that have a web page.
+    Runs before Analysis 3.5 have no source_ids, so their rows get no links."""
+    out = []
+    for uid in source_ids.split():
+        url = schema.activity_url(uid)
+        if url:
+            out.append({'source': uid.partition(':')[0], 'url': url})
+    return out
 
 
 def read_plan(plan_dir, as_of, goal_ctl):

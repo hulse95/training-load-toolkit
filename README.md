@@ -1,59 +1,132 @@
 # training-load-toolkit
 
-Pull your own Garmin Connect history, analyse it the way TrainingPeaks does, and view it all in one offline dashboard laid out like Whoop and TrainingPeaks:
-- fitness, fatigue and form
-- readiness from HRV, resting HR and sleep
-- a CTL what-if calculator
-- a projected training plan
+Bring your own training data (Garmin Connect, Strava, FIT/TCX/GPX files or anything else), analyse it the way TrainingPeaks does, and view it all in one offline dashboard laid out like Whoop and TrainingPeaks.
 
-Everything runs on your machine. Your data never leaves it, and git never sees it.
+It answers the questions an endurance athlete asks every week: *How fit am I, and is that going up? Am I recovered enough to train hard today? Will my plan get me to my goal in time?* Everything runs on your machine. Your data never leaves it, and git never sees it.
 
-## What you get
+**Who it's for:** cyclists and other endurance athletes who want TrainingPeaks-style fitness tracking without a subscription, without handing their health data to another service, and with every number traceable to the data and method behind it. You need to be comfortable running a few commands in a terminal, or have an AI agent such as Claude Code run them for you.
 
-- **A repeatable data pipeline.** Each pull is saved as a read-only, hashed extract with a manifest entry. Pulls fetch only new data, with a safety overlap. A derived master dataset can be rebuilt from the extracts at any time. Datasets: activity summaries, overnight HRV with Garmin's baseline band, daily resting HR, nightly sleep, and a thresholds snapshot.
-- **Dated, reproducible analysis runs:**
-  - CTL/ATL/TSB, from power TSS, HR TSS or a fallback estimate
-  - weekly volume, power-duration curve and aerobic efficiency (EF)
-  - HRV, resting HR and sleep against a baseline window you choose
-  - each run records its provenance (hashes, extracts, config), and `--as-of` reproduces past runs
-- **`Dashboard.html`**, a single offline page:
-  - a readiness verdict and KPI tiles
-  - the performance management chart with your plan projection, and a CTL what-if calculator
-  - weekly volume against plan, HRV, resting HR, sleep stages and score, power curve, EF and recent activities
-  - light and dark themes, tooltips and table views
-- **A plan builder.** Write your weeks as a CSV and get a dated schedule with the projected fitness curve, which feeds the dashboard.
+## How it works
 
-## Quick start
-
-```bash
-pip install -r requirements.txt
-cp scripts/config.example.json scripts/config.json   # then edit: baseline window, goal, readiness thresholds, events
-python3 scripts/garmin.py window                      # what to pull ("full" the first time)
+```
+ your data          ingest                  analyse                   look
+───────────    ───────────────────    ──────────────────────    ─────────────────
+Garmin pull ─┐
+Strava       ├─▶ read-only extracts ──▶ dated analysis run ───▶ Dashboard.html
+FIT/TCX/GPX  │   + one combined         (CSV, JSON, charts,      (readiness, fitness,
+other bundle ┘   master dataset          summary, provenance)     sleep, plan)
+                                               ▲
+                        your plan (CSV) ───────┘  projected fitness to your goal
 ```
 
-1. Sign in at [connect.garmin.com](https://connect.garmin.com) in your browser. Open the DevTools console and run `scripts/garmin_pull.js`, with the `__SINCE__` placeholders replaced by the window values. It downloads one `garmin_bundle_<timestamp>.json`. The script uses your existing browser session and never reads or stores credentials.
-2. Ingest the bundle, then analyse:
+1. **Ingest** files each download or file as an extract that is never changed, and merges it into a master dataset of activities, HRV, resting HR, sleep and thresholds.
+2. **Analyse** turns the master into a dated run folder: fitness, fatigue and form for every day, weekly volume, power curve, efficiency, and recovery trends against a baseline period you choose.
+3. **The dashboard** puts the latest run on one offline page, with a readiness verdict for today and your plan's projection.
+
+Repeat the cycle whenever you want an update: weekly, or every morning before training.
+
+## How you might use it
+
+**A weekly check-in (about 5 minutes).** Run `tl refresh`: it pulls new data, analyses it and opens the dashboard. Start at the top: the readiness verdict says whether today is a day to train as planned, ease off, or recover, and the readiness signals underneath say why (HRV, resting HR, sleep, form). Then glance at the fitness chart to see whether the trend is going the way you want.
+
+**Training towards a goal.** Set a goal fitness (CTL) in `config.json`, and a baseline window: a period you'd like to get back to or beat. Write your plan week by week in a CSV (start from `examples/plan/`). The dashboard then draws your projected fitness to the goal, shows this week's sessions, and compares actual weekly hours with the plan. Use the **CTL what-if** calculator to test alternatives, e.g. *"four 75-TSS rides a week: when do I reach CTL 80?"*
+
+**Coming back from a break, illness or injury.** Mark the period as an event (`"kind": "medical"`) so it's shaded on every chart. Set your baseline window to the period before it, so resting HR, HRV, sleep and efficiency are compared against your normal. Set conservative readiness rules: the verdict turns amber or red when recovery signals slip. Your clinician's advice always comes first.
+
+**Several devices or apps.** Ingest Garmin, a Strava export and files from other devices side by side: drop files into the inbox folder and the next `tl refresh` picks them up. A ride recorded by more than one source is counted once, and `source_priority` decides which source wins. Each row in Recent activities links back to the activity on Garmin Connect or Strava.
+
+**Looking back.** Every run is kept as a dated folder recording exactly which data, config and code produced it. `python3 scripts/analyse.py --as-of 2026-06-30` reproduces how things looked on any past date. You can add your own commentary as a `.md` file in a run folder, for a training diary next to the numbers. On the fitness chart, drag across a period to zoom in, and use the navigator strip underneath to move through your whole history.
+
+**Let an agent do it.** With Claude Code, just ask: *"refresh my training data"* or *"should I train hard today?"*. [`CLAUDE.md`](CLAUDE.md) tells it how: it runs `tl` with `--no-open` (nothing pops up on your screen) and `--json` (results it can read exactly), runs the pull script in your signed-in Garmin tab, and reports back. An agent using an MCP connector (e.g. Strava) saves what it fetched into the inbox, and `tl refresh` does the rest.
+
+## Requirements
+
+- Python 3.11 or newer (3.15 recommended) and matplotlib: `python3 -m pip install -r requirements.txt`
+- For Garmin pulls: Chrome, or any browser with a DevTools console, and your Garmin Connect account
+- Tested on macOS and Linux (CI). Nothing else to set up: no database, server or sign-up
+
+## Your first hour (Garmin)
+
+1. **Install and configure.**
    ```bash
-   python3 scripts/garmin.py ingest ~/Downloads/garmin_bundle_<timestamp>.json
-   python3 scripts/analyse.py
+   python3 -m pip install -r requirements.txt
+   cp scripts/config.example.json scripts/config.json
    ```
-3. Open `Dashboard.html`.
+   Edit `scripts/config.json`. Each setting has a comment; the ones to set now:
+
+   | Setting | What to put |
+   |---|---|
+   | `goal` | The fitness you're aiming for: a CTL (fitness score, see below), and optionally an FTP |
+   | `baseline_window` | A period to compare against, e.g. your best recent training block |
+   | `events` | Camps, races, illness or injury, to shade on the charts. Delete the example if you have none |
+   | `readiness_rules` | When to warn: HRV, resting HR, sleep and form thresholds. Start from the defaults and tune them after a few weeks |
+   | `thresholds` | Leave as is to use your devices' FTP and heart rate values, or set them after a fitness test |
+
+2. **Make `tl` a command** (optional, so you can type `tl` instead of `python3 scripts/tl.py`). From the project folder:
+   ```bash
+   echo "alias tl='python3 \"$PWD/scripts/tl.py\"'" >> ~/.zshrc && source ~/.zshrc
+   ```
+3. **Pull, analyse, open.**
+   ```bash
+   tl refresh
+   ```
+   It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console (Cmd-Opt-J on a Mac, Ctrl-Shift-J elsewhere), paste and press Enter; Chrome may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
+4. **Look around.** `Dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers.
+5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, FTP) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`.
+
+After that, every refresh is `tl refresh` and one paste. Run `tl --help` for every command.
+
+## Reading the numbers
+
+| Term | Meaning |
+|---|---|
+| **TSS** | Training stress of one session: duration × intensity². One hour at your threshold (FTP) = 100. From power where available, otherwise heart rate, otherwise an estimate from duration |
+| **CTL, fitness** | Your average daily TSS over about the last 6 weeks (42-day weighted average). Rises slowly with consistent training |
+| **ATL, fatigue** | The same over the last week (7-day). Rises quickly after hard days and drops quickly with rest |
+| **TSB, form** | Yesterday's fitness minus fatigue. Negative while you're building: *Productive* from −10 to −30, *Overreaching risk* below −30. Positive when you're fresh: *Fresh* above +5, *Transition* above +25, where fitness starts to fade |
+| **HRV band** | Your normal overnight heart-rate-variability range. A 7-day average below it suggests incomplete recovery |
+| **EF** | Efficiency factor: normalised power ÷ heart rate on steady rides. Rising EF means more power for the same effort |
+| **Readiness verdict** | *Green light*, *Train, cap intensity* or *Recovery first*, from your own `readiness_rules` |
+
+The RUNBOOK's *Method* section gives the exact formulas.
 
 ## Other sources
 
-The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`SCHEMA.md`](SCHEMA.md)) at ingest.
+The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`SCHEMA.md`](SCHEMA.md)) at ingest. The easy way: drop the file into `01_Raw fitness files/inbox/` and run `tl refresh`. Or ingest it directly:
 
 ```bash
-python3 scripts/ingest.py ingest ~/Downloads/export_12345.zip       # Strava account export (summaries + FIT/TCX/GPX files)
-python3 scripts/ingest.py ingest strava_pull.json                   # Strava API JSON, e.g. saved from a Strava connector
-python3 scripts/ingest.py ingest ride.fit --option source=wahoo     # any FIT / TCX / GPX file
-python3 scripts/ingest.py ingest my_bundle.json                     # a canonical bundle from anything else
-# your files are kept after ingest (--remove deletes them); a read-only copy goes into extracts/
+tl ingest ~/Downloads/export_12345.zip       # Strava account export (summaries + FIT/TCX/GPX files)
+tl ingest strava_pull.json                   # Strava API JSON, e.g. saved from a Strava connector
+tl ingest ride.fit --option source=wahoo     # any FIT / TCX / GPX file
+tl ingest my_bundle.json                     # a canonical bundle from anything else
+# your files are kept after `tl ingest` (--remove deletes them); inbox files are moved into extracts/
 ```
+
+`tl sources` lists the connectors (where `tl refresh` pulls from) and the formats ingest reads. New connectors, e.g. a service's API or an MCP server, plug in as one module each (SCHEMA.md → Adding a connector).
 
 Sources can be mixed. A ride recorded by both Garmin and Strava is counted once, and you choose which source wins in `config.json → source_priority`. Power TSS, NP and the power curve are computed from the samples when a source doesn't provide them.
 
-[`RUNBOOK.md`](RUNBOOK.md) covers the full workflow: first-time setup, the routine refresh, plans, method, config, troubleshooting and the Garmin endpoints used. [`CHANGELOG.md`](CHANGELOG.md) lists every capability by version.
+## Documentation
+
+| Document | Read it for |
+|---|---|
+| [`RUNBOOK.md`](RUNBOOK.md) | The full workflow: first-time setup, the routine refresh, other sources, plans, the method behind every number, the dashboard, config, troubleshooting, and the Garmin endpoints used |
+| [`SCHEMA.md`](SCHEMA.md) | The canonical data format, what ingest checks, how sources are combined, and how to add a new source |
+| [`CLAUDE.md`](CLAUDE.md) | For AI agents (Claude Code reads it automatically): how to run a refresh, answer "how am I doing", bring in data from an MCP connector, and the rules for working on the code |
+| [`CHANGELOG.md`](CHANGELOG.md) | Every change, by version. [Releases](../../releases) have upgrade notes |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/adr/`](docs/adr/) | How the code is organised, the rules CI enforces, and the decisions behind them |
+
+## What's in this repository
+
+| Path | What it is |
+|---|---|
+| `scripts/` | The commands you run: `tl.py` (everything), plus the single-purpose `ingest.py`/`garmin.py`, `analyse.py`, `dashboard.py` and `plan.py`; `config.example.json` |
+| `trainingload/` | The toolkit's code, a Python package (see Development). `trainingload/connectors/` holds the connectors, including the Garmin pull script |
+| `examples/plan/` | A 4-week example plan to copy |
+| `tests/`, `tools/` | The automated tests and the architecture checker CI runs |
+| `.github/` | CI and Dependabot settings |
+
+Your data lives next to these in numbered folders (`01_Raw fitness files/`, `02_Fitness analysis/`, `03_Training plan/`) that git ignores; the RUNBOOK's *Folder layout* describes them.
 
 ## Development
 
@@ -71,6 +144,7 @@ python3 -m unittest discover -s tests -t .          # unit + golden-output tests
 - **`.gitignore` is a whitelist.** Only the toolkit (code, tests, docs, examples) is tracked. Raw extracts, the master dataset, analysis runs, plans, `config.json`, `Dashboard.html`, `LOCAL_NOTES.md` and any personal folders are ignored by default, including new files you add later.
 - **Owner and profile fields** (name, display name, profile images, IDs) are stripped at pull time and again at ingest.
 - **Credentials:** no password, token or cookie is ever written to disk.
+- **Backups** (`tl data backup`) are readable only by you and refuse to be written inside the project folder. They hold health data: keep them on your own drive, not a shared one.
 
 Check `git status` before committing. If a data file ever shows up, add it to `.gitignore` instead of committing it.
 
@@ -78,7 +152,6 @@ Check `git status` before committing. If a data file ever shows up, add it to `.
 
 - **Unofficial API:** this uses Garmin Connect's web endpoints through your logged-in browser session, not an official API. Garmin can change them, and `RUNBOOK.md → API endpoints` lists what's used. Respect Garmin's terms of use, and only pull your own data.
 - **Not medical advice:** the readiness verdict is training guidance based on your own thresholds. If you're returning from illness, injury or surgery, your clinician's guidance takes priority.
-- **Works well with Claude Code:** the runbook is written so an agent with browser access can run the refresh end to end.
 
 ## License
 

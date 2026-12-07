@@ -1,4 +1,4 @@
-"""Garmin Connect adapter: bundles from scripts/garmin_pull.js (schema 1) -> canonical bundle (schema 2)."""
+"""Garmin Connect adapter: bundles from the Garmin pull script (tl pull garmin; schema 1) -> canonical bundle (schema 2)."""
 from trainingload.domain import schema
 
 KEY = 'garmin'

@@ -11,9 +11,11 @@ Canonical bundle (schema 2)
    "thresholds": {...} | null}                                      # optional snapshot
 """
 import re
+from datetime import datetime, timezone
 
 CANONICAL_SCHEMA = 2
-MASTER_SCHEMA = 3   # 3: daily rows keyed by (date, source), so several sources can hold the same night
+MASTER_SCHEMA = 4   # 3: daily rows keyed by (date, source); 4: every record carries when it was observed, and the
+                    #    master records which manifest state it was built from
 
 # ---------------------------------------------------------------- activities
 # field -> (type, required). Units are SI-ish and named in the field: _s seconds, _m metres, _w watts.
@@ -68,7 +70,23 @@ DAILY = {
     'sleep': ['date', 'sleep_score', 'quality', 'total_min', 'deep_min', 'light_min', 'rem_min', 'awake_min', 'need_min',
               'bedtime', 'wake_time', 'avg_hr', 'respiration', 'body_battery_change'],
 }
-DAILY_PROVENANCE = ['source', 'extract_id']   # appended to each master CSV
+DAILY_PROVENANCE = ['source', 'extract_id', 'observed_at']   # appended to each master CSV
+
+
+def observed_at(pulled_at, fallback):
+    """When a bundle's data was observed at its source, as a sortable UTC time 'YYYY-MM-DDTHH:MM:SSZ'.
+    pulled_at is the bundle's meta.pulled_at (validated ISO; a time without an offset is local time); fallback (the
+    ingest time) is used when it is missing. The master orders competing values by this, not by ingest order."""
+    for v in (pulled_at, fallback):
+        if not v:
+            continue
+        s = str(v).strip().replace('Z', '+00:00')
+        try:
+            t = datetime.fromisoformat(s if len(s) > 10 else s + 'T00:00:00')
+        except ValueError:
+            continue
+        return t.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return ''
 
 # text columns; every other daily column is a number (or blank)
 DAILY_TEXT = {'hrv': {'status'}, 'rhr': set(), 'sleep': {'quality', 'bedtime', 'wake_time'}}
@@ -211,3 +229,18 @@ def validate(bundle):
             bad.append(f"ftp_date {th['ftp_date']!r} must be \"YYYY-MM-DD\"")
         _limited(errs, 'thresholds', bad)
     return errs, warns
+
+
+# Web pages for one activity, by source. Only numeric ids are linked: a FIT/TCX/GPX file filed under one of these
+# source names has a time-based id (e.g. 20261206T070000) that is not the platform's, so it gets no link.
+ACTIVITY_PAGES = {
+    'garmin': 'https://connect.garmin.com/modern/activity/{id}',
+    'strava': 'https://www.strava.com/activities/{id}',
+}
+
+
+def activity_url(uid):
+    """'garmin:123' -> the activity's page on Garmin Connect; None when the source has no web page for it."""
+    source, _, sid = uid.partition(':')
+    page = ACTIVITY_PAGES.get(source)
+    return page.format(id=sid) if page and sid.isdigit() else None

@@ -32,6 +32,12 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 
+def read_csv_header(path):
+    """The column names of a CSV file ([] if it is empty)."""
+    with open(path, newline='') as f:
+        return next(csv.reader(f), [])
+
+
 def write_csv(path, header, rows):
     with open(path, 'w', newline='') as f:
         w = csv.writer(f)

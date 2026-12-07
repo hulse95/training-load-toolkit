@@ -1,0 +1,108 @@
+"""Backups: one zip of everything that can't be re-derived (ADR 0012).
+
+Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; your training
+plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
+the code of the day. Personal documents you keep alongside (00_*/) are never included.
+
+The zip is written under the store lock (so it is one consistent state), checked against the manifest's hashes
+after writing, and made readable only by you: it holds health data.
+"""
+import hashlib, os, zipfile
+from datetime import datetime
+
+from trainingload.platform import config
+from trainingload.platform.errors import DataError
+from trainingload.store import extracts, lock
+
+README = """Training-load toolkit backup, made {made}.
+
+Holds: {what}.
+
+To restore into an empty folder (or a fresh clone of the toolkit):
+  1. Unzip it there, keeping the folder structure.
+  2. With the toolkit's code available (clone the repository if needed), run from that folder:
+       TRAININGLOAD_ROOT="$PWD" python3 scripts/tl.py data verify
+       TRAININGLOAD_ROOT="$PWD" python3 scripts/tl.py data rebuild
+       TRAININGLOAD_ROOT="$PWD" python3 scripts/tl.py analyse
+     (inside the toolkit's own folder, TRAININGLOAD_ROOT isn't needed).
+This file holds personal health data: keep it somewhere private.
+"""
+
+
+def _tree(root, top):
+    for dirpath, dirs, names in os.walk(top):
+        dirs.sort()
+        for n in sorted(names):
+            if not n.startswith('.'):
+                p = os.path.join(dirpath, n)
+                yield p, os.path.relpath(p, root)
+
+
+def members(paths, with_runs=False):
+    """[(absolute path, name in the zip)], names relative to the toolkit root."""
+    raw = extracts.raw_folder_name(paths)
+    out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)]
+    cfg = config.file_path(paths)
+    if os.path.isfile(cfg):
+        out.append((cfg, os.path.relpath(cfg, paths.root)))
+    notes = os.path.join(paths.root, 'LOCAL_NOTES.md')
+    if os.path.isfile(notes):
+        out.append((notes, 'LOCAL_NOTES.md'))
+    out += list(_tree(paths.root, paths.plans))
+    if with_runs:
+        out += list(_tree(paths.root, paths.runs))
+    return out
+
+
+def backup(paths, dest_dir, with_runs=False, now=None):
+    """Write <dest_dir>/training-load-backup_<date>_<time>.zip. Returns {path, files, bytes, extracts}."""
+    dest_dir = os.path.abspath(os.path.expanduser(dest_dir))
+    if not os.path.isdir(dest_dir):
+        raise DataError(f'Backup folder not found: {dest_dir}')
+    if os.path.commonpath([dest_dir, os.path.abspath(paths.root)]) == os.path.abspath(paths.root):
+        raise DataError('Put backups outside the toolkit folder (e.g. an external drive), so one mishap '
+                        "can't take both.")
+    now = now or datetime.now()
+    target = os.path.join(dest_dir, f"training-load-backup_{now.strftime('%Y-%m-%d_%H%M%S')}.zip")
+    tmp = target + '.part'
+    with lock.held(paths, create=False):
+        man = extracts.load_manifest(paths)
+        items = members(paths, with_runs)
+        if not items:
+            raise DataError('Nothing to back up yet.')
+        what = 'extracts and manifest, connector state, inbox, config, plans, notes' + (', analysis runs' if with_runs else '')
+        old_umask = os.umask(0o077)   # health data: readable by you only, from the moment it exists
+        try:
+            try:
+                with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+                    z.writestr('BACKUP.txt', README.format(made=now.isoformat(timespec='seconds'), what=what))
+                    for p, name in items:
+                        z.write(p, name)
+            finally:
+                os.umask(old_umask)
+            _verify(tmp, man, extracts.raw_folder_name(paths), len(items))
+        except BaseException:   # a failed write or check leaves no partial copy of health data behind
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            raise
+    os.replace(tmp, target)
+    os.chmod(target, 0o600)
+    return dict(path=target, files=len(items), bytes=os.path.getsize(target), extracts=len(man['extracts']))
+
+
+def _verify(zip_path, man, raw, n_items):
+    """Re-read the zip: it must be intact and hold every extract with the hash the manifest records."""
+    with zipfile.ZipFile(zip_path) as z:
+        bad = z.testzip()
+        if bad:
+            raise DataError(f'Backup is damaged ({bad}); nothing kept. Try again or another folder.')
+        names = set(z.namelist())
+        if len(names) != n_items + 1:
+            raise DataError('Backup is incomplete; nothing kept.')
+        for e in man['extracts']:
+            name = raw + '/' + e['path'].replace(os.sep, '/')   # zip names always use /
+            if name not in names:
+                raise DataError(f"Backup lacks extract {e['id']}; nothing kept.")
+            if hashlib.sha256(z.read(name)).hexdigest() != e['sha256']:
+                raise DataError(f"Extract {e['id']} doesn't match its manifest hash (run `tl data verify`); nothing kept.")

@@ -11,3 +11,10 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0003](0003-modular-monolith-and-dependency-law.md) | A `trainingload` package of bounded contexts with an enforced dependency law | Accepted |
 | [0004](0004-single-training-load-model.md) | One training-load model shared by analysis, plan and dashboard | Accepted |
 | [0005](0005-dedupe-keeps-separate-activities.md) | Cross-source dedupe never collapses one source's separate activities | Accepted |
+| [0006](0006-connectors.md) | Connectors fetch, adapters convert, the CLI hosts the interaction | Accepted |
+| [0007](0007-store-consistency.md) | The store orders by observation, checks itself against the manifest, and admits one process at a time | Accepted |
+| [0008](0008-extract-lifecycle.md) | Extracts are never deleted; retirement and tombstones are manifest records | Accepted |
+| [0009](0009-dated-thresholds-and-run-format.md) | Thresholds are dated series; the run folder is a versioned contract | Accepted |
+| [0010](0010-connector-state-and-health.md) | Connectors keep state between pulls; `tl status` reports pipeline health | Accepted |
+| [0011](0011-stream-store.md) | A derived stream store, built when the first consumer needs it | Proposed |
+| [0012](0012-backup-and-pruning.md) | One verified backup of what can't be regenerated; pruning keeps the record | Accepted |

@@ -1,0 +1,456 @@
+"""tl: the training-load toolkit in one command.
+
+Everyday
+  tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
+  tl status                  what you have, how fresh it is, today's numbers, and what to do next
+  tl open [run]              open the dashboard (default: the latest run)
+
+Data
+  tl pull <connector>        pull from one connector and ingest it (tl sources lists them)
+  tl pull garmin --print-script   print the filled-in Garmin pull script instead (for an agent or manual paste)
+  tl pull garmin --full      request all history again (quarterly: picks up old edits and deletions)
+  tl ingest <file>           ingest one file you already have (Strava export, FIT/TCX/GPX, JSON bundle)
+  tl sources                 list connectors and the file formats ingest reads
+  tl data <status|window|rebuild|verify>   extract management (same as scripts/ingest.py)
+  tl data <retire|restore|deleted|forget|unforget>   leave an extract or activities out, reversibly
+  tl data backup <folder>    one verified zip of everything that can't be regenerated (keep it off this machine)
+
+Analysis and plans
+  tl analyse [--as-of DATE]  a new analysis run, then the dashboard
+  tl plan <folder>           build a training plan, then refresh the dashboard
+  tl prune [--delete]        list (or delete) old analysis runs: keeps recent ones, one per month, and any a
+                             plan uses or you added notes to
+
+Most commands open the dashboard when they change it. --no-open touches nothing on screen: no dashboard, no browser
+tab, no clipboard (for agents and scripts). tl status --json and tl refresh --json print one JSON object on stdout,
+with progress messages on stderr.
+Settings: config.json -> connectors (which connectors `refresh` uses, and each one's settings; see RUNBOOK.md).
+"""
+import argparse, json, os, sys
+from datetime import date, datetime
+
+from trainingload import connectors, sources
+from trainingload.analysis import runs
+from trainingload.analysis.runs import latest_run
+from trainingload.cli import analyse as analyse_cli, ingest as ingest_cli, plan as plan_cli
+from trainingload.cli.host import TerminalHost, open_file
+from trainingload.dashboard import build as dashboard
+from trainingload.dashboard.readiness import assess
+from trainingload.ingestion import service
+from trainingload.platform import config, files, paths as paths_mod
+from trainingload.platform.errors import DataError, ToolkitError
+from trainingload.store import connector_state, extracts
+
+STALE_DAYS = 3   # status suggests a refresh after this many days without new data
+
+
+# ---------------------------------------------------------------- building blocks
+def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False):
+    """Run one connector and ingest what it returns. Returns the ingest results. A folder connector reports a bad
+    file and carries on with the rest; any other connector's failure is raised. Every run is logged with the
+    connector's state (store.connector_state); the state itself is saved only if everything was ingested."""
+    con = connectors.get(key)
+    ctx = connectors.Context(paths=p, window=service.window(p, key, full=full), host=host,
+                             settings=(cfg.get('connectors') or {}).get(key) or {}, state=connector_state.load(p, key))
+    run = dict(at=datetime.now().isoformat(timespec='seconds'), ok=False, full=bool(full), files=[], skipped=[], notes=[])
+    try:
+        results = _ingest_pulled(p, con, ctx, host, ingest_options, run)
+    except BaseException as e:
+        run['error'] = str(e) or type(e).__name__
+        connector_state.record(p, key, run)
+        raise
+    run['ok'] = True
+    connector_state.record(p, key, run, state=ctx.state if not run['skipped'] else None)
+    return results
+
+
+def _ingest_pulled(p, con, ctx, host, ingest_options, run):
+    pulled = con.pull(ctx)
+    if not pulled:
+        host.say(f'  Nothing new from {con.NAME}.')
+    results = []
+    for f in pulled:
+        if f.note:
+            host.say(f'  Note: {f.note}')
+            run['notes'].append(f.note)
+        try:
+            r = service.ingest(p, f.path, f.adapter, ingest_options, keep=not f.remove_after_ingest)
+        except DataError as e:
+            if con.KIND != 'folder':
+                raise
+            host.say(f'  Skipped {os.path.basename(f.path)} (left in place): {e}')
+            run['skipped'].append(os.path.basename(f.path))
+            for d in e.details[:5]:
+                host.say(f'    - {d}')
+            continue
+        for w in r['warnings']:
+            host.say(f'  Warning: {w}')
+        host.say(f"  Ingested {os.path.basename(f.path)} as {r['source']}: {merge_summary(r['merge'])}.")
+        results.append(dict(r, file=os.path.basename(f.path)))
+        run['files'].append(os.path.basename(f.path))
+    return results
+
+
+def merge_summary(m):
+    """What an ingest changed, in words: '2 new activities, 3 HRV nights' or 'nothing new (2 activities already held)'."""
+    parts = [f"{m[k]} {label}" for k, label in (('activities_new', 'new activities'), ('activities_updated', 'updated activities'),
+                                                  ('hrv_rows_written', 'HRV nights'), ('rhr_rows_written', 'resting HR days'),
+                                                  ('sleep_rows_written', 'sleep nights')) if m.get(k)]
+    same = m.get('activities_unchanged', 0)
+    acts = f"{same} {'activity' if same == 1 else 'activities'}"
+    if not parts:
+        return f'nothing new ({acts} already held)' if same else 'nothing new'
+    return ', '.join(parts) + (f' ({acts} unchanged)' if same else '')
+
+
+def latest_as_of(p):
+    try:
+        return files.read_json(os.path.join(latest_run(p), 'metrics.json'))['as_of']
+    except DataError:
+        return None
+
+
+def run_summary(run):
+    """The numbers that matter today, from one run folder (as the dashboard computes them)."""
+    m = files.read_json(os.path.join(run, 'metrics.json'))
+    cfg = files.read_json(os.path.join(run, 'config_used.json'))
+    signals, level, verdict, advice, zone = assess(m, cfg, dashboard.read_run(run)['rhr'])
+    n = m['now']
+    return dict(run=os.path.basename(run), as_of=m['as_of'],
+                readiness=dict(level=level, verdict=verdict, advice=advice, signals=signals),
+                ctl=n['ctl'], atl=n['atl'], tsb=n['tsb'], form_zone=zone,
+                goal_ctl=cfg['goal']['ctl'], gap_to_goal_ctl=m['gap_to_goal_ctl'])
+
+
+def headline(s):
+    return [f"Readiness: {s['readiness']['verdict']} ({s['readiness']['level']}). {s['readiness']['advice']}",
+            f"Fitness (CTL) {s['ctl']} · fatigue (ATL) {s['atl']} · form (TSB) {s['tsb']:+} ({s['form_zone']}) · "
+            f"goal CTL {s['goal_ctl']} (gap {s['gap_to_goal_ctl']})"]
+
+
+def finish_with_dashboard(p, run, host, open_it):
+    """Say today's numbers and where the dashboard is (opening it if asked). Returns the run summary."""
+    s = run_summary(run)
+    for line in headline(s):
+        host.say(line)
+    page = p.dashboard_copy
+    if open_it and open_file(page):
+        host.say(f'Opened {page}')
+    else:
+        host.say(f'Dashboard: {page}')
+    return dict(s, dashboard=page)
+
+
+def emit_json(obj):
+    """The one machine-readable result of a --json command, on stdout."""
+    print(json.dumps(obj, indent=1, default=str))
+
+
+# ---------------------------------------------------------------- commands
+def cmd_refresh(p, a, host):
+    cfg = config.load(p)
+    keys = a.source or (cfg.get('connectors') or {}).get('refresh') or list(connectors.DEFAULT_REFRESH)
+    for k in keys:
+        connectors.get(k)   # unknown keys fail before anything runs
+    ingested, failed, report = 0, [], {}
+    for k in keys:
+        host.say(f'{connectors.get(k).NAME}:')
+        try:
+            results = pull_and_ingest(p, cfg, k, host)
+            ingested += len(results)
+            report[k] = dict(ok=True, ingested=[{x: r[x] for x in ('file', 'source', 'extract_id', 'merge', 'warnings')}
+                                                for r in results])
+        except ToolkitError as e:
+            failed.append(k)
+            report[k] = dict(ok=False, error=str(e), details=list(e.details))
+            host.say(f'  Failed: {e}')
+            for d in e.details[:5]:
+                host.say(f'    - {d}')
+    today = str(date.today())
+    analysed = bool(ingested or latest_as_of(p) != today)
+    try:
+        if analysed:
+            host.say('Analysing...')
+            out, _ = analyse_cli.run_analysis(p, date.today())
+            host.say(f'  Wrote {out}')
+        else:
+            out = latest_run(p)
+            host.say(f'No new data, and today is already analysed ({os.path.basename(out)}).')
+        summary = finish_with_dashboard(p, out, host, not a.no_open)
+    except ToolkitError as e:
+        if a.json:   # an agent still gets one parseable result
+            emit_json(dict(ok=False, connectors=report, analysed=False, today=None, error=str(e)))
+        raise
+    if a.json:
+        emit_json(dict(ok=not failed, connectors=report, analysed=analysed, today=summary))
+    if failed:
+        raise ToolkitError(f'Refresh finished, but {", ".join(failed)} failed (see above). Fix it and run tl refresh again.')
+
+
+def cmd_pull(p, a, host):
+    con = connectors.get(a.connector)
+    if a.print_script:
+        if not hasattr(con, 'script'):
+            raise ToolkitError(f'{con.NAME} has no script to print (only browser connectors do).')
+        host.say(con.script(service.window(p, a.connector, full=a.full)))
+        return
+    host.say(f'{con.NAME}:')
+    results = pull_and_ingest(p, config.load_optional(p), a.connector, host, service.parse_options(a.option), a.full)
+    if results and a.analyse:
+        out, _ = analyse_cli.run_analysis(p, date.today())
+        host.say(f'Wrote {out}')
+        finish_with_dashboard(p, out, host, not a.no_open)
+    elif results:
+        host.say('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
+
+
+def cmd_ingest(p, a, host):
+    ingest_cli.cmd_ingest(p, a)
+    if a.analyse:
+        out, _ = analyse_cli.run_analysis(p, date.today())
+        host.say(f'Wrote {out}')
+        finish_with_dashboard(p, out, host, not a.no_open)
+
+
+def cmd_analyse(p, a, host):
+    as_of = datetime.strptime(a.as_of, '%Y-%m-%d').date() if a.as_of else date.today()
+    out, _ = analyse_cli.run_analysis(p, as_of, a.label)
+    host.say(f'Wrote {out}')
+    finish_with_dashboard(p, out, host, not a.no_open)
+
+
+def cmd_plan(p, a, host):
+    plan_cli.main([a.folder])
+    run = latest_run(p)
+    dashboard.build(p, run)
+    finish_with_dashboard(p, run, host, not a.no_open)
+
+
+def cmd_open(p, a, host):
+    run = latest_run(p)
+    if a.run:   # a run folder name (as `tl status` shows it) or a path
+        run = a.run if os.path.isdir(a.run) else os.path.join(p.runs, a.run)
+        if not os.path.isfile(os.path.join(run, 'run_meta.json')):
+            raise DataError(f'No analysis run {a.run!r} in {p.runs}.')
+    dashboard.build(p, run)
+    finish_with_dashboard(p, run, host, True)
+
+
+def cmd_prune(p, a, host):
+    keep, drop = runs.prune_plan(p, a.keep)
+    mb = sum(b for _, b in drop) / 1e6
+    host.say(f'{len(keep)} runs kept, {len(drop)} could go ({mb:.1f} MB).')
+    for name, why in keep:
+        host.say(f'  keep  {name}  ({why})')
+    for name, b in drop:
+        host.say(f"  {'delete' if a.delete else 'could go'}  {name}  ({b / 1e6:.1f} MB)")
+    if drop and a.delete:
+        runs.delete(p, [n for n, _ in drop])
+        host.say(f'Deleted {len(drop)} runs. `tl analyse` can make a run for any date again (with today\'s code).')
+    elif drop:
+        host.say('Nothing deleted. Run `tl prune --delete` to remove the runs listed as "could go".')
+
+
+def cmd_sources(p, a, host):
+    host.say('Connectors (tl pull <key>; tl refresh runs ' + ', '.join(
+        (config.load_optional(p).get('connectors') or {}).get('refresh') or connectors.DEFAULT_REFRESH) + '):')
+    for k, m in connectors.CONNECTORS.items():
+        host.say(f'  {k:<8} {m.KIND:<8} {m.SUMMARY}')
+    host.say('File formats ingest reads (tl ingest <file>, or drop the file in the inbox):')
+    host.say('  canonical      a bundle in the toolkit\'s own format (SCHEMA.md), from any source or agent')
+    for k, m in sources.ADAPTERS.items():
+        host.say(f"  {k:<14} {(m.__doc__ or '').strip().splitlines()[0]}")
+
+
+EST_SHARE_NOTE = 0.25        # health: mention flat-rate TSS when at least this share of sessions use it
+BACKFILL_SHARE_NOTE = 0.5    # health: mention back-filled thresholds when at least this share of scores rest on them
+
+
+def health(p, src, latest):
+    """Pipeline health: what needs attention, each with how to fix it. [{level: warn|info, about, message, fix}].
+    Reads the connector run logs, the manifest and the latest run; changes nothing."""
+    out = []
+    add = lambda level, about, message, fix='': out.append(dict(level=level, about=about, message=message, fix=fix))
+    for key in connectors.CONNECTORS:
+        log = connector_state.runs(p, key)
+        last = log[-1] if log else None
+        if not last:
+            continue
+        when = last['at'][:16].replace('T', ' ')
+        if not last.get('ok'):
+            add('warn', key, f"last pull failed ({when}): {last.get('error') or 'unknown error'}", f'tl pull {key}')
+        elif last.get('skipped'):
+            add('warn', key, f"last pull skipped {len(last['skipped'])} file(s) it couldn't ingest: "
+                + ', '.join(last['skipped'][:3]), 'fix or remove them, then tl refresh (the reason was shown at the time)')
+        elif last.get('notes'):
+            add('warn', key, f"last pull ({when}): {'; '.join(last['notes'])}", f'tl pull {key}')
+    man = extracts.load_manifest(p)
+    newest = {}
+    for e in extracts.active(man):
+        newest[service.source_of(e)] = e
+    for s, e in newest.items():
+        if e.get('partial') or e.get('failed_windows'):
+            n = len(e.get('failed_windows') or [])
+            add('warn', s, f"latest extract {e['id']} is incomplete" + (f' ({n} date windows failed)' if n else ' (partial pull)'),
+                f'tl pull {s}' + (' --full' if e.get('mode') == 'full' else ''))
+    gone = len(service.deleted_at_source(p)) if src else 0
+    if gone:
+        add('info', 'data', f'{gone} activities are no longer at their source (probably deleted there)',
+            'tl data deleted, then tl data forget --deleted if they should not count')
+    retired, forgotten = sum(1 for e in man['extracts'] if e.get('retired')), len(extracts.tombstones(man))
+    if retired or forgotten:
+        add('info', 'data', f'{retired} retired extract(s), {forgotten} forgotten activit{"y" if forgotten == 1 else "ies"} '
+            'are left out of the analysis', 'tl data status lists them')
+    if latest:
+        run = os.path.join(p.runs, latest['run'])
+        try:
+            runs.check(run)
+        except DataError as e:
+            add('warn', 'analysis', str(e), 'tl analyse')
+            return out
+        m = files.read_json(os.path.join(run, 'metrics.json'))
+        used = set((files.read_json(os.path.join(run, 'run_meta.json')) or {}).get('extracts_in_master') or [])
+        new = [e['id'] for e in extracts.active(man) if e['id'] not in used]
+        if new or used - {e['id'] for e in extracts.active(man)}:
+            add('warn', 'analysis', f"the latest analysis ({latest['run']}) doesn't reflect the current data"
+                + (f" ({len(new)} extract(s) ingested since)" if new else ' (extracts retired since)'), 'tl analyse')
+        tc = m.get('tss_method_counts') or {}
+        total = sum(tc.values())
+        if total and tc.get('est', 0) / total >= EST_SHARE_NOTE:
+            add('info', 'analysis', f"{tc['est']} of {total} sessions ({tc['est'] / total:.0%}) have no power or usable "
+                'heart rate, so their TSS is a flat rate per hour',
+                'another source with HR or power for those sessions (e.g. a Strava export) would replace the estimates')
+        sw = (m.get('thresholds') or {}).get('scored_with') or {}
+        for f, label in (('ftp_w', 'FTP'), ('lthr', 'LTHR')):
+            n = sum((sw.get(f) or {}).values())
+            b = (sw.get(f) or {}).get('backfill', 0)
+            if n and b / n >= BACKFILL_SHARE_NOTE:
+                add('info', 'analysis', f'{b} of {n} sessions scored with {label} use a back-filled value (none known '
+                    'for their date)', 'add dated test results to config.json -> thresholds.history')
+    return out
+
+
+def status_data(p, host):
+    """Everything `tl status` reports, as data. Reads only; changes nothing."""
+    cfg, today = config.load_optional(p), date.today()
+    s, pulls = service.status(p, cfg), service.last_pulls(p)
+    src = {}
+    for k, (n, cov) in s['by_source'].items():
+        last = pulls.get(k)
+        src[k] = dict(activities=n, last_activity=cov['last'], last_pull=last,
+                      days_since_pull=(today - datetime.strptime(last, '%Y-%m-%d').date()).days if last else None)
+    ictx = connectors.Context(p, {}, (cfg.get('connectors') or {}).get('inbox') or {}, host)
+    waiting = connectors.inbox.pull(ictx) if os.path.isdir(connectors.inbox.folder(ictx)) else []
+    try:
+        latest = run_summary(latest_run(p))
+    except DataError:
+        latest = None
+    plan = dashboard.find_plan(p, today)
+    gone = len(service.deleted_at_source(p)) if src else 0
+    stale = [k for k, v in src.items() if v['days_since_pull'] is not None and v['days_since_pull'] >= STALE_DAYS]
+    nxt = None
+    if not src:
+        nxt = 'tl refresh (nothing ingested yet; see README -> Your first hour)'
+    elif stale or waiting:
+        nxt = 'tl refresh' + (f" ({', '.join(stale)} not pulled for {STALE_DAYS}+ days)" if stale else ' (files waiting in the inbox)')
+    elif latest is None:
+        nxt = 'tl analyse'
+    return dict(today=str(today), sources=src, inbox_waiting=[os.path.basename(f.path) for f in waiting],
+                deleted_at_source=gone, health=health(p, src, latest), latest_analysis=latest, plan=os.path.basename(plan) if plan else None, next=nxt)
+
+
+def cmd_status(p, a, host):
+    d = status_data(p, host)
+    if a.json:
+        emit_json(d)
+        return
+    host.say('Data:')
+    if not d['sources']:
+        host.say('  Nothing ingested yet.')
+    for k, v in d['sources'].items():
+        age = v['days_since_pull']
+        host.say(f"  {k:<8} {v['activities']} activities to {v['last_activity']}; last pull {v['last_pull'] or '-'}"
+                 + ('' if age is None else ' (today)' if age == 0 else f' ({age} day{"s" if age != 1 else ""} ago)'))
+    if d['inbox_waiting']:
+        host.say(f"  inbox    {len(d['inbox_waiting'])} file(s) waiting: " + ', '.join(d['inbox_waiting'][:3]))
+    if d['latest_analysis']:
+        host.say(f"Latest analysis: {d['latest_analysis']['run']}")
+        for line in headline(d['latest_analysis']):
+            host.say('  ' + line)
+    else:
+        host.say('Analysis: none yet.')
+    host.say(f"Plan: {d['plan'] or 'none (optional: tl plan <folder>, see README)'}")
+    if d['health']:
+        host.say('Health:')
+        for h in sorted(d['health'], key=lambda h: h['level'] != 'warn'):
+            host.say(f"  {'!' if h['level'] == 'warn' else '-'} {h['about']}: {h['message']}" + (f" → {h['fix']}" if h['fix'] else ''))
+    if d['next']:
+        host.say(f"Next: {d['next']}")
+
+
+# ---------------------------------------------------------------- argument parsing
+def parser():
+    ap = argparse.ArgumentParser(prog='tl', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest='cmd', required=True, metavar='command')
+    no_open = argparse.ArgumentParser(add_help=False)
+    no_open.add_argument('--no-open', action='store_true',
+                         help="touch nothing on screen: no dashboard, browser tab or clipboard (agents, scripts)")
+    as_json = argparse.ArgumentParser(add_help=False)
+    as_json.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
+
+    r = sp.add_parser('refresh', parents=[no_open, as_json], help='pull, ingest, analyse, open the dashboard')
+    r.add_argument('--source', action='append', metavar='CONNECTOR', help='only this connector (repeatable)')
+    r.set_defaults(f=cmd_refresh)
+
+    sp.add_parser('status', parents=[as_json], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
+    o = sp.add_parser('open', help='open the dashboard'); o.add_argument('run', nargs='?'); o.set_defaults(f=cmd_open)
+
+    pl = sp.add_parser('pull', parents=[no_open], help='pull from one connector and ingest')
+    pl.add_argument('connector', help='e.g. garmin, inbox (tl sources lists them)')
+    pl.add_argument('--print-script', action='store_true', help='print the filled-in browser script and stop')
+    pl.add_argument('--full', action='store_true', help='request all history again, not just what is new (quarterly)')
+    pl.add_argument('--option', action='append', metavar='KEY=VALUE', help='adapter setting for the pulled files')
+    pl.add_argument('--analyse', action='store_true', help='analyse afterwards')
+    pl.set_defaults(f=cmd_pull)
+
+    i = sp.add_parser('ingest', parents=[no_open], help='ingest one file you already have')
+    i.add_argument('bundle', metavar='file')
+    i.add_argument('--source', help='force an adapter (default: detect from the file)')
+    i.add_argument('--option', action='append', metavar='KEY=VALUE', help='adapter setting, e.g. tz=Europe/London')
+    k = i.add_mutually_exclusive_group()
+    k.add_argument('--keep', dest='keep', action='store_true', default=None, help='keep the file (default, except Garmin bundles)')
+    k.add_argument('--remove', dest='keep', action='store_false', help='delete the file after ingest')
+    i.add_argument('--analyse', action='store_true', help='analyse afterwards')
+    i.set_defaults(f=cmd_ingest)
+
+    sp.add_parser('sources', help='list connectors and readable formats').set_defaults(f=cmd_sources)
+    pr = sp.add_parser('prune', help='list or delete old analysis runs')
+    pr.add_argument('--keep', type=int, default=runs.KEEP_LAST, help=f'newest runs always kept (default {runs.KEEP_LAST})')
+    pr.add_argument('--delete', action='store_true', help='delete the runs listed as "could go" (default: only list them)')
+    pr.set_defaults(f=cmd_prune)
+    d = sp.add_parser('data', help='extract management: status, window, rebuild, verify, backup, retire, deleted, forget')
+    d.add_argument('args', nargs=argparse.REMAINDER)
+    d.set_defaults(f=lambda p, a, host: ingest_cli.main(a.args or ['--help']))
+
+    an = sp.add_parser('analyse', parents=[no_open], help='a new analysis run')
+    an.add_argument('--as-of', help='YYYY-MM-DD (default today)')
+    an.add_argument('--label', default='analysis')
+    an.set_defaults(f=cmd_analyse)
+
+    pn = sp.add_parser('plan', parents=[no_open], help='build a training plan folder')
+    pn.add_argument('folder')
+    pn.set_defaults(f=cmd_plan)
+    return ap
+
+
+def main(argv=None, host=None):
+    a = parser().parse_args(argv)
+    quiet = getattr(a, 'no_open', False)
+    host = host or TerminalHost(out=sys.stderr if getattr(a, 'json', False) else sys.stdout,
+                                open_browser=not quiet, clipboard=not quiet)
+    a.f(paths_mod.default(), a, host)
+
+
+if __name__ == '__main__':
+    from trainingload.cli import run
+    run(main)

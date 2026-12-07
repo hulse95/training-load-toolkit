@@ -30,11 +30,12 @@ ALLOWED = {
     'domain': set(),
     'sources': {'domain', 'platform'},
     'store': {'domain', 'platform'},
+    'connectors': {'domain', 'platform'},
     'ingestion': {'sources', 'store', 'domain', 'platform'},
     'analysis': {'domain', 'platform'},
     'dashboard': {'analysis', 'domain', 'platform'},
     'plan': {'analysis', 'domain', 'platform'},
-    'cli': {'ingestion', 'analysis', 'dashboard', 'plan', 'store', 'sources', 'domain', 'platform'},
+    'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'store', 'sources', 'domain', 'platform'},
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute', 'trainingload.dashboard.readiness',
         'trainingload.plan.projection')

@@ -1,12 +1,14 @@
 {
   "_comment": "Copy to scripts/config.json (git-ignored) and edit. Dates are YYYY-MM-DD. See RUNBOOK.md -> Updating config.json.",
   "thresholds": {
-    "_comment": "Leave null to use the latest snapshot from your sources (e.g. Garmin's profile, Strava's athlete FTP). Set after a lab or field test if those are stale, or if no source provides LTHR / resting HR.",
+    "_comment": "Each session is scored with the thresholds in force on its day (RUNBOOK -> Thresholds over time). By default they come from your sources' snapshots (Garmin's profile, Strava's athlete FTP). A fixed value here overrides them for every day: use it only if no source provides that field.",
     "lthr": null,
     "resting_hr": null,
     "ftp_override_w": null,
-    "_comment_ftp_history": "Optional: the FTP in force from each date, so NP-based TSS for older rides uses the FTP you had then. Example: [{\"from\": \"2024-01-01\", \"ftp_w\": 240}]",
-    "ftp_history": []
+    "_comment_history": "Optional, the most accurate: what you know from tests, each in force from its date until the next. Example: [{\"from\": \"2024-01-01\", \"ftp_w\": 240, \"lthr\": 168}, {\"from\": \"2025-03-01\", \"ftp_w\": 255}]. (The older ftp_history list still works.)",
+    "history": [],
+    "_comment_estimate": "Optional: estimate history from your data where nothing else covers a period: \"ftp_w\" (95% of the best 20-min power in the previous 90 days) and/or \"resting_hr\" (median of daily resting HR over 28 days). Changes past scores; each run reports how many sessions used estimates.",
+    "estimate": []
   },
   "tss_from_np": true,
   "_comment_tss_from_np": "Rides with normalised power but no source TSS get power TSS from NP and FTP. Set false to use HR-based TSS for them.",
@@ -56,6 +58,12 @@
   },
   "source_priority": ["garmin", "strava"],
   "_comment_source_priority": "Which source wins when several recorded the same session or night. Or per dataset: {\"default\": [\"garmin\", \"strava\"], \"hrv\": [\"oura\", \"garmin\"]}. See SCHEMA.md -> Several sources at once.",
+  "connectors": {
+    "_comment": "Where `tl refresh` pulls from, in order (tl sources lists them), and each connector's settings. All optional.",
+    "refresh": ["inbox", "garmin"],
+    "garmin": {"_comment": "downloads: the folder your browser saves to; timeout_min: how long to wait for the pull", "downloads": "~/Downloads", "timeout_min": 15},
+    "inbox": {"_comment": "folder: use a different drop folder (default: 01_Raw fitness files/inbox)"}
+  },
   "sport_groups": {
     "_comment": "Optional: move a canonical sport (SCHEMA.md -> Sports) into another analysis group: bike, run, low or other. Example: count strength as light activity.",
     "strength": "other"

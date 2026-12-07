@@ -30,4 +30,4 @@ jobs:
         run: python -W error::ResourceWarning -m unittest discover -s tests -t . -v
       - name: Entry points start
         run: |
-          for s in ingest analyse dashboard plan garmin; do python scripts/$s.py --help > /dev/null || exit 1; done
+          for s in ingest analyse dashboard plan garmin tl; do python scripts/$s.py --help > /dev/null || exit 1; done

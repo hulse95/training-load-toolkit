@@ -1,6 +1,7 @@
 // Garmin Connect pull -> one bundle file in ~/Downloads (garmin_bundle_<timestamp>.json).
 // Run in a logged-in https://connect.garmin.com tab (Claude in Chrome javascript tool, or DevTools console).
-// Set SINCE / HRV_SINCE / RHR_SINCE / SLEEP_SINCE from `python3 scripts/garmin.py window`. SINCE = null pulls full history.
+// `tl pull garmin` fills in the dates and copies this to the clipboard; `tl pull garmin --print-script` prints it.
+// An unfilled __SINCE__ pulls full history.
 // Uses only the page's own session; no credentials are read or stored.
 // Runs in the background and returns at once; poll `window.__garminPull` for {status, step, result|error}.
 // (Long backfills take minutes; browser automation tools time out on long synchronous evaluations.)

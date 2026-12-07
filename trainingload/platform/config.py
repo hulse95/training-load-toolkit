@@ -11,7 +11,7 @@ from trainingload.platform.errors import ConfigError
 GROUPS = ('bike', 'run', 'low', 'other')
 DEFAULTS = {
     'thresholds': {}, 'events': [], 'markers': [], 'readiness_rules': {}, 'dashboard_sleep_start': '',
-    'tss_from_np': True, 'sport_groups': {}, 'source_priority': [],
+    'tss_from_np': True, 'sport_groups': {}, 'source_priority': [], 'connectors': {},
     'power_curve_windows': [{'name': 'All-time', 'start': '2000-01-01', 'end': None}, {'name': 'Last 28 days', 'days': 28}],
 }
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -81,6 +81,22 @@ def validate(cfg):
             date(f'thresholds.ftp_history[{i}].from', e.get('from'))
             if not _num(e.get('ftp_w')):
                 p.append(f'thresholds.ftp_history[{i}].ftp_w: expected a number')
+        hist = th.get('history') or []
+        if not isinstance(hist, list):
+            p.append('thresholds.history: expected a list')
+            hist = []
+        for i, e in enumerate(hist):
+            if not isinstance(e, dict):
+                p.append(f'thresholds.history[{i}]: expected {{"from": date, "ftp_w"/"lthr"/"resting_hr": number}}')
+                continue
+            date(f'thresholds.history[{i}].from', e.get('from'))
+            vals = [k for k in ('ftp_w', 'lthr', 'resting_hr') if k in e]
+            if not vals:
+                p.append(f'thresholds.history[{i}]: needs at least one of ftp_w, lthr, resting_hr')
+            p.extend(f'thresholds.history[{i}].{k}: expected a number' for k in vals if not _num(e[k]))
+        est = th.get('estimate') or []
+        if not (isinstance(est, list) and all(x in ('ftp_w', 'resting_hr') for x in est)):
+            p.append('thresholds.estimate: expected a list of "ftp_w" and/or "resting_hr"')
     def items(key):   # a list of objects; anything else is reported, not crashed on
         v = cfg.get(key)
         if not isinstance(v, list):
@@ -122,6 +138,14 @@ def validate(cfg):
         p.append('readiness_rules: expected an object')
     if cfg.get('dashboard_sleep_start'):
         date('dashboard_sleep_start', cfg['dashboard_sleep_start'])
+    con = cfg.get('connectors')
+    if obj('connectors', con):   # which connectors exist is checked by the CLI; here only the shape
+        r = con.get('refresh')
+        if r is not None and not (isinstance(r, list) and all(isinstance(k, str) for k in r)):
+            p.append('connectors.refresh: expected a list of connector keys, e.g. ["inbox", "garmin"]')
+        for k, v in con.items():
+            if k != 'refresh' and not isinstance(v, dict):
+                p.append(f'connectors.{k}: expected an object of settings')
     return p
 
 
@@ -158,3 +182,8 @@ def raw_text_sha256(paths):
 def snapshot(paths, dest):
     """Copy the config file as-is into a run folder (provenance)."""
     shutil.copy2(paths.config_file, dest)
+
+
+def file_path(paths):
+    """Where config.json lives (for backup); only this module reads it."""
+    return paths.config_file

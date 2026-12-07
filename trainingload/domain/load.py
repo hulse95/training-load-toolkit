@@ -52,15 +52,6 @@ def hr_tss(hours, avg_hr, rhr, lthr):
     return hours * 100 * ((avg_hr - rhr) / (lthr - rhr)) ** 2
 
 
-def ftp_on(day, history, default):
-    """FTP in force on a date: the latest (date, watts) history entry on or before it, else default."""
-    best = None
-    for d, w in history:
-        if d <= day and (best is None or d >= best[0]):
-            best = (d, w)
-    return best[1] if best else default
-
-
 def tss_for(a, group, ftp_w, rhr, lthr, tss_from_np=True):
     """TSS for one canonical activity. Returns (tss, method), method one of TSS_METHODS:
     power  the source's own power TSS (bike)
