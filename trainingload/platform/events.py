@@ -5,16 +5,25 @@ required; the race columns (priority, sport, distance, target, result, status) s
 the toolkit doesn't know are kept in the file and ignored. Rows are validated once, at load, with every problem
 reported together.
 
+Every event has an id, its key: other files refer to it, so renaming or re-dating an event keeps its links. A row
+without one gets ev- and a hash of its start date and name, the same every time until it is written into the file
+(`tl events` and every analysis do that), and fixed from then on. An id can also be chosen (letters, digits, - _ .).
+
+event_activities.csv, beside it, links events to activities: one row per (event_id, uid), uid being the activity's
+key in the master ("garmin:123"). For an event with links, they are its sessions; without, the analysis matches
+them itself (compute.race_sessions). A link to an id events.csv doesn't have, or a uid the master doesn't hold, is
+reported and left out.
+
 Before events.csv, config.json held "events" (shaded spans, kind block|medical) and "markers" (labelled dates).
 Those are still read and merged in (an event already in events.csv by start date and name is not repeated);
 `tl events import` copies them into events.csv.
 """
-import csv, io, os
+import csv, hashlib, io, os, re
 from datetime import datetime
 
 from trainingload.platform.errors import ConfigError
 
-COLUMNS = ['name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
+COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
            'status', 'notes']
 REQUIRED = ('name', 'start', 'type')
 TYPES = ('race', 'camp', 'block', 'travel', 'illness', 'injury', 'medical', 'test', 'other')
@@ -24,7 +33,15 @@ PRIORITIES = ('A', 'B', 'C')        # TrainingPeaks: A = the goal you peak for, 
 STATUSES = ('finished', 'dnf', 'dns')
 SPORTS = ('bike', 'run', 'swim', 'low', 'other', 'multi')   # schema groups, plus multi (triathlon, adventure race)
 NUMBERS = ('distance_km', 'elevation_m')
-HEADER_HELP = 'name,start,end,type,priority,...'
+HEADER_HELP = 'id,name,start,end,type,priority,...'
+ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
+UID_RE = re.compile(r'^[a-z][a-z0-9_]*:\S+$')
+LINK_COLUMNS = ['event_id', 'uid', 'note']
+
+
+def derived_id(start, name):
+    """The id an event without one gets: stable for a given start date and name."""
+    return 'ev-' + hashlib.sha1(f'{start}|{name.strip().lower()}'.encode()).hexdigest()[:8]
 
 
 def file_path(paths):
@@ -62,6 +79,8 @@ def check(rows, where='events.csv'):
         start, end = _date(e['start']), _date(e['end']) if e['end'] else None
         if not start:
             bad(f'start: expected a date like 2026-07-24, got {e["start"]!r} (in a spreadsheet, format the column as text)')
+        if e['id'] and not ID_RE.match(e['id']):
+            bad(f'id: letters, digits, - _ . (up to 40), or blank for one to be made; got {e["id"]!r}')
         if e['end'] and not end:
             bad(f'end: expected a date like 2026-07-25 or blank, got {e["end"]!r}')
         if start and end and end < start:
@@ -87,6 +106,21 @@ def check(rows, where='events.csv'):
             else:
                 e[k] = _number(e[k])
         out.append(e)
+    seen = {}
+    for e in out:   # ids: the given one, else derived; a repeat of a given id is a problem, of a derived one gets -2, -3
+        if e['id']:
+            if e['id'].lower() in seen:
+                problems.append(f'{where}: id {e["id"]!r} is used twice ({seen[e["id"].lower()]} and {e["name"]}); ids must be unique')
+            seen[e['id'].lower()] = e['name']
+    for e in out:
+        if not e['id']:
+            base, n = derived_id(e['start'], e['name']), 1
+            e['id'] = base
+            while e['id'].lower() in seen:
+                n += 1
+                e['id'] = f'{base}-{n}'
+            seen[e['id'].lower()] = e['name']
+            e['_new_id'] = True
     return out, problems
 
 
@@ -111,10 +145,10 @@ def from_config(cfg):
     A config from config.load (events already merged in) keeps them as cfg["legacy_events"]."""
     if 'legacy_events' in cfg:
         return list(cfg['legacy_events'])
-    out = [dict({c: '' for c in COLUMNS}, name=e.get('name') or '', start=e['start'], end=e.get('end') or e['start'],
+    out = [dict({c: '' for c in COLUMNS}, id=derived_id(e['start'], e.get('name') or ''), name=e.get('name') or '', start=e['start'], end=e.get('end') or e['start'],
                 type=e.get('kind') if e.get('kind') in TYPES else 'block', distance_km=None, elevation_m=None, legacy='events')
            for e in cfg.get('events') or [] if e.get('start')]
-    out += [dict({c: '' for c in COLUMNS}, name=m.get('name') or '', start=m['date'], end=m['date'], type='other',
+    out += [dict({c: '' for c in COLUMNS}, id=derived_id(m['date'], m.get('name') or ''), name=m.get('name') or '', start=m['date'], end=m['date'], type='other',
                  distance_km=None, elevation_m=None, legacy='markers')
             for m in cfg.get('markers') or [] if m.get('date')]
     return out
@@ -163,7 +197,7 @@ def to_row(e):
 
 def write(paths, events):
     """Write events.csv with the standard columns (the user's own columns are kept for the rows that had them)."""
-    extra = sorted({k for e in events for k in e if k not in COLUMNS and k != 'legacy'})
+    extra = sorted({k for e in events for k in e if k not in COLUMNS and k != 'legacy' and not k.startswith('_')})
     rows = [to_row(e) + [e.get(k, '') for k in extra] for e in sorted(events, key=lambda e: (e['start'], e['name']))]
     tmp = paths.events_file + '.tmp'
     with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:   # the BOM tells Excel the file is UTF-8
@@ -189,3 +223,91 @@ def not_imported(paths, cfg):
     """config.json entries that events.csv doesn't have yet (for tl status)."""
     evs, _ = read(paths)
     return [e for e in from_config(cfg) if not any(same(e, c) for c in evs)]
+
+
+def assign_ids(paths):
+    """Write the ids of rows that lack one into events.csv, so they stay fixed. Returns how many. A file with problems
+    is left alone (the problems are reported elsewhere)."""
+    evs, problems = read(paths)
+    new = [e for e in evs if e.get('_new_id')]
+    if new and not problems:
+        write(paths, evs)
+    return len(new) if not problems else 0
+
+
+# ---------------------------------------------------------------- event_activities.csv: which activities an event was
+def links_path(paths):
+    return paths.event_links_file
+
+
+def read_links(paths):
+    """([{event_id, uid, note}], problems) from event_activities.csv; a repeated pair counts once. No file: ([], [])."""
+    path = paths.event_links_file
+    if not os.path.exists(path):
+        return [], []
+    with open(path, newline='', encoding='utf-8-sig') as f:
+        rd = csv.DictReader(io.StringIO(f.read()))
+        head = [h.strip().lower() for h in (rd.fieldnames or [])]
+        if 'event_id' not in head or 'uid' not in head:
+            return [], ['event_activities.csv: the first line must name the columns (event_id,uid,note)']
+        rows = list(rd)
+    out, problems, seen = [], [], set()
+    for i, r in enumerate(rows, start=2):
+        r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
+        if not any(r.values()) or r.get('event_id', '').startswith('#'):
+            continue
+        key = (r.get('event_id', '').lower(), r.get('uid', ''))
+        if not ID_RE.match(r.get('event_id', '')):
+            problems.append(f'event_activities.csv line {i}: event_id {r.get("event_id")!r} is not an event id')
+        elif not UID_RE.match(r.get('uid', '')):
+            problems.append(f'event_activities.csv line {i}: uid {r.get("uid")!r} is not an activity id like garmin:123')
+        elif key not in seen:
+            seen.add(key)
+            out.append(dict(event_id=r['event_id'], uid=r['uid'], note=r.get('note', '')))
+    return out, problems
+
+
+def load_links(paths, events):
+    """(links whose event exists, problems): format problems and links to an id no event has."""
+    links, problems = read_links(paths)
+    ids = {e['id'].lower(): e['id'] for e in events}
+    good = []
+    for ln in links:
+        if ln['event_id'].lower() in ids:
+            good.append(dict(ln, event_id=ids[ln['event_id'].lower()]))
+        else:
+            problems.append(f"event_activities.csv: {ln['uid']} is linked to {ln['event_id']!r}, which no event in events.csv has")
+    return good, problems
+
+
+def write_links(paths, links):
+    rows = sorted(links, key=lambda ln: (ln['event_id'], ln['uid']))
+    tmp = paths.event_links_file + '.tmp'
+    with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
+        w = csv.writer(f)
+        w.writerow(LINK_COLUMNS)
+        w.writerows([[ln['event_id'], ln['uid'], ln.get('note', '')] for ln in rows])
+    os.replace(tmp, paths.event_links_file)
+
+
+def link(paths, event_id, uids, note=''):
+    """Add (event_id, uid) links; returns the uids that were new. The caller checks the event and uids exist."""
+    links, problems = read_links(paths)
+    if problems:
+        raise ConfigError(f'event_activities.csv has {len(problems)} problem(s); fix them first:', problems)
+    have = {(ln['event_id'].lower(), ln['uid']) for ln in links}
+    new = [u for u in dict.fromkeys(uids) if (event_id.lower(), u) not in have]
+    if new:
+        write_links(paths, links + [dict(event_id=event_id, uid=u, note=note) for u in new])
+    return new
+
+
+def unlink(paths, event_id, uids=None):
+    """Remove links of event_id (those uids, or all); returns the uids removed."""
+    links, problems = read_links(paths)
+    if problems:
+        raise ConfigError(f'event_activities.csv has {len(problems)} problem(s); fix them first:', problems)
+    gone = [ln for ln in links if ln['event_id'].lower() == event_id.lower() and (uids is None or ln['uid'] in uids)]
+    if gone:
+        write_links(paths, [ln for ln in links if ln not in gone])
+    return [ln['uid'] for ln in gone]

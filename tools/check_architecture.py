@@ -42,7 +42,8 @@ PURE = ('trainingload.domain', 'trainingload.analysis.compute', 'trainingload.da
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
-OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events'}
+OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
+          'event_links_file': 'trainingload.platform.events'}
 WAIVERS = []   # e.g. ('purity', 'trainingload.domain.x', 'reason', '2027-03-31')
 
 
@@ -128,8 +129,8 @@ def check():
                 if isinstance(e, ast.Name) and e.id == 'SystemExit' and not waived('output', mod, problems):
                     problems.append(f'output: {mod} raises SystemExit (line {node.lineno}); raise ToolkitError')
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ('paths', 'p') \
-                    and (node.attr in RAW_ATTRS or node.attr in ('config_file', 'events_file')):
-                owner = OWNERS[node.attr if node.attr in ('config_file', 'events_file') else 'raw']
+                    and (node.attr in RAW_ATTRS or node.attr in ('config_file', 'events_file', 'event_links_file')):
+                owner = OWNERS[node.attr if node.attr in ('config_file', 'events_file', 'event_links_file') else 'raw']
                 if not mod.startswith(owner) and not mod.startswith('trainingload.platform.paths') \
                         and not waived('ownership', mod, problems):
                     problems.append(f'ownership: {mod} uses paths.{node.attr} (line {node.lineno}); only {owner} may')

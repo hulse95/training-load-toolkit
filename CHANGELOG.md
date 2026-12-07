@@ -19,7 +19,17 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-> **Upgrading:** copy `scripts/events.example.csv` to `events.csv` in the project folder and list your races, or run `tl events import` to start it from the `events` and `markers` in your `config.json` (which keep working until you delete them). Run `tl data rebuild` once so activities you tagged as races in Garmin are recognised, then `tl analyse`.
+> **Upgrading (3.11):** run `tl events` once; it writes an id into each row of `events.csv`. Keep the ids when you edit the file.
+>
+> **Upgrading (3.10):** copy `scripts/events.example.csv` to `events.csv` in the project folder and list your races, or run `tl events import` to start it from the `events` and `markers` in your `config.json` (which keep working until you delete them). Run `tl data rebuild` once so activities you tagged as races in Garmin are recognised, then `tl analyse`.
+
+### Analysis 3.11 · Dashboard 1.13.0 · event keys and links
+- **Added (config):** every event in `events.csv` has an `id` (first column), its permanent key: filled in by `tl events` and every analysis for rows without one, or chosen by you. Renaming or re-dating an event keeps its links. ADR 0015.
+- **Added (config):** `event_activities.csv` beside it links events to activities, one row per event id and activity uid. An event with links has exactly those sessions, whatever the automatic match would pick; any event type can have them. Bad links are reported by `tl status` and left out.
+- **Added (CLI):** `tl events link <id> <uid>...` and `tl events unlink <id> [uid...]`, which check that the event and the activities exist. `tl events` shows each event's id and how many activities are linked.
+- **Changed (analysis):** a run writes three related tables: `events.csv` keyed by `id`, `activities.csv` (every session analysed, keyed by `uid`) and `event_activities.csv` (`event_id`, `uid`, `matched_by`). `act_uids` is gone from `events.csv`; the pairs replace it. Sessions linked to an event are no longer suggested as races.
+- **Added (dashboard):** in Races and events, a race's time links to its activity in Garmin Connect or Strava; over several sessions it opens a list of them, each linked, with how it was matched.
+- **Changed (backup):** `tl data backup` includes `event_activities.csv`.
 
 ### Analysis 3.10 · Dashboard 1.12.0 · races and events
 - **Added (config):** `events.csv` in the project folder: one row per race, camp, illness, injury, test or other event, with optional end date, priority (A/B/C, as in TrainingPeaks), sport, distance, climb, target, result, status (finished/DNF/DNS) and notes. Validated on load with every problem listed by line. It replaces `config.json → events` and `markers`, which still work and are merged in; `tl events import` copies them across. ADR 0014.
@@ -28,6 +38,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Added (pipeline):** an optional canonical `race` field, set from Garmin's event type and Strava's workout type. Additive: `CANONICAL_SCHEMA` stays 2; `tl data rebuild` fills it in for activities already held.
 - **Added (dashboard):** a Races and events table (upcoming with days to go and the plan's projected CTL / TSB, then past with time, TSS and form going in; races or all events), race flags on the fitness chart by priority with a legend key to highlight them (a one-day race also gets a dashed line; a race over several days is shaded grey on every chart, like camps and illness), a *Next A race* countdown tile, and a RACE badge on matching rows in Recent activities. The fitness chart runs on to the next A race within 26 weeks.
 - **Changed (backup):** `tl data backup` includes `events.csv`.
+- **Fixed (prune):** `tl prune` no longer treats a run's own `events.csv` as a file you added, which kept every run from Analysis 3.10 on.
 
 ### Dashboard 1.11.0 · browsers, motion and print
 - **Fixed (dashboard):** the light/dark theme choice is remembered in the browser, like units and the nav. It's applied before the page draws, so there's no flash. Picking the theme your system already uses goes back to following the system.

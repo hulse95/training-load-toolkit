@@ -86,6 +86,7 @@ cp scripts/events.example.csv events.csv
 
 | Column | What to put |
 |---|---|
+| `id` | Leave blank: the toolkit fills it in, and it stays the event's key when you rename or re-date it. Or choose one, like `tcr11` |
 | `name`, `start` | Required. Dates as `YYYY-MM-DD` (in a spreadsheet, format the column as text so it isn't changed) |
 | `type` | Required: `race`, `camp`, `block`, `travel`, `illness`, `injury`, `medical`, `test` or `other` |
 | `end` | For events over several days, such as a 100-mile race through the night or a training camp |
@@ -98,6 +99,18 @@ distance, TSS, and your fitness and form going in. Races appear as flags on the 
 has a label), with races over several days shaded on every chart and one-day races as a dashed line, in a Races and events table on the dashboard, and as a *Next A race* countdown. Garmin activities you
 tagged as races, but that aren't in the file, are listed for you to add. `tl events` checks the file and lists it;
 if your `config.json` has the older `events` and `markers`, `tl events import` copies them across.
+
+In the dashboard, a race's time links to the activity in Garmin Connect or Strava; a race over several sessions opens
+a list of them, each linked. If the analysis picked the wrong sessions (say a race recorded both as whole legs and as
+checkpoint segments), say which ones it was, by event id and activity id (the number in the Garmin Connect address):
+
+```bash
+tl events link tcr11 garmin:19408187409 garmin:19408187783   # these are the race (event_activities.csv)
+tl events unlink tcr11                                        # back to matching it automatically
+```
+
+The links live in `event_activities.csv` beside `events.csv`, one row per event and activity, which you can also edit
+by hand. Any event can have them, a test or a camp as well as a race.
 
 ## Reading the numbers
 

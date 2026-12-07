@@ -34,11 +34,20 @@ OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
     # Analysis 3.9: time in motion, so pace and speed aren't diluted by stops
     'recent_activities.csv': {'source_ids', 'moving_hours'},
 }
-# events.csv (Analysis 3.10+, optional: older runs lack it and readers fall back to config_used.json): the user's
-# events.csv columns, then what the data says about each event (platform/events.py, compute.event_results)
-EVENT_COLUMNS = ['name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
-                 'status', 'notes', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before',
-                 'act_n', 'act_hours', 'act_km', 'act_elev_m', 'act_tss', 'act_uids']
+# Three related tables, each optional (older runs lack them and readers fall back). Keys: an event's id, an
+# activity's uid (its key in the master, e.g. "garmin:123").
+# events.csv (Analysis 3.10+; id from 3.11, when act_uids moved to event_activities.csv): one row per event, the
+# user's events.csv columns, then what the data says about it (platform/events.py, compute.event_results).
+EVENT_COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target',
+                 'result', 'status', 'notes', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before',
+                 'act_n', 'act_hours', 'act_km', 'act_elev_m', 'act_tss']
+# activities.csv (Analysis 3.11+): one row per session analysed, keyed by uid. source_ids: the uid and those of
+# duplicates from other sources merged into it (each has a web page, schema.activity_url).
+ACTIVITY_COLUMNS = ['uid', 'start', 'name', 'type', 'sport', 'hours', 'moving_hours', 'km', 'elev_m', 'tss',
+                    'tss_method', 'np', 'avg_power', 'avg_hr', 'if', 'race', 'source', 'source_ids']
+# event_activities.csv (Analysis 3.11+): which sessions each event was, one row per (event_id, uid) pair. matched_by:
+# linked (event_activities.csv in the project folder) or how compute.race_matches found it.
+EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
@@ -85,7 +94,8 @@ def check(run_dir):
 
 # ---------------------------------------------------------------- pruning (ADR 0012)
 KEEP_LAST = 10
-WRITTEN = set(COLUMNS) | set(OTHER_FILES) | {'summary.md', 'dashboard.html', 'charts'}   # what a run holds when we write it
+WRITTEN = set(COLUMNS) | set(OTHER_FILES) | {'summary.md', 'dashboard.html', 'charts', 'events.csv', 'activities.csv',
+                                              'event_activities.csv'}   # what a run holds when we write it
 
 
 def _runs(paths):

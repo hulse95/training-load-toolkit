@@ -187,6 +187,12 @@ tr.today td { background: var(--wash); font-weight: 600; }
 .zoom-bar .btn { font-size: 12px; padding: 3px 9px; margin-left: auto; }
 .src-links a { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
 .src-links a:hover { text-decoration-style: solid; }
+.ev-sess { font: inherit; font-size: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; white-space: nowrap; }
+.ev-sess:hover { text-decoration-style: solid; }
+a.ev-sess { text-decoration: underline dotted; }
+tr.ev-detail > td { background: var(--wash); padding: 6px 10px 8px 28px; }
+tr.ev-detail table { width: auto; } tr.ev-detail td, tr.ev-detail th { padding: 2px 10px 2px 0; border: 0; font-size: 12px; }
+tr.ev-detail .how { color: var(--ink2); }
 /* what-if calculator */
 .wi { display: grid; grid-template-columns: 260px 1fr; gap: 18px; }
 @media (max-width: 900px) { .wi { grid-template-columns: 1fr; } }
@@ -643,7 +649,7 @@ const pIdx = new Map(plan.map((p) => [p.t, p]));
 // ---------------- races and events (events.csv): cal = every event, races = the races; raceUids marks their sessions
 const cal = (DATA.calendar || []).map((e) => ({ ...e, t: t(e.start), t1: t(e.end || e.start) }));
 const races = cal.filter((e) => e.type === 'race');
-const raceUids = new Set(races.flatMap((e) => e.act_uids || []));
+const raceUids = new Set(races.flatMap((e) => (e.sessions || []).flatMap((s) => s.ids || [s.uid])));
 const racesOn = (ms) => races.filter((e) => ms >= e.t && ms <= e.t1);
 const PRI_TEXT = { A: 'A race', B: 'B race', C: 'C race' };
 const EV_FILL = { block: '--ev-block', medical: '--ev-medical', race: '--ev-race' };   // shaded spans by kind
@@ -1298,6 +1304,38 @@ function whenText(e) {
   return ago < 60 ? `${ago} d ago` : ago < 730 ? `${Math.round(ago / 30.4)} mo ago` : `${Math.round(ago / 365.25)} y ago`;
 }
 let evAll = false;
+const evOpen = new Set();   // ids of events whose sessions are shown
+const MATCHED = { linked: 'linked by you', race_tag: 'tagged as a race', longest: 'longest session', part: 'split part', multi: 'multisport leg' };
+const srcLinks = (links) => {
+  const span = h('span', { className: 'src-links' });
+  links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: l.source, target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${l.source}` })); });
+  return span;
+};
+// an event's time: one session with a web page links straight to it; several open a list of them under the row
+function sessCell(e) {
+  const ss = e.sessions || [], txt = e.act_hours ? hmm(e.act_hours) : '–';
+  if (!ss.length) return txt;
+  if (ss.length === 1 && (ss[0].links || []).length) {
+    const l = ss[0].links[0];
+    return h('a', { className: 'ev-sess', href: l.url, target: '_blank', rel: 'noopener noreferrer', textContent: txt, title: `Open the activity in ${l.source}` });
+  }
+  const b = h('button', { type: 'button', className: 'ev-sess', textContent: `${txt} ${evOpen.has(e.id) ? '▴' : '▾'}`, title: `${ss.length} sessions: show them` });
+  b.setAttribute('aria-expanded', String(evOpen.has(e.id)));
+  b.addEventListener('click', () => { evOpen.has(e.id) ? evOpen.delete(e.id) : evOpen.add(e.id); renderEvents(); });
+  return b;
+}
+function sessRows(e, span) {
+  const ss = e.sessions || [];
+  const body = ss.map((s) => h('tr', {},
+    h('td', { textContent: s.start ? fmtD(t(s.start.slice(0, 10)), { day: 'numeric', month: 'short' }) + ' ' + s.start.slice(11, 16) : '' }),
+    h('td', { textContent: s.name || s.uid }),
+    h('td', { className: 'n', textContent: s.hours != null ? hmm(s.hours) : '' }),
+    h('td', { className: 'n', textContent: s.km ? `${U.dist(s.km, s.km >= 100 ? 0 : 1)} ${U.distUnit()}` : '' }),
+    h('td', { className: 'n', textContent: s.tss != null ? `${fmtN(s.tss)} TSS` : '' }),
+    h('td', { className: 'how', textContent: MATCHED[s.matched_by] || '' }),
+    h('td', {}, (s.links || []).length ? srcLinks(s.links) : s.uid)));
+  return h('tr', { className: 'ev-detail' }, h('td', { colSpan: span }, h('table', {}, h('tbody', {}, ...body))));
+}
 function renderEvents() {
   const sec = $('#sec-events');
   const list = (evAll || !races.length ? cal : races);
@@ -1323,14 +1361,15 @@ function renderEvents() {
       const result = e.result || (e.status === 'dnf' ? 'DNF' : e.status === 'dns' ? 'DNS' : e.status === 'finished' ? 'finished' : '');
       const cells = [date, whenText(e), name, e.type, e.type === 'race' ? priBadge(e.priority) : '', e.sport ? (e.sport === 'multi' ? 'multisport' : sportName(e.sport)) : '',
         dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', e.target || '', result || (e.t <= AS_OF && e.type === 'race' && !e.act_n ? 'no session found' : ''),
-        e.act_hours ? hmm(e.act_hours) : '–', e.act_tss != null ? fmtN(e.act_tss) : '–',
+        sessCell(e), e.act_tss != null ? fmtN(e.act_tss) : '–',
         f ? `${fmtN(f.ctl)} / ${f.tsb != null ? (f.tsb > 0 ? '+' : '') + fmtN(f.tsb) : '–'}${f.plan ? ' (plan)' : ''}` : '–'];
       return h('tr', { className: cls }, ...cells.map((c, i) => c instanceof Node ? h('td', { className: num.includes(i) ? 'n' : i === 1 ? 'when' : '' }, c)
         : h('td', { className: num.includes(i) ? 'n' : i === 1 ? 'when' : '', textContent: c })));
     };
     const divider = (txt) => h('tr', { className: 'div' }, h('td', { colSpan: cols.length, textContent: txt }));
-    const body = h('tbody', {}, ...(up.length ? [divider('Upcoming'), ...up.map((e) => row(e, ''))] : []),
-      divider(`Today · ${fmtD(AS_OF)}`), ...past.map((e) => row(e, 'past')));
+    const rows = (es, cls) => es.flatMap((e) => evOpen.has(e.id) && (e.sessions || []).length > 1 ? [row(e, cls), sessRows(e, cols.length)] : [row(e, cls)]);
+    const body = h('tbody', {}, ...(up.length ? [divider('Upcoming'), ...rows(up, '')] : []),
+      divider(`Today · ${fmtD(AS_OF)}`), ...rows(past, 'past'));
     if (!past.length) body.append(h('tr', {}, h('td', { colSpan: cols.length, className: 'muted', textContent: 'Nothing in the past yet.' })));
     $('#events').replaceChildren(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { textContent: c, className: num.includes(i) ? 'n' : '' })))), body)));
   }

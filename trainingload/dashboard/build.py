@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.12.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.13.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -99,20 +99,41 @@ def read_plan(plan_dir, as_of, goal_ctl):
 
 
 def read_events(run_dir, cfg):
-    """The run's events (events.csv, Analysis 3.10+), numbers parsed. Older runs: config_used.json's events and
+    """The run's events (events.csv, Analysis 3.10+), numbers parsed, each with its sessions: joined from
+    event_activities.csv (event id -> uid) and activities.csv (uid -> the session), Analysis 3.11+. A 3.10 run has
+    each event's uids in act_uids, so its sessions carry only their links. Older runs: config_used.json's events and
     markers, without what the data says about them."""
     path = os.path.join(run_dir, 'events.csv')
     if not os.path.exists(path):
         return events_mod.merged([], events_mod.from_config(cfg))
+    pairs = files.read_csv(os.path.join(run_dir, 'event_activities.csv')) \
+        if os.path.exists(os.path.join(run_dir, 'event_activities.csv')) else None
+    acts = {}
+    if pairs:
+        want = {p['uid'] for p in pairs}
+        acts = {r['uid']: r for r in files.read_csv(os.path.join(run_dir, 'activities.csv')) if r['uid'] in want}
     out = []
     for r in files.read_csv(path):
         e = dict(r)
         for k in ('distance_km', 'elevation_m', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before', 'act_n',
                   'act_hours', 'act_km', 'act_elev_m', 'act_tss'):
             e[k] = num(e.get(k))
-        e['act_uids'] = (e.get('act_uids') or '').split()
+        if pairs is None:   # Analysis 3.10: the event's uids (and merged duplicates') in one column
+            e['id'] = e.get('id') or events_mod.derived_id(e['start'], e['name'])
+            e['sessions'] = [dict(uid=u, links=activity_links(u)) for u in (e.pop('act_uids', '') or '').split()]
+        else:
+            e['sessions'] = [session(acts.get(p['uid']), p) for p in pairs if p['event_id'] == e['id']]
         out.append(e)
     return out
+
+
+def session(a, pair):
+    """One of an event's sessions for the page: the activities.csv row (if the run has it) and how it was matched."""
+    if not a:
+        return dict(uid=pair['uid'], matched_by=pair['matched_by'], links=activity_links(pair['uid']))
+    return dict(uid=a['uid'], matched_by=pair['matched_by'], start=a['start'], name=a['name'], sport=a['sport'],
+                hours=num(a['hours']), km=num(a['km']), elev_m=num(a['elev_m']), tss=num(a['tss']),
+                ids=a['source_ids'].split(), links=activity_links(a['source_ids']))
 
 
 def capabilities(m, s):

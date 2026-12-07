@@ -20,3 +20,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0012](0012-backup-and-pruning.md) | One verified backup of what can't be regenerated; pruning keeps the record | Accepted |
 | [0013](0013-sport-specific-scoring.md) | Each sport is scored with its own thresholds | Accepted |
 | [0014](0014-events-csv.md) | Races and other events live in events.csv; the analysis matches past races to their sessions | Accepted |
+| [0015](0015-event-keys-and-links.md) | Events have permanent ids; event_activities.csv links them to activities | Accepted |

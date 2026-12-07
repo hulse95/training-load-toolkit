@@ -116,6 +116,9 @@ class Prune(unittest.TestCase):
             files.write_json(os.path.join(t.paths.plans, 'p', 'plan.json'), {'analysis_run': '2026_01_05 analysis'})
             with open(os.path.join(t.paths.runs, '2026_01_12 analysis', 'my notes.md'), 'w') as f:
                 f.write('why this week went badly')
+            for name, *_ in specs:   # every run writes events.csv (Analysis 3.10+): the toolkit's file, not the user's
+                with open(os.path.join(t.paths.runs, name, 'events.csv'), 'w') as f:
+                    f.write('name,start\n')
             keep, drop = runs.prune_plan(t.paths, keep_last=3)
             kept = dict(keep)
             self.assertEqual([k for k, w in keep if w == 'one of the newest'],

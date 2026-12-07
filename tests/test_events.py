@@ -1,13 +1,16 @@
-"""events.csv (platform/events.py), matching races to sessions (analysis/compute.py), tl events and its health notes."""
+"""events.csv and event_activities.csv (platform/events.py), matching races to sessions (analysis/compute.py), the
+run's event tables, tl events and its health notes."""
 import contextlib, io, json, os, unittest
 from datetime import date
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.analysis import compute
-from trainingload.cli import tl
-from trainingload.platform import config, events
-from trainingload.platform.errors import ConfigError
+from trainingload.cli import analyse, tl
+from trainingload.dashboard import build as dashboard
+from trainingload.ingestion import service
+from trainingload.platform import config, events, files
+from trainingload.platform.errors import ConfigError, DataError
 from trainingload.sources import garmin, strava_api
 from trainingload.store import master
 
@@ -110,7 +113,7 @@ class ConfigIntegration(unittest.TestCase):
         with TempRoot() as r:
             self.assertEqual(events.import_legacy(r.paths, config.load_config(r.paths)), [])
             with open(r.paths.events_file, encoding='utf-8-sig') as f:
-                self.assertEqual(f.read().strip(), HEAD.strip())
+                self.assertEqual(f.read().strip(), 'id,' + HEAD.strip())
 
 
 def ev(**kw):
@@ -118,10 +121,14 @@ def ev(**kw):
 
 
 class RaceMatching(unittest.TestCase):
-    def analyse(self, acts, cal, as_of=date(2026, 3, 31)):
+    def analyse(self, acts, cal, as_of=date(2026, 3, 31), links=()):
         m, _ = master.merge(master.Master(), bundle(acts), 'e1', '2026-03-01T08:00:00Z')
-        cfg = config.with_calendar({**config.DEFAULTS, **CFG}, cal)
+        cfg = config.with_calendar({**config.DEFAULTS, **CFG}, cal, links)
         return compute.analyse(m, cfg, as_of)
+
+    def sessions(self, res, name):
+        eid = next(e['id'] for e in res.events if e['name'] == name)
+        return [(u, how) for i, u, how in res.event_links if i == eid]
 
     def test_the_longest_session_and_its_split_parts_count_but_not_a_warm_up(self):
         acts = [activity('garmin:1', '2026-03-14 06:00:00', sport='trail_run', hours=14, avg_hr=140, distance_m=100000),
@@ -132,7 +139,7 @@ class RaceMatching(unittest.TestCase):
         res = self.analyse(acts, [ev(name='Ultra', start='2026-03-14', end='2026-03-15')])
         e = res.events[0]
         self.assertEqual((e['act_n'], e['act_hours'], e['act_km']), (2, 20.0, 140.0))
-        self.assertEqual(e['act_uids'], 'garmin:1 garmin:2')
+        self.assertEqual(self.sessions(res, 'Ultra'), [('garmin:1', 'longest'), ('garmin:2', 'part')])
         self.assertGreater(e['act_tss'], 500)
         self.assertIsNotNone(e['ctl_before'])
 
@@ -141,7 +148,7 @@ class RaceMatching(unittest.TestCase):
                 activity('garmin:2', '2026-03-14 16:00:00', sport='run', hours=1.5, avg_hr=130),
                 activity('garmin:3', '2026-03-21 09:00:00', sport='ride', hours=3, avg_hr=150, race=True, name='Gran fondo')]
         res = self.analyse(acts, [ev(name='Parkrun PB', start='2026-03-14', sport='run', priority='C')])
-        self.assertEqual(res.events[0]['act_uids'], 'garmin:1')
+        self.assertEqual(self.sessions(res, 'Parkrun PB'), [('garmin:1', 'race_tag')])
         self.assertEqual([(s['date'], s['name']) for s in res.race_suggestions], [('2026-03-21', 'Gran fondo')])
         self.assertEqual(res.metrics['races']['suggestions'][0]['uid'], 'garmin:3')
 
@@ -157,7 +164,8 @@ class RaceMatching(unittest.TestCase):
                                   ev(name='Soon', start='2026-04-10', priority='B')])
         by = {e['name']: e for e in res.events}
         self.assertEqual(by['Tri']['act_n'], 3)
-        self.assertEqual(by['Bike only']['act_uids'], 'garmin:2')
+        self.assertEqual(self.sessions(res, 'Bike only'), [('garmin:2', 'longest')])
+        self.assertEqual({how for _, how in self.sessions(res, 'Tri')}, {'multi'})
         self.assertEqual(by['Sick']['act_n'], 0)
         self.assertNotIn('act_n', by['Next'])
         self.assertEqual(by['Next']['days_to_go'], 31)
@@ -169,6 +177,88 @@ class RaceMatching(unittest.TestCase):
                            [ev(name='Missed', start='2026-03-10', sport='run')])
         self.assertEqual(res.events[0]['act_n'], 0)
         self.assertIsNone(res.events[0]['act_tss'])
+
+    def test_links_decide_an_events_sessions(self):
+        # the whole-leg recording and a segment of it: linking the leg makes it the race, the segment isn't counted
+        acts = [activity('garmin:1', '2026-03-14 07:00:00', sport='ride', hours=29, avg_hr=120, distance_m=554000),
+                activity('garmin:2', '2026-03-14 16:00:00', sport='ride', hours=5, avg_hr=125, race=True),
+                activity('garmin:3', '2026-03-16 07:00:00', sport='ride', hours=1, avg_hr=140, race=True),
+                activity('garmin:4', '2026-03-01 07:00:00', sport='ride', hours=1, avg_hr=140)]
+        race = ev(name='Unknown', start='2026-03-14', end='2026-03-15', sport='bike')
+        auto = self.analyse(acts, [race])
+        self.assertEqual(self.sessions(auto, 'Unknown'), [('garmin:2', 'race_tag')])   # the source's tag wins on its own
+        test = ev(name='Ramp test', start='2026-03-16', type='test')
+        links = [dict(event_id=race['id'], uid='garmin:1'), dict(event_id=test['id'], uid='garmin:3'),
+                 dict(event_id=race['id'], uid='garmin:99')]
+        res = self.analyse(acts, [race, test], links=links)
+        self.assertEqual(self.sessions(res, 'Unknown'), [('garmin:1', 'linked')])
+        self.assertEqual(res.events[0]['act_hours'], 29.0)
+        self.assertEqual(self.sessions(res, 'Ramp test'), [('garmin:3', 'linked')])   # any event type can have sessions
+        self.assertEqual(res.race_suggestions, [])   # garmin:3 is linked, so it isn't suggested
+        self.assertEqual(len(res.link_problems), 1)
+        self.assertIn('garmin:99', res.metrics['races']['link_problems'][0])
+
+    def test_a_link_to_a_merged_duplicate_finds_the_session(self):
+        a = activity('garmin:1', '2026-03-14 07:00:00', sport='run', hours=3, avg_hr=150)
+        a['merged_from'] = ['strava:7']
+        race = ev(name='Marathon', start='2026-03-14', sport='run')
+        res = self.analyse([a], [race], links=[dict(event_id=race['id'], uid='strava:7')])
+        self.assertEqual(self.sessions(res, 'Marathon'), [('garmin:1', 'linked')])   # keyed by the master's uid
+
+
+class Ids(unittest.TestCase):
+    def test_a_row_without_an_id_gets_a_stable_one_written_once_and_kept_through_a_rename(self):
+        with TempRoot() as r:
+            write(r, HEAD + 'Mountain 100,2026-08-28,,race,A,run,,,,,,\n')
+            first = events.read(r.paths)[0][0]['id']
+            self.assertEqual(first, events.read(r.paths)[0][0]['id'])
+            self.assertTrue(first.startswith('ev-'))
+            self.assertEqual(events.assign_ids(r.paths), 1)
+            self.assertEqual(events.assign_ids(r.paths), 0)
+            text = read(r.paths.events_file)
+            self.assertIn(first + ',Mountain 100', text)
+            write(r, text.replace('Mountain 100', 'Mountain 100 miler').replace('2026-08-28', '2026-08-29'))
+            self.assertEqual(events.read(r.paths)[0][0]['id'], first)
+
+    def test_chosen_ids_must_be_unique_and_plain_and_same_named_rows_get_distinct_ones(self):
+        with TempRoot() as r:
+            write(r, 'id,name,start,type\ntcr,TCR,2026-07-26,race\nTCR,Other,2026-08-01,race\nbad id!,X,2026-01-01,race\n')
+            _, problems = events.read(r.paths)
+            self.assertTrue(any("'TCR' is used twice" in x for x in problems))
+            self.assertTrue(any('id: letters, digits' in x for x in problems))
+            write(r, 'name,start,type\nParkrun,2026-03-14,race\nParkrun,2026-03-14,race\n')
+            ids = [e['id'] for e in events.read(r.paths)[0]]
+            self.assertEqual(len(set(ids)), 2)
+            self.assertTrue(ids[1].endswith('-2'))
+
+    def test_legacy_config_entries_keep_their_id_when_imported(self):
+        cfg = {**CONFIG, 'markers': [{'name': 'Spring race', 'date': '2026-03-01'}]}
+        with TempRoot(cfg) as r:
+            before = events.from_config(config.load_config(r.paths))[0]['id']
+            events.import_legacy(r.paths, config.load_config(r.paths))
+            self.assertEqual(events.read(r.paths)[0][0]['id'], before)
+
+
+class Links(unittest.TestCase):
+    def test_reading_checks_each_row_and_drops_repeats_and_links_to_unknown_events(self):
+        with TempRoot() as r:
+            write(r, 'id,name,start,type\ntcr,TCR,2026-07-26,race\n')
+            with open(r.paths.event_links_file, 'w') as f:
+                f.write('event_id,uid,note\ntcr,garmin:1,\nTCR,garmin:1,again\ntcr,not a uid,\nnope,garmin:2,\n')
+            cfg = config.load(r.paths)
+            self.assertEqual(cfg['event_links'], [dict(event_id='tcr', uid='garmin:1', note='')])
+            text = '\n'.join(cfg['event_link_problems'])
+            self.assertIn("uid 'not a uid'", text)
+            self.assertIn("linked to 'nope'", text)
+
+    def test_link_and_unlink_keep_one_row_per_pair(self):
+        with TempRoot() as r:
+            self.assertEqual(events.link(r.paths, 'tcr', ['garmin:1', 'garmin:2', 'garmin:1']), ['garmin:1', 'garmin:2'])
+            self.assertEqual(events.link(r.paths, 'tcr', ['garmin:2', 'garmin:3']), ['garmin:3'])
+            self.assertEqual(events.unlink(r.paths, 'TCR', ['garmin:2']), ['garmin:2'])
+            self.assertEqual([ln['uid'] for ln in events.read_links(r.paths)[0]], ['garmin:1', 'garmin:3'])
+            self.assertEqual(events.unlink(r.paths, 'tcr'), ['garmin:1', 'garmin:3'])
+            self.assertEqual(events.read_links(r.paths), ([], []))
 
 
 class SourceRaceTags(unittest.TestCase):
@@ -208,6 +298,38 @@ class Command(unittest.TestCase):
             out, _ = self.run_tl(r, ['status', '--json'])
             warn = [h for h in json.loads(out)['health'] if h['about'] == 'events' and h['level'] == 'warn']
             self.assertEqual(len(warn), 1)
+
+    def test_link_and_unlink_commands_and_the_runs_tables(self):
+        with TempRoot(CFG) as r:
+            service.ingest(r.paths, r.write('a.json', bundle([
+                activity('garmin:1', '2026-03-14 07:00:00', sport='ride', hours=6, avg_hr=140, race=True),
+                activity('garmin:2', '2026-03-14 15:00:00', sport='ride', hours=2, avg_hr=135),
+                activity('garmin:3', '2026-03-01 07:00:00', sport='ride', hours=1, avg_hr=140)])))
+            write(r, HEAD + 'Sportive,2026-03-14,,race,B,bike,,,,,,\n')
+            _, said = self.run_tl(r, ['events'])
+            self.assertIn('Gave every event', said)
+            eid = events.read(r.paths)[0][0]['id']
+            self.assertIn(eid, said)
+            with self.assertRaisesRegex(DataError, 'Not in your data: garmin:9'):
+                self.run_tl(r, ['events', 'link', eid, 'garmin:9'])
+            with self.assertRaisesRegex(DataError, 'No event has the id'):
+                self.run_tl(r, ['events', 'link', 'nope', 'garmin:1'])
+            _, said = self.run_tl(r, ['events', 'link', eid, 'garmin:1', 'garmin:2'])
+            self.assertIn('Linked 2 activities to Sportive', said)
+            out, _ = analyse.run_analysis(r.paths, date(2026, 3, 31))
+            pairs = files.read_csv(os.path.join(out, 'event_activities.csv'))
+            self.assertEqual([(p['event_id'], p['uid'], p['matched_by']) for p in pairs],
+                             [(eid, 'garmin:1', 'linked'), (eid, 'garmin:2', 'linked')])
+            acts = {a['uid']: a for a in files.read_csv(os.path.join(out, 'activities.csv'))}
+            self.assertEqual((len(acts), acts['garmin:1']['race']), (3, 'true'))
+            page = dashboard.read_events(out, {})
+            self.assertEqual([s['uid'] for s in page[0]['sessions']], ['garmin:1', 'garmin:2'])
+            self.assertTrue(page[0]['sessions'][0]['links'][0]['url'].startswith('https://connect.garmin.com/'))
+            _, said = self.run_tl(r, ['events', 'unlink', eid])
+            self.assertIn('matches its sessions itself again', said)
+            out, _ = analyse.run_analysis(r.paths, date(2026, 3, 31))
+            pairs = files.read_csv(os.path.join(out, 'event_activities.csv'))
+            self.assertEqual([(p['uid'], p['matched_by']) for p in pairs], [('garmin:1', 'race_tag')])
 
 
 if __name__ == '__main__':

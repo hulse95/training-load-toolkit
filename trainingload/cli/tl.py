@@ -43,7 +43,7 @@ from trainingload.dashboard.readiness import assess
 from trainingload.ingestion import service
 from trainingload.platform import config, events, files, paths as paths_mod
 from trainingload.platform.errors import DataError, ToolkitError
-from trainingload.store import connector_state, extracts
+from trainingload.store import connector_state, extracts, master
 
 STALE_DAYS = 3   # status suggests a refresh after this many days without new data
 
@@ -241,8 +241,44 @@ def cmd_open(p, a, host):
     finish_with_dashboard(p, run, host, True)
 
 
+def cmd_event_links(p, a, host):
+    """tl events link|unlink <event id> [uid ...]: set which activities an event was (event_activities.csv)."""
+    if not a.args:
+        raise DataError(f'Which event? tl events {a.action} <event id> {"<uid> ..." if a.action == "link" else "[uid ...]"} '
+                        '(tl events lists the ids; an activity id looks like garmin:123)')
+    evs, problems = events.read(p)
+    if problems:
+        raise DataError(f'events.csv has {len(problems)} problem(s); fix them first (tl events lists them).')
+    events.assign_ids(p)
+    ev = next((e for e in events.read(p)[0] if e['id'].lower() == a.args[0].lower()), None)
+    if not ev:
+        raise DataError(f'No event has the id {a.args[0]!r}: tl events lists them.')
+    uids = a.args[1:]
+    if a.action == 'unlink':
+        gone = events.unlink(p, ev['id'], uids or None)
+        host.say(f"Unlinked {len(gone)} activit{'y' if len(gone) == 1 else 'ies'} from {ev['name']}"
+                 + ('' if gone else ' (none were linked)') + '.'
+                 + (' With no links left, the analysis matches its sessions itself again.' if gone and not uids else ''))
+        return
+    if not uids:
+        raise DataError('Which activities? tl events link <event id> <uid> ... (an activity id looks like garmin:123)')
+    known = set()
+    for act in master.load(p).activities.values():
+        known.update([act['uid']] + list(act.get('merged_from', [])))
+    missing = [u for u in uids if u not in known]
+    if missing:
+        raise DataError(f"Not in your data: {', '.join(missing)}. Activity ids look like garmin:123 (the Garmin "
+                        'activity number); tl data deleted lists forgotten ones.')
+    new = events.link(p, ev['id'], uids, note=a.note or '')
+    host.say(f"Linked {len(new)} activit{'y' if len(new) == 1 else 'ies'} to {ev['name']} ({ev['id']})"
+             + (f'; {len(uids) - len(new)} already were' if len(new) < len(uids) else '')
+             + '. Its sessions are now exactly the linked ones; run tl analyse to see it.')
+
+
 def cmd_events(p, a, host):
     cfg = config.load_config(p)
+    if a.action in ('link', 'unlink'):
+        return cmd_event_links(p, a, host)
     if a.action == 'import':
         existed = os.path.exists(events.file_path(p))
         added = events.import_legacy(p, cfg)
@@ -259,7 +295,10 @@ def cmd_events(p, a, host):
             host.say(f"Nothing to copy: config.json has no events or markers that {where} lacks."
                      + ('' if existed else f' Created {where} with the column headers.'))
         return
+    if events.assign_ids(p):
+        host.say(f'Gave every event in {events.file_path(p)} an id (its key in links and runs; keep it when you edit).')
     evs, problems = events.read(p)
+    links, link_problems = events.load_links(p, evs) if not problems else ([], [])
     legacy = events.not_imported(p, cfg)
     up = [e for e in events.merged(evs, legacy) if e['start'] > str(date.today())]
     try:
@@ -268,16 +307,25 @@ def cmd_events(p, a, host):
         m = {}
     sugg = (m.get('races') or {}).get('suggestions') or []
     if a.json:
+        clean = lambda es: [{k: v for k, v in e.items() if not k.startswith('_')} for e in es]
         emit_json(dict(file=events.file_path(p), exists=os.path.exists(events.file_path(p)), problems=problems,
-                       events=evs, from_config=legacy, upcoming=up, race_suggestions=sugg))
+                       events=clean(evs), from_config=clean(legacy), upcoming=clean(up), links=links,
+                       link_problems=link_problems + ((m.get('races') or {}).get('link_problems') or []),
+                       race_suggestions=sugg))
         return
     if not os.path.exists(events.file_path(p)):
         host.say(f"No events.csv yet. Create {events.file_path(p)} (copy scripts/events.example.csv) or run "
                  '`tl events import` to start it from config.json.')
+    n_links = {}
+    for ln in links:
+        n_links[ln['event_id']] = n_links.get(ln['event_id'], 0) + 1
     for e in events.merged(evs, legacy):
         pri = f" {e['priority']}" if e['priority'] else ''
-        host.say(f"  {e['start']}{' – ' + e['end'] if e['end'] != e['start'] else '':<13} {e['type'] + pri:<9} {e['name']}"
-                 + (' (config.json)' if e.get('legacy') else ''))
+        host.say(f"  {e['id']:<12} {e['start']}{' – ' + e['end'] if e['end'] != e['start'] else '':<13} {e['type'] + pri:<9} "
+                 f"{e['name']}" + (' (config.json)' if e.get('legacy') else '')
+                 + (f" [{n_links[e['id']]} linked]" if e['id'] in n_links else ''))
+    for x in link_problems:
+        host.say('  ' + x)
     if problems:
         host.say(f'events.csv has {len(problems)} problem(s):')
         for x in problems:
@@ -342,6 +390,11 @@ def health(p, src, latest, cfg=None):
     if ev_problems:
         add('warn', 'events', f'events.csv has {len(ev_problems)} problem(s), e.g. {ev_problems[0]}; the analysis '
             "won't run until they're fixed", 'fix events.csv (tl events lists every problem)')
+    else:
+        _, lp = events.load_links(p, events.read(p)[0])
+        if lp:
+            add('warn', 'events', f'event_activities.csv: {len(lp)} link(s) left out, e.g. {lp[0]}',
+                'fix or remove those rows (tl events unlink <event id> <uid>)')
     legacy = events.not_imported(p, cfg) if cfg else []
     if legacy:
         add('info', 'events', f"config.json still holds {len(legacy)} event(s) or marker(s) that events.csv doesn't have",
@@ -393,6 +446,10 @@ def health(p, src, latest, cfg=None):
                 add('info', 'analysis', f'{b} of {n} sessions scored with {label} use a back-filled value (none known '
                     'for their date)', 'add dated test results to config.json -> thresholds.history')
         sugg = (m.get('races') or {}).get('suggestions') or []
+        unused = [x for x in (m.get('races') or {}).get('link_problems') or [] if 'analysed activities' in x]
+        if unused:
+            add('warn', 'events', f'{len(unused)} linked activit{"y" if len(unused) == 1 else "ies"} left out of the last '
+                f'analysis, e.g. {unused[0]}', 'tl events unlink <event id> <uid>, or tl data unforget <uid>')
         if sugg:
             add('info', 'events', f"{len(sugg)} session(s) tagged as a race at the source aren't in events.csv "
                 f"(latest {sugg[-1]['date']} {sugg[-1]['name']})".rstrip(), 'tl events lists them; add a row to events.csv for each race')
@@ -517,7 +574,10 @@ def parser():
     an.set_defaults(f=cmd_analyse)
 
     ev = sp.add_parser('events', parents=[as_json], help='list and check events.csv; import old config events')
-    ev.add_argument('action', nargs='?', choices=['list', 'import'], default='list')
+    ev.add_argument('action', nargs='?', choices=['list', 'import', 'link', 'unlink'], default='list',
+                    help='link <event id> <uid>...: those activities are the event; unlink <event id> [uid...]')
+    ev.add_argument('args', nargs='*', help='for link/unlink: the event id, then activity ids (garmin:123)')
+    ev.add_argument('--note', help='for link: a note kept with the links')
     ev.set_defaults(f=cmd_events)
 
     pn = sp.add_parser('plan', parents=[no_open], help='build a training plan folder')

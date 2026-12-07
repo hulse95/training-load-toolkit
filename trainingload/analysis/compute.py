@@ -61,6 +61,8 @@ class Result:
     metrics: dict         # metrics.json
     events: list = field(default_factory=list)              # events.csv rows plus what the data says about each
     race_suggestions: list = field(default_factory=list)    # sessions a source tags as a race that no race event covers
+    event_links: list = field(default_factory=list)         # [(event id, uid, matched_by)]: each event's sessions
+    link_problems: list = field(default_factory=list)       # event_activities.csv rows that couldn't be used
 
     @property
     def by_date(self):
@@ -123,7 +125,9 @@ def analyse(master, cfg, as_of):
     ef_recent = {g: [(str(x), round(v, 2)) for x, v in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
     cal = cfg['calendar'] if 'calendar' in cfg else events_mod.merged([], events_mod.from_config(cfg))
-    res.events, res.race_suggestions = event_results(cal, rows, P, as_of)
+    res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
+        cal, rows, P, as_of, cfg.get('event_links') or [])
+    res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
     res.metrics = headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb)
     return res
 
@@ -133,10 +137,14 @@ RACE_MIN_SHARE = 0.2      # a race's sessions: those at least this share of the 
 MULTI_MIN_HOURS = 1 / 6   # a multisport race keeps every leg of 10 minutes or more
 
 
-def race_sessions(e, rows):
-    """The sessions that were this race: on its dates, in its sport. Sessions a source tags as a race win; else the
-    longest session and any at least RACE_MIN_SHARE of it (a 100-mile run split in two by a flat watch counts
-    whole, a warm-up jog doesn't). No sport given: the longest session's sport. multi: every sport. DNS: none."""
+MATCHED_BY = ('linked', 'race_tag', 'longest', 'part', 'multi')   # how a session came to be an event's
+
+
+def race_matches(e, rows):
+    """[(session, matched_by)]: the sessions that were this race, on its dates and in its sport. Sessions a source
+    tags as a race win (race_tag); else the longest session and any at least RACE_MIN_SHARE of it (part: a 100-mile
+    run split in two by a flat watch counts whole, a warm-up jog doesn't). No sport given: the longest session's
+    sport. multi: every leg of MULTI_MIN_HOURS or more. DNS: none."""
     if e['status'] == 'dns':
         return []   # did not start: that day's sessions were something else
     lo, hi = d(e['start']), d(e['end'])
@@ -145,20 +153,40 @@ def race_sessions(e, rows):
         cand = [r for r in cand if r['group'] == e['sport']]
     tagged = [r for r in cand if r['a'].get('race')]
     if tagged:
-        return tagged
+        return [(r, 'race_tag') for r in tagged]
     if not cand:
         return []
     if e['sport'] == 'multi':
-        return [r for r in cand if r['hours'] >= MULTI_MIN_HOURS]
+        return [(r, 'multi') for r in cand if r['hours'] >= MULTI_MIN_HOURS]
     top = max(cand, key=lambda r: r['hours'])
-    return [r for r in cand if r['group'] == top['group'] and r['hours'] >= RACE_MIN_SHARE * top['hours']]
+    return [(r, 'longest' if r is top else 'part') for r in cand
+            if r['group'] == top['group'] and r['hours'] >= RACE_MIN_SHARE * top['hours']]
 
 
-def event_results(cal, rows, P, as_of):
+def race_sessions(e, rows):
+    return [r for r, _ in race_matches(e, rows)]
+
+
+def by_uid(rows):
+    """uid -> session, for every id a session answers to (its own and those of the duplicates merged into it)."""
+    out = {}
+    for r in rows:
+        for u in [r['a']['uid']] + list(r['a'].get('merged_from', [])):
+            out[u] = r
+    return out
+
+
+def event_results(cal, rows, P, as_of, links=()):
     """Each event with days_to_go and, once it has started, the form going in (CTL and ATL the day before, TSB on
-    the day). Past races also get the sessions that were the race and their totals. Returns (events, suggestions):
-    suggestions are sessions a source tags as a race that no race event covers."""
-    out = []
+    the day). An event with links (event_activities.csv) has those sessions; a past race without, the ones
+    race_matches finds. Either way the event gets their totals. Returns (events, suggestions, event_links, problems):
+    suggestions are sessions a source tags as a race that no race event covers or links; event_links is
+    [(event id, uid, matched_by)], uid being the session's key in the master; problems are links to a uid no
+    analysed session has."""
+    out, pairs, problems = [], [], []
+    idx, linked = by_uid(rows), defaultdict(list)
+    for ln in links:
+        linked[ln['event_id']].append(ln['uid'])
     for e in cal:
         lo = d(e['start'])
         r = dict(e, days_to_go=(lo - as_of).days)
@@ -166,19 +194,35 @@ def event_results(cal, rows, P, as_of):
         if lo <= as_of:
             r.update(ctl_before=round(before['ctl'], 1) if before else None, atl_before=round(before['atl'], 1) if before else None,
                      tsb_before=round(on['tsb'], 1) if on else None)
-        if e['type'] == 'race' and lo <= as_of:
-            ss = race_sessions(e, rows)
+        ss = None
+        if linked.get(e['id']):
+            ss, seen = [], set()
+            for u in linked[e['id']]:
+                s = idx.get(u)
+                if s is None:
+                    problems.append(f"event_activities.csv: {u} (linked to {e['name']}) isn't among the analysed "
+                                    'activities: forgotten, not ingested yet, or after the as-of date')
+                elif id(s) not in seen:
+                    seen.add(id(s))
+                    ss.append((s, 'linked'))
+        elif e['type'] == 'race' and lo <= as_of:
+            ss = race_matches(e, rows)
+        if ss is not None:
+            ss = sorted(ss, key=lambda x: x[0]['a']['start_local'])
+            pairs += [(e['id'], s['a']['uid'], how) for s, how in ss]
+            ss = [s for s, _ in ss]
             r.update(act_n=len(ss), act_hours=round(sum(s['hours'] for s in ss), 2) if ss else None,
                      act_km=round(sum(s['km'] for s in ss), 1) if ss else None,
                      act_elev_m=round(sum(s['a'].get('elev_gain_m') or 0 for s in ss)) if ss else None,
-                     act_tss=round(sum(s['tss'] for s in ss)) if ss else None,
-                     act_uids=' '.join(u for s in ss for u in [s['a']['uid']] + sorted(s['a'].get('merged_from', []))))
+                     act_tss=round(sum(s['tss'] for s in ss)) if ss else None)
         out.append(r)
     races = [(d(e['start']), d(e['end'])) for e in cal if e['type'] == 'race']
+    used = {u for _, u, _ in pairs}
     sugg = [dict(date=str(r['date']), name=r['a'].get('name') or '', sport=r['group'], hours=round(r['hours'], 2),
                  km=round(r['km'], 1), tss=round(r['tss']), uid=r['a']['uid'])
-            for r in rows if r['a'].get('race') and not any(lo <= r['date'] <= hi for lo, hi in races)]
-    return out, sorted(sugg, key=lambda s: s['date'])
+            for r in rows if r['a'].get('race') and r['a']['uid'] not in used
+            and not any(lo <= r['date'] <= hi for lo, hi in races)]
+    return out, sorted(sugg, key=lambda s: s['date']), pairs, problems
 
 
 def next_race(events, priority=None):
@@ -336,7 +380,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         races=dict(next=next_race(res.events), next_a=next_race(res.events, 'A'),
                    past=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] <= 0),
                    upcoming=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] > 0),
-                   suggestions=res.race_suggestions),
+                   suggestions=res.race_suggestions, link_problems=res.link_problems),
         # a baseline window outside the data (e.g. a new source with short history) gives empty values, not a crash
         baseline=dict(name=bw['name'], avg_ctl=round(statistics.mean(p['ctl'] for p in bdays), 1) if bdays else None,
                       ctl_at_end=round(P[bhi]['ctl'], 1) if bhi in P else None,

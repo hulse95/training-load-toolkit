@@ -16,7 +16,8 @@ stderr.
 | "refresh my data" / "run a new analysis" | The Garmin refresh below. |
 | Something from an MCP connector (e.g. Strava) | Fetch it, save it into `01_Raw fitness files/inbox/` in a format an adapter reads (SCHEMA.md → Getting data from an MCP connector), then `tl refresh --source inbox --no-open --json`. |
 | A file they have (export zip, FIT/TCX/GPX) | `tl ingest <file> --analyse --no-open`. |
-| "add a race" / an illness, injury, camp or test | Add a row to `events.csv` in the project folder (README → Races and events; `name,start,type` are required, dates `YYYY-MM-DD`), then `tl events --json` to check it and `tl analyse --no-open`. Ask before changing or removing rows they wrote. |
+| "add a race" / an illness, injury, camp or test | Add a row to `events.csv` in the project folder (README → Races and events; `name,start,type` are required, dates `YYYY-MM-DD`), then `tl events --json` to check it and `tl analyse --no-open`. Leave `id` blank (it's filled in) and never change an existing one: it's the key `event_activities.csv` and runs use. Ask before changing or removing rows they wrote. |
+| "that race picked the wrong activities" | `tl events --json` for the event id, find the activity uids (`garmin:<activity number>`), show the user, then `tl events link <id> <uid>...` (or `unlink <id>` to go back to automatic) and `tl analyse --no-open`. Prefer this to `tl data forget`, which hides an activity from everything. |
 
 ### Garmin refresh
 

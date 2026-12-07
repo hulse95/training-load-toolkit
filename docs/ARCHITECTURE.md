@@ -16,7 +16,7 @@ Version 1.7 · adapted from the Ultra Router Architecture Principles (v1.7) for 
    the only dependency. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
    lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator.
-   Config validation lives in `platform/config.py`, events (`events.csv`) in `platform/events.py`, and the folder
+   Config validation lives in `platform/config.py`, events (`events.csv`, `event_activities.csv`) in `platform/events.py`, and the folder
    layout in `platform/paths.py`. Docs describe the
    code; if they disagree, the code wins and the docs get fixed.
 4. **Raw data is immutable; everything else is derived.** Extracts are never edited, and the master and every run

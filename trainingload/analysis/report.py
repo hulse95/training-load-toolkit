@@ -7,11 +7,11 @@ import glob, hashlib, os
 from datetime import datetime, timedelta
 
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS
-from trainingload.analysis.runs import COLUMNS, EVENT_COLUMNS, OTHER_GROUPS, RUN_FORMAT
+from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import files
 
-ANALYSIS_VERSION = '3.10'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.11'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('Per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
               '(bike, run, swim); NP x FTP (bike: ftp_w; run: run_ftp_w); pace vs threshold pace (flat runs: '
@@ -79,6 +79,20 @@ def write_data(res, out):
     blank = lambda v: '' if v is None else f'{v:g}' if isinstance(v, float) else v
     files.write_csv(os.path.join(out, 'events.csv'), EVENT_COLUMNS,
                     [[blank(e.get(c)) for c in EVENT_COLUMNS] for e in res.events])
+    files.write_csv(os.path.join(out, 'activities.csv'), ACTIVITY_COLUMNS,
+                    [activity_row(r) for r in sorted(res.rows, key=lambda r: r['a']['start_local'])])
+    files.write_csv(os.path.join(out, 'event_activities.csv'), EVENT_LINK_COLUMNS, res.event_links)
+
+
+def activity_row(r):
+    """One session for activities.csv (runs.ACTIVITY_COLUMNS)."""
+    a = r['a']
+    return [a['uid'], a['start_local'][:16], a.get('name') or '', r['type'], r['group'], round(r['hours'], 3),
+            round(a['moving_s'] / 3600, 3) if a.get('moving_s') else '', round(r['km'], 2), round(a.get('elev_gain_m') or 0),
+            round(r['tss'], 1), r['method'], r['np'] or '', a.get('avg_power_w') or '', r['hr'] or '',
+            round(r['if_'], 2) if r['if_'] else '', 'true' if a.get('race') else '',
+            '+'.join([a['source']] + sorted({u.split(':', 1)[0] for u in a.get('merged_from', [])})),
+            ' '.join([a['uid']] + sorted(a.get('merged_from', [])))]
 
 
 def scored_with(counts):
@@ -106,7 +120,7 @@ def races_summary(res):
     """## Races: upcoming ones, the last few, and sessions tagged as races that events.csv doesn't have."""
     races = [e for e in res.events if e['type'] == 'race']
     sugg = res.race_suggestions
-    if not races and not sugg:
+    if not races and not sugg and not res.link_problems:
         return []
     pri = lambda e: f" ({e['priority']})" if e['priority'] else ''
     up = sorted((e for e in races if e['days_to_go'] > 0), key=lambda e: e['start'])
@@ -124,6 +138,7 @@ def races_summary(res):
         lines.append(f"- Tagged as a race at the source but not in events.csv: "
                      + ', '.join(f"{s['date']} {s['name'] or s['sport']}" for s in sugg[-5:])
                      + (f" (and {len(sugg) - 5} more)" if len(sugg) > 5 else ''))
+    lines += [f'- Not used: {x}' for x in res.link_problems]
     return lines + ['']
 
 
