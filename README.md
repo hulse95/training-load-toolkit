@@ -37,7 +37,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 **Looking back.** Every run is kept as a dated folder recording exactly which data, config and code produced it. `python3 scripts/analyse.py --as-of 2026-06-30` reproduces how things looked on any past date. You can add your own commentary as a `.md` file in a run folder, for a training diary next to the numbers. On the fitness chart, drag across a period to zoom in, and use the navigator strip underneath to move through your whole history.
 
-**Let an agent do it.** With Claude Code, just ask: *"refresh my training data"* or *"should I train hard today?"*. [`CLAUDE.md`](CLAUDE.md) tells it how: it runs `tl` with `--no-open` (nothing pops up on your screen) and `--json` (results it can read exactly), runs the pull script in your signed-in Garmin tab, and reports back. An agent using an MCP connector (e.g. Strava) saves what it fetched into the inbox, and `tl refresh` does the rest.
+**Let an agent do it.** With Claude Code, just ask: *"refresh my training data"* or *"should I train hard today?"*. [`CLAUDE.md`](CLAUDE.md) tells it how: it runs `tl` with `--no-open` (nothing pops up on your screen) and `--json` (results it can read exactly), pulls Garmin (through the Personal API if you've connected a key, otherwise by running the pull script in your signed-in Garmin tab), and reports back. An agent using an MCP connector (e.g. Strava) saves what it fetched into the inbox, and `tl refresh` does the rest.
 
 ## Requirements
 
@@ -143,6 +143,19 @@ tl ingest my_bundle.json                     # a canonical bundle from anything 
 
 Sources can be mixed. A ride recorded by both Garmin and Strava is counted once, and you choose which source wins in `config.json → source_priority`. Power TSS, NP and the power curve are computed from the samples when a source doesn't provide them.
 
+### Garmin without the browser (Personal API key)
+
+Garmin lets you create a personal API key for your own data. Once, in your own terminal, run
+`python3 scripts/tl.py connect garmin`. It opens Garmin Connect's **Personal API Key** page
+(connect.garmin.com/app/settings/personalApiToken): choose *Create Key*, accept the terms and pick an expiry (30 days to
+a year). Garmin shows the key once; paste it at the prompt (it isn't shown as you type). It is checked with Garmin and
+kept in your keychain, never a file. From then on `tl refresh` and `tl pull garmin` fetch Garmin directly: no browser,
+console or clipboard. The activities are the same records as a browser pull's.
+
+`tl status` warns before the key expires; create a new one and run `tl connect garmin` again. `tl connect garmin
+--check` shows what Garmin offers the key (field names only), and `--disconnect` removes it (delete it on Garmin's page
+too). To use the browser pull anyway, set `"connectors": {"garmin": {"method": "browser"}}` in `config.json`.
+
 ### Strava, kept up to date
 
 Needs a Strava subscription: since June 2026 Strava only lets subscribers create the API app this uses, and
@@ -161,7 +174,7 @@ fetches new Strava activities with their power and heart-rate data. GPS maps and
    link to a zip (`export_<number>.zip`), usually within a few hours.
 2. Put the zip, or the folder it unzips to (Safari unzips downloads), into **`01_Raw fitness files/inbox/`**. Not
    `01_Raw fitness files/` itself: only the `inbox` folder is read.
-3. Run `tl refresh --source inbox` (just the inbox; a plain `tl refresh` also waits for a Garmin pull), or
+3. Run `tl refresh --source inbox` (just the inbox; without a Garmin API key, a plain `tl refresh` also waits for a browser pull), or
    `tl ingest ~/Downloads/export_<number>.zip` without moving it. Or ask Claude to do it.
 
 Reading every activity file takes a few minutes for a few thousand activities. What you get:
@@ -240,7 +253,7 @@ Check `git status` before committing. If a data file ever shows up, add it to `.
 
 - **Terminal output:** colour and the live progress line appear only in a terminal. Set `NO_COLOR=1` for plain text, or `NO_UNICODE=1` for ASCII marks and bars. `--json` prints only the JSON result on stdout.
 
-- **Unofficial API:** this uses Garmin Connect's web endpoints through your logged-in browser session, not an official API. Garmin can change them, and `RUNBOOK.md → API endpoints` lists what's used. Respect Garmin's terms of use, and only pull your own data.
+- **Garmin endpoints:** with a personal API key, pulls use Garmin's Personal API, which is for your own data only. Without one, the browser pull uses Garmin Connect's web endpoints through your logged-in session, not an official API, and Garmin can change them. `RUNBOOK.md → API endpoints` lists what's used. Respect Garmin's terms of use, and only pull your own data.
 - **Not medical advice:** the readiness verdict is training guidance based on your own thresholds. If you're returning from illness, injury or surgery, your clinician's guidance takes priority.
 
 ## License

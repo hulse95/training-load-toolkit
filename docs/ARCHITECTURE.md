@@ -42,8 +42,8 @@ trainingload/
 ├── dashboard/    readiness (pure) + build (run folder → offline HTML)            │ (use cases)
 ├── plan/         projection (pure) + build (plan folder → schedule + chart)     ─┘
 │
-├── connectors/   fetch raw data from a service into files (garmin, inbox; later APIs, MCP)        ports & adapters
-├── sources/      adapters: raw export → canonical bundle (garmin, strava, strava_export, whoop_export, file, fit)
+├── connectors/   fetch raw data from a service into files (garmin, strava, inbox; later MCP)       ports & adapters
+├── sources/      adapters: raw export → canonical bundle (garmin, garmin_api, strava, strava_export, whoop_export, file, fit)
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe)   pure core
@@ -140,8 +140,9 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the p
  ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
  │ tl pull garmin · tl refresh       ingestion.service.window(): since = latest activity held − 14 days,      │
  │                                   daily data − 7 days (--full: all history)                                │
- │   garmin (browser) ──▶ script run in the signed-in Garmin Connect tab ──▶ ~/Downloads/garmin_bundle_*.json │
- │                        (host.wait_for_file, up to 15 min)                                                  │
+ │   garmin (api)      ──▶ Garmin Personal API (tl connect garmin once; key in the keychain) ──▶ same bundle  │
+ │   garmin (browser) ──▶ without a key: script run in the signed-in Garmin Connect tab                       │
+ │                        ──▶ ~/Downloads/garmin_bundle_*.json (host.wait_for_file, up to 15 min)             │
  │   inbox  (folder)   ──▶ raw/inbox/: files, and unzipped Strava / WHOOP exports (other folders left alone)  │
  │   tl ingest <file>  ──▶ any file or export folder, directly                                                │
  │   strava (api)      ──▶ Strava API: activities + streams (tl connect strava once; tokens in the keychain)  │

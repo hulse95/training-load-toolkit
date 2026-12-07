@@ -19,6 +19,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+- **Added (connectors):** Garmin through the **Garmin Personal API** (ADR 0018). Create a personal API key in Garmin Connect (Settings → Personal API Key) and run `tl connect garmin` once in your own terminal: the key is checked with Garmin and kept in your keychain (access tokens are never stored). `tl refresh` and `tl pull garmin` then fetch activities, HRV, resting HR, sleep and thresholds without a browser. Without a key, the browser pull works as before. `tl connect garmin --check` lists which API paths answer, with field names only; `--disconnect` removes the key. `tl status` warns 10 days before the key expires. A personal key isn't offered FTP or the running threshold pace: earlier snapshots and `config.json → thresholds` still apply. Sleep respiration arrives rounded, and overnight Body Battery is absent.
+- **Added (pipeline):** a `garmin_api` adapter for the API pull's bundle (the browser bundle's layout, recognised by `meta.source`). Activities keep their `garmin:<id>` uids and daily rows their `garmin` source, so API and browser pulls update the same records; extracts are named `<date>_garmin_api_<mode>`.
+- **Added (config):** `connectors.garmin.method`: `auto` (default: the API when a key is connected, else the browser), `api` or `browser`.
+- **Changed (CLI):** `tl sources` shows garmin's kind as `api` once a key is connected. `tl connect` takes `--check` and `--json`.
+
 ## 2026-12-07 · v0.6 (pre-release)
 
 > **Upgrading:** once, in this order:

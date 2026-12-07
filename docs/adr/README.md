@@ -23,3 +23,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0015](0015-event-keys-and-links.md) | Events have permanent ids; event_activities.csv links them to activities | Accepted |
 | [0016](0016-store-only-the-activities-of-an-export.md) | A Strava export is stored cut down to its activities | Accepted |
 | [0017](0017-strava-api-connector.md) | Strava API connector: OAuth on this machine, tokens in the keychain | Accepted |
+| [0018](0018-garmin-personal-api.md) | Garmin through the Personal API, with the browser pull as fallback | Accepted |

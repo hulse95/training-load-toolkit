@@ -38,7 +38,8 @@ def run_threshold_pace(speed):
 
 
 def detect(raw):
-    return raw.get('schema') == RAW_SCHEMA and 'Garmin' in str((raw.get('meta') or {}).get('source', ''))
+    src = str((raw.get('meta') or {}).get('source', ''))
+    return raw.get('schema') == RAW_SCHEMA and 'Garmin' in src and 'Personal API' not in src   # that's garmin_api
 
 
 def validate_raw(raw):

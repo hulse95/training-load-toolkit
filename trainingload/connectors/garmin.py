@@ -1,23 +1,33 @@
-"""Garmin Connect, browser-assisted.
+"""Garmin Connect: through the Garmin Personal API when you have connected a key, else browser-assisted.
 
-Garmin has no personal-data API, so the pull runs in your own signed-in Garmin Connect tab and the toolkit never
-handles a password, token or cookie. This connector fills in garmin_pull.js with the dates to request, copies it to
-the clipboard, opens Garmin Connect, and waits for the bundle the script downloads.
+API (ADR 0018): `tl connect garmin` once keeps your personal API key in the OS keychain; each pull then fetches
+without a browser (connectors.garmin_api). Keys expire (30 days to a year); tl status warns before.
+
+Browser: the pull runs in your own signed-in Garmin Connect tab and the toolkit never handles a password, token or
+cookie. This connector fills in garmin_pull.js with the dates to request, copies it to the clipboard, opens Garmin
+Connect, and waits for the bundle the script downloads.
+
+Both write the same bundle layout, and activities keep the same uids (garmin:<activity id>) either way.
 
 Settings (config.json -> connectors.garmin, all optional)
+  method      auto (default: the API when a key is connected, else the browser), api or browser
   downloads   the folder your browser saves downloads to (default ~/Downloads)
   timeout_min minutes to wait for the download (default 15; a first full-history pull takes a few minutes)
 """
 import os, time
 
+from trainingload.connectors import garmin_api
 from trainingload.connectors.base import Pulled
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 KEY = 'garmin'
 NAME = 'Garmin Connect'
-KIND = 'browser'
-SUMMARY = 'activities, HRV, resting HR, sleep and thresholds from your signed-in Garmin Connect tab'
+KIND = 'browser'   # without a key; kind() says which applies now
+SUMMARY = ('activities, HRV, resting HR, sleep and thresholds: from the Garmin Personal API (tl connect garmin '
+           'once), else from your signed-in Garmin Connect tab')
+KEY_PAGE = garmin_api.KEY_PAGE
+METHODS = ('auto', 'api', 'browser')
 URL = 'https://connect.garmin.com/'   # the site root: Garmin moves its app paths (/modern/ now redirects)
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'garmin_pull.js')
 PLACEHOLDERS = {'__SINCE__': 'since', '__HRV_SINCE__': 'hrv_since', '__RHR_SINCE__': 'rhr_since',
@@ -38,7 +48,41 @@ def downloads(settings):
     return os.path.expanduser(settings.get('downloads') or '~/Downloads')
 
 
+def method(settings):
+    """'api' or 'browser': how the next pull runs."""
+    m = (settings or {}).get('method') or 'auto'
+    if m not in METHODS:
+        raise DataError(f'config.json -> connectors.garmin.method is {m!r}; use one of {", ".join(METHODS)}.')
+    if m == 'auto':
+        return 'api' if garmin_api.has_key() else 'browser'
+    if m == 'api' and not garmin_api.has_key():
+        raise DataError('connectors.garmin.method is "api" but no key is connected: run `tl connect garmin` '
+                        'in your own terminal.')
+    return m
+
+
+def kind(settings=None):
+    return 'api' if method(settings) == 'api' else KIND
+
+
+# ---------------------------------------------------------------- tl connect garmin (an API key, not OAuth)
+CONNECT_KEY = True   # tl connect asks for a key (connect_key), not an app's ID and secret
+EXPIRY_CHOICES = garmin_api.EXPIRY_CHOICES
+connect_key = garmin_api.connect_key
+disconnect = garmin_api.disconnect
+check = garmin_api.check
+attention = garmin_api.attention
+
+
 def pull(ctx):
+    if method(ctx.settings) == 'api':
+        ctx.host.say('Garmin Connect: pulling through the Personal API.')
+        path, note = garmin_api.pull(ctx.window, ctx.state)
+        return [Pulled(path, adapter='garmin_api', remove_after_ingest=True, note=note)]
+    return pull_browser(ctx)
+
+
+def pull_browser(ctx):
     w, host = ctx.window, ctx.host
     folder = downloads(ctx.settings)
     if not os.path.isdir(folder):
