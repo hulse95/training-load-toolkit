@@ -72,7 +72,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    ```
    It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console (Cmd-Opt-J on a Mac, Ctrl-Shift-J elsewhere), paste and press Enter; Chrome may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
 4. **Look around.** `Dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers.
-5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, FTP) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`.
+5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`.
 
 After that, every refresh is `tl refresh` and one paste. Run `tl --help` for every command.
 

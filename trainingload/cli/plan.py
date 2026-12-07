@@ -5,11 +5,13 @@ Usage
 
 The plan folder holds two files you write (start from examples/plan/):
   plan.json      {"start": "YYYY-MM-DD" (a Monday), "analysis_run": "<run folder>" or null for the latest,
-                  "working_ftp": 250, "notes": "..."}
-  sessions.csv   week,phase,day,session,hours,planned_tss    (day = Mon..Sun; omitted days are rest)
+                  "sport": "bike" (or run, swim, ...), "working": {"ftp_w": 250} (any threshold field, e.g.
+                  {"run_threshold_pace": "4:15"}; the older "working_ftp": 250 still works), "notes": "..."}
+  sessions.csv   week,phase,day,session,hours,planned_tss[,sport]   (day = Mon..Sun; omitted days are rest;
+                 sport, a sport group, only for multisport plans)
 
 It writes, next to them:
-  plan_schedule.csv   week, phase, date, day, session, hours, planned_tss, projected_ctl, projected_tsb
+  plan_schedule.csv   week, phase, date, day, session, hours, planned_tss, projected_ctl, projected_tsb, sport
                       (the dashboard reads this: plan projection, planned TSS, this week's sessions, goal date)
   projected_ctl.png   actual CTL from the analysis run, then the projection, with the goal line
 

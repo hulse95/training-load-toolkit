@@ -162,7 +162,7 @@ These are what `tl refresh` does for Garmin, for debugging or when you can't use
 
 5. **Commentary (optional).** Add a narrative `.md` to the run folder, e.g. `Fitness assessment.md`, covering what changed since the last run and what it means for the plan. `summary.md` is auto-generated, so don't edit it.
 
-6. **Plan (when needed).** Copy `examples/plan/` (or your latest plan) to `03_Training plan/<YYYY_MM_DD> plan/`, dated the day you write it (on or before the analysis run you build it from). In `plan.json`, set `start` (a Monday on or after the run's as-of date), `analysis_run` (the run folder, to pin the projection) and `working_ftp`. Write your weeks in `sessions.csv` (`week,phase,day,session,hours,planned_tss`; days left out are rest), then run:
+6. **Plan (when needed).** Copy `examples/plan/` (or your latest plan) to `03_Training plan/<YYYY_MM_DD> plan/`, dated the day you write it (on or before the analysis run you build it from). In `plan.json`, set `start` (a Monday on or after the run's as-of date), `analysis_run` (the run folder, to pin the projection), `sport` (`bike`, `run`, `swim`, ...) and `working`: the thresholds your sessions are written against, e.g. `{"ftp_w": 250}` or `{"run_threshold_pace": "4:15", "run_lthr": 172}` (any threshold field; the older `working_ftp` still works). The dashboard shows them as working estimates next to your sources' values. Write your weeks in `sessions.csv` (`week,phase,day,session,hours,planned_tss`, plus an optional `sport` column for a multisport plan; days left out are rest), then run:
    ```
    python3 scripts/plan.py "03_Training plan/<YYYY_MM_DD> plan"
    ```
@@ -215,27 +215,34 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
 |---|---|
 | `summary.md` | Auto-generated headline table, power curve, chart gallery |
 | `metrics.json` | Every headline number (CTL/ATL/TSB, baseline vs last 28 days, EF, HRV, power curve, gap to goal) |
-| `daily_load.csv` | Date, TSS, CTL, ATL, TSB, hours: the PMC data |
-| `weekly_summary.csv` | Monday-week totals |
-| `power_curve.csv` | Best 5 s – 60 min per window (from `config.json`) |
+| `daily_load.csv` | Date, TSS, CTL, ATL, TSB, hours, and hours per sport group (`bike_hours`, `run_hours`, `swim_hours`, `low_hours`, `other_hours`): the PMC data |
+| `weekly_summary.csv` | Monday-week totals, with hours and km per sport group (`bike_km`, `run_hours`, `run_km`, ...) |
+| `power_curve.csv` | Best 5 s – 60 min per window (from `config.json`), one set of rows per sport with power (`sport`: `bike`, `run`) |
 | `charts/` | PMC (recent and long-term), weekly hours, power curve, EF, HRV |
 | `dashboard.html` | Interactive dashboard for this run: readiness, KPI tiles, PMC with plan projection, weekly volume, plan week, HRV, resting HR, sleep, power curve, EF, recent activities, coverage and provenance |
 | `ef.csv`, `hrv.csv`, `rhr.csv`, `recent_activities.csv` | The series behind the dashboard. `recent_activities.csv → source_ids` lists every source record behind a row (e.g. `garmin:123 strava:456`); the dashboard links each to its Garmin Connect or Strava page |
 | `run_meta.json`, `config_used.json` | Provenance. `run_meta.json → run_format` versions the files above and their columns: the dashboard checks it before reading a run, and an older or broken run gets a clear "run `tl analyse`" message (ADR 0009) |
 | *your commentary .md* | Optional narrative |
 
-## Method (analysis v3.6: each session scored with the thresholds in force on its day; v3.5 records every source behind each recent activity; v3.4 provenance covers the whole package; v3.2 combines sources, one record per session; v3.1 NP-based TSS and a fallback HRV band; v3.0 reads the canonical schema; v2.4 adds sleep; v2.3 the dashboard; v2.2 resting HR; v2.1 data-coverage foreword)
+## Method (analysis v3.8: volume, efficiency and power curves per sport; v3.7 each sport scored with its own thresholds; v3.6 each session scored with the thresholds in force on its day; v3.5 records every source behind each recent activity; v3.4 provenance covers the whole package; v3.2 combines sources, one record per session; v3.1 NP-based TSS and a fallback HRV band; v3.0 reads the canonical schema; v2.4 adds sleep; v2.3 the dashboard; v2.2 resting HR; v2.1 data-coverage foreword)
 
-- **TSS:** the source's power TSS where available (Garmin's, for example). Otherwise, for rides with normalised power, power TSS = hours × IF² × 100 with IF = NP ÷ FTP, using the FTP in force on the ride's date (method `np`). Otherwise hrTSS = hours × 100 × ((avgHR − RHR)/(LTHR − RHR))², with the LTHR and resting HR in force on that date; otherwise duration × a fallback rate (bike 50/h, run 60/h, yoga/walk 20/h). Yoga, walking and similar are capped at 30 TSS/h.
+- **TSS:** each session's sport group decides which thresholds apply, all as in force on the session's date. The first method that applies wins:
+  1. `power`: the source's own TSS (rides, runs and swims; Garmin gives it only from power).
+  2. `np`: hours × IF² × 100 with IF = NP ÷ FTP. Rides use `ftp_w`; runs use the running FTP `run_ftp_w` (running power such as Garmin's or Stryd's is on a different scale, so a cycling FTP never scores a run).
+  3. `pace`: runs: hours × IF² × 100 with IF = speed ÷ threshold speed (`run_threshold_pace`), on flat runs only. Pace isn't grade-adjusted, so trail runs and runs climbing more than 20 m per km use heart rate. Swims: hours × IF³ × 100 against critical swim speed (`swim_css`).
+  4. `hr`: hrTSS = hours × 100 × ((avgHR − RHR)/(LTHR − RHR))². Runs use `run_lthr` when known, otherwise the general `lthr`. Yoga, walking and similar are capped at 30 TSS/h.
+  5. `est`: duration × a flat rate (bike 50/h, run 60/h, swim and other 40/h, yoga/walk 20/h).
 - **Sleep:** Garmin's nightly summary. The dashboard compares the 7-day average score and hours with `readiness_rules` and with Garmin's sleep need, and shows the `baseline_window` average for context. Dates are the morning the night ended.
 - **Resting HR:** daily values with a 7-day rolling mean, compared with the `baseline_window` average. A sustained rise of 3+ bpm suggests detraining, fatigue, illness or poor recovery.
 - **CTL / ATL:** exponentially weighted, 42 / 7 days. TSB = yesterday's CTL − ATL.
-- **EF:** NP ÷ average HR on rides ≥ 75 min. Only comparable when the same HR sensor is used (chest strap).
+- **EF (aerobic efficiency), per sport, each in its own unit:** cycling = NP ÷ average HR on road-style rides ≥ 75 min (W per bpm); running = speed in metres per minute ÷ average HR on road or track runs ≥ 30 min that climb no more than 20 m per km (m/min per bpm; treadmill and trail runs are left out). `ef.csv → sport` says which. Only comparable over time with the same HR sensor (chest strap).
+- **Power curves, per sport:** running power (Garmin, Stryd) is on a different scale from cycling power, so runs never enter the cycling curve, and a run curve is reported only when runs carry `mean_max_power`.
+- **Your sports:** `metrics.json → sports` ranks sport groups by hours over the last 90 days. The dashboard shows a threshold tile for cycling and running when each has at least 10% of your hours.
 - **Computed from streams:** when a source sends power or HR samples (`SCHEMA.md → streams`), ingest calculates average power, NP (30 s rolling, 4th-power mean), mean-max power at the standard durations, and average and max HR. Gaps of up to 5 s are filled with the last value; longer gaps count as stopped. Values the source gives directly are never overwritten.
 - **HRV band:** the source's band where it gives one (Garmin's). Otherwise it's computed as the mean ± 1 SD of the 7-day averages over the previous 60 days, once at least 21 are available. A missing 7-day average is computed from at least 4 of the last 7 nights. On Garmin data the computed lower edge tracks Garmin's to about 1 ms, and the upper edge is narrower. Only the lower edge feeds the readiness verdict. `metrics.json → hrv_latest.baseline_source` says which was used.
-- **Thresholds over time:** FTP, LTHR and resting HR are dated series, and each session uses the values in force on its day. For each day, the first of these that covers it wins:
+- **Thresholds over time:** every threshold is a dated series, and each session uses the values in force on its day. The fields: `ftp_w` (cycling FTP), `lthr` (LTHR for cycling and any sport without its own), `resting_hr`, and the optional `run_ftp_w`, `run_lthr`, `run_threshold_pace` and `swim_css`. Paces are written `"4:30"` (min:sec per km; per 100 m for `swim_css`) or as seconds. Only `lthr` and `resting_hr` are required: without an FTP, rides are scored from heart rate. Garmin pulls supply FTP, both LTHRs, the running FTP and the running threshold pace from your profile. For each day, the first of these that covers it wins:
   1. `config.json → thresholds.history`: dated values you know, e.g. from tests: `[{"from": "2024-01-01", "ftp_w": 240, "lthr": 168}, {"from": "2025-03-01", "ftp_w": 255}]`. Each is in force until the next for that field. (The older `ftp_history` list is read the same way.)
-  2. A fixed `thresholds.ftp_override_w` / `lthr` / `resting_hr`: every day. Use only when no source provides the field, since it overrides all history.
+  2. A fixed value (`thresholds.ftp_override_w`, or `lthr`, `resting_hr`, `run_lthr`, `run_ftp_w`, `run_threshold_pace`, `swim_css`): every day. Use only when no source provides the field, since it overrides all history.
   3. Source snapshots: each pull records the values then, in force from that day (FTP from Garmin's own FTP date).
   4. Estimates, only if `thresholds.estimate` lists them: `"ftp_w"` = 95% of the best 20-minute power in the previous 90 days; `"resting_hr"` = median of daily resting HR over the previous 28 days. No estimate exists for LTHR.
   5. Back-fill: before the first known value, the earliest known one.
@@ -251,18 +258,20 @@ Open `Dashboard.html` (double-click it, or drag it into Chrome). All data is emb
 | Section | Inspired by | What it shows |
 |---|---|---|
 | **Today's readiness** | Whoop Recovery | Green / amber / red verdict from the plan's own rules (`config.json → readiness_rules`): HRV 7-day vs threshold, resting HR vs baseline and thresholds, sleep 7-day score and hours vs need, Form (TSB) zone, plus the next planned session |
-| **KPI tiles** | TrainingPeaks dashboard | Fitness (progress to goal CTL and the date the plan reaches it), Fatigue, Form zone, FTP (working vs Garmin vs goal), last 28 days volume, plan progress |
+| **KPI tiles** | TrainingPeaks dashboard | Fitness (progress to goal CTL and the date the plan reaches it), Fatigue, Form zone, a threshold tile for each sport with at least 10% of your hours (cycling: FTP, working vs source vs goal; running: threshold pace, run FTP or run LTHR), last 28 days volume, plan progress |
 | **Performance management** | TrainingPeaks PMC | CTL/ATL with events, markers and the dashed plan projection to goal; Form panel; daily TSS (actual vs planned outlines). Drag across it to zoom; the navigator strip underneath shows all history: drag the window to pan, its edges to resize, double-click the chart or press Reset zoom to go back. Keyboard: focus the window, then arrows, Shift+arrows, Up/Down, Home/End, Esc |
-| **CTL what-if** | TrainingPeaks PMC planning | Enter TSS per ride, rides a week, target CTL and an optional weekly increase. Shows when CTL reaches the target, the ceiling CTL (weekly TSS ÷ 7), the lowest form in the first 4 weeks against the plan's TSB rule, peak fatigue, and the TSS per ride needed to match the plan's date. Inputs are remembered in the browser |
-| **Weekly volume + plan week** | TrainingPeaks calendar | Hours per week (bike vs other) with planned weeks outlined; this week's sessions |
+| **CTL what-if** | TrainingPeaks PMC planning | Enter TSS per session, sessions a week, target CTL and an optional weekly increase. Shows when CTL reaches the target, the ceiling CTL (weekly TSS ÷ 7), the lowest form in the first 4 weeks against the plan's TSB rule, peak fatigue, and the TSS per ride needed to match the plan's date. Inputs are remembered in the browser |
+| **Weekly volume + plan week** | TrainingPeaks calendar | Hours per week by sport with planned weeks outlined; this week's sessions (with each session's sport in a multisport plan) |
 | **HRV / resting HR** | Whoop / Garmin Health | Nightly values, 7-day trend, Garmin baseline band, baseline-window average |
 | **Sleep** | Whoop Sleep / Garmin | Nightly stacked stages (deep, REM, light, awake) against sleep need; sleep score with 7-day average and baseline; a table of the last 30 nights with bedtime and wake time |
-| **Power curve / EF** | WKO / TrainingPeaks | Best power by window; watts per heartbeat on steady rides |
-| **Recent activities** | Any training log | Last 90 days with TSS method shown; each source links to the activity on Garmin Connect or Strava |
+| **Power curve / EF** | WKO / TrainingPeaks | Best power by window; output per heartbeat on steady sessions (cycling: watts; running: speed). Switch sports above each chart |
+| **Recent activities** | Any training log | Last 90 days with distance, pace (runs, swims) or speed (rides) from time in motion, elevation and the TSS method; each source links to the activity on Garmin Connect or Strava |
 
 The header (title, range buttons, theme) stays locked at the top while you scroll. The left sidebar jumps to each section and highlights where you are. ☰ collapses it to an icon rail, and the choice is remembered. On narrow screens it slides in as a drawer. Section links are shareable anchors, e.g. `Dashboard.html#sec-recovery`.
 
 The range buttons (6W … All) scope every chart, and reset the performance chart's zoom. Hover any chart for exact values. ◐ toggles light and dark. Each chart has its legend, and the weekly and power tables sit under "View data table".
+
+**Display units** are set at the bottom of the page: distance and speed (km, km/h or mi, mph), elevation (m or ft), running pace (min/km or min/mi) and swimming pace (per 100 m or 100 yd), or all at once. They change only the display; the data and every run file stay metric. The choice is kept in the browser, so it applies to every dashboard you open there. Efficiency (EF) keeps its own units, so a trend stays comparable across settings.
 
 The dashboard contains health information, so keep it local. It is git-ignored.
 

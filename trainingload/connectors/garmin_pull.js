@@ -1,7 +1,7 @@
 // Garmin Connect pull -> one bundle file in ~/Downloads (garmin_bundle_<timestamp>.json).
 // Run in a logged-in https://connect.garmin.com tab (Claude in Chrome javascript tool, or DevTools console).
 // `tl pull garmin` fills in the dates and copies this to the clipboard; `tl pull garmin --print-script` prints it.
-// An unfilled __SINCE__ pulls full history.
+// Left unfilled (still the SINCE placeholder), it pulls full history.
 // Uses only the page's own session; no credentials are read or stored.
 // Runs in the background and returns at once; poll `window.__garminPull` for {status, step, result|error}.
 // (Long backfills take minutes; browser automation tools time out on long synchronous evaluations.)
@@ -116,11 +116,16 @@ const __prog = (step) => { window.__garminPull.step = step; };
   const ftp = (await get('/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING', { optional: true })) || {};
   const zones = (await get('/biometric-service/heartRateZones', { optional: true })) || [];
   const cyc = zones.find(z => z.sport === 'CYCLING') || zones.find(z => z.sport === 'DEFAULT') || {};
+  const runz = zones.find(z => z.sport === 'RUNNING') || {};
+  const runFtp = (await get('/biometric-service/biometric/latestFunctionalThresholdPower/RUNNING', { optional: true })) || {};
   profile = { ftp_w: ftp.functionalThresholdPower ?? null, ftp_date: ftp.calendarDate?.slice(0,10) ?? null,
     weight_kg: us.weight ? us.weight / 1000 : null, lthr_cycling: cyc.lactateThresholdHeartRateUsed ?? us.lactateThresholdHeartRate ?? null,
     resting_hr: cyc.restingHeartRateUsed ?? null, max_hr: cyc.maxHeartRateUsed ?? null,
     vo2max_cycling: us.vo2MaxCycling ?? null, vo2max_running: us.vo2MaxRunning ?? null,
-    hr_zone_floors_cycling: { z1: cyc.zone1Floor, z2: cyc.zone2Floor, z3: cyc.zone3Floor, z4: cyc.zone4Floor, z5: cyc.zone5Floor } };
+    hr_zone_floors_cycling: { z1: cyc.zone1Floor, z2: cyc.zone2Floor, z3: cyc.zone3Floor, z4: cyc.zone4Floor, z5: cyc.zone5Floor },
+    lthr_running: runz.lactateThresholdHeartRateUsed ?? null,
+    run_ftp_w: runFtp.functionalThresholdPower ?? null, run_ftp_date: runFtp.calendarDate?.slice(0,10) ?? null,
+    lactate_threshold_speed: us.lactateThresholdSpeed ?? null };
 
   meta.hrv_since = hs.toISOString().slice(0,10); meta.rhr_since = rs.toISOString().slice(0,10); meta.sleep_since = ss.toISOString().slice(0,10);
   return save(null);

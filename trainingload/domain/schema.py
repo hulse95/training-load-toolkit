@@ -46,7 +46,8 @@ ACTIVITY_FIELDS = {
 # avg_power_w, np_w, mean_max_power, avg_hr and max_hr from them where the activity doesn't already have them.
 STREAM_KEYS = ('time', 'watts', 'heartrate')
 
-# canonical sport -> analysis group (bike / run / low / other). Groups drive TSS fallbacks and volume charts.
+# canonical sport -> analysis group (bike / run / swim / low / other). A group picks how a session is scored
+# (domain/load.py: which thresholds apply, the flat-rate fallback) and how volume is reported.
 # "other" is the source saying "unspecified activity"; it has always counted as light (low) activity.
 # Sports a source can't classify become "unknown" (group other) and keep their name in sport_raw.
 SPORTS = {
@@ -55,12 +56,15 @@ SPORTS = {
     'run': 'run', 'trail_run': 'run', 'treadmill_run': 'run', 'track_run': 'run', 'virtual_run': 'run',
     'walk': 'low', 'hike': 'low', 'yoga': 'low', 'pilates': 'low', 'breathwork': 'low', 'horse_riding': 'low',
     'other': 'low',
-    'swim': 'other', 'open_water_swim': 'other', 'row': 'other', 'strength': 'other', 'alpine_ski': 'other',
+    'swim': 'swim', 'open_water_swim': 'swim', 'row': 'other', 'strength': 'other', 'alpine_ski': 'other',
     'nordic_ski': 'other', 'snowshoe': 'other', 'racket': 'other', 'elliptical': 'other', 'climb': 'other',
     'unknown': 'other',
 }
-# outdoor and indoor road-style rides: the aerobic-efficiency trend uses only these (no MTB/gravel noise)
+GROUPS = ('bike', 'run', 'swim', 'low', 'other')   # in reporting order (the same list as platform/config.GROUPS)
+# the aerobic-efficiency trend uses only comparable sessions: road-style rides (no MTB/gravel noise) and road or
+# track runs (no trail runs; no treadmill, whose speed depends on its calibration)
 EF_SPORTS = {'ride', 'virtual_ride', 'indoor_ride'}
+EF_RUN_SPORTS = {'run', 'track_run'}
 
 # ---------------------------------------------------------------- daily datasets
 # one row per date. Only "date" plus the first value column are needed; the rest are optional and may be blank.
@@ -92,8 +96,11 @@ def observed_at(pulled_at, fallback):
 DAILY_TEXT = {'hrv': {'status'}, 'rhr': set(), 'sleep': {'quality', 'bedtime', 'wake_time'}}
 
 # ---------------------------------------------------------------- thresholds
-THRESHOLD_FIELDS = ('ftp_w', 'ftp_date', 'lthr', 'resting_hr', 'max_hr', 'weight_kg')
-THRESHOLD_NUMBERS = ('ftp_w', 'lthr', 'resting_hr', 'max_hr', 'weight_kg')
+THRESHOLD_FIELDS = ('ftp_w', 'ftp_date', 'lthr', 'resting_hr', 'max_hr', 'weight_kg',
+                    'run_ftp_w', 'run_ftp_date', 'run_lthr', 'run_threshold_pace', 'swim_css')
+# run_threshold_pace: seconds per km; swim_css: seconds per 100 m (critical swim speed)
+THRESHOLD_NUMBERS = ('ftp_w', 'lthr', 'resting_hr', 'max_hr', 'weight_kg', 'run_ftp_w', 'run_lthr',
+                     'run_threshold_pace', 'swim_css')
 
 SOURCE_KEY = re.compile(r'^[a-z][a-z0-9_]*$')        # also names files and uids, so no separators or dots
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')

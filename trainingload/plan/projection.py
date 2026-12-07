@@ -1,17 +1,22 @@
 """Pure: sessions + starting CTL/ATL -> dated schedule rows with projected CTL and TSB."""
 from datetime import timedelta
 
-from trainingload.domain import load
+from trainingload.domain import load, schema
 from trainingload.platform.errors import DataError
 
 DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-COLUMNS = ['week', 'phase', 'date', 'day', 'session', 'hours', 'planned_tss', 'projected_ctl', 'projected_tsb']
+COLUMNS = ['week', 'phase', 'date', 'day', 'session', 'hours', 'planned_tss', 'projected_ctl', 'projected_tsb',
+           'sport']   # sport: the session's sport group (sessions.csv sport, else plan.json sport); blank for rest days
 
 
-def parse_sessions(records):
-    """sessions.csv rows -> {(week, day): row}. Omitted days are rest."""
+def parse_sessions(records, plan_sport=None):
+    """sessions.csv rows -> {(week, day): row}. Omitted days are rest. An optional sport column (a sport group, e.g.
+    for a multisport plan) overrides plan.json's sport for that session."""
     sessions = {}
     for n, r in enumerate(records, start=2):   # line numbers as a spreadsheet shows them (header is line 1)
+        r = dict(r, sport=(r.get('sport') or '').strip() or plan_sport or '')
+        if r['sport'] and r['sport'] not in schema.GROUPS:
+            raise DataError(f"sessions.csv line {n}: sport must be one of {', '.join(schema.GROUPS)}, got {r['sport']!r}")
         if r.get('day') not in DAYS:
             raise DataError(f"sessions.csv line {n}: day must be one of {DAYS}, got {r.get('day')!r}")
         try:
@@ -39,7 +44,8 @@ def project(sessions, start, ctl, atl):
             s = sessions.get((wk, day))
             name, hours, tss = (s['session'], float(s['hours'] or 0), float(s['planned_tss'] or 0)) if s else ('Rest', 0.0, 0.0)
             ctl, atl, tsb = load.step(ctl, atl, tss)
-            rows.append([wk, phases.get(wk, ''), d, day, name, hours, round(tss), round(ctl, 1), round(tsb, 1)])
+            rows.append([wk, phases.get(wk, ''), d, day, name, hours, round(tss), round(ctl, 1), round(tsb, 1),
+                         s['sport'] if s else ''])
             d += timedelta(days=1)
     return rows
 

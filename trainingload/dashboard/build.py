@@ -9,11 +9,11 @@ from datetime import date, datetime, timedelta
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard.readiness import assess, label
-from trainingload.domain import load, schema
+from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import config, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.7.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.10.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -38,10 +38,12 @@ def read_run(run_dir):
     return dict(
         daily=[[r['date'], num(r['tss']), num(r['ctl_fitness']), num(r['atl_fatigue']), num(r['tsb_form']), num(r['hours'])]
                for r in rows('daily_load.csv')],
-        weekly=[[r['week_start'], num(r['hours']), num(r['bike_hours']), num(r['tss']), num(r['bike_km']), int(r['activities'])]
-                for r in rows('weekly_summary.csv')],
-        pc=[{'name': r['window'], 'values': [num(r[k]) for k in PC_COLS]} for r in rows('power_curve.csv')],
-        ef=[[r['date'], num(r['ef'])] for r in rows('ef.csv')],
+        weekly=[[r['week_start'], num(r['hours']), num(r['bike_hours']), num(r['tss']), num(r['bike_km']), int(r['activities']),
+                 by_sport(r)] for r in rows('weekly_summary.csv')],
+        # runs before Analysis 3.8 have one curve and one EF series, both cycling
+        pc=[{'name': r['window'], 'values': [num(r[k]) for k in PC_COLS], 'sport': r.get('sport') or 'bike'}
+            for r in rows('power_curve.csv')],
+        ef=[[r['date'], num(r['ef']), r.get('sport') or 'bike'] for r in rows('ef.csv')],
         hrv=[[r['date'], num(r['last_night_avg']), num(r['weekly_avg']), num(r['baseline_low']), num(r['baseline_high'])]
              for r in rows('hrv.csv')],
         rhr=[[r['date'], num(r['resting_hr'])] for r in rows('rhr.csv')],
@@ -50,6 +52,17 @@ def read_run(run_dir):
                 num(r['body_battery_change']), r['quality']] for r in rows('sleep.csv')],
         recent=[dict(r, links=activity_links(r.get('source_ids', ''))) for r in rows('recent_activities.csv')],
     )
+
+
+def by_sport(week):
+    """A weekly_summary row -> {sport group: [hours, km]} for groups with hours. Runs before Analysis 3.8 only split
+    bike from the rest, which is reported as 'other'."""
+    if 'run_hours' not in week:
+        rest = (num(week['hours']) or 0) - (num(week['bike_hours']) or 0)
+        out = {'bike': [num(week['bike_hours']), num(week['bike_km'])], 'other': [round(rest, 1), None]}
+    else:
+        out = {g: [num(week[f'{g}_hours']), num(week[f'{g}_km'])] for g in schema.GROUPS}
+    return {g: v for g, v in out.items() if v[0]}
 
 
 def activity_links(source_ids):
@@ -67,14 +80,16 @@ def read_plan(plan_dir, as_of, goal_ctl):
     plan = [dict(r, hours=num(r['hours']), planned_tss=num(r['planned_tss']), projected_ctl=num(r['projected_ctl']),
                  projected_tsb=num(r['projected_tsb']), week=int(r['week']))
             for r in files.read_csv(os.path.join(plan_dir, 'plan_schedule.csv'))]
-    # working FTP: plan.json (plan builder format), else a FTP0 = ... line in a hand-written plan.py
-    pp = os.path.join(plan_dir, 'plan.py')
-    ftp0 = re.search(r'FTP0\s*=\s*(\d+)', files.read_text(pp, ''))
+    # working thresholds: plan.json "working" / "working_ftp" (plan builder format), else a FTP0 = ... line in a
+    # hand-written plan.py. Unreadable values are left out here; the plan builder reports them.
     pj = files.read_json(os.path.join(plan_dir, 'plan.json')) or {}
-    if pj.get('working_ftp'):
-        ftp0 = re.match(r'(\d+)', str(pj['working_ftp']))
+    working, _ = thr.working(pj) if isinstance(pj, dict) else ({}, [])
+    ftp0 = re.search(r'FTP0\s*=\s*(\d+)', files.read_text(os.path.join(plan_dir, 'plan.py'), ''))
+    if ftp0 and 'ftp_w' not in working:
+        working['ftp_w'] = int(ftp0.group(1))
     upcoming = [p for p in plan if p['date'] >= str(as_of)]
-    info = dict(folder=os.path.basename(plan_dir), working_ftp=int(ftp0.group(1)) if ftp0 else None,
+    info = dict(folder=os.path.basename(plan_dir), working_ftp=working.get('ftp_w'), working=working,
+                sport=pj.get('sport') if isinstance(pj, dict) else None,
                 start=plan[0]['date'], end=plan[-1]['date'], weeks=plan[-1]['week'],
                 current_week=upcoming[0]['week'] if upcoming else plan[-1]['week'],
                 started=plan[0]['date'] <= str(as_of),
@@ -95,6 +110,8 @@ def capabilities(m, s):
         sleep=bool(sleep), sleep_source=top(src.get('sleep')), sleep_stages=any(r[3] is not None for r in sleep),
         sleep_score=any(r[1] is not None for r in sleep), sleep_need=any(r[7] for r in sleep),
         power=any(v for p in s['pc'] for v in p['values']), ef=bool(s['ef']),
+        power_sports=[g for g in schema.GROUPS if any(v for p in s['pc'] if p['sport'] == g for v in p['values'])],
+        ef_sports=[g for g in schema.GROUPS if any(r[2] == g for r in s['ef'])],
         activity_sources={label(k): v for k, v in (src.get('activities') or {}).items()},
         merged=src.get('cross_source_duplicates_merged', 0),
         garmin='garmin' in (src.get('activities') or {}) or any('garmin' in (src.get(k) or {}) for k in ('hrv', 'rhr', 'sleep')),
@@ -129,7 +146,7 @@ def build(paths, run_dir):
         ftp_source=label((m['thresholds'].get('sources') or {}).get('ftp_w') or 'garmin'),
         ftp_working=plan_info['working_ftp'] if plan_info else None,
         ftp_goal=cfg['goal'].get('ftp_w'),
-        best20_recent=next((p['values'][3] for p in pc if p['name'].startswith('Last 28')), None),
+        best20_recent=next((p['values'][3] for p in pc if p['sport'] == 'bike' and p['name'].startswith('Last 28')), None),
         last28=m['last_28d'], baseline=m['baseline'],
     )
     hrv, rhr, sleep = s['hrv'], s['rhr'], s['sleep']
@@ -145,7 +162,11 @@ def build(paths, run_dir):
         tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,
         sleep_summary=m.get('sleep'),
         ef_baseline=m['baseline']['ef_median'], rhr_baseline=(m.get('rhr') or {}).get('baseline_avg'),
-        recent=s['recent'][:20], plan=plan, plan_info=plan_info,
+        # per sport (Analysis 3.8+); older runs: cycling only
+        ef_info=m.get('ef') or {'bike': {'unit': 'W per bpm', 'baseline_median': m['baseline']['ef_median']}},
+        sports=m.get('sports') or [{'group': 'bike', 'hours': None, 'share': 1}],
+        recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent'][:20]],
+        plan=plan, plan_info=plan_info,
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,
                       sleep=[sleep[0][0], sleep[-1][0]] if sleep else None),

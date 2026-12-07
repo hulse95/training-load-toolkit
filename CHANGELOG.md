@@ -19,7 +19,38 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-_Nothing yet._
+---
+
+## 2026-12-07 · v0.5 (pre-release)
+
+> **Upgrading:** nothing to rebuild; the master and the run format are unchanged, and runs from earlier versions still open. Run `tl refresh` once so the Garmin pull records your running thresholds. Until a sport-specific threshold is known, every score is unchanged; once one is, only that sport's sessions are rescored. Rides score as before.
+
+### Analysis 3.9 · Dashboard 1.10.0 · display units
+- **Added (dashboard):** display units at the bottom of the page: distance and speed (km/mi), elevation (m/ft), running pace (min/km or min/mi), swimming pace (per 100 m or 100 yd), plus "All metric" / "All imperial". Display only: the data and run files stay metric. Remembered in the browser.
+- **Added (dashboard):** the activity table shows pace for runs and swims, speed for rides, and elevation.
+- **Added (analysis):** `recent_activities.csv → moving_hours` (time in motion), so pace and speed aren't diluted by stops. Older runs fall back to elapsed time.
+
+### Dashboard 1.9.0 · plans for any sport (ADR 0013)
+- **Added (plan builder):** `plan.json → sport`, and `working` for the thresholds your sessions are written against, in any sport: `{"ftp_w": 250}`, `{"run_threshold_pace": "4:15", "run_lthr": 172}`, ... The older `working_ftp` still works. Invalid values are reported with the rest of plan.json's problems.
+- **Added (plan builder):** an optional `sport` column in `sessions.csv` for multisport plans, carried into `plan_schedule.csv` (new last column `sport`).
+- **Changed (dashboard):** the plan card lists the plan's working thresholds and test days (no longer "FTP tests"); a multisport plan names each session's sport; the running tile shows a plan's working pace or run FTP as a working estimate.
+
+### Analysis 3.8 · Dashboard 1.8.0 · outputs per sport (ADR 0013)
+- **Added (analysis):** volume per sport group: `daily_load.csv` gains `run_hours`, `swim_hours`, `low_hours`, `other_hours`; `weekly_summary.csv` gains hours and km for each. `metrics.json → sports` ranks your sports by hours over 90 days; `baseline.weekly_hours_by_sport` and `last_28d.hours_by_sport` split the totals.
+- **Added (analysis):** running efficiency: speed (m/min) ÷ average HR on steady, flat road and track runs ≥ 30 min. `ef.csv` gains a `sport` column; `metrics.json → ef` gives each sport's unit, baseline median and recent values.
+- **Fixed (analysis):** power curves are kept per sport. A run with running power could raise the cycling curve; runs now get their own curve (`power_curve.csv → sport`, `metrics.json → power_curve_by_sport`, `charts/power_curve_run.png`). `metrics.json → power_curve` stays cycling only.
+- **Changed (dashboard):** weekly volume is stacked by sport; efficiency and power curve cards switch between sports; a threshold tile for each sport with at least 10% of your hours (running: threshold pace, run FTP or run LTHR); the what-if calculator speaks of sessions and seeds from your main sport's latest session.
+- **Changed (dashboard):** readiness advice no longer assumes cycling ("keep quality below threshold: tempo or sweet spot").
+- Runs from earlier versions still open: their volume shows as cycling and other, and their EF and power curve as cycling.
+
+### Analysis 3.7 · Dashboard 1.7.1 · scoring beyond cycling (ADR 0013)
+- **Changed (analysis):** each sport is scored with its own thresholds. Runs: running power against a running FTP (`run_ftp_w`), else pace against threshold pace on flat runs (`run_threshold_pace`, new method `pace`), else heart rate against a running LTHR (`run_lthr`) when known. Swims: pace against critical swim speed (`swim_css`). Rides are scored as before. With no sport-specific thresholds known, every score is unchanged.
+- **Added (config):** `thresholds.run_lthr`, `run_ftp_w`, `run_threshold_pace` and `swim_css`, fixed or dated in `thresholds.history`; paces as `"4:30"` or seconds.
+- **Changed (analysis):** FTP is now optional (only `lthr` and `resting_hr` are required); without one, rides are scored from heart rate.
+- **Changed (pipeline):** swims have their own sport group, `swim` (same flat rate as before). Threshold snapshots may carry the new fields (SCHEMA.md → Thresholds).
+- **Added (pipeline):** the Garmin pull reads your running LTHR, running FTP and lactate-threshold pace. Run `tl refresh` once to pick them up.
+- **Added:** `tl status` notes runs scored from heart rate with the general (cycling) LTHR.
+- **Changed (dashboard):** method and provenance texts name the sport-specific thresholds; without an FTP the FTP tile shows LTHR.
 
 ---
 

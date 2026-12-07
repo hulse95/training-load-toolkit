@@ -1,9 +1,13 @@
-"""Thresholds as dated series: the FTP, LTHR and resting HR in force on any day (ADR 0009).
+"""Thresholds as dated series: the values in force on any day (ADR 0009), per sport (ADR 0013).
+
+Fields: ftp_w (cycling FTP), lthr (LTHR; cycling, and every sport without its own), resting_hr, and the optional
+sport-specific run_ftp_w, run_lthr, run_threshold_pace (seconds per km) and swim_css (seconds per 100 m). In config
+paces may be written "4:30" (min:sec); they are held as seconds.
 
 Each field's value on a day comes from, in order:
-  1. config   thresholds.history entries ({"from": date, "ftp_w"/"lthr"/"resting_hr": n}; the older
+  1. config   thresholds.history entries ({"from": date, <field>: value, ...}; the older
               thresholds.ftp_history is read the same way): the latest one on or before the day
-  2. config   the fixed value (thresholds.ftp_override_w / lthr / resting_hr): every day not covered by 1
+  2. config   the fixed value (thresholds.ftp_override_w, or the field's own name): every day not covered by 1
   3. source   the latest source snapshot in force: a snapshot says "from this date, the value is V". Its date is
               the field's own date when the source gives one (ftp_date), else the day it was observed
   4. estimate derived from your data, only if switched on (thresholds.estimate): FTP as 95% of the best 20-minute
@@ -12,14 +16,19 @@ Each field's value on a day comes from, in order:
               of the history rests on it)
 Pure: no I/O.
 """
+import re
 from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import median
 
-FIELDS = ('ftp_w', 'lthr', 'resting_hr')
-CONFIG_FIXED = {'ftp_w': 'ftp_override_w', 'lthr': 'lthr', 'resting_hr': 'resting_hr'}
-DATE_FIELD = {'ftp_w': 'ftp_date'}                  # snapshot fields that carry their own effective date
+FIELDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
+REQUIRED = ('lthr', 'resting_hr')                   # heart rate scores any sport; the rest are optional
+PACES = {'run_threshold_pace': (120, 900), 'swim_css': (40, 360)}   # seconds per km / per 100 m, plausible range
+CONFIG_FIXED = dict({f: f for f in FIELDS}, ftp_w='ftp_override_w')
+DATE_FIELD = {'ftp_w': 'ftp_date', 'run_ftp_w': 'run_ftp_date'}   # snapshot fields with their own effective date
+LABELS = {'ftp_w': 'FTP', 'lthr': 'LTHR', 'resting_hr': 'resting HR', 'run_ftp_w': 'run FTP', 'run_lthr': 'run LTHR',
+          'run_threshold_pace': 'run threshold pace', 'swim_css': 'swim CSS'}
 BASES = ('config', 'source', 'estimate', 'backfill')
 FTP_FROM_20MIN, FTP_WINDOW_DAYS = 0.95, 90
 RHR_WINDOW_DAYS, RHR_MIN_DAYS = 28, 7
@@ -27,6 +36,52 @@ RHR_WINDOW_DAYS, RHR_MIN_DAYS = 28, 7
 
 def _d(s):
     return s if isinstance(s, date) else datetime.strptime(str(s)[:10], '%Y-%m-%d').date()
+
+
+def seconds(v):
+    """A pace as seconds: a number, or "m:ss" (optionally followed by a unit, e.g. "4:30/km"). None if unreadable."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if v > 0 else None
+    m = re.match(r'^\s*(\d+):([0-5]\d)(?:\.\d+)?\s*(?:/\s*\w+)?\s*$', str(v))
+    return float(int(m.group(1)) * 60 + int(m.group(2))) if m else None
+
+
+def value(field, v):
+    """A config or snapshot value as the number scoring uses (paces in seconds)."""
+    return seconds(v) if field in PACES else v
+
+
+def fmt(field, v):
+    """For people: paces as m:ss, the rest as given."""
+    if v is None or field not in PACES:
+        return v
+    return f"{int(v // 60)}:{int(round(v % 60)):02d}" + ('/km' if field == 'run_threshold_pace' else '/100m')
+
+
+def working(plan):
+    """A plan's working thresholds: plan.json "working" ({field: value}; paces as "m:ss" or seconds) plus the older
+    "working_ftp". Returns ({field: number}, [problems])."""
+    out, problems = {}, []
+    w = plan.get('working') or {}
+    if not isinstance(w, dict):
+        return {}, [f'working: expected {{"ftp_w": 250}} or {{"run_threshold_pace": "4:15"}}, got {w!r}']
+    if plan.get('working_ftp') is not None and 'ftp_w' not in w:
+        w = dict(w, ftp_w=plan['working_ftp'])
+    for f, v in w.items():
+        if f not in FIELDS:
+            problems.append(f'working.{f}: not a threshold field (one of {", ".join(FIELDS)})')
+            continue
+        n = value(f, v)
+        if isinstance(n, str):   # "250 W" as some hand-written plans had it
+            m = re.match(r'\s*(\d+(?:\.\d+)?)', n)
+            n = float(m.group(1)) if m else None
+        if isinstance(n, bool) or not isinstance(n, (int, float)) or n <= 0:
+            problems.append(f'working.{f}: expected {"a pace like 4:15" if f in PACES else "a positive number"}, got {v!r}')
+        else:
+            out[f] = n
+    return out, problems
 
 
 def local_day(ts):
@@ -137,7 +192,7 @@ def build(snapshots, th_cfg, as_of, rides_20min=(), daily_rhr=()):
     for e in th_cfg.get('history') or []:
         for f in FIELDS:
             if e.get(f):
-                hist[f].append(Entry(_d(e['from']), e[f], 'config', 'config.json'))
+                hist[f].append(Entry(_d(e['from']), value(f, e[f]), 'config', 'config.json'))
     src = {f: [] for f in FIELDS}
     # the local calendar day it was pulled (observed_at is UTC, which can be a day off from the user's as_of)
     seen_on = lambda p: local_day(p.get('pulled_at') or p.get('observed_at') or as_of)
@@ -148,9 +203,9 @@ def build(snapshots, th_cfg, as_of, rides_20min=(), daily_rhr=()):
         for f in FIELDS:
             if p.get(f):
                 start = _d(p[DATE_FIELD[f]]) if p.get(DATE_FIELD.get(f, '')) else seen
-                src[f].append(Entry(min(start, seen), p[f], 'source', p.get('extract_id') or '', p.get('source') or ''))
+                src[f].append(Entry(min(start, seen), value(f, p[f]), 'source', p.get('extract_id') or '',
+                                    p.get('source') or ''))
     want = set(th_cfg.get('estimate') or [])
     est = {'ftp_w': estimate_ftp(rides_20min, as_of) if 'ftp_w' in want else [],
-           'resting_hr': estimate_resting_hr(daily_rhr, as_of) if 'resting_hr' in want else [],
-           'lthr': []}
-    return {f: Series(f, hist[f], th_cfg.get(CONFIG_FIXED[f]), src[f], est[f]) for f in FIELDS}
+           'resting_hr': estimate_resting_hr(daily_rhr, as_of) if 'resting_hr' in want else []}
+    return {f: Series(f, hist[f], value(f, th_cfg.get(CONFIG_FIXED[f])), src[f], est.get(f, [])) for f in FIELDS}

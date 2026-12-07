@@ -22,7 +22,18 @@ SPORT_MAP = {
     'snow_shoe_ws': 'snowshoe', 'pickleball': 'racket', 'tennis': 'racket', 'padel': 'racket',
     'elliptical': 'elliptical', 'indoor_climbing': 'climb', 'bouldering': 'climb', 'rock_climbing': 'climb',
 }
-PROFILE_VENDOR = ('vo2max_cycling', 'vo2max_running', 'hr_zone_floors_cycling')
+PROFILE_VENDOR = ('vo2max_cycling', 'vo2max_running', 'hr_zone_floors_cycling', 'lactate_threshold_speed')
+THRESHOLD_PACE_S_KM = (120, 900)   # a converted running threshold pace outside this range is dropped, not trusted
+
+
+def run_threshold_pace(speed):
+    """Seconds per km from Garmin's user-settings lactateThresholdSpeed. Garmin stores it in tenths of m/s (0.35 is
+    3.5 m/s, 4:46/km); a value already in m/s is taken as is. None if the result isn't a plausible running pace."""
+    if not speed or not isinstance(speed, (int, float)) or speed <= 0:
+        return None
+    mps = speed * 10 if speed < 1.5 else speed
+    pace = 1000 / mps
+    return round(pace, 1) if THRESHOLD_PACE_S_KM[0] <= pace <= THRESHOLD_PACE_S_KM[1] else None
 
 
 def detect(raw):
@@ -78,6 +89,8 @@ def thresholds(p):
         return None   # incomplete snapshot: a profile call failed during the pull
     out = dict(ftp_w=p.get('ftp_w'), ftp_date=p.get('ftp_date'), lthr=p.get('lthr_cycling'),
                resting_hr=p.get('resting_hr'), max_hr=p.get('max_hr'), weight_kg=p.get('weight_kg'),
+               run_ftp_w=p.get('run_ftp_w'), run_ftp_date=p.get('run_ftp_date'), run_lthr=p.get('lthr_running'),
+               run_threshold_pace=run_threshold_pace(p.get('lactate_threshold_speed')),
                vendor={k: p[k] for k in PROFILE_VENDOR if p.get(k) is not None})
     return out
 

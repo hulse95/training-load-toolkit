@@ -8,7 +8,11 @@ import os, re, shutil
 from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
 
-GROUPS = ('bike', 'run', 'low', 'other')
+GROUPS = ('bike', 'run', 'swim', 'low', 'other')
+# threshold fields (the same list as domain/thresholds.FIELDS; a test keeps them in step). Paces are min:sec or seconds.
+THRESHOLD_FIELDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
+PACE_FIELDS = ('run_threshold_pace', 'swim_css')
+PACE_EG = {'run_threshold_pace': '4:30', 'swim_css': '1:45'}
 DEFAULTS = {
     'thresholds': {}, 'events': [], 'markers': [], 'readiness_rules': {}, 'dashboard_sleep_start': '',
     'tss_from_np': True, 'sport_groups': {}, 'source_priority': [], 'connectors': {},
@@ -23,6 +27,15 @@ def _strip(x):
     if isinstance(x, list):
         return [_strip(v) for v in x]
     return x
+
+
+def _pace(field, v):
+    """A pace config value: positive seconds, or "m:ss" optionally followed by a unit ("4:30/km")."""
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return v > 0
+    return bool(re.match(r'^\s*\d+:[0-5]\d(?:\.\d+)?\s*(?:/\s*\w+)?\s*$', str(v)))
 
 
 def _num(v):
@@ -67,9 +80,12 @@ def validate(cfg):
         date('chart_start', cfg['chart_start'])
     th = cfg.get('thresholds', {})
     if obj('thresholds', th):
-        for k in ('lthr', 'resting_hr', 'ftp_override_w'):
+        for k in ('lthr', 'resting_hr', 'ftp_override_w', 'run_ftp_w', 'run_lthr'):
             if th.get(k) is not None and not _num(th[k]):
                 p.append(f'thresholds.{k}: expected a number or null')
+        for k in PACE_FIELDS:
+            if th.get(k) is not None and not _pace(k, th[k]):
+                p.append(f'thresholds.{k}: expected a pace like "{PACE_EG[k]}" (min:sec), seconds, or null')
         fh = th.get('ftp_history') or []
         if not isinstance(fh, list):
             p.append('thresholds.ftp_history: expected a list')
@@ -87,13 +103,15 @@ def validate(cfg):
             hist = []
         for i, e in enumerate(hist):
             if not isinstance(e, dict):
-                p.append(f'thresholds.history[{i}]: expected {{"from": date, "ftp_w"/"lthr"/"resting_hr": number}}')
+                p.append(f'thresholds.history[{i}]: expected {{"from": date, "ftp_w"/"lthr"/...: value}}')
                 continue
             date(f'thresholds.history[{i}].from', e.get('from'))
-            vals = [k for k in ('ftp_w', 'lthr', 'resting_hr') if k in e]
+            vals = [k for k in THRESHOLD_FIELDS if k in e]
             if not vals:
-                p.append(f'thresholds.history[{i}]: needs at least one of ftp_w, lthr, resting_hr')
-            p.extend(f'thresholds.history[{i}].{k}: expected a number' for k in vals if not _num(e[k]))
+                p.append(f'thresholds.history[{i}]: needs at least one of {", ".join(THRESHOLD_FIELDS)}')
+            p.extend(f'thresholds.history[{i}].{k}: expected a number' for k in vals if k not in PACE_FIELDS and not _num(e[k]))
+            p.extend(f'thresholds.history[{i}].{k}: expected a pace like "{PACE_EG[k]}"' for k in vals
+                     if k in PACE_FIELDS and not _pace(k, e[k]))
         est = th.get('estimate') or []
         if not (isinstance(est, list) and all(x in ('ftp_w', 'resting_hr') for x in est)):
             p.append('thresholds.estimate: expected a list of "ftp_w" and/or "resting_hr"')

@@ -6,6 +6,11 @@ from tests.helpers import activity
 from trainingload.domain import combine, load, metrics, schema
 
 
+def TH(**kw):
+    """Thresholds in force on a day, as tss_for takes them."""
+    return dict(dict(ftp_w=200, resting_hr=45, lthr=170), **kw)
+
+
 class LoadModel(unittest.TestCase):
     def test_step_is_the_exponential_model(self):
         ctl, atl, tsb = load.step(40.0, 50.0, 100.0)
@@ -24,15 +29,15 @@ class LoadModel(unittest.TestCase):
 
     def test_tss_method_order(self):
         a = activity(np_w=200, avg_hr=150, vendor_tss=77)
-        self.assertEqual(load.tss_for(a, 'bike', 250, 45, 170), (77, 'power'))
+        self.assertEqual(load.tss_for(a, 'bike', TH(ftp_w=250))[:2], (77, 'power'))
         a.pop('vendor_tss')
-        t, m = load.tss_for(a, 'bike', 200, 45, 170)
+        t, m, *_ = load.tss_for(a, 'bike', TH())
         self.assertEqual(m, 'np'); self.assertAlmostEqual(t, 100.0)       # 1 h at IF 1.0
-        self.assertEqual(load.tss_for(a, 'bike', 200, 45, 170, tss_from_np=False)[1], 'hr')
-        self.assertEqual(load.tss_for(activity(sport='run', avg_hr=50), 'run', 200, 45, 170), (60.0, 'est'))
+        self.assertEqual(load.tss_for(a, 'bike', TH(), tss_from_np=False)[1], 'hr')
+        self.assertEqual(load.tss_for(activity(sport='run', avg_hr=50), 'run', TH())[:2], (60.0, 'est'))
 
     def test_hr_tss_capped_for_low_intensity(self):
-        t, m = load.tss_for(activity(sport='yoga', avg_hr=160), 'low', 200, 45, 170)
+        t, m, *_ = load.tss_for(activity(sport='yoga', avg_hr=160), 'low', TH())
         self.assertEqual((t, m), (load.LOW_INTENSITY_CAP_PER_H, 'hr'))
 
     def test_np_of_constant_power_is_that_power(self):

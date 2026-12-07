@@ -30,7 +30,7 @@ class Compute(unittest.TestCase):
     def test_full_analysis(self):
         res = compute.analyse(history(), cfg(), date(2026, 2, 28))
         m = res.metrics
-        self.assertEqual(m['tss_method_counts'], {'power': 0, 'np': 30, 'hr': 0, 'est': 0})
+        self.assertEqual(m['tss_method_counts'], {'power': 0, 'np': 30, 'pace': 0, 'hr': 0, 'est': 0})
         self.assertAlmostEqual(res.rows[0]['tss'], 64.0)            # 1 h at IF 200/250
         self.assertEqual(len(res.pmc), 59)                           # every day, rest days included
         self.assertAlmostEqual(m['now']['ctl'], round(res.pmc[-1]['ctl'], 1))

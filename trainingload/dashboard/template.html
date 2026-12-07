@@ -74,6 +74,8 @@ header.top.scrolled h1 { font-size: 18px; }
 h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .sub { color: var(--ink2); font-size: 13px; }
 .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.units { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; }
+.units label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--ink2); }
 .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 2px; }
 .seg button, .btn { font: inherit; font-size: 13px; color: var(--ink2); background: transparent; border: 0; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
 .seg button:hover, .btn:hover { background: var(--wash); }
@@ -81,7 +83,7 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .btn { border: 1px solid var(--ring); background: var(--surface); }
 .grid { display: grid; gap: 14px; }
 .g-ready { grid-template-columns: 1.15fr 2fr; }
-.g-tiles { grid-template-columns: repeat(6, 1fr); }
+.g-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }   /* 5-7 tiles, by your sports */
 .g-2 { grid-template-columns: 1fr 1fr; }
 .g-wk { grid-template-columns: 1.6fr 1fr; }
 .grid.solo { grid-template-columns: 1fr; }
@@ -207,7 +209,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 
   <section class="card section anchor" id="sec-whatif" data-nav="What-if">
     <h2>CTL what-if</h2>
-    <p class="desc">Repeat a ride pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling.</p>
+    <p class="desc">Repeat a training pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling.</p>
     <div class="wi">
       <div class="wi-in" id="wi-in"></div>
       <div>
@@ -220,7 +222,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
   </section>
 
   <section class="grid g-wk section anchor" id="sec-volume" data-nav="Volume &amp; plan">
-    <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week. Outlined bars are planned weeks.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div>
+    <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week by sport. Outlined bars are planned weeks.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div>
       <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
     <div class="card"><h2 id="plan-title">Plan</h2><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
   </section>
@@ -237,17 +239,22 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
   </section>
 
   <section class="grid g-2 section anchor" id="sec-power" data-nav="Power &amp; efficiency">
-    <div class="card" id="card-pc"><h2>Power-duration curve</h2><p class="desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
+    <div class="card" id="card-pc"><h2>Power-duration curve</h2><div id="pc-sports"></div><p class="desc" id="pc-desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
       <details><summary>View data table</summary><div class="scroll" id="pc-table"></div></details></div>
-    <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><p class="desc">EF = normalised power ÷ average HR on steady rides ≥ 75 min. Rising means more watts per heartbeat. Only comparable when the same HR strap is used.</p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
+    <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div id="ef-sports"></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
   </section>
 
   <section class="card section anchor" id="sec-activities" data-nav="Activities">
-    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (from the source), np (NP and FTP), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
+    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
     <div class="scroll" id="recent"></div>
   </section>
 
   <section class="card section foot anchor" id="foot" data-nav="Data &amp; provenance"></section>
+
+  <section class="card section anchor" id="sec-units" data-nav="Display units">
+    <h2>Display units</h2><p class="desc">How distances, speeds, paces and elevation are shown. The data and the analysis stay metric; this only changes the display, and is remembered in this browser.</p>
+    <div class="units" id="units"></div>
+  </section>
 </div>
 </div>
 <div class="tip" id="tip" role="status" aria-live="polite"></div>
@@ -263,6 +270,29 @@ const t = (s) => Date.parse(s.slice(0, 10) + 'T00:00:00Z');
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const fmtD = (ms, o = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(ms).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
 const fmtN = (v, d = 0) => v == null || Number.isNaN(v) ? '–' : Number(v).toFixed(d);
+// display units (the data is metric; only rendering converts). Stored per browser, like the theme.
+const UNITS_KEY = 'training-dashboard-units';
+const UNIT_CHOICES = {   // setting -> [label, [[value, button text], ...]]; the first value is the metric default
+  distance: ['Distance and speed', [['km', 'km · km/h'], ['mi', 'mi · mph']]],
+  elevation: ['Elevation', [['m', 'm'], ['ft', 'ft']]],
+  run_pace: ['Running pace', [['km', 'min/km'], ['mi', 'min/mi']]],
+  swim_pace: ['Swimming pace', [['m', '/100 m'], ['yd', '/100 yd']]] };
+const METRIC = Object.fromEntries(Object.entries(UNIT_CHOICES).map(([k, [, o]]) => [k, o[0][0]]));
+const IMPERIAL = Object.fromEntries(Object.entries(UNIT_CHOICES).map(([k, [, o]]) => [k, o[1][0]]));
+let units = { ...METRIC };
+try { const saved = JSON.parse(localStorage.getItem(UNITS_KEY) || '{}'); for (const k in METRIC) if (UNIT_CHOICES[k][1].some(([v]) => v === saved[k])) units[k] = saved[k]; } catch (e) {}
+const KM_PER_MI = 1.609344, FT_PER_M = 3.28084, M_PER_YD = 0.9144;
+const mmss = (s) => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const U = {
+  distUnit: () => units.distance,
+  dist: (km, d = 1) => km === '' || km == null || Number.isNaN(Number(km)) ? '–' : fmtN(Number(km) / (units.distance === 'mi' ? KM_PER_MI : 1), d),
+  speed: (kmh) => `${fmtN(kmh / (units.distance === 'mi' ? KM_PER_MI : 1), 1)} ${units.distance === 'mi' ? 'mph' : 'km/h'}`,
+  elev: (m) => m === '' || m == null ? '–' : fmtN(Number(m) * (units.elevation === 'ft' ? FT_PER_M : 1)),
+  elevUnit: () => units.elevation,
+  runPaceUnit: () => units.run_pace === 'mi' ? '/mi' : '/km',
+  runPaceV: (sPerKm) => mmss(sPerKm * (units.run_pace === 'mi' ? KM_PER_MI : 1)),
+  runPace: (sPerKm) => U.runPaceV(sPerKm) + U.runPaceUnit(),
+  swimPace: (sPer100m) => mmss(sPer100m * (units.swim_pace === 'yd' ? M_PER_YD : 1)) + (units.swim_pace === 'yd' ? '/100yd' : '/100m') };
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) if (k != null) e.append(k); return e; };
 const AS_OF = t(DATA.as_of);
@@ -271,12 +301,26 @@ const MODEL = DATA.model || { k_ctl: 1 - Math.exp(-1 / 42), k_atl: 1 - Math.exp(
 function scoredWith(sw) {
   if (!sw) return null;   // runs before Analysis 3.6 used today's thresholds for every session
   const word = { config: 'from config.json', source: 'from a source', estimate: 'estimated', backfill: 'back-filled' };
-  const name = { ftp_w: 'FTP', lthr: 'LTHR', resting_hr: 'resting HR' };
+  const name = { ftp_w: 'FTP', lthr: 'LTHR', resting_hr: 'resting HR', run_ftp_w: 'run FTP', run_lthr: 'run LTHR',
+    run_threshold_pace: 'run threshold pace', swim_css: 'swim CSS' };
   const parts = Object.entries(sw).filter(([, v]) => Object.keys(v).length)
     .map(([k, v]) => `${name[k] || k}: ${Object.entries(v).map(([b, n]) => `${n} ${word[b] || b}`).join(', ')}`);
   const back = Object.values(sw).reduce((t, v) => t + (v.backfill || 0), 0);
   return h('li', { textContent: `Past sessions are scored with the thresholds in force on their day (${parts.join('; ') || 'none needed'}).`
     + (back ? ' Back-filled means no value is known for that date, so the earliest known one was used; add dated values under config.json → thresholds.history for more accurate history.' : '') });
+}
+// a plan's working thresholds: " · working FTP 250 W · working run threshold pace 4:15/km"
+function workingText(w) {
+  const fmt = { ftp_w: ['FTP', (v) => `${v} W`], lthr: ['LTHR', (v) => v], resting_hr: ['resting HR', (v) => v],
+    run_ftp_w: ['run FTP', (v) => `${v} W`], run_lthr: ['run LTHR', (v) => v],
+    run_threshold_pace: ['run threshold pace', U.runPace], swim_css: ['swim CSS', U.swimPace] };
+  return Object.entries(w).filter(([k]) => fmt[k]).map(([k, v]) => ` · working ${fmt[k][0]} ${fmt[k][1](v)}`).join('');
+}
+// run and swim thresholds in force (Analysis 3.7+), for the provenance line: "run LTHR 176, run threshold pace 4:30/km, "
+function sportThresholds(th) {
+  return [['run_ftp_w', 'run FTP', (v) => `${v} W`], ['run_lthr', 'run LTHR', (v) => v],
+    ['run_threshold_pace', 'run threshold pace', U.runPace], ['swim_css', 'swim CSS', U.swimPace]]
+    .filter(([k]) => th[k]).map(([k, n, f]) => `${n} ${f(th[k])}, `).join('');
 }
 const CAPS = DATA.caps || { hrv: true, rhr: true, sleep: true, sleep_need: true, power: true, ef: true, activity_sources: {} };
 const NEED_TXT = CAPS.sleep_need ? ' The dashed line is the sleep need your device estimates.' : '';
@@ -491,8 +535,33 @@ const rhr7 = rhr.map((r, i) => { const w = rhr.filter((q) => q[0] > r[0] - 7 * D
 const rIdx = new Map(rhr.map((r, i) => [r[0], [r[1], rhr7[i][1]]]));
 const hrv = DATA.hrv.map((r) => [t(r[0]), r[1], r[2], r[3], r[4]]);
 const hIdx = new Map(hrv.map((r) => [r[0], r]));
-const ef = DATA.ef.map((r) => [t(r[0]), r[1]]);
-const weekly = DATA.weekly.map((w) => ({ t: t(w[0]), hours: w[1], bike: w[2], tss: w[3], km: w[4], n: w[5] }));
+const ef = DATA.ef.map((r) => [t(r[0]), r[1], r[2] || 'bike']);
+const weekly = DATA.weekly.map((w) => ({ t: t(w[0]), hours: w[1], tss: w[3], n: w[5],
+  by: w[6] || { bike: [w[2], w[4]], other: [Math.max(0, w[1] - w[2]), null] } }));
+// sport groups (trainingload/domain/schema.GROUPS): display name and colour, in reporting order
+const SPORTS = { bike: ['Cycling', '--s1'], run: ['Running', '--s2'], swim: ['Swimming', '--s3'], low: ['Light activity', '--neutral'], other: ['Other', '--s1-light'] };
+const sportName = (g) => (SPORTS[g] || [g])[0], sportColor = (g) => css((SPORTS[g] || [0, '--ink2'])[1]);
+const MAIN = (DATA.sports || [])[0]?.group || 'bike';   // the sport with most hours in the last 90 days
+const hasSport = (g) => (DATA.sports || []).some((s) => s.group === g);
+const EF_TEXT = {   // per sport group: description, points label, tooltip detail
+  bike: ['EF = normalised power ÷ average HR on steady rides ≥ 75 min. Rising means more watts per heartbeat. Only comparable when the same HR strap is used.', 'Steady ride', (a) => `${a.np} W / ${a.avg_hr} bpm`],
+  run: ['EF = speed (metres per minute) ÷ average HR on steady, flat road or track runs ≥ 30 min. Rising means more speed per heartbeat. Not comparable with cycling EF.', 'Steady run', (a) => `${U.dist(a.km)} ${U.distUnit()} at ${a.km > 0 ? U.runPace(Number(a.moving_hours || a.hours) * 3600 / a.km) : '–'} / ${a.avg_hr} bpm`] };
+// a sport switch above a card's chart; remembers the choice for the session
+const sportPick = {};
+function sportSwitch(host, key, sports, onPick) {
+  host.replaceChildren();
+  if (!sportPick[key] || !sports.includes(sportPick[key])) sportPick[key] = sports.includes(MAIN) ? MAIN : sports[0];
+  if (sports.length < 2) return sportPick[key];
+  const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Sport');
+  for (const g of sports) {
+    const b = h('button', { type: 'button', textContent: sportName(g) });
+    b.setAttribute('aria-pressed', String(g === sportPick[key]));
+    b.addEventListener('click', () => { sportPick[key] = g; onPick(); });
+    seg.append(b);
+  }
+  host.append(seg);
+  return sportPick[key];
+}
 const planWeeks = []; for (const p of plan) { const wk = p.t - ((new Date(p.t).getUTCDay() + 6) % 7) * DAY; let o = planWeeks.find((q) => q.t === wk); if (!o) { o = { t: wk, hours: 0, tss: 0, week: p.week, phase: p.phase }; planWeeks.push(o); } o.hours += p.hours; o.tss += p.planned_tss; }
 
 // ---------------- header / readiness / tiles (range-independent)
@@ -523,11 +592,29 @@ function renderStatic() {
     tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && P.goal_ctl_date ? ' · plan hits it ' + fmtD(t(P.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl),
     tile('Fatigue (ATL)', fmtN(T.atl), '', delta(T.atl_delta_7d)),
     tile('Form (TSB)', (T.tsb > 0 ? '+' : '') + fmtN(T.tsb), '', T.tsb_zone),
-    tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${T.ftp_source} ${T.ftp_source_w} W${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null),
+    ...sportTiles(),
     tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS${T.baseline.weekly_hours != null ? ' · baseline ' + T.baseline.weekly_hours + ' h/wk' : ''}`),
     P ? tile('Plan progress', P.started ? `Wk ${P.current_week}` : 'Starts', P.started ? `/ ${P.weeks}` : fmtD(t(P.start), { day: 'numeric', month: 'short' }),
       `${P.folder} · ends ${fmtD(t(P.end), { day: 'numeric', month: 'short' })}`, P.started ? 100 * (P.current_week - 1) / P.weeks : 0)
       : tile('Plan', '–', '', 'No plan folder found'));
+  // a threshold tile for each of your main sports (cycling and running), most-trained first
+  function sportTiles() {
+    const th = DATA.thresholds, out = [];
+    const bike = () => (T.ftp_working ?? T.ftp_source_w) == null ? tile('LTHR', th.lthr, 'bpm', 'No FTP: rides are scored from heart rate') : tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${T.ftp_source} ${T.ftp_source_w} W${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null);
+    const run = () => {
+      const w = (P && P.working) || {};   // the plan's working values, when it sets them, come first
+      if (w.run_threshold_pace) return tile('Threshold pace', U.runPaceV(w.run_threshold_pace), U.runPaceUnit(), `working estimate · ${th.run_threshold_pace ? 'source ' + U.runPace(th.run_threshold_pace) : 'no source value'}`);
+      if (w.run_ftp_w) return tile('Run FTP', w.run_ftp_w, 'W', `working estimate · ${th.run_ftp_w ? 'source ' + th.run_ftp_w + ' W' : 'no source value'}`);
+      const others = [th.run_ftp_w ? `run FTP ${th.run_ftp_w} W` : null, th.run_lthr ? `run LTHR ${th.run_lthr}` : null].filter(Boolean).join(' · ');
+      if (th.run_threshold_pace) return tile('Threshold pace', U.runPaceV(th.run_threshold_pace), U.runPaceUnit(), others || 'Runs on the flat are scored from pace');
+      if (th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', others);
+      return tile('Run LTHR', th.run_lthr ?? th.lthr, 'bpm', th.run_lthr ? 'Runs are scored from heart rate' : 'No running threshold: runs use your general LTHR');
+    };
+    for (const s of (DATA.sports || []).filter((s) => s.share >= 0.1)) {   // sports with at least 10% of your hours
+      if (s.group === 'bike') out.push(bike()); else if (s.group === 'run') out.push(run());
+    }
+    return out.length ? out : [bike()];
+  }
 }
 
 // ---------------- charts (range-dependent)
@@ -702,10 +789,12 @@ function renderPMCNav() {
   });
 }
 // ---------------- CTL what-if
-// rides are spread through the week (Mon = 0); simulation starts the day after the as-of date
+// sessions are spread through the week (Mon = 0); simulation starts the day after the as-of date
 const RIDE_DAYS = { 1: [5], 2: [2, 5], 3: [1, 3, 5], 4: [1, 3, 5, 6], 5: [1, 2, 4, 5, 6], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6] };
 const WI_KEY = 'training-dashboard-whatif';
-const lastRide = (DATA.recent || []).find((r) => /bik|cycl|ride/i.test(r.type) && Number(r.tss) > 0);
+// the latest session of your main sport seeds the TSS per session
+const lastRide = (DATA.recent || []).find((r) => (r.group ? r.group === MAIN : /bik|cycl|ride/i.test(r.type)) && Number(r.tss) > 0);
+const SESSION = { bike: 'ride', run: 'run', swim: 'swim' }[MAIN] || 'session';
 const WI_DEFAULT = { tss: lastRide ? Math.round(Number(lastRide.tss)) : 100, n: 5, target: DATA.goal.ctl, ramp: 0 };
 let wi = { ...WI_DEFAULT };
 try { Object.assign(wi, JSON.parse(localStorage.getItem(WI_KEY) || '{}')); } catch (e) {}
@@ -723,7 +812,7 @@ function simulate({ tss, n, target, ramp }, maxDays = 365) {
   }
   return { out, hit, minTsb, peakAtl };
 }
-// smallest TSS per ride that reaches the target by a given date (bisection)
+// smallest TSS per session that reaches the target by a given date (bisection)
 function tssNeeded(byMs, p) {
   const days = Math.round((byMs - AS_OF) / DAY); if (days < 1) return null;
   let a = 0, b = 2000;
@@ -741,21 +830,21 @@ function buildWhatIfInputs() {
     const lab = h('label', {}, label, h('div', { className: 'row' }, inp, unit ? h('span', { className: 'muted', textContent: unit }) : null, rng));
     lab.htmlFor = inp.id; return lab;
   };
-  const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Rides per week');
+  const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Sessions per week');
   const paintSeg = () => seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.n) === wi.n)));
   for (let n = 1; n <= 7; n++) { const b = h('button', { type: 'button', textContent: n }); b.dataset.n = n; b.addEventListener('click', () => { wi.n = n; paintSeg(); changed(); }); seg.append(b); }
   paintSeg();
   const presets = h('div', { className: 'presets' });
   const preset = (label, vals) => { const b = h('button', { className: 'btn', type: 'button', textContent: label }); b.addEventListener('click', () => { Object.assign(wi, vals); buildWhatIfInputs(); changed(); }); presets.append(b); };
-  if (lastRide) preset(`Last ride (${Math.round(Number(lastRide.tss))} TSS)`, { tss: Math.round(Number(lastRide.tss)), ramp: 0 });
+  if (lastRide) preset(`Last ${SESSION} (${Math.round(Number(lastRide.tss))} TSS)`, { tss: Math.round(Number(lastRide.tss)), ramp: 0 });
   preset('Reset', WI_DEFAULT);
   host.append(
-    num('tss', 'TSS per ride', 20, 400, 1, 'TSS'),
-    h('label', {}, 'Rides per week', seg),
+    num('tss', 'TSS per session', 20, 400, 1, 'TSS'),
+    h('label', {}, 'Sessions per week', seg),
     num('target', 'Target CTL', 30, 160, 1, 'CTL'),
-    num('ramp', 'Increase ride TSS each week', 0, 10, 0.5, '%'),
+    num('ramp', 'Increase session TSS each week', 0, 10, 0.5, '%'),
     presets,
-    h('div', { className: 'muted', style: 'font-size:12px', textContent: lastRide ? `Last ride: ${lastRide.start.slice(0, 10)}, ${lastRide.name}, ${fmtN(Number(lastRide.hours), 2)} h, IF ${lastRide.if || '–'}, ${Math.round(Number(lastRide.tss))} TSS.` : '' }));
+    h('div', { className: 'muted', style: 'font-size:12px', textContent: lastRide ? `Last ${SESSION}: ${lastRide.start.slice(0, 10)}, ${lastRide.name}, ${fmtN(Number(lastRide.hours), 2)} h, IF ${lastRide.if || '–'}, ${Math.round(Number(lastRide.tss))} TSS.` : '' }));
 }
 let wiTimer;
 function changed() { try { localStorage.setItem(WI_KEY, JSON.stringify(wi)); } catch (e) {} clearTimeout(wiTimer); wiTimer = setTimeout(renderWhatIf, 30); }
@@ -780,7 +869,7 @@ function renderWhatIf() {
   const by = planHit || (S.hit ? null : AS_OF + 12 * 7 * DAY);
   if (by) {
     const need = tssNeeded(by, wi);
-    note.textContent = need ? `To reach CTL ${wi.target} by ${fmtD(by, { day: 'numeric', month: 'short' })} at ${wi.n} rides a week${wi.ramp ? ` and +${wi.ramp}%/week` : ''}, you'd need about ${need} TSS per ride${need > wi.tss ? ` (${need - wi.tss} more than now)` : ' (you already do)'}.` : '';
+    note.textContent = need ? `To reach CTL ${wi.target} by ${fmtD(by, { day: 'numeric', month: 'short' })} at ${wi.n} sessions a week${wi.ramp ? ` and +${wi.ramp}%/week` : ''}, you'd need about ${need} TSS per session${need > wi.tss ? ` (${need - wi.tss} more than now)` : ' (you already do)'}.` : '';
   }
   // chart: actual last 6 weeks, then what-if vs plan
   const C = css('--s1'), A = css('--s2'), x0 = AS_OF - 42 * DAY;
@@ -826,25 +915,27 @@ function renderWhatIf() {
 function renderWeekly() {
   const x0 = lo() - 6 * DAY, x1 = Math.max(AS_OF, planEnd) + DAY;
   const sel = weekly.filter((w) => w.t >= x0);
-  const B = css('--s1'), O = css('--s3');
+  const groups = Object.keys(SPORTS).filter((g) => sel.some((w) => w.by[g]));
   const pw = planWeeks.filter((w) => w.t >= x0);
   const maxY = Math.max(5, ...sel.map((w) => w.hours), ...pw.map((w) => w.hours)) * 1.1;
-  legend($('#wk-legend'), [['Bike', B, 'box'], ['Other', O, 'box'], ['Planned', css('--ink2'), 'dash']]);
+  legend($('#wk-legend'), [...groups.map((g) => [sportName(g), sportColor(g), 'box']), ['Planned', css('--ink2'), 'dash']]);
   timeChart($('#weekly'), { x0, x1,
     panels: [{ height: 250, y: [0, maxY], fmt: (v) => v + 'h', layers: [
-      { type: 'stack', values: sel.map((w) => [w.t, [w.bike, Math.max(0, w.hours - w.bike)]]), colors: [B, O], widthDays: 5 },
+      { type: 'stack', values: sel.map((w) => [w.t, groups.map((g) => (w.by[g] || [0])[0] || 0)]), colors: groups.map(sportColor), widthDays: 5 },
       { type: 'bars', values: pw.map((w) => [w.t, w.hours]), color: css('--ink2'), outline: true, widthDays: 5 } ] }],
     tooltip: (ms) => {
       const wk = ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;
       const w = weekly.find((q) => q.t === wk), p = planWeeks.find((q) => q.t === wk);
       if (!w && !p) return null;
       const rows = [];
-      if (w) rows.push({ value: fmtN(w.hours, 1) + ' h', label: `total · ${w.n} activities` }, { value: fmtN(w.bike, 1) + ' h', label: `bike · ${fmtN(w.km)} km`, color: B }, { value: fmtN(w.tss), label: 'TSS' });
+      if (w) rows.push({ value: fmtN(w.hours, 1) + ' h', label: `total · ${w.n} activities` },
+        ...groups.filter((g) => w.by[g]).map((g) => ({ value: fmtN(w.by[g][0], 1) + ' h', label: sportName(g).toLowerCase() + (w.by[g][1] ? ` · ${U.dist(w.by[g][1], 0)} ${U.distUnit()}` : ''), color: sportColor(g) })),
+        { value: fmtN(w.tss), label: 'TSS' });
       if (p) rows.push({ value: fmtN(p.hours, 1) + ' h', label: `planned · wk ${p.week} ${p.phase}`, color: css('--ink2'), dash: true }, { value: fmtN(p.tss), label: 'planned TSS' });
       return { x: wk + 2.5 * DAY, title: 'Week of ' + fmtD(wk, { day: 'numeric', month: 'short', year: 'numeric' }), rows };
     } });
-  const rows = sel.slice(-26).reverse().map((w) => [fmtD(w.t), fmtN(w.hours, 1), fmtN(w.bike, 1), fmtN(w.km), fmtN(w.tss), String(w.n)]);
-  table($('#wk-table'), ['Week of', 'Hours', 'Bike h', 'Bike km', 'TSS', 'Activities'], rows, [1, 2, 3, 4, 5]);
+  const rows = sel.slice(-26).reverse().map((w) => [fmtD(w.t), fmtN(w.hours, 1), ...groups.map((g) => w.by[g] ? fmtN(w.by[g][0], 1) : '–'), fmtN(w.tss), String(w.n)]);
+  table($('#wk-table'), ['Week of', 'Hours', ...groups.map((g) => sportName(g) + ' h'), 'TSS', 'Activities'], rows, [...Array(groups.length + 3).keys()].slice(1));
 }
 function renderPlan() {
   const P = DATA.plan_info;
@@ -852,11 +943,13 @@ function renderPlan() {
   const wk = P.current_week, rows = plan.filter((p) => p.week === wk);
   $('#plan-title').textContent = `Plan · week ${wk} of ${P.weeks}: ${rows[0]?.phase ?? ''}`;
   const tests = P.tests.map((x) => fmtD(t(x.date), { day: 'numeric', month: 'short' })).join(', ');
-  $('#plan-desc').textContent = `${P.folder} · ${fmtD(t(P.start), { day: 'numeric', month: 'short' })} – ${fmtD(t(P.end), { day: 'numeric', month: 'short', year: 'numeric' })} · FTP tests ${tests} · working FTP ${P.working_ftp ?? '–'} W`;
+  $('#plan-desc').textContent = `${P.folder} · ${fmtD(t(P.start), { day: 'numeric', month: 'short' })} – ${fmtD(t(P.end), { day: 'numeric', month: 'short', year: 'numeric' })} ${tests ? ' · tests ' + tests : ''}${workingText(P.working || (P.working_ftp ? { ftp_w: P.working_ftp } : {}))}`;
   $('#plan-meter').style.width = (100 * Math.max(0, (AS_OF - t(P.start)) / (t(P.end) - t(P.start) + DAY))) + '%';
   const tot = rows.reduce((s, r) => [s[0] + r.hours, s[1] + r.planned_tss], [0, 0]);
+  // a multisport plan names each session's sport
+  const multi = new Set(plan.map((r) => r.sport).filter(Boolean)).size > 1;
   table($('#plan-week'), ['Day', 'Session', 'h', 'TSS'],
-    rows.map((r) => ({ cls: r.t === AS_OF ? 'today' : '', cells: [fmtD(r.t, { weekday: 'short', day: 'numeric' }), r.session, r.hours ? fmtN(r.hours, 2).replace(/\.?0+$/, '') : '–', r.planned_tss ? fmtN(r.planned_tss) : '–'] }))
+    rows.map((r) => ({ cls: r.t === AS_OF ? 'today' : '', cells: [fmtD(r.t, { weekday: 'short', day: 'numeric' }), multi && r.sport ? `${sportName(r.sport)}: ${r.session}` : r.session, r.hours ? fmtN(r.hours, 2).replace(/\.?0+$/, '') : '–', r.planned_tss ? fmtN(r.planned_tss) : '–'] }))
       .concat([{ cells: ['Week', '', fmtN(tot[0], 1), fmtN(tot[1])] }]), [2, 3]);
 }
 function renderHRV() {
@@ -968,30 +1061,37 @@ function renderSleep() {
 }
 
 function renderEF() {
+  const g = sportSwitch($('#ef-sports'), 'ef', CAPS.ef_sports || ['bike'], renderEF);
+  const [desc, what, detail] = EF_TEXT[g] || EF_TEXT.bike, info = (DATA.ef_info || {})[g] || {}, base = info.baseline_median;
+  $('#ef-desc').textContent = desc;
   const x0 = lo(), x1 = AS_OF, recent = AS_OF - 27 * DAY;
-  const sel = ef.filter((r) => r[0] >= x0);
+  const sel = ef.filter((r) => r[0] >= x0 && r[2] === g);
   const B = css('--s1'), O = css('--s2');
-  legend($('#ef-legend'), [['Steady ride', B, 'dotk'], ['Last 28 days', O, 'dotk'], ...(DATA.ef_baseline != null ? [[`${DATA.baseline_window.name} median ${DATA.ef_baseline}`, css('--ink2'), 'dash']] : [])]);
-  if (!sel.length) { $('#ef').textContent = 'No qualifying rides in this range.'; return; }
-  const v = sel.map((r) => r[1]).concat(DATA.ef_baseline ?? []);
-  timeChart($('#ef'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v) * 10) / 10 - 0.05, Math.ceil(Math.max(...v) * 10) / 10 + 0.05], fmt: (x) => x.toFixed(1), layers: [
-      DATA.ef_baseline ? { type: 'hline', y: DATA.ef_baseline, color: css('--ink2') } : { type: 'none' },
+  legend($('#ef-legend'), [[what, B, 'dotk'], ['Last 28 days', O, 'dotk'], ...(base != null ? [[`${DATA.baseline_window.name} median ${base}`, css('--ink2'), 'dash']] : [])]);
+  if (!sel.length) { $('#ef').textContent = `No qualifying ${what.toLowerCase().replace('steady ', '')}s in this range.`; return; }
+  const v = sel.map((r) => r[1]).concat(base ?? []);
+  const yr = [Math.floor(Math.min(...v) * 10) / 10 - 0.05, Math.ceil(Math.max(...v) * 10) / 10 + 0.05];
+  timeChart($('#ef'), { x0, x1, panels: [{ height: 190, y: yr, fmt: (x) => x.toFixed(yr[1] - yr[0] < 0.5 ? 2 : 1), layers: [
+      base != null ? { type: 'hline', y: base, color: css('--ink2') } : { type: 'none' },
       { type: 'dots', values: sel.filter((r) => r[0] < recent), color: B, r: 3.5, alpha: 0.75 },
       { type: 'dots', values: sel.filter((r) => r[0] >= recent), color: O, r: 5, ring: true } ] }],
-    tooltip: (ms) => { // nearest ride within 10 days
+    tooltip: (ms) => { // nearest session within 10 days
       let best = null; for (const r of sel) if (!best || Math.abs(r[0] - ms) < Math.abs(best[0] - ms)) best = r;
       if (!best || Math.abs(best[0] - ms) > 10 * DAY) return null;
-      const act = DATA.recent.find((a) => a.start.slice(0, 10) === new Date(best[0]).toISOString().slice(0, 10));
+      const act = DATA.recent.find((a) => a.group === g && a.start.slice(0, 10) === new Date(best[0]).toISOString().slice(0, 10));
       return { x: best[0], title: fmtD(best[0], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
-        { value: best[1].toFixed(2), label: 'EF (W per bpm)', color: best[0] >= recent ? O : B },
-        ...(act ? [{ value: `${act.np} W / ${act.avg_hr} bpm`, label: act.name }] : [])] }; } });
+        { value: best[1].toFixed(2), label: `EF (${info.unit || 'W per bpm'})`, color: best[0] >= recent ? O : B },
+        ...(act ? [{ value: detail(act), label: act.name }] : [])] }; } });
 }
 function renderPC() {
+  const g = sportSwitch($('#pc-sports'), 'pc', CAPS.power_sports || ['bike'], renderPC);
+  const curves = DATA.power_curve.filter((s) => (s.sport || 'bike') === g);
+  $('#pc-desc').textContent = g === 'run' ? 'Best average running power by window (log scale). Running power is on its own scale: compare it only with other runs from the same watch or pod.' : 'Best average power by window (log scale).';
   const host = $('#pc'); host.replaceChildren();
   const labs = ['5s', '1min', '5min', '20min', '60min'];
   const palette = [css('--neutral'), css('--s1'), css('--s2'), css('--s3')];
   const series = [], cols = [];   // identical windows are merged so one line never hides another
-  DATA.power_curve.forEach((s, i) => {
+  curves.forEach((s, i) => {
     const same = series.find((q) => JSON.stringify(q.values) === JSON.stringify(s.values));
     if (same) same.name += ' = ' + s.name; else { series.push({ name: s.name, values: s.values }); cols.push(palette[i]); }
   });
@@ -1022,7 +1122,7 @@ function renderPC() {
     showTip(ev, 'Best ' + labs[i] + ' power', series.map((s, si) => ({ value: s.values[i] ? s.values[i] + ' W' : '–', label: s.name, color: cols[si] })));
   });
   hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); });
-  table($('#pc-table'), ['Window', ...labs], DATA.power_curve.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
+  table($('#pc-table'), ['Window', ...labs], curves.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
 }
 function renderRecent() {
   // Source: each source that recorded the session, linked to its activity page where there is one (Garmin, Strava)
@@ -1034,10 +1134,19 @@ function renderRecent() {
     links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: l.source, target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${l.source}` })); });
     return span;
   };
-  table($('#recent'), ['Date', 'Activity', 'Type', 'Time', 'km', 'TSS', 'Method', 'NP', 'Avg HR', 'IF', ...(multi ? ['Source'] : [])],
+  // pace for runs and swims, speed for rides, from time in motion where the source gives it (Analysis 3.9+)
+  const paceCell = (a) => {
+    const km = Number(a.km), secs = Number(a.moving_hours || a.hours) * 3600;
+    if (!(km > 0 && secs > 0)) return '–';
+    if (a.group === 'run') return U.runPace(secs / km);
+    if (a.group === 'swim') return U.swimPace(secs / (km * 10));
+    if (a.group === 'bike') return U.speed(km / (secs / 3600));
+    return '–';
+  };
+  table($('#recent'), ['Date', 'Activity', 'Type', 'Time', U.distUnit(), 'Pace / speed', `Elev ${U.elevUnit()}`, 'TSS', 'Method', 'NP', 'Avg HR', 'IF', ...(multi ? ['Source'] : [])],
     DATA.recent.map((a) => [fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), a.name, a.type.replace(/_/g, ' '),
-      `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, a.km, a.tss, a.tss_method, a.np || '–', a.avg_hr || '–', a.if || '–',
-      ...(multi ? [sourceCell(a)] : [])]), [3, 4, 5, 7, 8, 9]);
+      `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, Number(a.km) ? U.dist(a.km) : '–', paceCell(a), Number(a.elev_m) ? U.elev(a.elev_m) : '–', a.tss, a.tss_method, a.np || '–', a.avg_hr || '–', a.if || '–',
+      ...(multi ? [sourceCell(a)] : [])]), [3, 4, 5, 6, 7, 9, 10, 11]);
   if (!DATA.recent.length) $('#recent').textContent = 'No activities in the last 90 days.';
 }
 function renderFoot() {
@@ -1045,18 +1154,18 @@ function renderFoot() {
   const li = (txt) => h('li', { textContent: txt });
   $('#foot').replaceChildren(
     h('h3', { textContent: 'Data coverage' }),
-    h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from source power ${tc.power}, from NP and FTP ${tc.np ?? 0}, from HR ${tc.hr}, flat-rate estimate ${tc.est}.`),
+    h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from the source ${tc.power}, from NP and FTP ${tc.np ?? 0}${tc.pace ? `, from pace ${tc.pace}` : ''}, from HR ${tc.hr}, flat-rate estimate ${tc.est}.`),
       li(`Sources: ${Object.entries(CAPS.activity_sources).map(([k, v]) => `${k} ${v} activities`).join(', ') || 'none'}`
         + (CAPS.merged ? `. ${CAPS.merged} session${CAPS.merged > 1 ? 's' : ''} recorded by more than one source ${CAPS.merged > 1 ? 'were' : 'was'} counted once (config.json → source_priority).` : '.')),
       li(c.hrv ? `Overnight HRV (${CAPS.hrv_source}) and baseline band (${CAPS.hrv_band ? CAPS.hrv_band_source : 'none yet'}): ${fmtD(t(c.hrv[0]))} – ${fmtD(t(c.hrv[1]))}.` : 'Overnight HRV: no source provides it, so the card is hidden.'),
       li(c.rhr ? `Daily resting HR (${CAPS.rhr_source}): ${fmtD(t(c.rhr[0]))} – ${fmtD(t(c.rhr[1]))}.` : 'Daily resting HR: no source provides it, so the card is hidden.'),
       li(c.sleep ? `Nightly sleep (${CAPS.sleep_source}, summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Nights before config.json → dashboard_sleep_start are kept in the data but not shown.` : 'Nightly sleep: no source provides it, so the section is hidden.'),
-      ...(CAPS.garmin ? [li('Not pulled from Garmin: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second ride files. See RUNBOOK.md → Foreword.')] : []),
+      ...(CAPS.garmin ? [li('Not pulled from Garmin: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second activity files. See RUNBOOK.md → Foreword.')] : []),
       li('Other sources and formats: see SCHEMA.md and RUNBOOK.md → Other sources.')),
     h('h3', { textContent: 'Provenance' }),
     h('ul', {}, li(`Run “${DATA.run}”, analysis v${DATA.analysis_version}, dashboard v${DATA.dashboard_version}, generated ${DATA.generated.replace('T', ' ')}.`),
       li(`Extracts in master: ${DATA.extracts.join(', ')} · master sha256 ${DATA.master_sha}… · code sha256 ${DATA.code_sha ?? DATA.script_sha}…`),
-      li(`Thresholds: FTP ${DATA.thresholds.ftp_w} W, LTHR ${DATA.thresholds.lthr}, resting HR for zones ${DATA.thresholds.resting_hr} (from ${Object.entries(DATA.thresholds.sources || {}).map(([k, v]) => `${k.replace('_w', '').replace('_', ' ')}: ${v || '–'}`).join(', ') || 'extract ' + DATA.thresholds.source_extract}).`),
+      li(`Thresholds: ${DATA.thresholds.ftp_w ? `FTP ${DATA.thresholds.ftp_w} W, ` : ''}${sportThresholds(DATA.thresholds)}LTHR ${DATA.thresholds.lthr}, resting HR for zones ${DATA.thresholds.resting_hr} (from ${Object.entries(DATA.thresholds.sources || {}).map(([k, v]) => `${k.replace('_w', '').replace('_', ' ')}: ${v || '–'}`).join(', ') || 'extract ' + DATA.thresholds.source_extract}).`),
       scoredWith(DATA.thresholds.scored_with),
       li('CTL/ATL are 42/7-day exponentially weighted TSS; TSB is yesterday’s CTL − ATL. Form zones: >+25 transition, +5 to +25 fresh, −10 to +5 neutral, −30 to −10 productive, < −30 overreaching risk.')),
     h('div', { className: 'muted', textContent: 'Training information, not medical advice. If you are returning from illness, injury or surgery, your clinician’s guidance takes priority.' }));
@@ -1076,7 +1185,20 @@ function renderCharts() {
   if (CAPS.ef) renderEF();
   if (CAPS.power) renderPC();
 }
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderRecent(); renderFoot(); }
+function renderUnits() {
+  const setUnits = (u) => { units = { ...u }; try { localStorage.setItem(UNITS_KEY, JSON.stringify(units)); } catch (e) {} renderAll(); };
+  const groups = Object.entries(UNIT_CHOICES).map(([key, [label, opts]]) => {
+    const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', label);
+    for (const [v, text] of opts) {
+      const b = h('button', { type: 'button', textContent: text }); b.setAttribute('aria-pressed', String(units[key] === v));
+      b.addEventListener('click', () => setUnits({ ...units, [key]: v })); seg.append(b);
+    }
+    return h('label', {}, label, seg);
+  });
+  const preset = (text, u) => { const b = h('button', { className: 'btn', type: 'button', textContent: text }); b.addEventListener('click', () => setUnits(u)); return b; };
+  $('#units').replaceChildren(...groups, h('div', { className: 'presets' }, preset('All metric', METRIC), preset('All imperial', IMPERIAL)));
+}
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderRecent(); renderFoot(); renderUnits(); }
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark'); renderAll();
@@ -1097,6 +1219,7 @@ const ICONS = {
   'sec-sleep': 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
   'sec-power': 'M13 2L4 14h7l-1 8 9-12h-7z',
   'sec-activities': 'M4 6h16M4 12h16M4 18h10',
+  'sec-units': 'M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4',
   'foot': 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
 };
 // ---------------- capabilities: hide what no source provides; a section left with one card goes full width
