@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Training dashboard</title>
+<script>/* saved theme, applied before first paint (no flash) */try { const th = localStorage.getItem('training-dashboard-theme'); if (th === 'light' || th === 'dark') document.documentElement.setAttribute('data-theme', th); } catch (e) {}</script>
 <style>
 :root {
   color-scheme: light;
@@ -40,6 +41,9 @@ body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 sy
 .nav-toggle { width: 32px; height: 32px; flex: none; border: 1px solid var(--ring); border-radius: 8px; background: var(--surface); color: var(--ink);
   cursor: pointer; display: grid; place-items: center; font-size: 15px; }
 .nav-toggle:hover { background: var(--wash); }
+.nav-toggle svg, #theme svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+#theme { display: inline-flex; align-items: center; gap: 6px; }
+#theme svg { width: 15px; height: 15px; }
 .nav ul { list-style: none; margin: 8px 0; padding: 0 8px; overflow-y: auto; }
 .nav a { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 9px; border-radius: 8px; color: var(--ink2); text-decoration: none;
   white-space: nowrap; font-size: 13.5px; }
@@ -106,7 +110,25 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink); }
 .dot { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff; flex: none; }
 .dot.warning { color: #0b0b0b; }
-.tile .k { color: var(--ink2); font-size: 12px; }
+.tile .k { color: var(--ink2); font-size: 12px; display: flex; justify-content: space-between; gap: 6px; }
+.chg { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chg svg { width: 8px; height: 8px; fill: currentColor; }
+.chg.good { color: var(--good-text); } .chg.bad { color: var(--critical); }
+.act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 28px; margin-bottom: 6px; font-size: 12.5px; color: var(--ink2); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; color: var(--ink); background: var(--wash); border: 1px solid var(--ring);
+  border-radius: 999px; padding: 2px 4px 2px 10px; cursor: pointer; }
+.chip:hover { border-color: var(--axis); }
+.chip span { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: var(--ink2); }
+.chip:hover span { background: var(--ring); color: var(--ink); }
+.act-bar .btn { font-size: 12px; padding: 3px 9px; }
+.wk-pick { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 18px; }
+.wk-pick a { color: var(--s1); }
+th button.sort { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+th button.sort:hover { color: var(--ink); }
+th[aria-sort] button.sort { color: var(--ink); }
+th button.sort i { font-style: normal; font-size: 9px; width: 8px; display: inline-block; }
+th.n button.sort { flex-direction: row-reverse; }
+#recent td:first-child { white-space: nowrap; }
 .tile .v { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
 .tile .v small { font-size: 13px; font-weight: 500; color: var(--ink2); }
 .tile .d { font-size: 12px; color: var(--ink2); }
@@ -116,6 +138,14 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
 .legend i.box { height: 10px; border: 0; border-radius: 2px; }
 .legend i.dash { border-top-style: dashed; }
+.legend button.lg { font: inherit; color: inherit; background: none; border: 0; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; transition: opacity .15s ease; }
+.legend button.lg:hover { background: var(--wash); color: var(--ink); }
+.legend button.lg[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.legend.focused button.lg[aria-pressed="false"] { opacity: .5; }
+[data-k] { transition: opacity .15s ease; }
+.dim { opacity: .12; }
+.tip .r.faint { opacity: .45; }
 .legend i.dotk { width: 8px; height: 8px; border: 0; border-radius: 50%; }
 svg { display: block; overflow: visible; }
 svg text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -161,13 +191,30 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 .foot h3 { color: var(--ink); font-size: 13px; margin: 0 0 4px; }
 .foot ul { margin: 4px 0 10px 18px; padding: 0; }
 .muted { color: var(--ink2); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+/* print / save as PDF: content only, light colours, no card split across pages */
+@media print {
+  :root { --page: #fff; --surface: #fff; }
+  body { background: #fff; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .nav, .nav-scrim, #menu-mobile, .controls, .zoom-bar, #pmc-nav, .tip, #sec-units, .wi-in, .nav-toggle { display: none !important; }
+  .main, body.nav-collapsed .main { margin-left: 0; }
+  .wrap { max-width: none; padding: 0; }
+  header.top { position: static; box-shadow: none !important; min-height: 0; }
+  .wi { grid-template-columns: 1fr; }
+  .card { break-inside: avoid; page-break-inside: avoid; }
+  .card h2 { break-after: avoid; }
+  svg { max-width: 100%; height: auto; }
+  .scroll { overflow: visible; }
+}
 .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--ring); color: var(--ink2); }
 </style>
 </head>
 <body>
 <nav class="nav" id="nav" aria-label="Dashboard sections">
   <div class="brand">
-    <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true" aria-controls="nav">☰</button>
+    <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true" aria-controls="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <b>Training</b>
   </div>
   <ul id="nav-list"></ul>
@@ -178,7 +225,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 <div class="wrap">
   <header class="top" id="top">
     <div style="display:flex;align-items:center;gap:10px">
-      <button class="nav-toggle" id="menu-mobile" type="button" aria-label="Open navigation">☰</button>
+      <button class="nav-toggle" id="menu-mobile" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div>
       <h1>Training dashboard</h1>
       <div class="sub" id="sub"></div>
@@ -186,7 +233,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
     </div>
     <div class="controls">
       <div class="seg" id="range" role="group" aria-label="Date range"></div>
-      <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme">◐ Theme</button>
+      <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
     </div>
   </header>
 
@@ -222,7 +269,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
   </section>
 
   <section class="grid g-wk section anchor" id="sec-volume" data-nav="Volume &amp; plan">
-    <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week by sport. Outlined bars are planned weeks.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div>
+    <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week by sport. Outlined bars are planned weeks. Click a sport in the key to highlight it, or a week to list its activities.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div><div class="wk-pick" id="wk-pick" aria-live="polite"></div>
       <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
     <div class="card"><h2 id="plan-title">Plan</h2><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
   </section>
@@ -246,7 +293,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 
   <section class="card section anchor" id="sec-activities" data-nav="Activities">
     <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
-    <div class="scroll" id="recent"></div>
+    <div id="recent"></div>
   </section>
 
   <section class="card section foot anchor" id="foot" data-nav="Data &amp; provenance"></section>
@@ -335,10 +382,10 @@ const planEnd = DATA.plan.length ? t(DATA.plan[DATA.plan.length - 1].date) : AS_
 
 // ---------------- tooltip
 const tip = $('#tip');
-function showTip(ev, title, rows) {
+function showTip(ev, title, rows, focusKey) {
   tip.replaceChildren(h('div', { className: 't', textContent: title }));
   for (const r of rows) {
-    const row = h('div', { className: 'r' });
+    const row = h('div', { className: 'r' + (focusKey && r.k && r.k !== focusKey ? ' faint' : '') });
     if (r.color) { const k = h('i'); k.style.borderTopColor = r.color; if (r.dash) k.style.borderTopStyle = 'dashed'; row.append(k); }
     row.append(h('b', { textContent: r.value }), h('span', { className: 'l', textContent: r.label }));
     tip.append(row);
@@ -377,11 +424,11 @@ function timeTicks(a, b, width) {
 }
 
 // ---------------- generic time chart: stacked panels sharing one x axis and one crosshair
-function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset }) {
+function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset, pick }) {
   host.replaceChildren();
   const W = Math.max(320, host.clientWidth), ML = 40, MR = 12, gap = 10;
   const H = panels.reduce((s, p) => s + p.height + gap, 0) + 18;
-  const svg = el('svg', { width: W, height: H, role: 'img' }, host);
+  const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img' }, host);
   const x = lin(x0, x1, ML, W - MR);
   let top = 4;
   const geo = [];
@@ -415,10 +462,14 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset 
     const res = tooltip(Math.min(Math.max(ms, x0), x1));
     if (!res) { hideTip(); cross.setAttribute('opacity', 0); return; }
     const cx = x(res.x ?? ms); cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('opacity', 0.6);
-    showTip(ev, res.title, res.rows);
+    showTip(ev, res.title, res.rows, focus[host.id]);
   };
   hit.addEventListener('pointermove', move);
   hit.addEventListener('pointerleave', () => { if (!drag) { hideTip(); cross.setAttribute('opacity', 0); } });
+  if (pick) {   // click a date (e.g. a week's bar) to select it
+    hit.style.cursor = 'pointer';
+    hit.addEventListener('click', (ev) => { const r = svg.getBoundingClientRect(); pick(Math.min(Math.max(Math.round(x.inv(ev.clientX - r.left) / DAY) * DAY, x0), x1)); });
+  }
   if (brush) {
     // drag horizontally to select a date span; release to zoom, Esc to cancel. A click without dragging stays a hover.
     hit.classList.add('brushable');
@@ -450,9 +501,11 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset 
     hit.addEventListener('pointercancel', () => end(false));
     if (reset) hit.addEventListener('dblclick', reset);
   }
+  applyFocus(host);
   return svg;
 }
 function drawLayer(g, L, x, y, top, ph, x0, x1) {
+  if (L.key) g = el('g', { 'data-k': L.key }, g);   // a legend key can highlight this layer
   const inR = (d) => d[0] >= x0 - DAY && d[0] <= x1 + DAY;
   const pts = (L.values || []).filter(inR);
   if (L.type === 'line' || L.type === 'area') {
@@ -487,12 +540,13 @@ function drawLayer(g, L, x, y, top, ph, x0, x1) {
     }
   } else if (L.type === 'stack') {
     const w = Math.max(3, x(x0 + (L.widthDays ?? 5) * DAY) - x(x0));
+    const sg = L.colors.map((_, i) => L.keys?.[i] ? el('g', { 'data-k': L.keys[i] }, g) : g);   // one group per series, for legend focus
     for (const p of pts) {
       let acc = 0;
       p[1].forEach((v, i) => {
         if (!v) return;
         const y0 = y(acc), y1v = y(acc + v);
-        el('rect', { x: x(p[0]), y: y1v, width: w, height: Math.max(0, y0 - y1v - (acc ? 0 : 0)), fill: L.colors[i], stroke: css('--surface'), 'stroke-width': 1 }, g);
+        el('rect', { x: x(p[0]), y: y1v, width: w, height: Math.max(0, y0 - y1v - (acc ? 0 : 0)), fill: L.colors[i], stroke: css('--surface'), 'stroke-width': 1 }, sg[i]);
         acc += v;
       });
     }
@@ -510,12 +564,34 @@ function drawLayer(g, L, x, y, top, ph, x0, x1) {
     }
   }
 }
-function legend(host, items) {
-  host.replaceChildren(...items.map(([label, color, kind]) => {
-    const k = h('i', { className: kind || '' }); if (kind === 'box' || kind === 'dotk') k.style.background = color; else k.style.borderTopColor = color;
-    return h('span', {}, k, label);
-  }));
+// Legend items are [label, colour, kind, key]. With a chart host, keyed items are buttons: click one to highlight that series
+// (the rest fade; click it again or press Esc to clear), hover one to preview. The choice survives re-renders (range, zoom, theme).
+const focus = {};   // chart host id -> highlighted key
+function applyFocus(chart, k = focus[chart.id]) {
+  chart.querySelectorAll('[data-k]').forEach((e) => e.classList.toggle('dim', !!k && e.dataset.k !== k));
 }
+function legend(host, items, chart) {
+  if (chart && focus[chart.id] && !items.some((it) => it[3] === focus[chart.id])) delete focus[chart.id];   // that series left the range
+  const paint = () => {
+    host.classList.toggle('focused', !!focus[chart.id]);
+    host.querySelectorAll('button.lg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === focus[chart.id])));
+  };
+  host.replaceChildren(...items.map(([label, color, kind, key]) => {
+    const k = h('i', { className: kind || '' }); if (kind === 'box' || kind === 'dotk') k.style.background = color; else k.style.borderTopColor = color;
+    if (!chart || !key) return h('span', {}, k, label);
+    const b = h('button', { type: 'button', className: 'lg', title: 'Highlight ' + label }, k, label); b.dataset.k = key;
+    b.addEventListener('click', () => { if (focus[chart.id] === key) delete focus[chart.id]; else focus[chart.id] = key; paint(); applyFocus(chart); });
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') applyFocus(chart, key); });
+    b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') applyFocus(chart); });
+    return b;
+  }));
+  if (chart) paint();
+}
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !Object.keys(focus).length) return;
+  for (const id of Object.keys(focus)) { delete focus[id]; applyFocus($('#' + id)); }
+  document.querySelectorAll('.legend.focused').forEach((l) => { l.classList.remove('focused'); l.querySelectorAll('button.lg').forEach((b) => b.setAttribute('aria-pressed', 'false')); });
+});
 function table(host, head, body, numCols = []) {
   const tb = h('table');
   tb.append(h('thead', {}, h('tr', {}, ...head.map((c, i) => h('th', { textContent: c, className: numCols.includes(i) ? 'n' : '' })))));
@@ -583,17 +659,29 @@ function renderStatic() {
     statusBadge(s.level, s.label), h('div', { className: 'd', textContent: s.detail }))));
 
   const T = DATA.tiles, P = DATA.plan_info;
-  const delta = (v, unit = '') => v == null ? '' : `${v > 0 ? '+' : ''}${v}${unit} vs 7 days ago`;
-  const tile = (k, v, unit, d, meter) => { const c = h('div', { className: 'card tile' }, h('div', { className: 'k', textContent: k }),
+  // change since a week (or 28 days) ago, from the daily series. tone: 1 = up is good, -1 = down is good, 0 = neither
+  const at = (ms) => dIdx.get(ms);
+  const hoursIn = (a, b) => daily.reduce((s, d) => s + (d.t > a && d.t <= b ? d.hours || 0 : 0), 0);
+  const chg = (now, then, { dp = 1, tone = 0, unit = '', since = 'vs 7 days ago' } = {}) => {
+    if (now == null || then == null) return null;
+    const dv = Math.round((now - then) * 10 ** dp) / 10 ** dp;
+    const c = h('span', { className: 'chg' + (dv && tone ? ((dv > 0) === (tone > 0) ? ' good' : ' bad') : ''), title: `${dv > 0 ? '+' : ''}${dv.toFixed(dp)}${unit} ${since}` });
+    c.setAttribute('aria-label', c.title);
+    if (dv) { const s = el('svg', { viewBox: '0 0 8 8', 'aria-hidden': 'true' }); el('path', { d: dv > 0 ? 'M4 1L7.5 7H.5z' : 'M4 7L.5 1h7z' }, s); c.append(s); }
+    c.append(`${dv > 0 ? '+' : ''}${dv.toFixed(dp)}${unit}`); return c;
+  };
+  const d0 = at(AS_OF), d7 = at(AS_OF - 7 * DAY);
+  const tile = (k, v, unit, d, meter, change) => { const c = h('div', { className: 'card tile' }, h('div', { className: 'k' }, h('span', { textContent: k }), change),
       h('div', { className: 'v' }, String(v), unit ? h('small', { textContent: ' ' + unit }) : null));
     if (meter != null) { const m = h('div', { className: 'meter' }); const s = h('span'); s.style.width = Math.min(100, Math.max(0, meter)) + '%'; m.append(s); c.append(m); }
     c.append(h('div', { className: 'd', textContent: d })); return c; };
   $('#tiles').replaceChildren(
-    tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && P.goal_ctl_date ? ' · plan hits it ' + fmtD(t(P.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl),
-    tile('Fatigue (ATL)', fmtN(T.atl), '', delta(T.atl_delta_7d)),
-    tile('Form (TSB)', (T.tsb > 0 ? '+' : '') + fmtN(T.tsb), '', T.tsb_zone),
+    tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && P.goal_ctl_date ? ' · plan hits it ' + fmtD(t(P.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl, chg(d0?.ctl, d7?.ctl, { tone: 1 })),
+    tile('Fatigue (ATL)', fmtN(T.atl), '', 'Load over about the last week', null, chg(d0?.atl, d7?.atl)),
+    tile('Form (TSB)', (T.tsb > 0 ? '+' : '') + fmtN(T.tsb), '', T.tsb_zone, null, chg(d0?.tsb, d7?.tsb)),
     ...sportTiles(),
-    tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS${T.baseline.weekly_hours != null ? ' · baseline ' + T.baseline.weekly_hours + ' h/wk' : ''}`),
+    tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS${T.baseline.weekly_hours != null ? ' · baseline ' + T.baseline.weekly_hours + ' h/wk' : ''}`, null,
+      daily.length && daily[0].t <= AS_OF - 55 * DAY ? chg(hoursIn(AS_OF - 28 * DAY, AS_OF), hoursIn(AS_OF - 56 * DAY, AS_OF - 28 * DAY), { unit: ' h', since: 'vs the 28 days before' }) : null),
     P ? tile('Plan progress', P.started ? `Wk ${P.current_week}` : 'Starts', P.started ? `/ ${P.weeks}` : fmtD(t(P.start), { day: 'numeric', month: 'short' }),
       `${P.folder} · ends ${fmtD(t(P.end), { day: 'numeric', month: 'short' })}`, P.started ? 100 * (P.current_week - 1) / P.weeks : 0)
       : tile('Plan', '–', '', 'No plan folder found'));
@@ -630,29 +718,29 @@ function renderPMCMain() {
   const tssCap = Math.max(200, Math.ceil((sorted[Math.floor(sorted.length * 0.98)] ?? 200) * 1.15 / 50) * 50);
   const markers = DATA.markers.map((m) => [t(m.date), dIdx.get(t(m.date))?.ctl, m.name]).filter((m) => m[1] != null && m[0] >= x0 && m[0] <= x1);
   if (AS_OF >= x0 && AS_OF <= x1) markers.push([AS_OF, dIdx.get(AS_OF)?.ctl, 'Today']);
-  legend($('#pmc-legend'), [['Fitness (CTL)', C], ['Fatigue (ATL)', A], ['Planned CTL', C, 'dash'], [`Goal CTL ${DATA.goal.ctl}`, css('--ink2'), 'dash'],
-    ['Form +', css('--s1-light'), 'box'], ['Form −', css('--neg'), 'box'], ['Daily TSS (actual / planned)', css('--neutral'), 'box']]);
+  legend($('#pmc-legend'), [['Fitness (CTL)', C, '', 'ctl'], ['Fatigue (ATL)', A, '', 'atl'], ['Planned CTL', C, 'dash', 'plan'], [`Goal CTL ${DATA.goal.ctl}`, css('--ink2'), 'dash', 'goal'],
+    ['Form +', css('--s1-light'), 'box', 'form'], ['Form −', css('--neg'), 'box', 'form'], ['Daily TSS (actual / planned)', css('--neutral'), 'box', 'tss']], $('#pmc'));
   timeChart($('#pmc'), {
     x0, x1,
     panels: [
       { height: 230, y: [0, maxY], layers: [
-        { type: 'hline', y: DATA.goal.ctl, color: css('--ink2'), dash: '2 3', label: `Goal ${DATA.goal.ctl}` },
-        { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5 },
-        { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5 },
-        { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...planIn.map((p) => [p.t, p.projected_ctl])], color: C, width: 2, dash: true },
-        { type: 'marker', values: markers, color: C } ] },
+        { type: 'hline', y: DATA.goal.ctl, color: css('--ink2'), dash: '2 3', label: `Goal ${DATA.goal.ctl}`, key: 'goal' },
+        { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5, key: 'atl' },
+        { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5, key: 'ctl' },
+        { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...planIn.map((p) => [p.t, p.projected_ctl])], color: C, width: 2, dash: true, key: 'plan' },
+        { type: 'marker', values: markers, color: C, key: 'ctl' } ] },
       { height: 80, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10 + 0, 0, Math.round(tmax / 10) * 10].filter((v, i, a) => a.indexOf(v) === i), layers: [
-        { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7 },
-        { type: 'line', values: planIn.map((p) => [p.t, p.projected_tsb]), color: css('--ink2'), width: 1.2, dash: true } ] },
+        { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7, key: 'form' },
+        { type: 'line', values: planIn.map((p) => [p.t, p.projected_tsb]), color: css('--ink2'), width: 1.2, dash: true, key: 'plan' } ] },
       { height: 70, y: [0, tssCap], label: 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
-        { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap, trim: true },
-        { type: 'bars', values: planIn.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap, trim: true } ] },
+        { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap, trim: true, key: 'tss' },
+        { type: 'bars', values: planIn.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap, trim: true, key: 'tss' } ] },
     ],
     tooltip: (ms) => {
       const d = dIdx.get(ms), p = pIdx.get(ms);
       if (d) return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
-        { value: fmtN(d.ctl, 1), label: 'Fitness (CTL)', color: C }, { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A },
-        { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h` }] };
+        { value: fmtN(d.ctl, 1), label: 'Fitness (CTL)', color: C, k: 'ctl' }, { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A, k: 'atl' },
+        { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)', k: 'form' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h`, k: 'tss' }] };
       if (p) return { title: `${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short' })} · plan wk ${p.week}`, rows: [
         { value: fmtN(p.projected_ctl, 1), label: 'Planned CTL', color: C, dash: true }, { value: fmtN(p.projected_tsb, 1), label: 'Planned TSB' },
         { value: fmtN(p.planned_tss), label: `TSS · ${p.session}` }] };
@@ -696,7 +784,7 @@ function renderPMCNav() {
   const host = $('#pmc-nav'); host.replaceChildren();
   const [f0, f1] = pmcFull(), C = css('--s1');
   const W = Math.max(320, host.clientWidth), ML = 40, MR = 12, TH = 40;   // same margins as the chart, so dates line up
-  const svg = el('svg', { width: W, height: TH + 18 }, host);
+  const svg = el('svg', { width: W, height: TH + 18, viewBox: `0 0 ${W} ${TH + 18}` }, host);
   const x = lin(f0, f1, ML, W - MR);
   el('rect', { x: ML, y: 0, width: W - ML - MR, height: TH, rx: 4, fill: css('--wash') }, svg);
   for (const e of DATA.events) {
@@ -912,28 +1000,44 @@ function renderWhatIf() {
   });
 }
 
+// ---------------- activities: picked week (from the weekly chart), sort, show all
+const weekOf = (ms) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;   // Monday of that week
+let actWeek = null, actSort = { col: 'date', dir: -1 }, actAll = false;
+const ACT_ROWS = 20;   // rows shown before "Show all"
+function setActWeek(wk) { actWeek = wk; renderWeekly(); renderRecent(); }
+const clearLink = () => { const a = h('a', { href: '#', textContent: 'clear' }); a.addEventListener('click', (ev) => { ev.preventDefault(); setActWeek(null); }); return a; };
 function renderWeekly() {
   const x0 = lo() - 6 * DAY, x1 = Math.max(AS_OF, planEnd) + DAY;
   const sel = weekly.filter((w) => w.t >= x0);
   const groups = Object.keys(SPORTS).filter((g) => sel.some((w) => w.by[g]));
   const pw = planWeeks.filter((w) => w.t >= x0);
   const maxY = Math.max(5, ...sel.map((w) => w.hours), ...pw.map((w) => w.hours)) * 1.1;
-  legend($('#wk-legend'), [...groups.map((g) => [sportName(g), sportColor(g), 'box']), ['Planned', css('--ink2'), 'dash']]);
+  legend($('#wk-legend'), [...groups.map((g) => [sportName(g), sportColor(g), 'box', g]), ['Planned', css('--ink2'), 'dash', 'planned']], $('#weekly'));
   timeChart($('#weekly'), { x0, x1,
     panels: [{ height: 250, y: [0, maxY], fmt: (v) => v + 'h', layers: [
-      { type: 'stack', values: sel.map((w) => [w.t, groups.map((g) => (w.by[g] || [0])[0] || 0)]), colors: groups.map(sportColor), widthDays: 5 },
-      { type: 'bars', values: pw.map((w) => [w.t, w.hours]), color: css('--ink2'), outline: true, widthDays: 5 } ] }],
+      ...(actWeek != null ? [{ type: 'bars', values: [[actWeek, maxY]], color: css('--s1'), alpha: 0.12, widthDays: 5, gap: 0 }] : []),   // the picked week
+      { type: 'stack', values: sel.map((w) => [w.t, groups.map((g) => (w.by[g] || [0])[0] || 0)]), colors: groups.map(sportColor), keys: groups, widthDays: 5 },
+      { type: 'bars', values: pw.map((w) => [w.t, w.hours]), color: css('--ink2'), outline: true, widthDays: 5, key: 'planned' } ] }],
+    pick: (ms) => { const wk = weekOf(ms); setActWeek(wk === actWeek || !weekly.some((q) => q.t === wk) ? null : wk); },
     tooltip: (ms) => {
-      const wk = ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;
+      const wk = weekOf(ms);
       const w = weekly.find((q) => q.t === wk), p = planWeeks.find((q) => q.t === wk);
       if (!w && !p) return null;
       const rows = [];
       if (w) rows.push({ value: fmtN(w.hours, 1) + ' h', label: `total · ${w.n} activities` },
-        ...groups.filter((g) => w.by[g]).map((g) => ({ value: fmtN(w.by[g][0], 1) + ' h', label: sportName(g).toLowerCase() + (w.by[g][1] ? ` · ${U.dist(w.by[g][1], 0)} ${U.distUnit()}` : ''), color: sportColor(g) })),
+        ...groups.filter((g) => w.by[g]).map((g) => ({ value: fmtN(w.by[g][0], 1) + ' h', label: sportName(g).toLowerCase() + (w.by[g][1] ? ` · ${U.dist(w.by[g][1], 0)} ${U.distUnit()}` : ''), color: sportColor(g), k: g })),
         { value: fmtN(w.tss), label: 'TSS' });
-      if (p) rows.push({ value: fmtN(p.hours, 1) + ' h', label: `planned · wk ${p.week} ${p.phase}`, color: css('--ink2'), dash: true }, { value: fmtN(p.tss), label: 'planned TSS' });
+      if (p) rows.push({ value: fmtN(p.hours, 1) + ' h', label: `planned · wk ${p.week} ${p.phase}`, color: css('--ink2'), dash: true, k: 'planned' }, { value: fmtN(p.tss), label: 'planned TSS', k: 'planned' });
       return { x: wk + 2.5 * DAY, title: 'Week of ' + fmtD(wk, { day: 'numeric', month: 'short', year: 'numeric' }), rows };
     } });
+  const pickNote = $('#wk-pick');
+  if (actWeek == null) pickNote.replaceChildren();
+  else {
+    const n = DATA.recent.filter((a) => weekOf(t(a.start)) === actWeek).length;
+    const go = h('a', { href: '#sec-activities', textContent: n ? `show ${n} ${n > 1 ? 'activities' : 'activity'} ↓` : 'none in the activities table (it holds the last 90 days)' });
+    go.addEventListener('click', (ev) => { ev.preventDefault(); $('#sec-activities').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+    pickNote.replaceChildren(`Week of ${fmtD(actWeek)} selected: `, go, ' · ', clearLink());
+  }
   const rows = sel.slice(-26).reverse().map((w) => [fmtD(w.t), fmtN(w.hours, 1), ...groups.map((g) => w.by[g] ? fmtN(w.by[g][0], 1) : '–'), fmtN(w.tss), String(w.n)]);
   table($('#wk-table'), ['Week of', 'Hours', ...groups.map((g) => sportName(g) + ' h'), 'TSS', 'Activities'], rows, [...Array(groups.length + 3).keys()].slice(1));
 }
@@ -997,15 +1101,15 @@ function renderSleep() {
   // a night with a total but no stage breakdown is drawn grey (total only). Movement-only pre-2023 nights are excluded upstream
   // (config dashboard_sleep_start); nights with zero REM but deep/light are real staged nights and keep their colours
   const U = css('--neutral') + '80', unstaged = (r) => r.deep == null && r.light == null && r.rem == null;
-  legend($('#sl-legend'), [...(CAPS.sleep_stages ? [['Deep', D, 'box'], ['REM', R, 'box'], ['Light', L, 'box'], ['Awake', A, 'box']] : []),
-    ...(sel.some(unstaged) ? [[CAPS.sleep_stages ? 'No stage data' : 'Asleep', U, 'box']] : []), ...(CAPS.sleep_need ? [['Sleep need', css('--ink2'), 'dash']] : [])]);
+  legend($('#sl-legend'), [...(CAPS.sleep_stages ? [['Deep', D, 'box', 'deep'], ['REM', R, 'box', 'rem'], ['Light', L, 'box', 'light'], ['Awake', A, 'box', 'awake']] : []),
+    ...(sel.some(unstaged) ? [[CAPS.sleep_stages ? 'No stage data' : 'Asleep', U, 'box', 'unst']] : []), ...(CAPS.sleep_need ? [['Sleep need', css('--ink2'), 'dash', 'need']] : [])], $('#sl-stages'));
   const base = DATA.sleep_summary?.baseline_score;
   if (!sel.length) { $('#sl-stages').textContent = $('#sl-score').textContent = 'No sleep data in this range.'; return; }
   const tipFor = (ms) => { const r = slIdx.get(ms); if (!r) return null;
     return { title: `Night ending ${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`, rows: [
       { value: hm(r.total), label: `asleep · ${r.bed}–${r.wake}` }, { value: fmtN(r.score), label: `score${r.quality ? ' · ' + r.quality.toLowerCase() : ''}`, color: B },
-      { value: hm(r.deep), label: 'deep', color: D }, { value: hm(r.rem), label: 'REM', color: R }, { value: hm(r.light), label: 'light', color: L },
-      { value: hm(r.awake), label: 'awake', color: A }, { value: hm(r.need), label: 'need', color: css('--ink2'), dash: true },
+      { value: hm(r.deep), label: 'deep', color: D, k: 'deep' }, { value: hm(r.rem), label: 'REM', color: R, k: 'rem' }, { value: hm(r.light), label: 'light', color: L, k: 'light' },
+      { value: hm(r.awake), label: 'awake', color: A, k: 'awake' }, { value: hm(r.need), label: 'need', color: css('--ink2'), dash: true, k: 'need' },
       { value: `${fmtN(r.hr)} bpm · ${fmtN(r.resp, 1)} br/min`, label: 'avg HR · breathing' }] }; };
   // ranges over a year: one bar per Monday-week (average of the nights recorded), so bars stay readable
   const span = (x1 - x0) / DAY, weeklyMode = span > 370, monthly = span > 800;   // > 2 years: one bar per month
@@ -1026,17 +1130,17 @@ function renderSleep() {
   const weekTip = (ms) => { const b = bIdx.get(bucket(ms)); if (!b) return null;
     return { x: b.t + half * DAY, title: `${monthly ? fmtD(b.t, { month: 'long', year: 'numeric' }) : 'Week of ' + fmtD(b.t, { day: 'numeric', month: 'short', year: 'numeric' })} · ${b.n} night${b.n > 1 ? 's' : ''} recorded (averages)`, rows: [
       { value: hm(b.total), label: 'asleep' }, { value: fmtN(b.score), label: 'score', color: B },
-      { value: hm(b.deep), label: 'deep', color: D }, { value: hm(b.rem), label: 'REM', color: R }, { value: hm(b.light), label: 'light', color: L },
-      { value: hm(b.awake), label: 'awake', color: A }, ...(b.unst ? [{ value: hm(b.unst), label: 'no stage data', color: U }] : []),
-      { value: hm(b.need), label: 'need', color: css('--ink2'), dash: true }] }; };
+      { value: hm(b.deep), label: 'deep', color: D, k: 'deep' }, { value: hm(b.rem), label: 'REM', color: R, k: 'rem' }, { value: hm(b.light), label: 'light', color: L, k: 'light' },
+      { value: hm(b.awake), label: 'awake', color: A, k: 'awake' }, ...(b.unst ? [{ value: hm(b.unst), label: 'no stage data', color: U, k: 'unst' }] : []),
+      { value: hm(b.need), label: 'need', color: css('--ink2'), dash: true, k: 'need' }] }; };
   const CAP = 12;   // hours; a few nights log 14-15 h (watch left on overnight off-wrist). Taller bars are clipped; hover for values
   const yMax = Math.min(CAP, Math.ceil(Math.max(9, ...bars.map((r) => ((r.total || 0) + (r.awake || 0)) / 60), ...bars.map((r) => (r.need || 0) / 60)) + 0.5));
   const stackVals = bars.map((r) => { const legacy = !r.week && unstaged(r);
     const v = legacy ? [0, 0, 0, (r.awake || 0) / 60, r.total / 60] : [r.deep / 60, r.rem / 60, r.light / 60, (r.awake || 0) / 60, (r.week ? r.unst : 0) / 60];
     let acc = 0; return [r.t, v.map((x) => { const room = Math.max(0, yMax - acc); const c = Math.min(x || 0, room); acc += c; return c; })]; });
   timeChart($('#sl-stages'), { x0, x1, panels: [{ height: 190, y: [0, yMax], fmt: (v) => v + 'h', ticks: [0, 2, 4, 6, 8, 10, 12].filter((v) => v <= yMax), layers: [
-      { type: 'stack', values: stackVals, colors: [D, R, L, A, U], widthDays: weeklyMode ? (monthly ? 28 : 6) : 0.8 },
-      { type: 'line', values: bars.filter((r) => r.need).map((r) => [r.t + DAY * (weeklyMode ? half : 0.4), r.need / 60]), color: css('--ink2'), width: 1.2, dash: true } ] }],
+      { type: 'stack', values: stackVals, colors: [D, R, L, A, U], keys: ['deep', 'rem', 'light', 'awake', 'unst'], widthDays: weeklyMode ? (monthly ? 28 : 6) : 0.8 },
+      { type: 'line', values: bars.filter((r) => r.need).map((r) => [r.t + DAY * (weeklyMode ? half : 0.4), r.need / 60]), color: css('--ink2'), width: 1.2, dash: true, key: 'need' } ] }],
     tooltip: weeklyMode ? weekTip : tipFor });
   $('#sl-stages').previousElementSibling.previousElementSibling.textContent = weeklyMode
     ? `${monthly ? 'Monthly' : 'Weekly'} averages of the nights recorded (ranges over ${monthly ? 'two years' : 'a year'}). Grey is nights with no stage data.`
@@ -1095,9 +1199,9 @@ function renderPC() {
     const same = series.find((q) => JSON.stringify(q.values) === JSON.stringify(s.values));
     if (same) same.name += ' = ' + s.name; else { series.push({ name: s.name, values: s.values }); cols.push(palette[i]); }
   });
-  legend($('#pc-legend'), series.map((s, i) => [s.name, cols[i] ?? css('--ink2')]));
+  legend($('#pc-legend'), series.map((s, i) => [s.name, cols[i] ?? css('--ink2'), '', 's' + i]), $('#pc'));
   const W = Math.max(320, host.clientWidth), H = 220, ML = 40, MR = 16, MT = 10, MB = 22;
-  const svg = el('svg', { width: W, height: H }, host);
+  const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}` }, host);
   const vals = series.flatMap((s) => s.values).filter(Boolean);
   const y0 = Math.log(Math.min(...vals) * 0.85), y1 = Math.log(Math.max(...vals) * 1.1);
   const y = (v) => lin(y0, y1, H - MB, MT)(Math.log(v));
@@ -1109,17 +1213,18 @@ function renderPC() {
   el('line', { x1: ML, x2: W - MR, y1: H - MB, y2: H - MB, stroke: css('--axis') }, svg);
   labs.forEach((l, i) => { el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = l; });
   series.forEach((s, si) => {
-    const pts = s.values.map((v, i) => v ? [x(i), y(v)] : null).filter(Boolean);
-    el('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(''), fill: 'none', stroke: cols[si], 'stroke-width': 2 }, svg);
-    pts.forEach((p) => el('circle', { cx: p[0], cy: p[1], r: 4, fill: cols[si], stroke: css('--surface'), 'stroke-width': 1.5 }, svg));
+    const pts = s.values.map((v, i) => v ? [x(i), y(v)] : null).filter(Boolean), g = el('g', { 'data-k': 's' + si }, svg);
+    el('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(''), fill: 'none', stroke: cols[si], 'stroke-width': 2 }, g);
+    pts.forEach((p) => el('circle', { cx: p[0], cy: p[1], r: 4, fill: cols[si], stroke: css('--surface'), 'stroke-width': 1.5 }, g));
   });
+  applyFocus(host);
   const cross = el('line', { y1: MT, y2: H - MB, stroke: css('--ink2'), opacity: 0 }, svg);
   const hit = el('rect', { x: ML, y: 0, width: W - ML - MR, height: H, fill: 'transparent' }, svg);
   hit.addEventListener('pointermove', (ev) => {
     const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
     let i = 0; labs.forEach((_, k) => { if (Math.abs(x(k) - px) < Math.abs(x(i) - px)) i = k; });
     cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 0.6);
-    showTip(ev, 'Best ' + labs[i] + ' power', series.map((s, si) => ({ value: s.values[i] ? s.values[i] + ' W' : '–', label: s.name, color: cols[si] })));
+    showTip(ev, 'Best ' + labs[i] + ' power', series.map((s, si) => ({ value: s.values[i] ? s.values[i] + ' W' : '–', label: s.name, color: cols[si], k: 's' + si })), focus[host.id]);
   });
   hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); });
   table($('#pc-table'), ['Window', ...labs], curves.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
@@ -1143,11 +1248,62 @@ function renderRecent() {
     if (a.group === 'bike') return U.speed(km / (secs / 3600));
     return '–';
   };
-  table($('#recent'), ['Date', 'Activity', 'Type', 'Time', U.distUnit(), 'Pace / speed', `Elev ${U.elevUnit()}`, 'TSS', 'Method', 'NP', 'Avg HR', 'IF', ...(multi ? ['Source'] : [])],
-    DATA.recent.map((a) => [fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), a.name, a.type.replace(/_/g, ' '),
-      `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, Number(a.km) ? U.dist(a.km) : '–', paceCell(a), Number(a.elev_m) ? U.elev(a.elev_m) : '–', a.tss, a.tss_method, a.np || '–', a.avg_hr || '–', a.if || '–',
-      ...(multi ? [sourceCell(a)] : [])]), [3, 4, 5, 6, 7, 9, 10, 11]);
-  if (!DATA.recent.length) $('#recent').textContent = 'No activities in the last 90 days.';
+  const num = (v) => { const n = Number(v); return v === '' || v == null || Number.isNaN(n) ? null : n; };
+  const speed = (a) => { const km = Number(a.km), hrs = Number(a.moving_hours || a.hours); return km > 0 && hrs > 0 ? km / hrs : null; };   // faster sorts first
+  // [id, header, cell, sort value, numeric]
+  const cols = [
+    ['date', 'Date', (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), (a) => a.start, false],
+    ['name', 'Activity', (a) => a.name, (a) => a.name.toLowerCase(), false],
+    ['type', 'Type', (a) => a.type.replace(/_/g, ' '), (a) => a.type, false],
+    ['time', 'Time', (a) => `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, (a) => num(a.hours), true],
+    ['km', U.distUnit(), (a) => Number(a.km) ? U.dist(a.km) : '–', (a) => num(a.km) || null, true],
+    ['pace', 'Pace / speed', paceCell, speed, true],
+    ['elev', `Elev ${U.elevUnit()}`, (a) => Number(a.elev_m) ? U.elev(a.elev_m) : '–', (a) => num(a.elev_m) || null, true],
+    ['tss', 'TSS', (a) => a.tss, (a) => num(a.tss), true],
+    ['method', 'Method', (a) => a.tss_method, (a) => a.tss_method, false],
+    ['np', 'NP', (a) => a.np || '–', (a) => num(a.np) || null, true],
+    ['hr', 'Avg HR', (a) => a.avg_hr || '–', (a) => num(a.avg_hr) || null, true],
+    ['if', 'IF', (a) => a.if || '–', (a) => num(a.if) || null, true],
+    ...(multi ? [['src', 'Source', sourceCell, (a) => a.source || '', false]] : [])];
+  const host = $('#recent');
+  if (!DATA.recent.length) { host.textContent = 'No activities in the last 90 days.'; return; }
+  const [, , , key] = cols.find((c) => c[0] === actSort.col) || cols[0];
+  const list = DATA.recent.filter((a) => actWeek == null || weekOf(t(a.start)) === actWeek)
+    .map((a, i) => [a, key(a), i])
+    .sort((p, q) => {   // empty values last whichever way; ties keep newest first
+      if (p[1] == null || q[1] == null) return (p[1] == null) - (q[1] == null) || p[2] - q[2];
+      return (p[1] < q[1] ? -1 : p[1] > q[1] ? 1 : 0) * actSort.dir || p[2] - q[2];
+    }).map((p) => p[0]);
+  const shown = actAll || actWeek != null ? list : list.slice(0, ACT_ROWS);
+  // filter / count bar
+  const bar = h('div', { className: 'act-bar' });
+  if (actWeek != null) {
+    const chip = h('button', { type: 'button', className: 'chip', title: 'Show all weeks' }, `Week of ${fmtD(actWeek)}`, h('span', { textContent: '✕' }));
+    chip.setAttribute('aria-label', `Week of ${fmtD(actWeek)}: clear the filter`);
+    chip.addEventListener('click', () => setActWeek(null));
+    bar.append(chip, `${list.length} ${list.length === 1 ? 'activity' : 'activities'}`);
+  } else {
+    bar.append(`${shown.length < list.length ? `Newest ${shown.length} of ${list.length}` : `${list.length}`} activities · pick a week in Weekly volume to filter`);
+    if (list.length > ACT_ROWS) {
+      const more = h('button', { type: 'button', className: 'btn', textContent: actAll ? 'Show fewer' : `Show all ${list.length}` });
+      more.addEventListener('click', () => { actAll = !actAll; renderRecent(); });
+      bar.append(more);
+    }
+  }
+  // sortable header: click to sort, click again to reverse. Numbers start largest first, text A to Z.
+  const head = h('tr', {}, ...cols.map(([id, label, , , numeric], i) => {
+    const th = h('th', { className: numeric ? 'n' : '' });
+    const on = actSort.col === id;
+    if (on) th.setAttribute('aria-sort', actSort.dir > 0 ? 'ascending' : 'descending');
+    const b = h('button', { type: 'button', className: 'sort', title: `Sort by ${label}` }, label, h('i', { textContent: on ? (actSort.dir > 0 ? '▲' : '▼') : '' }));
+    b.addEventListener('click', () => { actSort = on ? { col: id, dir: -actSort.dir } : { col: id, dir: numeric || id === 'date' ? -1 : 1 }; renderRecent(); });
+    th.append(b); return th;
+  }));
+  const body = h('tbody', {}, ...shown.map((a) => h('tr', {}, ...cols.map(([, , cell, , numeric]) => {
+    const v = cell(a); return v instanceof Node ? h('td', { className: numeric ? 'n' : '' }, v) : h('td', { className: numeric ? 'n' : '', textContent: v ?? '' }); }))));
+  const tb = h('table', {}, h('thead', {}, head), body);
+  host.replaceChildren(bar, h('div', { className: 'scroll' }, tb));
+  if (!list.length) body.append(h('tr', {}, h('td', { colSpan: cols.length, className: 'muted', textContent: 'No activities that week in the table (it holds the last 90 days).' })));
 }
 function renderFoot() {
   const c = DATA.coverage, tc = DATA.tss_counts;
@@ -1199,9 +1355,14 @@ function renderUnits() {
   $('#units').replaceChildren(...groups, h('div', { className: 'presets' }, preset('All metric', METRIC), preset('All imperial', IMPERIAL)));
 }
 function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderRecent(); renderFoot(); renderUnits(); }
+const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark'); renderAll();
+  const next = cur === 'dark' ? 'light' : 'dark', system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  // remembered in this browser; choosing the system's own theme goes back to following the system
+  try { if (next === system) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch (e) {}
+  renderAll();
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
 // charts follow the main column's width (window resize and nav collapse/expand)
@@ -1244,7 +1405,7 @@ $('#nav-list').replaceChildren(...sections.map((sec) => {
   const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
   const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);
   a.append(svg, h('span', { className: 'label', textContent: sec.dataset.nav }));
-  a.addEventListener('click', (ev) => { ev.preventDefault(); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + sec.id); document.body.classList.remove('nav-open'); });
+  a.addEventListener('click', (ev) => { ev.preventDefault(); sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); history.replaceState(null, '', '#' + sec.id); document.body.classList.remove('nav-open'); });
   return h('li', {}, a);
 }));
 $('#nav-note').textContent = `As of ${fmtD(AS_OF)}`;
@@ -1275,6 +1436,21 @@ $('#nav-toggle').addEventListener('click', () => {
 $('#menu-mobile').addEventListener('click', () => document.body.classList.add('nav-open'));
 $('#nav-scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.classList.remove('nav-open'); });
+
+// printing: light theme (charts bake their colours in when drawn) and every data table open; restored afterwards
+let beforePrint = null;
+addEventListener('beforeprint', () => {
+  const root = document.documentElement, closed = [...document.querySelectorAll('details:not([open])')];
+  beforePrint = { theme: root.getAttribute('data-theme'), closed };
+  closed.forEach((d) => { d.open = true; });
+  root.setAttribute('data-theme', 'light'); renderAll();
+});
+addEventListener('afterprint', () => {
+  if (!beforePrint) return;
+  const root = document.documentElement;
+  if (beforePrint.theme) root.setAttribute('data-theme', beforePrint.theme); else root.removeAttribute('data-theme');
+  beforePrint.closed.forEach((d) => { d.open = false; }); beforePrint = null; renderAll();
+});
 
 renderRange(); renderAll(); onScroll();
 if (location.hash && document.querySelector(location.hash)) setTimeout(() => document.querySelector(location.hash).scrollIntoView(), 50);

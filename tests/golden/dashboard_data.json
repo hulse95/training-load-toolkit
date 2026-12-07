@@ -2367,6 +2367,1210 @@
    "tss": "53",
    "tss_method": "hr",
    "type": "run"
+  },
+  {
+   "avg_hr": "138",
+   "avg_power": "173",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.5",
+   "if": "0.81",
+   "km": "46.3",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/63"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "203",
+   "source": "garmin",
+   "source_ids": "garmin:63",
+   "start": "2026-03-05 07:00",
+   "tss": "99",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/61"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:61",
+   "start": "2026-03-03 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "135",
+   "avg_power": "170",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.9",
+   "if": "0.8",
+   "km": "46.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/60"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "200",
+   "source": "garmin",
+   "source_ids": "garmin:60",
+   "start": "2026-03-02 07:00",
+   "tss": "122",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/58"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:58",
+   "start": "2026-02-28 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "147",
+   "avg_power": "197",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.6",
+   "if": "0.79",
+   "km": "45.7",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/57"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "197",
+   "source": "garmin",
+   "source_ids": "garmin:57",
+   "start": "2026-02-27 07:00",
+   "tss": "99",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "low",
+   "hours": "1.0",
+   "if": "",
+   "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/56"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:56",
+   "start": "2026-02-26 20:00",
+   "tss": "20",
+   "tss_method": "est",
+   "type": "yoga"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/55"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:55",
+   "start": "2026-02-25 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "144",
+   "avg_power": "194",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "2.0",
+   "if": "0.78",
+   "km": "45.4",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/54"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "194",
+   "source": "garmin",
+   "source_ids": "garmin:54",
+   "start": "2026-02-24 07:00",
+   "tss": "120",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/52"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:52",
+   "start": "2026-02-22 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "141",
+   "avg_power": "191",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.7",
+   "if": "0.76",
+   "km": "45.1",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/51"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "191",
+   "source": "garmin",
+   "source_ids": "garmin:51",
+   "start": "2026-02-21 07:00",
+   "tss": "99",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/49"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:49",
+   "start": "2026-02-19 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "138",
+   "avg_power": "188",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "2.1",
+   "if": "0.75",
+   "km": "44.8",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/48"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "188",
+   "source": "garmin",
+   "source_ids": "garmin:48",
+   "start": "2026-02-18 07:00",
+   "tss": "119",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "low",
+   "hours": "1.0",
+   "if": "",
+   "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/47"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:47",
+   "start": "2026-02-17 20:00",
+   "tss": "20",
+   "tss_method": "est",
+   "type": "yoga"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/46"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:46",
+   "start": "2026-02-16 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "135",
+   "avg_power": "185",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.8",
+   "if": "0.74",
+   "km": "44.5",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/45"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "185",
+   "source": "garmin",
+   "source_ids": "garmin:45",
+   "start": "2026-02-15 07:00",
+   "tss": "99",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/43"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:43",
+   "start": "2026-02-13 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "147",
+   "avg_power": "182",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.5",
+   "if": "0.73",
+   "km": "44.2",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/42"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "182",
+   "source": "garmin",
+   "source_ids": "garmin:42",
+   "start": "2026-02-12 07:00",
+   "tss": "79",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/40"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:40",
+   "start": "2026-02-10 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "144",
+   "avg_power": "179",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.9",
+   "if": "0.88",
+   "km": "43.9",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/39"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "219",
+   "source": "garmin",
+   "source_ids": "garmin:39",
+   "start": "2026-02-09 07:00",
+   "tss": "146",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "low",
+   "hours": "1.0",
+   "if": "",
+   "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/38"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:38",
+   "start": "2026-02-08 20:00",
+   "tss": "20",
+   "tss_method": "est",
+   "type": "yoga"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/37"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:37",
+   "start": "2026-02-07 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "141",
+   "avg_power": "176",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.6",
+   "if": "0.86",
+   "km": "43.6",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/36"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "216",
+   "source": "garmin",
+   "source_ids": "garmin:36",
+   "start": "2026-02-06 07:00",
+   "tss": "119",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/34"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:34",
+   "start": "2026-02-04 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "138",
+   "avg_power": "173",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "2.0",
+   "if": "0.85",
+   "km": "43.3",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/33"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "213",
+   "source": "garmin",
+   "source_ids": "garmin:33",
+   "start": "2026-02-03 07:00",
+   "tss": "145",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/31"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:31",
+   "start": "2026-02-01 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "135",
+   "avg_power": "170",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.7",
+   "if": "0.84",
+   "km": "43.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/30"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "210",
+   "source": "garmin",
+   "source_ids": "garmin:30",
+   "start": "2026-01-31 07:00",
+   "tss": "120",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "low",
+   "hours": "1.0",
+   "if": "",
+   "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/29"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:29",
+   "start": "2026-01-30 20:00",
+   "tss": "20",
+   "tss_method": "est",
+   "type": "yoga"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/28"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:28",
+   "start": "2026-01-29 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "147",
+   "avg_power": "197",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "2.1",
+   "if": "0.83",
+   "km": "42.7",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/27"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "207",
+   "source": "garmin",
+   "source_ids": "garmin:27",
+   "start": "2026-01-28 07:00",
+   "tss": "144",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/25"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:25",
+   "start": "2026-01-26 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "144",
+   "avg_power": "194",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.8",
+   "if": "0.82",
+   "km": "42.4",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/24"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "204",
+   "source": "garmin",
+   "source_ids": "garmin:24",
+   "start": "2026-01-25 07:00",
+   "tss": "120",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/22"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:22",
+   "start": "2026-01-23 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "141",
+   "avg_power": "191",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.5",
+   "if": "0.8",
+   "km": "42.1",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/21"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "201",
+   "source": "garmin",
+   "source_ids": "garmin:21",
+   "start": "2026-01-22 07:00",
+   "tss": "97",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "low",
+   "hours": "1.0",
+   "if": "",
+   "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/20"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:20",
+   "start": "2026-01-21 20:00",
+   "tss": "20",
+   "tss_method": "est",
+   "type": "yoga"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/19"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:19",
+   "start": "2026-01-20 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "138",
+   "avg_power": "188",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.9",
+   "if": "0.79",
+   "km": "41.8",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/18"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "198",
+   "source": "garmin",
+   "source_ids": "garmin:18",
+   "start": "2026-01-19 07:00",
+   "tss": "119",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/16"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:16",
+   "start": "2026-01-17 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "135",
+   "avg_power": "185",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.6",
+   "if": "0.78",
+   "km": "41.5",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/15"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "195",
+   "source": "garmin",
+   "source_ids": "garmin:15",
+   "start": "2026-01-16 07:00",
+   "tss": "97",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/13"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:13",
+   "start": "2026-01-14 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "147",
+   "avg_power": "182",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "2.0",
+   "if": "0.77",
+   "km": "41.2",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/12"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "192",
+   "source": "garmin",
+   "source_ids": "garmin:12",
+   "start": "2026-01-13 07:00",
+   "tss": "118",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "low",
+   "hours": "1.0",
+   "if": "",
+   "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/11"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:11",
+   "start": "2026-01-12 20:00",
+   "tss": "20",
+   "tss_method": "est",
+   "type": "yoga"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/10"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:10",
+   "start": "2026-01-11 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "144",
+   "avg_power": "179",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.7",
+   "if": "0.76",
+   "km": "40.9",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/9"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "189",
+   "source": "garmin",
+   "source_ids": "garmin:9",
+   "start": "2026-01-10 07:00",
+   "tss": "97",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/7"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:7",
+   "start": "2026-01-08 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "141",
+   "avg_power": "176",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "2.1",
+   "if": "0.74",
+   "km": "40.6",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/6"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "186",
+   "source": "garmin",
+   "source_ids": "garmin:6",
+   "start": "2026-01-07 07:00",
+   "tss": "116",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/4"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:4",
+   "start": "2026-01-05 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "138",
+   "avg_power": "173",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.8",
+   "if": "0.73",
+   "km": "40.3",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/3"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "183",
+   "source": "garmin",
+   "source_ids": "garmin:3",
+   "start": "2026-01-04 07:00",
+   "tss": "96",
+   "tss_method": "np",
+   "type": "ride"
+  },
+  {
+   "avg_hr": "",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "low",
+   "hours": "1.0",
+   "if": "",
+   "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/2"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:2",
+   "start": "2026-01-03 20:00",
+   "tss": "20",
+   "tss_method": "est",
+   "type": "yoga"
+  },
+  {
+   "avg_hr": "150",
+   "avg_power": "",
+   "elev_m": "0",
+   "group": "run",
+   "hours": "0.75",
+   "if": "",
+   "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/1"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "",
+   "source": "garmin",
+   "source_ids": "garmin:1",
+   "start": "2026-01-02 18:00",
+   "tss": "53",
+   "tss_method": "hr",
+   "type": "run"
+  },
+  {
+   "avg_hr": "135",
+   "avg_power": "170",
+   "elev_m": "0",
+   "group": "bike",
+   "hours": "1.5",
+   "if": "0.72",
+   "km": "40.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/0"
+    },
+    {
+     "source": "strava",
+     "url": "https://www.strava.com/activities/1"
+    }
+   ],
+   "moving_hours": "",
+   "name": "",
+   "np": "180",
+   "source": "garmin+strava",
+   "source_ids": "garmin:0 strava:1",
+   "start": "2026-01-01 07:00",
+   "tss": "78",
+   "tss_method": "np",
+   "type": "ride"
   }
  ],
  "rhr": [
