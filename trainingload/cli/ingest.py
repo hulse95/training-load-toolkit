@@ -5,8 +5,19 @@ Commands
   window [--source garmin]     print the incremental pull window (since dates) for that source's puller
   ingest <file> [--source X] [--option k=v ...]
                                validate a raw export or canonical bundle, file it as an immutable extract, merge
-  rebuild                      rebuild master/ from every extract in manifest order (master is always derivable)
+  rebuild                      rebuild master/ from every active extract (master is always derivable)
   verify                       re-hash every extract and compare with the manifest
+
+Backup
+  backup <folder> [--with-runs]  one zip of everything rebuild can't regenerate (extracts, manifest, connector
+                               state, inbox, config, plans, notes), checked after writing; keep it off this machine
+
+Lifecycle (nothing is ever deleted; each is recorded in the manifest and can be undone)
+  retire <extract> [--reason]  leave an extract out of the master (a bad file, or superseded); restore <extract> undoes it
+  deleted                      activities the latest full pull no longer returned (probably deleted at the source)
+  forget <uid>... [--reason]   leave activities out of the master, e.g. ones deleted at the source or a bad recording
+  forget --deleted             forget everything `deleted` lists
+  unforget <uid>...            bring them back
 
 Sources: a canonical bundle (schema 2, see SCHEMA.md) from anywhere, e.g. an agent using an MCP connector,
 or a raw export with an adapter in trainingload/sources/: garmin (garmin_pull.js bundle), strava (Strava API JSON),
@@ -20,10 +31,10 @@ Layout (under "01_Raw fitness files/")
   extracts/<YYYY_MM_DD>[_n]/bundle.json   exactly what was pulled; never edited after ingest
   manifest.json                           one entry per extract: source, hash, counts, coverage, merge result
   extracts/<id>/source.<ext>              the same, for non-JSON exports (zip, fit, tcx, gpx)
-  master/activities.json                  canonical activities, deduped by uid, latest extract wins (derived)
-  master/hrv.csv, rhr.csv, sleep.csv      one row per date and source, latest extract wins         (derived)
+  master/activities.json                  canonical activities by uid; most recently observed value wins (derived)
+  master/hrv.csv, rhr.csv, sleep.csv      one row per date and source, same rule                      (derived)
   master/thresholds.json                  FTP / LTHR / resting HR snapshot per extract               (derived)
-  master/master_meta.json                 master schema version                                     (derived)
+  master/master_meta.json                 master schema version and the manifest state it reflects      (derived)
 """
 import argparse, json
 
@@ -56,18 +67,70 @@ def cmd_verify(p, a):
     raise SystemExit(0 if all(g for _, g in res) else 1)
 
 
+def cmd_retire(p, a):
+    r = service.retire(p, a.extract, a.reason or '')
+    print(f"Retired {r['extract']} ({r['source']}). Master rebuilt: {r['activities']} activities from "
+          f"{r['extracts_active']} active extracts. Undo: tl data restore {r['extract']}")
+
+
+def cmd_restore(p, a):
+    r = service.restore(p, a.extract)
+    print(f"Restored {r['extract']}. Master rebuilt: {r['activities']} activities from {r['extracts_active']} active extracts.")
+
+
+def cmd_deleted(p, a):
+    rows = service.deleted_at_source(p)
+    if not rows:
+        print('Nothing: every activity in the master was in its source\'s latest full pull (or there is no full pull yet: '
+              'tl pull garmin --full).')
+        return
+    print(f'{len(rows)} activities the latest full pull no longer returned (probably deleted at the source):')
+    for r in rows:
+        print(f"  {r['uid']:<22} {r['start_local'][:16]}  {r['name'][:40]}")
+    print('Leave them out of the analysis: tl data forget --deleted   (undo any time: tl data unforget <uid>)')
+
+
+def cmd_forget(p, a):
+    uids = list(a.uid)
+    if a.deleted:
+        uids += [r['uid'] for r in service.deleted_at_source(p)]
+        if not uids:
+            print('Nothing to forget.')
+            return
+    r = service.forget(p, uids, a.reason or ('deleted at source' if a.deleted else ''))
+    print(f"Forgot {len(r['forgotten'])} activities" + (f" ({len(r['already'])} already forgotten)" if r['already'] else '')
+          + f". Master rebuilt: {r['activities']} activities. Undo: tl data unforget <uid>")
+
+
+def cmd_unforget(p, a):
+    r = service.unforget(p, a.uid)
+    print(f"Restored {len(r['restored'])} activities. Master rebuilt: {r['activities']} activities.")
+
+
+def cmd_backup(p, a):
+    from trainingload.ingestion import backup
+    r = backup.backup(p, a.folder, a.with_runs)
+    print(f"Backed up {r['files']} files ({r['extracts']} extracts verified against the manifest), "
+          f"{r['bytes'] / 1e6:.1f} MB: {r['path']}")
+    print('It holds personal health data and is readable only by you. Restore steps: BACKUP.txt inside it.')
+
+
 def cmd_window(p, a):
     print(json.dumps(service.window(p, a.source)))
 
 
 def cmd_status(p, a):
     s = service.status(p, config.load_optional(p))
-    print(f"Extracts: {len(s['extracts'])}")
+    retired = [e for e in s['extracts'] if e.get('retired')]
+    print(f"Extracts: {len(s['extracts'])}" + (f" ({len(retired)} retired, left out of the master)" if retired else ''))
     for e in s['extracts']:
         m = e['merge']
         print(f"  {e['id']:<14} {e.get('adapter') or 'garmin':<9} {e['mode'] or '-':<11} since={e.get('since') or '-':<10} "
               f"acts={e['n_activities']:<5} new={m['activities_new']} upd={m['activities_updated']} "
-              f"same={m['activities_unchanged']} hrv={e['n_hrv']} rhr={e.get('n_rhr', 0)} sleep={e.get('n_sleep', 0)}")
+              f"same={m['activities_unchanged']} hrv={e['n_hrv']} rhr={e.get('n_rhr', 0)} sleep={e.get('n_sleep', 0)}"
+              + (f"  RETIRED {e['retired']['at'][:10]}: {e['retired'].get('reason') or ''}" if e.get('retired') else ''))
+    if s['forgotten']:
+        print(f"Forgotten activities: {s['forgotten']} (left out of the master; tl data unforget <uid> brings one back)")
     c = s['coverage']
     print(f"Master: {s['n_activities']} activities {c['first'] if c else ''} -> {c['last'] if c else ''}")
     for src, (n, cs) in s['by_source'].items():
@@ -92,6 +155,17 @@ def main(argv=None):
     w = sp.add_parser('window'); w.add_argument('--source', default='garmin'); w.set_defaults(f=cmd_window)
     sp.add_parser('rebuild').set_defaults(f=cmd_rebuild)
     sp.add_parser('verify').set_defaults(f=cmd_verify)
+    r = sp.add_parser('retire', help='leave an extract out of the master'); r.add_argument('extract')
+    r.add_argument('--reason'); r.set_defaults(f=cmd_retire)
+    r = sp.add_parser('restore', help='undo retire'); r.add_argument('extract'); r.set_defaults(f=cmd_restore)
+    b = sp.add_parser('backup', help='zip everything rebuild cannot regenerate'); b.add_argument('folder')
+    b.add_argument('--with-runs', action='store_true', help='include analysis runs (re-creatable; larger)')
+    b.set_defaults(f=cmd_backup)
+    sp.add_parser('deleted', help='activities the latest full pull no longer returned').set_defaults(f=cmd_deleted)
+    fg = sp.add_parser('forget', help='leave activities out of the master'); fg.add_argument('uid', nargs='*')
+    fg.add_argument('--deleted', action='store_true', help='every activity `deleted` lists')
+    fg.add_argument('--reason'); fg.set_defaults(f=cmd_forget)
+    u = sp.add_parser('unforget', help='undo forget'); u.add_argument('uid', nargs='+'); u.set_defaults(f=cmd_unforget)
     i = sp.add_parser('ingest'); i.add_argument('bundle')
     i.add_argument('--source', help='force an adapter (default: detect from the file)')
     i.add_argument('--option', action='append', metavar='KEY=VALUE', help='adapter setting, e.g. tz=Europe/London')

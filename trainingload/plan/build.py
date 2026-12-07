@@ -3,6 +3,7 @@ projected_ctl.png next to them. The projection continues the run's own CTL/ATL w
 import os
 from datetime import datetime, timedelta
 
+from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
@@ -15,8 +16,9 @@ def build(paths, folder):
     meta = read_plan_json(folder)
     start = datetime.strptime(meta['start'], '%Y-%m-%d').date()
     run_dir = os.path.join(paths.runs, meta['analysis_run']) if meta.get('analysis_run') else latest_run(paths)
-    if not os.path.exists(os.path.join(run_dir, 'daily_load.csv')):
+    if not os.path.isdir(run_dir):
         raise DataError(f'plan.json analysis_run: no analysis run {os.path.basename(run_dir)!r} in {paths.runs}')
+    runs.check(run_dir)   # a run in a format this toolkit can't read is a clear error, not a KeyError
     if not os.path.exists(os.path.join(folder, 'sessions.csv')):
         raise DataError(f'No sessions.csv in {folder} (start from examples/plan/).')
     hist = files.read_csv(os.path.join(run_dir, 'daily_load.csv'))

@@ -7,7 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from trainingload.domain import combine, load, metrics, schema
+from trainingload.domain import combine, load, metrics, schema, thresholds as thr
 from trainingload.platform.errors import ConfigError, DataError
 
 DUR = [5, 60, 300, 1200, 3600]                                       # power-curve durations reported
@@ -22,12 +22,13 @@ def d(s): return datetime.strptime(s[:10], '%Y-%m-%d').date()
 
 @dataclass
 class Thresholds:
+    """The values in force on as_of (headline, zones), plus each field's dated series for scoring past days."""
     ftp: float
     lthr: float
     rhr: float
-    extract: str          # extract the LTHR came from, or "config.json"
-    sources: dict         # field -> "config" | source key
-    ftp_history: list     # [(date, watts)] sorted
+    extract: str          # extract the LTHR in force came from, or "config.json"
+    sources: dict         # field -> where the as_of value came from: "config", a source key, or "estimate"
+    series: dict          # field -> domain.thresholds.Series
 
 
 @dataclass
@@ -55,26 +56,18 @@ class Result:
 
 
 # ---------------------------------------------------------------- inputs
-def thresholds(snapshots, cfg, as_of):
-    """Per field, the latest snapshot pulled on/before as_of that has a value; config.json values win."""
-    hist = [p for p in snapshots if (p.get('pulled_at') or '')[:10] <= str(as_of)] or list(snapshots)
-
-    def latest(f):
-        p = next((p for p in reversed(hist) if p.get(f)), None)
-        return (p[f], p['extract_id'], p.get('source')) if p else (None, None, None)
-    th = cfg['thresholds']
-    lthr, rhr, ftp = th.get('lthr') or latest('lthr')[0], th.get('resting_hr') or latest('resting_hr')[0], \
-        th.get('ftp_override_w') or latest('ftp_w')[0]
-    missing = [k for k, v in (('lthr', lthr), ('resting_hr', rhr), ('ftp_override_w', ftp)) if not v]
+def thresholds(snapshots, cfg, as_of, rides_20min=(), daily_rhr=()):
+    """Dated threshold series (domain.thresholds), and the values in force on as_of."""
+    series = thr.build(snapshots, cfg['thresholds'], as_of, rides_20min, daily_rhr)
+    now = {f: series[f].on(as_of) for f in thr.FIELDS}
+    missing = [thr.CONFIG_FIXED[f] for f in thr.FIELDS if not now[f][0]]
     if missing:
         raise ConfigError(f'No {missing} from any source; set them under "thresholds" in scripts/config.json.')
-    sources = {f: 'config' if th.get(ck) else latest(f)[2]
-               for f, ck in (('ftp_w', 'ftp_override_w'), ('lthr', 'lthr'), ('resting_hr', 'resting_hr'))}
-    # FTP history for power TSS: dated source snapshots, then config entries (config wins on the same date).
-    # Before the first dated entry, the current FTP applies.
-    hist_ftp = sorted({**{d(p['ftp_date']): p['ftp_w'] for p in hist if p.get('ftp_date') and p.get('ftp_w')},
-                       **{d(e['from']): e['ftp_w'] for e in th.get('ftp_history') or []}}.items())
-    return Thresholds(ftp, lthr, rhr, latest('lthr')[1] or 'config.json', sources, hist_ftp)
+    origin = lambda v: 'config' if v[1] == 'config' else 'estimate' if v[2].basis == 'estimate' else (v[2].source or v[2].ref)
+    lthr = now['lthr']
+    return Thresholds(now['ftp_w'][0], lthr[0], now['resting_hr'][0],
+                      lthr[2].ref if lthr[2].basis == 'source' else 'config.json',
+                      {f: origin(now[f]) for f in thr.FIELDS}, series)
 
 
 def daily_rows(master, cfg, name):
@@ -84,7 +77,6 @@ def daily_rows(master, cfg, name):
 
 # ---------------------------------------------------------------- the analysis
 def analyse(master, cfg, as_of):
-    th = thresholds(master.thresholds, cfg, as_of)
     groups = cfg.get('sport_groups') or {}
     def group(sport): return schema.sport_group(sport, groups)
 
@@ -94,6 +86,12 @@ def analyse(master, cfg, as_of):
     acts = [a for a in kept if d(a['start_local']) <= as_of]
     if not acts:
         raise DataError(f'No activities on or before {as_of}; nothing to analyse.')
+    rhr = [(d(r['date']), float(r['resting_hr'])) for r in daily_rows(master, cfg, 'rhr')
+           if r['resting_hr'] and d(r['date']) <= as_of]
+    th = thresholds(master.thresholds, cfg, as_of,
+                    rides_20min=[(d(a['start_local']), (a.get('mean_max_power') or {}).get('1200'))
+                                 for a in acts if group(a['sport']) == 'bike'],
+                    daily_rhr=rhr)
 
     rows = activity_rows(acts, th, group, cfg.get('tss_from_np', True))
     pmc = pmc_series(rows, as_of)
@@ -104,8 +102,6 @@ def analyse(master, cfg, as_of):
           and r['hours'] >= EF_MIN_HOURS and r['type'] in schema.EF_SPORTS]
 
     hrv, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb = hrv_series(daily_rows(master, cfg, 'hrv'), as_of)
-    rhr = [(d(r['date']), float(r['resting_hr'])) for r in daily_rows(master, cfg, 'rhr')
-           if r['resting_hr'] and d(r['date']) <= as_of]
     sleep = [r for r in daily_rows(master, cfg, 'sleep') if r['total_min'] and d(r['date']) <= as_of]
 
     bw = cfg['baseline_window']
@@ -121,12 +117,14 @@ def activity_rows(acts, th, group, tss_from_np):
     rows = []
     for a in acts:
         day, g = d(a['start_local']), group(a['sport'])
-        ftp_day = load.ftp_on(day, th.ftp_history, th.ftp)
-        t, m = load.tss_for(a, g, ftp_day, th.rhr, th.lthr, tss_from_np)
+        (ftp_day, ftp_b, _), (lthr_day, lthr_b, _), (rhr_day, rhr_b, _) = (th.series[f].on(day) for f in thr.FIELDS)
+        t, m = load.tss_for(a, g, ftp_day, rhr_day, lthr_day, tss_from_np)
         if_ = a.get('intensity_factor') or (a['np_w'] / ftp_day if a.get('np_w') and g == 'bike' else None)
+        # which thresholds this score rests on: only the ones its method used
+        basis = {'np': {'ftp_w': ftp_b}, 'hr': {'lthr': lthr_b, 'resting_hr': rhr_b}}.get(m, {})
         rows.append(dict(date=day, type=a['sport'], if_=if_, group=g, hours=(a.get('duration_s') or 0) / 3600,
                          km=(a.get('distance_m') or 0) / 1000, tss=t, method=m, np=a.get('np_w'),
-                         hr=a.get('avg_hr'), mmp=a.get('mean_max_power') or {}, a=a))
+                         hr=a.get('avg_hr'), mmp=a.get('mean_max_power') or {}, a=a, basis=basis))
     return rows
 
 
@@ -211,8 +209,12 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
     goal = cfg['goal']
     wk = as_of - timedelta(days=6)
     return dict(
-        as_of=str(as_of), thresholds=dict(ftp_w=th.ftp, lthr=th.lthr, resting_hr=th.rhr, source_extract=th.extract,
-                                          sources=th.sources),
+        as_of=str(as_of), thresholds=dict(
+            ftp_w=th.ftp, lthr=th.lthr, resting_hr=th.rhr, source_extract=th.extract, sources=th.sources,
+            # past sessions are scored with the thresholds in force on their day (ADR 0009)
+            history={f: th.series[f].entries() for f in thr.FIELDS},
+            scored_with={f: dict(sorted(collections.Counter(r['basis'][f] for r in rows if f in r['basis']).items()))
+                         for f in thr.FIELDS}),
         now=dict(ctl=round(P[as_of]['ctl'], 1), atl=round(P[as_of]['atl'], 1), tsb=round(P[as_of]['tsb'], 1)),
         markers={mk['name']: round(P[d(mk['date'])]['ctl'], 1) for mk in cfg['markers'] if d(mk['date']) in P},
         # a baseline window outside the data (e.g. a new source with short history) gives empty values, not a crash

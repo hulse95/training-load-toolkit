@@ -15,7 +15,7 @@ You can get data into this format in two ways:
 
 | Adapter (`--source`) | Input | Source key | Notes |
 |---|---|---|---|
-| `garmin` | `garmin_bundle_*.json` from `scripts/garmin_pull.js` | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
+| `garmin` | `garmin_bundle_*.json` from `tl pull garmin` (`trainingload/connectors/garmin_pull.js`) | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
 | `strava` | Strava API JSON (below), e.g. saved from a Strava connector | `strava` | Activities, optional streams, athlete FTP and weight |
 | `strava_export` | The account-export zip from strava.com | `strava` | `activities.csv` plus each activity's FIT/TCX/GPX file. `--option files=no` reads summaries only |
 | `file` | One `.fit`, `.tcx` or `.gpx` file (optionally `.gz`) | `file`, or `--option source=<name>` | From any device or app |
@@ -78,7 +78,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 |---|---|---|---|
 | `uid` | string | yes | Exactly `"<source>:<source_id>"`, e.g. `"strava:12345678"`. |
 | `source` | string | yes | The same as `meta.source`. |
-| `source_id` | string | yes | The source's own activity ID, as a string. |
+| `source_id` | string | yes | The source's own activity ID, as a string. For `garmin` and `strava`, use the platform's numeric activity ID: the dashboard links each activity to its page there (`domain/schema.py → ACTIVITY_PAGES`). |
 | `start_local` | string | yes | `"YYYY-MM-DD HH:MM:SS"` in the athlete's local time. Training days are counted from this. |
 | `start_utc` | string | | `"YYYY-MM-DD HH:MM:SS"` in UTC. |
 | `sport` | string | yes | A canonical sport (see below). |
@@ -133,8 +133,17 @@ Typical Strava mappings: `Ride`→`ride`, `VirtualRide`→`virtual_ride`, `Mount
 
 Each row is an object with a `date` (`YYYY-MM-DD`) and any of the columns below. Leave out what the source doesn't
 provide. Values are numbers (a numeric string such as `"52"` is accepted) or blank, except the text columns
-`status`, `quality`, `bedtime` and `wake_time`. For each date the latest extract wins, and the master records which
-source each row came from.
+`status`, `quality`, `bedtime` and `wake_time`. The master keeps one row per date and source, and records which extract
+it came from and when it was observed.
+
+### Which value wins
+
+Every record carries when it was observed at its source: the bundle's `meta.pulled_at` (or the ingest time, if
+it has none). When two extracts hold the same activity (same `uid`) or the same date and source, the **more
+recently observed** value wins each field both hold, and a field only one of them holds is kept. So an old export
+ingested after a fresh pull fills gaps but never overwrites newer values, and `rebuild` gives the same master
+whatever order the extracts arrived in. Set `pulled_at` to when the data was fetched, not when the file was written,
+if those differ. Threshold snapshots are ordered the same way.
 
 | Dataset | Columns |
 |---|---|
@@ -181,11 +190,10 @@ Save what the Strava API (or a connector built on it) returns. Don't map it your
 
 ## Getting data from an MCP connector (agent recipe)
 
-1. `python3 scripts/ingest.py window --source <key>` shows which dates are already held for that source.
+1. `tl data window --source <key>` shows which dates are already held for that source.
 2. Fetch activities from that date onward (plus daily data and thresholds, if the connector provides them) through the connector's tools. For power curves and NP, fetch the `time`, `watts` and `heartrate` streams of new rides too.
 3. **If there's an adapter for the service** (Strava: the format above), save the connector's responses in that format. **Otherwise**, map them to a canonical bundle (the fields above). Either way, don't copy people's names, owner IDs, photos or locations into the file: it holds training data only.
-4. Write the file to a temporary folder, then run `python3 scripts/ingest.py ingest <file>`. If ingest rejects it, it lists every problem. Fix them and re-run; nothing is written until it passes.
-5. Run `python3 scripts/analyse.py`.
+4. Save the file into `01_Raw fitness files/inbox/`, then run `tl refresh --source inbox --no-open` (or `tl ingest <file> --analyse --no-open` from anywhere else). If ingest rejects a file, it lists every problem and leaves the file in the inbox. Fix it and re-run; nothing is written until it passes.
 
 ## Adding an adapter
 
@@ -195,3 +203,28 @@ Save what the Strava API (or a connector built on it) returns. Don't map it your
 Register the module in `trainingload/sources/__init__.py`. The canonical validator runs on its output, and streams are reduced afterwards, so an adapter only has to map fields correctly.
 
 An adapter may import only `trainingload.domain` and `trainingload.platform` (`docs/ARCHITECTURE.md`). Add tests in `tests/test_sources.py` that build the input in code, as the FIT, TCX and GPX tests do.
+
+## Adding a connector
+
+An adapter converts a file; a **connector** fetches it. `tl refresh` and `tl pull <key>` run connectors, then ingest what they return through the adapters. Two exist: `garmin` (browser-assisted) and `inbox` (a drop folder). A new one is one module in `trainingload/connectors/`, registered in `CONNECTORS` in its `__init__.py`:
+
+```python
+KEY = 'strava'            # the source key; settings live in config.json -> connectors.strava
+NAME = 'Strava'
+KIND = 'api'              # browser | folder | api | mcp
+SUMMARY = 'activities and streams from the Strava API'
+
+def pull(ctx):            # ctx.window: the since-dates to request; ctx.settings; ctx.host; ctx.paths; ctx.state
+    ...                   # fetch, write the raw response to a file (e.g. in a temporary folder)
+    return [Pulled(path, adapter='strava')]
+```
+
+- **Return files in a format an adapter already reads**, written as the service returned them (e.g. Strava API JSON, above). The extract keeps that raw file, so `rebuild` re-converts it whenever an adapter improves. For a service with no adapter, write a canonical bundle.
+- **Remember things between pulls in `ctx.state`** (a dict: a sync cursor, the last id you saw). Update it in place; it is saved to `01_Raw fitness files/connectors/<key>.json` only after everything the pull returned was ingested, so a cursor never skips data that didn't land. JSON values only; anything that looks like a credential is refused. Every run is also logged there, and `tl status` reports a failed or partial last run (ADR 0010).
+- **Talk to the user only through `ctx.host`:** `say`, `copy`, `open_url` and `wait_for_file`. Connectors never print, so they work the same from the terminal, from tests (a fake host) and from an agent.
+- **Never write credentials to disk.** An `api` connector that needs a token (e.g. Strava's OAuth) keeps it in the operating system's keychain (macOS `security`, or the `keyring` package), not in `config.json` or the data folders.
+- **An `mcp` connector** calls an MCP server's tools directly (e.g. through the `mcp` Python client) and saves their responses the same way. Until one exists, an agent using an MCP connector can do the same job by saving into the inbox (the recipe above).
+- **Raise `ToolkitError`** (usually `DataError`) with a message saying what to do; `tl refresh` reports it and carries on with the other connectors.
+- **Tests:** build any input in code and pass a fake host, as `tests/test_tl.py` does for `garmin` and `inbox`. The registry test checks every connector declares the contract.
+
+A connector may import only `trainingload.domain` and `trainingload.platform`; `tools/check_architecture.py` enforces this.

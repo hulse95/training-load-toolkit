@@ -7,7 +7,7 @@ The rules for keeping this file are in `RUNBOOK.md → Change management`.
 
 | Component | Files | Version lives in | Stamped into |
 |---|---|---|---|
-| **Pipeline** | `trainingload/{ingestion,store,sources,domain}`, `scripts/garmin_pull.js` | `CANONICAL_SCHEMA` / `MASTER_SCHEMA` in `domain/schema.py`, `RAW_SCHEMA` per adapter + entries below | every bundle (`schema`), manifest entry (`adapter`) and `master/master_meta.json` |
+| **Pipeline** | `trainingload/{ingestion,store,sources,domain,connectors}`, `trainingload/connectors/garmin_pull.js` | `CANONICAL_SCHEMA` / `MASTER_SCHEMA` in `domain/schema.py`, `RAW_SCHEMA` per adapter + entries below | every bundle (`schema`), manifest entry (`adapter`) and `master/master_meta.json` |
 | **Analysis** | `trainingload/analysis`, `trainingload/domain` | `ANALYSIS_VERSION` in `analysis/report.py` | `run_meta.json`, `summary.md` |
 | **Dashboard** | `trainingload/dashboard` (incl. `template.html`) | `DASHBOARD_VERSION` in `dashboard/build.py` | dashboard footer → Provenance |
 | **Config** | `config.json` | listed here when keys are added or change meaning | `config_used.json` in each run |
@@ -20,6 +20,56 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 ## [Unreleased]
 
 _Nothing yet._
+
+---
+
+## 2026-12-07 · v0.4 (pre-release)
+
+> **Upgrading:** run `tl data rebuild` once (`python3 scripts/tl.py data rebuild`). The master moves to schema 4; it is re-derived from your extracts and nothing is lost. With default settings, analysis results only change where your sources hold dated threshold values (Analysis 3.6). `scripts/garmin_pull.js` moved to `trainingload/connectors/`; `tl pull garmin` fills it in for you.
+
+### Fixes from the pre-release review
+- **Fixed (pipeline):** a pull that repeats a value now advances its observation time, so an older pull ingested afterwards can't overwrite it; before, the master could still depend on ingest order in that case.
+- **Fixed (analysis):** a threshold pulled in the evening west of UTC counted from the next day (Garmin's pull time is UTC), so it was left out of that day's analysis. Snapshot dates are now local dates.
+- **Fixed (all):** `tl open <run name>` crashed; it now finds the run by the name `tl status` shows. `tl data unforget` with a repeated id crashed. `tl status` counted a retired pull as fresh.
+- **Fixed (pipeline):** a backup that failed while writing left a partial file; a lifecycle command whose rebuild failed late could leave the master "out of step". Both now clean up.
+
+### Backup · pruning
+- **Added (all):** `tl data backup <folder>`: one zip of everything rebuild can't regenerate (extracts, manifest, connector state, inbox, config, plans, notes; `--with-runs` adds runs), taken as one consistent state, verified against the manifest hashes, readable only by you, with restore steps inside (ADR 0012).
+- **Added (all):** `tl prune` lists old analysis runs that could go, `--delete` removes them; it keeps the newest 10, one per month, any run a plan uses and any run you added files to.
+- **Fixed (plans):** the plan builder checks a run's format before reading it, like the dashboard.
+
+### Connector state · pipeline health
+- **Added (pipeline):** connectors keep state between pulls in `ctx.state` (e.g. an API's sync cursor), saved to `01_Raw fitness files/connectors/<key>.json` only after everything the pull returned was ingested; anything credential-like is refused. Each connector's recent runs are logged there too (ADR 0010).
+- **Added (all):** `tl status` has a **Health** section (and `--json → health`): failed, partial or file-skipping pulls, incomplete extracts and an analysis that misses current data as warnings, and data-quality notes (activities deleted at the source, flat-rate TSS, back-filled thresholds) as information, each with its fix.
+- **Fixed (analysis):** `run_meta.json → extracts_in_master` lists only the extracts the master was built from (not retired ones).
+- **Docs:** ADR 0011 proposes a derived stream store, to build with its first consumer.
+
+### Analysis 3.6 · Dashboard 1.7.0 · dated thresholds
+- **Changed (analysis):** each session is scored with the FTP, LTHR and resting HR in force on its own day, not today's (ADR 0009). Values come from `config.json → thresholds.history` (new: dated values from tests, for any of the three), a fixed config value, your sources' snapshots, then optional estimates; before the first known value, the earliest is back-filled. With the defaults, results only change where dated values exist.
+- **Added (analysis):** `thresholds.estimate: ["ftp_w", "resting_hr"]` estimates history from your data (FTP from the best 20-minute power over 90 days, resting HR from the 28-day median). Off by default because it changes past scores.
+- **Added (analysis, dashboard):** `metrics.json → thresholds.scored_with` and `thresholds.history`; the run summary and the dashboard's Provenance say how many sessions used each basis and how much rests on back-filled values.
+- **Changed (config):** a fixed `ftp_override_w` now applies to every day, like `lthr` and `resting_hr`. Previously a dated FTP from a source won over it after its date. After a test, add a dated `thresholds.history` entry instead.
+- **Added (pipeline):** the run folder format is versioned (`run_meta.json → run_format`) and declared in `analysis/runs.py`. The dashboard checks a run before reading it, so an older or broken run gives a clear message instead of an error deep in the page builder.
+
+### Extract lifecycle
+- **Added (pipeline):** correcting data without editing files (ADR 0008). `tl data retire <extract>` leaves a bad import out of the master, `tl data forget <uid>` leaves single activities out (as tombstones in the manifest), and `tl data deleted` lists activities the latest full pull no longer returned, with `tl data forget --deleted` to apply them. All are recorded with a reason, survive rebuild and can be undone (`restore`, `unforget`). `tl status` mentions activities no longer at their source.
+
+### Store consistency · master schema 4
+- **Fixed (pipeline):** the master no longer depends on the order extracts were ingested. Each value records when it was observed at the source (`meta.pulled_at`), and the most recently observed value wins; an older export ingested later only fills gaps. Ingest reports these as `activities_superseded` / `daily_rows_superseded`. Threshold snapshots are ordered the same way (ADR 0007).
+- **Fixed (pipeline):** an ingest interrupted between writing the master and the manifest is now detected: the master records the manifest state it was built from, and every command refuses an out-of-step master with "run `tl data rebuild`". A deleted master is no longer mistaken for an empty one.
+- **Added (pipeline):** a store lock, so two `tl` processes (e.g. an agent's background refresh and yours) take turns instead of interleaving writes. Readers wait for a running ingest. A crashed process never leaves it held.
+
+### tl command · connectors
+- **Added (all):** `scripts/tl.py`, one command for everything (`tl --help`). `tl refresh` pulls from each connector, ingests, analyses when there's something new (or today isn't analysed yet), prints the readiness verdict and opens the dashboard. Also `tl status` (data freshness per source, today's numbers, what to do next), `tl pull <connector>` (`--full` re-requests all history, `--print-script` prints the Garmin script), `tl ingest`, `tl analyse`, `tl plan`, `tl open`, `tl sources` and `tl data` (extract management). The existing scripts are unchanged.
+- **Added (pipeline):** connectors, which fetch data, separate from adapters, which convert it (ADR 0006). `garmin` fills in the pull script, copies it to the clipboard, opens Garmin Connect and waits for the download: one paste instead of six steps. `inbox` ingests anything dropped into `01_Raw fitness files/inbox/`, including files an agent saves from an MCP connector. New connectors (an API, an MCP server) are one module each (SCHEMA.md → Adding a connector). `config.json → connectors` sets which ones `tl refresh` runs and their settings.
+- **Added (agents):** `CLAUDE.md`, which Claude Code reads automatically: how to refresh, answer "how am I doing", bring in MCP connector data, and the rules for changing the code. `tl status --json` and `tl refresh --json` print one JSON result (stdout; progress goes to stderr). `--no-open` now touches nothing on screen: no dashboard, browser tab or clipboard.
+- **Changed (pipeline):** `garmin_pull.js` moved from `scripts/` to `trainingload/connectors/`. `tl pull garmin --print-script` prints it filled in.
+- **Fixed (analysis):** the power-curve chart no longer warns when no source has power data.
+
+### Analysis 3.5 · Dashboard 1.6.0
+- **Added (analysis):** `recent_activities.csv` has a new last column, `source_ids`: every source record behind the row, e.g. `garmin:25312173054 strava:16345678901` for a session both recorded. Every other column is unchanged.
+- **Added (dashboard):** the Recent activities table links each source to the activity's page on Garmin Connect or Strava (opens in a new tab). A row recorded by both gets both links. Activities from FIT/TCX/GPX files have no web page and stay plain text, as do runs made before Analysis 3.5. The Source column now shows whenever there's a link, even with one source.
+- **Added (dashboard):** zoom on the Performance management chart. Drag across the chart to zoom in on those dates. Below it, a navigator strip shows all of your history: drag its window to move along the timeline, drag the window's edges to resize it, or drag or click on an empty part of the strip to pick a new span. Double-click the chart, press Reset zoom or choose a range button to go back. The window can be used from the keyboard (arrows move it, Shift+arrows move it a whole window, Up/Down zoom, Home/End jump, Esc resets) and on touch screens. Zoom affects only this chart; the range buttons still control every chart.
 
 ---
 

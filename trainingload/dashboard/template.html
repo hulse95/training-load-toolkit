@@ -130,6 +130,16 @@ td { border-bottom: 1px solid var(--grid); padding: 6px 8px; font-variant-numeri
 td.n, th.n { text-align: right; }
 tr.today td { background: var(--wash); font-weight: 600; }
 .scroll { overflow-x: auto; }
+/* fitness chart zoom: brush on the chart, navigator below */
+.brushable { cursor: crosshair; touch-action: pan-y; }
+.pmc-nav { margin-top: 4px; user-select: none; -webkit-user-select: none; }
+.pmc-nav .nav-hit { touch-action: none; }
+.pmc-nav .nav-win { outline: none; }
+.pmc-nav .nav-win:focus-visible { stroke-width: 3; }
+.zoom-bar { display: flex; align-items: center; gap: 12px; min-height: 30px; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.zoom-bar .btn { font-size: 12px; padding: 3px 9px; margin-left: auto; }
+.src-links a { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.src-links a:hover { text-decoration-style: solid; }
 /* what-if calculator */
 .wi { display: grid; grid-template-columns: 260px 1fr; gap: 18px; }
 @media (max-width: 900px) { .wi { grid-template-columns: 1fr; } }
@@ -187,9 +197,12 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 
   <section class="card section anchor" id="sec-pmc" data-nav="Fitness &amp; form">
     <h2>Performance management</h2>
-    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan projection; the dotted line is the goal. Shaded spans are events.</p>
+    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan projection; the dotted line is the goal. Shaded spans are events.
+      Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
     <div class="legend" id="pmc-legend"></div>
     <div id="pmc"></div>
+    <div id="pmc-nav" class="pmc-nav"></div>
+    <div class="zoom-bar"><span id="pmc-zoom-label" aria-live="polite"></span><button type="button" class="btn" id="pmc-reset" hidden>Reset zoom</button></div>
   </section>
 
   <section class="card section anchor" id="sec-whatif" data-nav="What-if">
@@ -230,7 +243,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
   </section>
 
   <section class="card section anchor" id="sec-activities" data-nav="Activities">
-    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (from the source), np (NP and FTP), hr (heart rate), or est (flat-rate estimate).</p>
+    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (from the source), np (NP and FTP), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
     <div class="scroll" id="recent"></div>
   </section>
 
@@ -254,6 +267,17 @@ const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS,
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) if (k != null) e.append(k); return e; };
 const AS_OF = t(DATA.as_of);
 const MODEL = DATA.model || { k_ctl: 1 - Math.exp(-1 / 42), k_atl: 1 - Math.exp(-1 / 7) };   // trainingload/domain/load.py
+// How past sessions' scores used thresholds (Analysis 3.6+): each session uses the values in force on its day.
+function scoredWith(sw) {
+  if (!sw) return null;   // runs before Analysis 3.6 used today's thresholds for every session
+  const word = { config: 'from config.json', source: 'from a source', estimate: 'estimated', backfill: 'back-filled' };
+  const name = { ftp_w: 'FTP', lthr: 'LTHR', resting_hr: 'resting HR' };
+  const parts = Object.entries(sw).filter(([, v]) => Object.keys(v).length)
+    .map(([k, v]) => `${name[k] || k}: ${Object.entries(v).map(([b, n]) => `${n} ${word[b] || b}`).join(', ')}`);
+  const back = Object.values(sw).reduce((t, v) => t + (v.backfill || 0), 0);
+  return h('li', { textContent: `Past sessions are scored with the thresholds in force on their day (${parts.join('; ') || 'none needed'}).`
+    + (back ? ' Back-filled means no value is known for that date, so the earliest known one was used; add dated values under config.json → thresholds.history for more accurate history.' : '') });
+}
 const CAPS = DATA.caps || { hrv: true, rhr: true, sleep: true, sleep_need: true, power: true, ef: true, activity_sources: {} };
 const NEED_TXT = CAPS.sleep_need ? ' The dashed line is the sleep need your device estimates.' : '';
 const STATUS = { good: ['--good', '✓'], warning: ['--warning', '!'], serious: ['--serious', '▲'], critical: ['--critical', '✕'], neutral: ['--neutral', '•'] };
@@ -309,7 +333,7 @@ function timeTicks(a, b, width) {
 }
 
 // ---------------- generic time chart: stacked panels sharing one x axis and one crosshair
-function timeChart(host, { x0, x1, panels, tooltip, events = true }) {
+function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset }) {
   host.replaceChildren();
   const W = Math.max(320, host.clientWidth), ML = 40, MR = 12, gap = 10;
   const H = panels.reduce((s, p) => s + p.height + gap, 0) + 18;
@@ -339,7 +363,9 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true }) {
   // crosshair
   const cross = el('line', { y1: 4, y2: top - gap, stroke: css('--ink2'), 'stroke-width': 1, opacity: 0 }, svg);
   const hit = el('rect', { x: ML, y: 0, width: W - ML - MR, height: top, fill: 'transparent', tabindex: 0 }, svg);
+  let drag = null;   // brush in progress: { s: start px, c: current px, on: past the drag threshold }
   const move = (ev) => {
+    if (drag?.on) return;
     const r = svg.getBoundingClientRect();
     const ms = Math.round((x.inv(ev.clientX - r.left)) / DAY) * DAY;
     const res = tooltip(Math.min(Math.max(ms, x0), x1));
@@ -348,7 +374,38 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true }) {
     showTip(ev, res.title, res.rows);
   };
   hit.addEventListener('pointermove', move);
-  hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); });
+  hit.addEventListener('pointerleave', () => { if (!drag) { hideTip(); cross.setAttribute('opacity', 0); } });
+  if (brush) {
+    // drag horizontally to select a date span; release to zoom, Esc to cancel. A click without dragging stays a hover.
+    hit.classList.add('brushable');
+    const band = el('rect', { y: 4, height: top - gap - 4, fill: css('--s1'), opacity: 0, 'pointer-events': 'none' }, svg);
+    const px = (ev) => Math.min(Math.max(ev.clientX - svg.getBoundingClientRect().left, ML), W - MR);
+    const day = (p) => Math.round(x.inv(p) / DAY) * DAY;
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(false); } };
+    const end = (commit) => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      band.setAttribute('opacity', 0); hideTip(); removeEventListener('keydown', esc, true);
+      if (commit && d.on) brush(day(Math.min(d.s, d.c)), day(Math.max(d.s, d.c)));
+    };
+    hit.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      drag = { s: px(ev), c: px(ev), on: false };
+      hit.setPointerCapture(ev.pointerId); addEventListener('keydown', esc, true);
+    });
+    hit.addEventListener('pointermove', (ev) => {
+      if (!drag) return;
+      drag.c = px(ev);
+      if (!drag.on && Math.abs(drag.c - drag.s) < 5) return;
+      drag.on = true; cross.setAttribute('opacity', 0);
+      const a = Math.min(drag.s, drag.c), b = Math.max(drag.s, drag.c), da = day(a), db = day(b);
+      band.setAttribute('x', a); band.setAttribute('width', b - a); band.setAttribute('opacity', 0.14);
+      showTip(ev, `${fmtD(da)} – ${fmtD(db)}`, [{ value: `${Math.round((db - da) / DAY) + 1} days`, label: 'release to zoom · Esc cancels' }]);
+    });
+    hit.addEventListener('pointerup', () => end(true));
+    hit.addEventListener('pointercancel', () => end(false));
+    if (reset) hit.addEventListener('dblclick', reset);
+  }
   return svg;
 }
 function drawLayer(g, L, x, y, top, ph, x0, x1) {
@@ -379,8 +436,9 @@ function drawLayer(g, L, x, y, top, ph, x0, x1) {
     const w = Math.max(L.widthDays > 1 ? 3 : 1, (x(x0 + (L.widthDays ?? 1) * DAY) - x(x0)) - (L.gap ?? 1));
     for (const p of pts) {
       if (!p[1]) continue;
-      const yy = y(Math.min(p[1], L.clip ?? Infinity)), h0 = y(L.base ?? 0);
-      el('rect', { x: x(p[0]) + (L.offsetDays ?? 0) * (w + 1), y: Math.min(yy, h0), width: w, height: Math.abs(h0 - yy), rx: L.rx ?? 0, fill: L.outline ? 'none' : L.color,
+      const yy = y(Math.min(p[1], L.clip ?? Infinity)), h0 = y(L.base ?? 0), bx = x(p[0]) + (L.offsetDays ?? 0) * (w + 1);
+      if (L.trim && bx >= x(x1)) continue;   // trim: keep bars inside the plot (the last day's bar would overhang the edge)
+      el('rect', { x: bx, y: Math.min(yy, h0), width: L.trim ? Math.max(1, Math.min(w, x(x1) - bx)) : w, height: Math.abs(h0 - yy), rx: L.rx ?? 0, fill: L.outline ? 'none' : L.color,
         stroke: L.outline ? L.color : 'none', 'stroke-dasharray': L.outline ? '3 2' : 'none', 'stroke-width': L.outline ? 1.5 : 0, opacity: L.alpha ?? 1 }, g);
     }
   } else if (L.type === 'stack') {
@@ -418,7 +476,7 @@ function table(host, head, body, numCols = []) {
   const tb = h('table');
   tb.append(h('thead', {}, h('tr', {}, ...head.map((c, i) => h('th', { textContent: c, className: numCols.includes(i) ? 'n' : '' })))));
   const b = h('tbody');
-  for (const r of body) { const tr = h('tr', { className: r.cls || '' }); (r.cells || r).forEach((c, i) => tr.append(h('td', { textContent: c, className: numCols.includes(i) ? 'n' : '' }))); b.append(tr); }
+  for (const r of body) { const tr = h('tr', { className: r.cls || '' }); (r.cells || r).forEach((c, i) => tr.append(c instanceof Node ? h('td', { className: numCols.includes(i) ? 'n' : '' }, c) : h('td', { textContent: c, className: numCols.includes(i) ? 'n' : '' }))); b.append(tr); }
   tb.append(b); host.replaceChildren(tb);
 }
 const statusBadge = (level, label) => { const [v, icon] = STATUS[level] || STATUS.neutral; const d = h('span', { className: 'dot ' + level, textContent: icon }); d.style.background = css(v); return h('span', { className: 'badge' }, d, label); };
@@ -473,17 +531,18 @@ function renderStatic() {
 }
 
 // ---------------- charts (range-dependent)
-function renderPMC() {
-  const x0 = lo(), x1 = Math.max(AS_OF, planEnd);
-  const sel = daily.filter((d) => d.t >= x0);
+function renderPMC() { renderPMCMain(); renderPMCNav(); zoomLabel(); }
+function renderPMCMain() {
+  const [x0, x1] = pmcWin();
+  const sel = daily.filter((d) => d.t >= x0 && d.t <= x1), planIn = plan.filter((p) => p.t >= x0 && p.t <= x1);
   const C = css('--s1'), A = css('--s2');
-  const maxY = Math.max(DATA.goal.ctl + 10, ...sel.map((d) => Math.max(d.ctl, d.atl)), ...plan.map((p) => p.projected_ctl)) * 1.05;
-  const tsbs = sel.map((d) => d.tsb).concat(plan.map((p) => p.projected_tsb));
+  const maxY = Math.max(DATA.goal.ctl + 10, ...sel.map((d) => Math.max(d.ctl, d.atl)), ...planIn.map((p) => p.projected_ctl)) * 1.05;
+  const tsbs = sel.map((d) => d.tsb).concat(planIn.map((p) => p.projected_tsb));
   const tmin = Math.min(-20, ...tsbs), tmax = Math.max(20, ...tsbs);
   const sorted = sel.map((d) => d.tss).filter((v) => v > 0).sort((a, b) => a - b);
   const tssCap = Math.max(200, Math.ceil((sorted[Math.floor(sorted.length * 0.98)] ?? 200) * 1.15 / 50) * 50);
-  const markers = DATA.markers.map((m) => [t(m.date), dIdx.get(t(m.date))?.ctl, m.name]).filter((m) => m[1] != null && m[0] >= x0);
-  markers.push([AS_OF, dIdx.get(AS_OF)?.ctl, 'Today']);
+  const markers = DATA.markers.map((m) => [t(m.date), dIdx.get(t(m.date))?.ctl, m.name]).filter((m) => m[1] != null && m[0] >= x0 && m[0] <= x1);
+  if (AS_OF >= x0 && AS_OF <= x1) markers.push([AS_OF, dIdx.get(AS_OF)?.ctl, 'Today']);
   legend($('#pmc-legend'), [['Fitness (CTL)', C], ['Fatigue (ATL)', A], ['Planned CTL', C, 'dash'], [`Goal CTL ${DATA.goal.ctl}`, css('--ink2'), 'dash'],
     ['Form +', css('--s1-light'), 'box'], ['Form −', css('--neg'), 'box'], ['Daily TSS (actual / planned)', css('--neutral'), 'box']]);
   timeChart($('#pmc'), {
@@ -493,14 +552,14 @@ function renderPMC() {
         { type: 'hline', y: DATA.goal.ctl, color: css('--ink2'), dash: '2 3', label: `Goal ${DATA.goal.ctl}` },
         { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5 },
         { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5 },
-        { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...plan.map((p) => [p.t, p.projected_ctl])], color: C, width: 2, dash: true },
+        { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...planIn.map((p) => [p.t, p.projected_ctl])], color: C, width: 2, dash: true },
         { type: 'marker', values: markers, color: C } ] },
       { height: 80, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10 + 0, 0, Math.round(tmax / 10) * 10].filter((v, i, a) => a.indexOf(v) === i), layers: [
         { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7 },
-        { type: 'line', values: plan.map((p) => [p.t, p.projected_tsb]), color: css('--ink2'), width: 1.2, dash: true } ] },
+        { type: 'line', values: planIn.map((p) => [p.t, p.projected_tsb]), color: css('--ink2'), width: 1.2, dash: true } ] },
       { height: 70, y: [0, tssCap], label: 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
-        { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap },
-        { type: 'bars', values: plan.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap } ] },
+        { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap, trim: true },
+        { type: 'bars', values: planIn.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap, trim: true } ] },
     ],
     tooltip: (ms) => {
       const d = dIdx.get(ms), p = pIdx.get(ms);
@@ -512,6 +571,134 @@ function renderPMC() {
         { value: fmtN(p.planned_tss), label: `TSS · ${p.session}` }] };
       return null;
     },
+    brush: (a, b) => setPMCView(a, b),
+    reset: () => setPMCView(...pmcDefault()),
+  });
+}
+
+// ---------------- fitness chart zoom: brush on the chart; the navigator below shows all history and pans/resizes the view
+const MIN_VIEW = 7 * DAY;
+let pmcView = null;                                   // [from, to] while zoomed; null follows the range buttons
+let pmcFrame = 0, navSync = null;
+const pmcFull = () => [firstDate, Math.max(AS_OF, planEnd)];
+const pmcDefault = () => [lo(), Math.max(AS_OF, planEnd)];
+const pmcWin = () => pmcView || pmcDefault();
+function clampView(a, b) {
+  const [f0, f1] = pmcFull(), snap = (v) => Math.round(v / DAY) * DAY;
+  a = snap(a); b = snap(b);
+  if (b - a < MIN_VIEW) { a = snap((a + b) / 2 - MIN_VIEW / 2); b = a + MIN_VIEW; }
+  const w = Math.min(b - a, f1 - f0);
+  if (a < f0) { a = f0; b = f0 + w; }
+  if (b > f1) { b = f1; a = f1 - w; }
+  return [a, b];
+}
+function setPMCView(a, b, live = false) {
+  const v = clampView(a, b), d = pmcDefault();
+  pmcView = v[0] === d[0] && v[1] === d[1] ? null : v;
+  navSync?.();
+  cancelAnimationFrame(pmcFrame); pmcFrame = requestAnimationFrame(renderPMCMain);
+  if (!live) zoomLabel();
+}
+function zoomLabel() {
+  const [a, b] = pmcWin();
+  $('#pmc-zoom-label').textContent = `Showing ${fmtD(a)} – ${fmtD(b)} · ${Math.round((b - a) / DAY) + 1} days`;
+  $('#pmc-reset').hidden = !pmcView;
+}
+$('#pmc-reset').addEventListener('click', () => setPMCView(...pmcDefault()));
+function renderPMCNav() {
+  const host = $('#pmc-nav'); host.replaceChildren();
+  const [f0, f1] = pmcFull(), C = css('--s1');
+  const W = Math.max(320, host.clientWidth), ML = 40, MR = 12, TH = 40;   // same margins as the chart, so dates line up
+  const svg = el('svg', { width: W, height: TH + 18 }, host);
+  const x = lin(f0, f1, ML, W - MR);
+  el('rect', { x: ML, y: 0, width: W - ML - MR, height: TH, rx: 4, fill: css('--wash') }, svg);
+  for (const e of DATA.events) {
+    const a = Math.max(t(e.start), f0), b = Math.min(t(e.end) + DAY, f1);
+    if (b > a) el('rect', { x: x(a), y: 0, width: x(b) - x(a), height: TH, fill: css(e.kind === 'medical' ? '--ev-medical' : '--ev-block') }, svg);
+  }
+  const vmax = Math.max(DATA.goal.ctl, ...daily.map((d) => d.ctl), ...plan.map((p) => p.projected_ctl)) * 1.1;
+  const y = lin(0, vmax, TH - 3, 4);
+  drawLayer(svg, { type: 'line', values: daily.map((d) => [d.t, d.ctl]), color: C, width: 1.25 }, x, y, 0, TH, f0, f1);
+  drawLayer(svg, { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...plan.map((p) => [p.t, p.projected_ctl])], color: C, width: 1.25, dash: true }, x, y, 0, TH, f0, f1);
+  for (const [ms, lab] of timeTicks(f0, f1, W)) el('text', { x: x(ms), y: TH + 13, 'text-anchor': 'middle' }, svg).textContent = lab;
+  // the window: everything outside it is faded; handles mark both edges
+  const fade = () => el('rect', { y: 0, height: TH, fill: css('--surface'), opacity: 0.72, 'pointer-events': 'none' }, svg);
+  const fadeL = fade(), fadeR = fade();
+  const win = el('rect', { y: 0.75, height: TH - 1.5, rx: 4, fill: 'transparent', stroke: C, 'stroke-width': 1.5, class: 'nav-win', tabindex: 0, role: 'slider',
+    'aria-label': 'Dates shown in the performance chart. Left and right arrows move, up and down zoom, Home and End jump, Escape resets.',
+    'aria-valuemin': 0, 'aria-valuemax': Math.round((f1 - f0) / DAY) }, svg);
+  const grip = () => {
+    const g = el('g', { 'pointer-events': 'none' }, svg);
+    el('rect', { x: -4, y: TH / 2 - 10, width: 8, height: 20, rx: 2, fill: css('--surface'), stroke: C, 'stroke-width': 1.25 }, g);
+    for (const dx of [-1.25, 1.25]) el('line', { x1: dx, x2: dx, y1: TH / 2 - 5, y2: TH / 2 + 5, stroke: C, 'stroke-width': 1 }, g);
+    return g;
+  };
+  const gripL = grip(), gripR = grip();
+  const hit = el('rect', { x: ML - 10, y: 0, width: W - ML - MR + 20, height: TH, fill: 'transparent', class: 'nav-hit' }, svg);
+  navSync = () => {
+    const [a, b] = pmcWin(), xa = x(a), xb = x(b);
+    fadeL.setAttribute('x', ML); fadeL.setAttribute('width', Math.max(0, xa - ML));
+    fadeR.setAttribute('x', xb); fadeR.setAttribute('width', Math.max(0, W - MR - xb));
+    win.setAttribute('x', xa); win.setAttribute('width', Math.max(2, xb - xa));
+    gripL.setAttribute('transform', `translate(${xa},0)`); gripR.setAttribute('transform', `translate(${xb},0)`);
+    for (const g of [gripL, gripR]) g.setAttribute('opacity', xb - xa < 24 ? 0 : 1);   // too narrow: no handles, drag it whole
+    win.setAttribute('aria-valuenow', Math.round((a - f0) / DAY));
+    win.setAttribute('aria-valuetext', `${fmtD(a)} to ${fmtD(b)}`);
+  };
+  navSync();
+  // pointer: edges resize, inside pans, outside drags out a new window (or a click moves the window there)
+  const PX = (ev) => ev.clientX - svg.getBoundingClientRect().left;
+  const mode = (p) => {
+    const [a, b] = pmcWin(), xa = x(a), xb = x(b);
+    if (xb - xa < 24) return p >= xa - 10 && p <= xb + 10 ? 'pan' : 'new';     // too narrow for handles: grab it whole
+    const dl = Math.abs(p - xa), dr = Math.abs(p - xb);
+    if (Math.min(dl, dr) <= 9) return dl <= dr ? 'l' : 'r';
+    return p > xa && p < xb ? 'pan' : 'new';
+  };
+  const CURSOR = { l: 'ew-resize', r: 'ew-resize', pan: 'grab', new: 'crosshair' };
+  let nd = null;
+  const esc = (e) => { if (e.key === 'Escape' && nd) { e.stopPropagation(); setPMCView(nd.a, nd.b); finish(); } };
+  const finish = () => { nd = null; hit.style.cursor = ''; removeEventListener('keydown', esc, true); zoomLabel(); };
+  hit.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const p = PX(ev), [a, b] = pmcWin();
+    nd = { m: mode(p), p0: p, a, b, moved: false };
+    hit.setPointerCapture(ev.pointerId); addEventListener('keydown', esc, true);
+    if (nd.m === 'pan') hit.style.cursor = 'grabbing';
+    win.focus({ preventScroll: true }); ev.preventDefault();
+  });
+  hit.addEventListener('pointermove', (ev) => {
+    const p = PX(ev);
+    if (!nd) { hit.style.cursor = CURSOR[mode(p)]; return; }
+    if (!nd.moved && Math.abs(p - nd.p0) < 3) return;
+    nd.moved = true;
+    const dt = x.inv(p) - x.inv(nd.p0);
+    if (nd.m === 'pan') setPMCView(nd.a + dt, nd.b + dt, true);
+    else if (nd.m === 'l') setPMCView(Math.min(nd.a + dt, nd.b - MIN_VIEW), nd.b, true);
+    else if (nd.m === 'r') setPMCView(nd.a, Math.max(nd.b + dt, nd.a + MIN_VIEW), true);
+    else { const s = x.inv(nd.p0), c = x.inv(Math.min(Math.max(p, ML), W - MR)); setPMCView(Math.min(s, c), Math.max(s, c), true); }
+  });
+  hit.addEventListener('pointerup', (ev) => {
+    if (!nd) return;
+    if (!nd.moved && nd.m === 'new') { const c = x.inv(PX(ev)), w = nd.b - nd.a; setPMCView(c - w / 2, c + w / 2); }
+    finish();
+  });
+  hit.addEventListener('pointercancel', () => { if (nd) { setPMCView(nd.a, nd.b); finish(); } });
+  hit.addEventListener('dblclick', () => setPMCView(...pmcDefault()));
+  win.addEventListener('keydown', (e) => {
+    const [a, b] = pmcWin(), w = b - a, [g0, g1] = pmcFull();
+    const step = e.shiftKey ? w : Math.max(DAY, Math.round(w / 10 / DAY) * DAY);
+    const k = e.key;
+    let v;
+    if (k === 'ArrowLeft') v = [a - step, b - step];
+    else if (k === 'ArrowRight') v = [a + step, b + step];
+    else if (k === 'ArrowUp' || k === '+' || k === '=') v = [a + w * 0.1, b - w * 0.1];
+    else if (k === 'ArrowDown' || k === '-') v = [a - w * 0.125, b + w * 0.125];
+    else if (k === 'Home') v = [g0, g0 + w];
+    else if (k === 'End') v = [g1 - w, g1];
+    else if (k === 'Escape' && pmcView) v = pmcDefault();
+    else return;
+    e.preventDefault(); e.stopPropagation(); setPMCView(...v);
   });
 }
 // ---------------- CTL what-if
@@ -838,11 +1025,19 @@ function renderPC() {
   table($('#pc-table'), ['Window', ...labs], DATA.power_curve.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
 }
 function renderRecent() {
-  const multi = CAPS.multi_source;
+  // Source: each source that recorded the session, linked to its activity page where there is one (Garmin, Strava)
+  const multi = CAPS.multi_source || DATA.recent.some((a) => (a.links || []).length);
+  const sourceCell = (a) => {
+    const links = a.links || [];
+    if (!links.length) return (a.source || '').replace(/\+/g, ' + ');
+    const span = h('span', { className: 'src-links' });
+    links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: l.source, target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${l.source}` })); });
+    return span;
+  };
   table($('#recent'), ['Date', 'Activity', 'Type', 'Time', 'km', 'TSS', 'Method', 'NP', 'Avg HR', 'IF', ...(multi ? ['Source'] : [])],
     DATA.recent.map((a) => [fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), a.name, a.type.replace(/_/g, ' '),
       `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, a.km, a.tss, a.tss_method, a.np || '–', a.avg_hr || '–', a.if || '–',
-      ...(multi ? [(a.source || '').replace(/\+/g, ' + ')] : [])]), [3, 4, 5, 7, 8, 9]);
+      ...(multi ? [sourceCell(a)] : [])]), [3, 4, 5, 7, 8, 9]);
   if (!DATA.recent.length) $('#recent').textContent = 'No activities in the last 90 days.';
 }
 function renderFoot() {
@@ -862,6 +1057,7 @@ function renderFoot() {
     h('ul', {}, li(`Run “${DATA.run}”, analysis v${DATA.analysis_version}, dashboard v${DATA.dashboard_version}, generated ${DATA.generated.replace('T', ' ')}.`),
       li(`Extracts in master: ${DATA.extracts.join(', ')} · master sha256 ${DATA.master_sha}… · code sha256 ${DATA.code_sha ?? DATA.script_sha}…`),
       li(`Thresholds: FTP ${DATA.thresholds.ftp_w} W, LTHR ${DATA.thresholds.lthr}, resting HR for zones ${DATA.thresholds.resting_hr} (from ${Object.entries(DATA.thresholds.sources || {}).map(([k, v]) => `${k.replace('_w', '').replace('_', ' ')}: ${v || '–'}`).join(', ') || 'extract ' + DATA.thresholds.source_extract}).`),
+      scoredWith(DATA.thresholds.scored_with),
       li('CTL/ATL are 42/7-day exponentially weighted TSS; TSB is yesterday’s CTL − ATL. Form zones: >+25 transition, +5 to +25 fresh, −10 to +5 neutral, −30 to −10 productive, < −30 overreaching risk.')),
     h('div', { className: 'muted', textContent: 'Training information, not medical advice. If you are returning from illness, injury or surgery, your clinician’s guidance takes priority.' }));
 }
@@ -870,7 +1066,7 @@ function renderFoot() {
 function renderRange() {
   $('#range').replaceChildren(...RANGES.map(([lab, days]) => {
     const b = h('button', { type: 'button', textContent: lab }); b.setAttribute('aria-pressed', String(days === rangeDays));
-    b.addEventListener('click', () => { rangeDays = days; renderRange(); renderCharts(); }); return b; }));
+    b.addEventListener('click', () => { rangeDays = days; pmcView = null; renderRange(); renderCharts(); }); return b; }));
 }
 function renderCharts() {
   renderPMC(); renderWhatIf(); renderWeekly();

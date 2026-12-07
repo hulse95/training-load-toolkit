@@ -1,13 +1,134 @@
-"""Finding analysis run folders (the output contract the dashboard and plan builder read)."""
-import os
+"""Analysis run folders: finding them, and the format the dashboard and plan builder read (ADR 0009).
 
+RUN_FORMAT versions that format. report.py writes these files with exactly these columns; check() is how a reader
+makes sure a folder has them before using it. Additive changes (a new optional column or file) keep the format
+number; removing or renaming anything a reader needs bumps it.
+"""
+import os, shutil
+
+from trainingload.analysis.compute import SLEEP_COLS
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
+
+RUN_FORMAT = 1
+COLUMNS = {   # file -> columns, in the order written
+    'daily_load.csv': ['date', 'tss', 'ctl_fitness', 'atl_fatigue', 'tsb_form', 'hours', 'bike_hours'],
+    'weekly_summary.csv': ['week_start', 'activities', 'hours', 'bike_hours', 'bike_km', 'tss', 'ctl_end_of_week'],
+    'ef.csv': ['date', 'ef'],
+    'hrv.csv': ['date', 'last_night_avg', 'weekly_avg', 'baseline_low', 'baseline_high'],
+    'rhr.csv': ['date', 'resting_hr'],
+    'sleep.csv': SLEEP_COLS,
+    'recent_activities.csv': ['start', 'name', 'type', 'hours', 'km', 'tss', 'tss_method', 'np', 'avg_power', 'avg_hr',
+                              'if', 'elev_m', 'source', 'source_ids'],
+    'power_curve.csv': None,   # 'window' plus one column per duration (compute.DUR)
+}
+OPTIONAL_COLUMNS = {'recent_activities.csv': {'source_ids'}}   # added in Analysis 3.5; older runs lack it
+METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
+                'tss_method_counts')
+OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
 
 
 def latest_run(paths):
     runs = [os.path.join(paths.runs, r) for r in os.listdir(paths.runs)] if os.path.isdir(paths.runs) else []
     runs = [r for r in runs if os.path.exists(os.path.join(r, 'run_meta.json'))]
     if not runs:
-        raise DataError('No analysis runs yet: run scripts/analyse.py first.')
+        raise DataError('No analysis runs yet: run `tl analyse` first.')
     return max(runs, key=lambda r: files.read_json(os.path.join(r, 'run_meta.json'))['run_at'])
+
+
+def check(run_dir):
+    """Raise DataError, saying what to do, unless run_dir is a run folder this toolkit can read. Runs written before
+    the format was versioned count as format 1 when they have everything format 1 needs."""
+    name = os.path.basename(run_dir.rstrip(os.sep))
+    missing = [f for f in list(COLUMNS) + list(OTHER_FILES) if not os.path.exists(os.path.join(run_dir, f))]
+    if missing:
+        raise DataError(f'{name} is not a complete analysis run (missing {", ".join(missing)}). Run `tl analyse`.')
+    meta = files.read_json(os.path.join(run_dir, 'run_meta.json')) or {}
+    fmt = meta.get('run_format', 1)
+    made_by = f"Analysis {meta.get('analysis_version', '?')}"
+    if fmt > RUN_FORMAT:
+        raise DataError(f'{name} was written by a newer toolkit ({made_by}, run format {fmt}); this one reads format '
+                        f'{RUN_FORMAT}. Update the toolkit, or run `tl analyse` with this one.')
+    problems = []
+    for f, cols in COLUMNS.items():
+        if cols is None:
+            continue
+        have = set(files.read_csv_header(os.path.join(run_dir, f)))
+        gone = [c for c in cols if c not in have and c not in OPTIONAL_COLUMNS.get(f, ())]
+        if gone:
+            problems.append(f'{f} lacks {", ".join(gone)}')
+    m = files.read_json(os.path.join(run_dir, 'metrics.json')) or {}
+    gone = [k for k in METRICS_KEYS if k not in m]
+    if gone:
+        problems.append(f'metrics.json lacks {", ".join(gone)}')
+    if problems:
+        raise DataError(f'{name} ({made_by}) is not in the run format this toolkit reads: {"; ".join(problems)}. '
+                        'Run `tl analyse` for a new run.')
+    return fmt
+
+
+# ---------------------------------------------------------------- pruning (ADR 0012)
+KEEP_LAST = 10
+WRITTEN = set(COLUMNS) | set(OTHER_FILES) | {'summary.md', 'dashboard.html', 'charts'}   # what a run holds when we write it
+
+
+def _runs(paths):
+    """[(folder name, run_meta)] for every folder that is an analysis run (has run_meta.json), newest first."""
+    out = []
+    if os.path.isdir(paths.runs):
+        for name in os.listdir(paths.runs):
+            meta = files.read_json(os.path.join(paths.runs, name, 'run_meta.json'))
+            if meta:
+                out.append((name, meta))
+    return sorted(out, key=lambda r: r[1].get('run_at', ''), reverse=True)
+
+
+def _pinned_by_plans(paths):
+    """Run folder names a plan names in plan.json -> analysis_run (its projection starts from that run)."""
+    out = set()
+    if os.path.isdir(paths.plans):
+        for name in os.listdir(paths.plans):
+            try:
+                pj = files.read_json(os.path.join(paths.plans, name, 'plan.json')) or {}
+            except ValueError:
+                continue
+            if isinstance(pj, dict) and isinstance(pj.get('analysis_run'), str):
+                out.add(pj['analysis_run'])
+    return out
+
+
+def prune_plan(paths, keep_last=KEEP_LAST):
+    """Which runs to keep and which could go. Kept: the newest keep_last; the newest run of each month (by as-of
+    date), so the long-term record stays; any run a plan is pinned to; any run holding files the toolkit didn't
+    write (your commentary). Returns (keep: [(name, reason)], drop: [(name, bytes)])."""
+    keep_last = max(1, keep_last)   # never the newest: Dashboard.html is built from it
+    all_runs = _runs(paths)
+    pinned = _pinned_by_plans(paths)
+    month_seen, keep, drop = set(), [], []
+    for i, (name, meta) in enumerate(all_runs):
+        month = str(meta.get('as_of', ''))[:7]
+        extra = sorted(set(os.listdir(os.path.join(paths.runs, name))) - WRITTEN)
+        why = ('one of the newest' if i < keep_last else
+               'a plan starts from it' if name in pinned else
+               f'has your files ({", ".join(extra[:2])})' if extra else
+               f'newest run of {month}' if month not in month_seen else None)
+        month_seen.add(month)
+        if why:
+            keep.append((name, why))
+        else:
+            drop.append((name, _size(os.path.join(paths.runs, name))))
+    return keep, drop
+
+
+def _size(folder):
+    return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
+
+
+def delete(paths, names):
+    """Delete these run folders (names from prune_plan's drop list). Refuses anything that isn't a run folder."""
+    for name in names:
+        folder = os.path.join(paths.runs, name)
+        if os.path.dirname(os.path.abspath(folder)) != os.path.abspath(paths.runs) or \
+                not os.path.exists(os.path.join(folder, 'run_meta.json')):
+            raise DataError(f'{name} is not an analysis run folder; not deleted.')
+        shutil.rmtree(folder)

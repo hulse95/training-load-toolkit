@@ -1618,9 +1618,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/88"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:88",
    "start": "2026-03-30 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1633,9 +1640,16 @@
    "hours": "1.8",
    "if": "0.75",
    "km": "48.7",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/87"
+    }
+   ],
    "name": "",
    "np": "187",
    "source": "garmin",
+   "source_ids": "garmin:87",
    "start": "2026-03-29 07:00",
    "tss": "101",
    "tss_method": "np",
@@ -1648,9 +1662,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/85"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:85",
    "start": "2026-03-27 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1663,9 +1684,16 @@
    "hours": "1.5",
    "if": "0.74",
    "km": "48.4",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/84"
+    }
+   ],
    "name": "",
    "np": "184",
    "source": "garmin",
+   "source_ids": "garmin:84",
    "start": "2026-03-26 07:00",
    "tss": "81",
    "tss_method": "np",
@@ -1678,9 +1706,16 @@
    "hours": "1.0",
    "if": "",
    "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/83"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:83",
    "start": "2026-03-25 20:00",
    "tss": "20",
    "tss_method": "est",
@@ -1693,9 +1728,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/82"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:82",
    "start": "2026-03-24 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1708,9 +1750,16 @@
    "hours": "1.9",
    "if": "0.72",
    "km": "48.1",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/81"
+    }
+   ],
    "name": "",
    "np": "181",
    "source": "garmin",
+   "source_ids": "garmin:81",
    "start": "2026-03-23 07:00",
    "tss": "100",
    "tss_method": "np",
@@ -1723,9 +1772,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/79"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:79",
    "start": "2026-03-21 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1738,9 +1794,16 @@
    "hours": "1.6",
    "if": "0.87",
    "km": "47.8",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/78"
+    }
+   ],
    "name": "",
    "np": "218",
    "source": "garmin",
+   "source_ids": "garmin:78",
    "start": "2026-03-20 07:00",
    "tss": "122",
    "tss_method": "np",
@@ -1753,9 +1816,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/76"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:76",
    "start": "2026-03-18 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1768,9 +1838,16 @@
    "hours": "2.0",
    "if": "0.86",
    "km": "47.5",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/75"
+    }
+   ],
    "name": "",
    "np": "215",
    "source": "garmin",
+   "source_ids": "garmin:75",
    "start": "2026-03-17 07:00",
    "tss": "148",
    "tss_method": "np",
@@ -1783,9 +1860,16 @@
    "hours": "1.0",
    "if": "",
    "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/74"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:74",
    "start": "2026-03-16 20:00",
    "tss": "20",
    "tss_method": "est",
@@ -1798,9 +1882,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/73"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:73",
    "start": "2026-03-15 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1813,9 +1904,16 @@
    "hours": "1.7",
    "if": "0.85",
    "km": "47.2",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/72"
+    }
+   ],
    "name": "",
    "np": "212",
    "source": "garmin",
+   "source_ids": "garmin:72",
    "start": "2026-03-14 07:00",
    "tss": "122",
    "tss_method": "np",
@@ -1828,9 +1926,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/70"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:70",
    "start": "2026-03-12 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1843,9 +1948,16 @@
    "hours": "2.1",
    "if": "0.84",
    "km": "46.9",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/69"
+    }
+   ],
    "name": "",
    "np": "209",
    "source": "garmin",
+   "source_ids": "garmin:69",
    "start": "2026-03-11 07:00",
    "tss": "147",
    "tss_method": "np",
@@ -1858,9 +1970,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/67"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:67",
    "start": "2026-03-09 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -1873,9 +1992,16 @@
    "hours": "1.8",
    "if": "0.82",
    "km": "46.6",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/66"
+    }
+   ],
    "name": "",
    "np": "206",
    "source": "garmin",
+   "source_ids": "garmin:66",
    "start": "2026-03-08 07:00",
    "tss": "122",
    "tss_method": "np",
@@ -1888,9 +2014,16 @@
    "hours": "1.0",
    "if": "",
    "km": "0.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/65"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:65",
    "start": "2026-03-07 20:00",
    "tss": "20",
    "tss_method": "est",
@@ -1903,9 +2036,16 @@
    "hours": "0.75",
    "if": "",
    "km": "9.0",
+   "links": [
+    {
+     "source": "garmin",
+     "url": "https://connect.garmin.com/modern/activity/64"
+    }
+   ],
    "name": "",
    "np": "",
    "source": "garmin",
+   "source_ids": "garmin:64",
    "start": "2026-03-06 18:00",
    "tss": "53",
    "tss_method": "hr",
@@ -3744,9 +3884,59 @@
  },
  "thresholds": {
   "ftp_w": 250,
+  "history": {
+   "ftp_w": [
+    [
+     "2026-02-01",
+     250,
+     "source",
+     "e1"
+    ]
+   ],
+   "lthr": [
+    [
+     null,
+     170,
+     "config",
+     "config.json (fixed)"
+    ],
+    [
+     "2026-02-01",
+     170,
+     "source",
+     "e1"
+    ]
+   ],
+   "resting_hr": [
+    [
+     null,
+     45,
+     "config",
+     "config.json (fixed)"
+    ],
+    [
+     "2026-02-01",
+     45,
+     "source",
+     "e1"
+    ]
+   ]
+  },
   "lthr": 170,
   "resting_hr": 45,
-  "source_extract": "e1",
+  "scored_with": {
+   "ftp_w": {
+    "backfill": 11,
+    "source": 19
+   },
+   "lthr": {
+    "config": 30
+   },
+   "resting_hr": {
+    "config": 30
+   }
+  },
+  "source_extract": "config.json",
   "sources": {
    "ftp_w": "garmin",
    "lthr": "config",

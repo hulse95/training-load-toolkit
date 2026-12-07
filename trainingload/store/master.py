@@ -2,13 +2,21 @@
 
 merge() is pure: it takes a Master and a canonical bundle and returns a new Master plus counts, so rebuild and
 ingest share exactly one definition of how data accumulates. load()/save() are the only file access.
+
+Competing values are ordered by when they were observed at the source (the bundle's pulled_at), not by when they
+were ingested: an old export ingested after a fresh pull fills gaps but never overwrites newer values. So the
+master is the same whatever order the extracts arrived in.
+
+save() stamps the master with the manifest state it reflects (extract count and last id); load() refuses a master
+that is out of step with the manifest (e.g. a crash between the two writes) and asks for a rebuild.
 """
-import os
+import hashlib, json, os
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from trainingload.domain import schema
 from trainingload.platform import files
+from trainingload.store import extracts, lock
 from trainingload.platform.errors import DataError
 
 COLS = {k: v + schema.DAILY_PROVENANCE for k, v in schema.DAILY.items()}
@@ -33,18 +41,53 @@ def require_current(paths):
     s = schema_version(paths)
     if s not in (None, schema.MASTER_SCHEMA):
         raise DataError(f'master/ is schema {s}; this toolkit reads schema {schema.MASTER_SCHEMA}. '
-                        'Run: python3 scripts/ingest.py rebuild  (re-derives it from your extracts; nothing is lost)')
+                        'Run: tl data rebuild  (python3 scripts/tl.py data rebuild; re-derives it from your extracts, nothing is lost)')
+
+
+def built_from(man):
+    """The manifest state a master derived from it reflects: the active extracts and the tombstones. `digest`
+    pins both exactly; the counts are there to make the error message readable."""
+    ids = [e['id'] for e in extracts.active(man)]
+    gone = sorted(extracts.tombstones(man))
+    digest = hashlib.sha256(json.dumps([ids, gone]).encode()).hexdigest()[:16]
+    return {'extracts': len(ids), 'last': ids[-1] if ids else None, 'forgotten': len(gone), 'digest': digest}
+
+
+def without(m, uids):
+    """m with the activities in uids left out (forgotten). Returns (new Master, how many were dropped)."""
+    keep = {u: a for u, a in m.activities.items() if u not in uids}
+    return Master(keep, m.daily, m.thresholds), len(m.activities) - len(keep)
+
+
+def require_in_step(paths):
+    """The master must reflect exactly the extracts the manifest lists."""
+    man = extracts.load_manifest(paths)
+    meta = files.read_json(os.path.join(paths.master, 'master_meta.json'))
+    have = (meta or {}).get('built_from') or built_from({'extracts': []})
+    want = built_from(man)
+    if have != want:
+        raise DataError(f"master/ is out of step with the manifest (master reflects {have['extracts']} extract(s) up to "
+                        f"{have['last']}, the manifest lists {want['extracts']} up to {want['last']}), probably after "
+                        "an interrupted ingest or data command. "
+                        "Run: tl data rebuild  (re-derives it from your extracts; nothing is lost)")
 
 
 def load(paths):
-    require_current(paths)
+    with lock.held(paths, create=False):   # never read half-way through another process's ingest
+        require_current(paths)
+        require_in_step(paths)
+        return _read(paths)
+
+
+def _read(paths):
     acts = {a['uid']: a for a in files.read_json(os.path.join(paths.master, 'activities.json'), [])}
     daily = {k: {(r['date'], r['source']): r for r in files.read_csv(os.path.join(paths.master, f'{k}.csv'))}
              for k in COLS}
     return Master(acts, daily, tuple(files.read_json(os.path.join(paths.master, 'thresholds.json'), [])))
 
 
-def save(paths, m):
+def save(paths, m, built):
+    """built: built_from(manifest) for the manifest as it will stand once this master is current."""
     os.makedirs(paths.master, exist_ok=True)
     files.write_json(os.path.join(paths.master, 'activities.json'),
                      sorted(m.activities.values(), key=lambda a: (a['start_local'], a['uid'])))
@@ -53,7 +96,8 @@ def save(paths, m):
             files.write_dict_csv(os.path.join(paths.master, f'{k}.csv'), cols, [m.daily[k][key] for key in sorted(m.daily[k])])
     files.write_json(os.path.join(paths.master, 'thresholds.json'), list(m.thresholds))
     files.write_json(os.path.join(paths.master, 'master_meta.json'),
-                     {'schema': schema.MASTER_SCHEMA, 'written_at': datetime.now().isoformat(timespec='seconds')})
+                     {'schema': schema.MASTER_SCHEMA, 'written_at': datetime.now().isoformat(timespec='seconds'),
+                      'built_from': built})
 
 
 def remove_stale(paths):
@@ -77,21 +121,39 @@ def _row(r, cols):
     return {c: '' if r.get(c) is None else str(r[c]) for c in cols}
 
 
-def merge(m, bundle, extract_id):
+def _fill(newer, older, fields):
+    """newer with its blank fields filled from older; (record, whether anything was filled)."""
+    out, filled = dict(newer), False
+    for k in fields:
+        if _empty(out.get(k)) and not _empty(older.get(k)):
+            out[k] = older[k]
+            filled = True
+    return out, filled
+
+
+def merge(m, bundle, extract_id, observed):
     """Returns (new Master, counts). The input Master is not modified.
-    Activities: keyed by uid; a later pull updates values but never drops a field it lacks (e.g. a power curve
-    derived from an earlier file export, absent from an API summary). Unchanged records keep their stored form
-    and provenance. Daily rows: keyed by (date, source). Threshold snapshots: appended when they hold a value."""
+    observed: schema.observed_at() of this bundle. The more recently observed record wins each field both hold;
+    a field only one holds is kept either way (e.g. a power curve from an earlier file export, absent from an API
+    summary). A record observed earlier than the one held is "superseded": it can only fill gaps.
+    Activities: keyed by uid; unchanged records keep their stored form and provenance. Daily rows: keyed by
+    (date, source). Threshold snapshots: appended when they hold a value."""
     acts = dict(m.activities)
     daily = {k: dict(v) for k, v in m.daily.items()}
-    new = upd = same = 0
+    new = upd = same = older = older_rows = 0
     src = bundle['meta']['source']
     for a in bundle['activities']:
-        a = dict(a, _extract_id=extract_id)
+        a = dict(a, _extract_id=extract_id, _observed=observed)
         old = acts.get(a['uid'])
         if old is None:
             a['_first_seen'] = extract_id
             new += 1
+        elif observed < old.get('_observed', ''):
+            older += 1
+            kept, filled = _fill(old, a, schema.ACTIVITY_FIELDS)
+            if filled:
+                acts[a['uid']] = kept
+            continue
         else:
             a['_first_seen'] = old.get('_first_seen', old.get('_extract_id'))
             for k, v in old.items():
@@ -100,6 +162,8 @@ def merge(m, bundle, extract_id):
             public = lambda x: {k: v for k, v in x.items() if not k.startswith('_')}
             if public(old) == public(a):
                 same += 1
+                if observed > old.get('_observed', ''):   # confirmed later: an older pull ingested after can't win
+                    acts[a['uid']] = dict(old, _observed=observed)
                 continue
             upd += 1
         acts[a['uid']] = a
@@ -110,17 +174,28 @@ def merge(m, bundle, extract_id):
             if not r.get('date'):
                 continue
             old = daily[k].get((r['date'], src))
-            if old is not None and all(str(old.get(c, '')) == str(r.get(c) if r.get(c) is not None else '')
-                                       for c in cols if c != 'date'):
+            row = _row(dict(r, source=src, extract_id=extract_id, observed_at=observed), COLS[k])
+            if old is not None and observed < old.get('observed_at', ''):
+                older_rows += 1
+                kept, filled = _fill(old, row, cols)
+                if filled:
+                    daily[k][(r['date'], src)] = kept
                 continue
-            daily[k][(r['date'], src)] = _row(dict(r, source=src, extract_id=extract_id), COLS[k])
+            if old is not None:
+                row, _ = _fill(row, old, cols)
+                if all(old.get(c, '') == row[c] for c in cols if c != 'date'):
+                    if observed > old.get('observed_at', ''):   # confirmed later: keep the newer observation time
+                        daily[k][(r['date'], src)] = dict(old, observed_at=observed)
+                    continue
+            daily[k][(r['date'], src)] = row
             n += 1
         counts[f'{k}_rows_written'] = n
     th = list(m.thresholds)
     t = bundle.get('thresholds') or {}
     if any(t.get(f) for f in ('ftp_w', 'lthr', 'resting_hr')):
-        th.append(dict(t, source=src, extract_id=extract_id, pulled_at=bundle['meta'].get('pulled_at')))
-    return Master(acts, daily, tuple(th)), dict(activities_new=new, activities_updated=upd, activities_unchanged=same, **counts)
+        th.append(dict(t, source=src, extract_id=extract_id, pulled_at=bundle['meta'].get('pulled_at'), observed_at=observed))
+    return Master(acts, daily, tuple(th)), dict(activities_new=new, activities_updated=upd, activities_unchanged=same,
+                                                activities_superseded=older, daily_rows_superseded=older_rows, **counts)
 
 
 def activities_sha256(paths):

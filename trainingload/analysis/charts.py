@@ -91,7 +91,9 @@ def draw(res, cfg, ch_dir):
     ax.set_xticks(range(len(DUR))); ax.set_xticklabels([LBL[s] for s in DUR]); ax.set_yscale('log')
     ax.yaxis.set_minor_formatter(mticker.NullFormatter())
     ax.set_yticks([150, 200, 300, 500, 800, 1200]); ax.set_yticklabels(['150', '200', '300', '500', '800', '1200'])
-    ax.set_ylabel('Best average power (W)'); title(ax, 'Power-duration curve'); ax.legend(frameon=False)
+    ax.set_ylabel('Best average power (W)'); title(ax, 'Power-duration curve')
+    if ax.get_legend_handles_labels()[0]:   # no power data from any source: no lines, so no legend
+        ax.legend(frameon=False)
     fig.tight_layout(); fig.savefig(os.path.join(CH, 'power_curve.png')); plt.close(fig)
 
     # EF

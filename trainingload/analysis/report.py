@@ -7,10 +7,11 @@ import glob, hashlib, os
 from datetime import datetime, timedelta
 
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS
+from trainingload.analysis.runs import COLUMNS, RUN_FORMAT
 from trainingload.domain import load
 from trainingload.platform import files
 
-ANALYSIS_VERSION = '3.4'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.6'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('Source power TSS; else NP x FTP-on-the-day power TSS (bike); else hrTSS from HR reserve vs LTHR; '
               'else duration x fallback rate')
@@ -41,7 +42,7 @@ def write_data(res, out):
     """Everything except charts, summary and provenance."""
     as_of, P = res.as_of, res.by_date
     files.write_csv(os.path.join(out, 'daily_load.csv'),
-                    ['date', 'tss', 'ctl_fitness', 'atl_fatigue', 'tsb_form', 'hours', 'bike_hours'],
+                    COLUMNS['daily_load.csv'],
                     [[p['date'], round(p['tss'], 1), round(p['ctl'], 1), round(p['atl'], 1), round(p['tsb'], 1),
                       round(p['hours'], 2), round(p['bike_h'], 2)] for p in res.pmc])
     week_rows = []
@@ -50,30 +51,39 @@ def write_data(res, out):
         week_rows.append([wk, W['n'], round(W['hours'], 1), round(W['bike_h'], 1), round(W['km']), round(W['tss']),
                           round(P[end]['ctl'], 1)])
     files.write_csv(os.path.join(out, 'weekly_summary.csv'),
-                    ['week_start', 'activities', 'hours', 'bike_hours', 'bike_km', 'tss', 'ctl_end_of_week'], week_rows)
+                    COLUMNS['weekly_summary.csv'], week_rows)
     files.write_csv(os.path.join(out, 'power_curve.csv'), ['window'] + [LBL[s] for s in DUR],
                     [[k] + [v[s] or '' for s in DUR] for k, v in res.pc.items()])
     files.write_json(os.path.join(out, 'metrics.json'), res.metrics)
-    files.write_csv(os.path.join(out, 'ef.csv'), ['date', 'ef'], [(x, round(v, 3)) for x, v in res.ef])
-    files.write_csv(os.path.join(out, 'hrv.csv'), ['date', 'last_night_avg', 'weekly_avg', 'baseline_low', 'baseline_high'],
+    files.write_csv(os.path.join(out, 'ef.csv'), COLUMNS['ef.csv'], [(x, round(v, 3)) for x, v in res.ef])
+    files.write_csv(os.path.join(out, 'hrv.csv'), COLUMNS['hrv.csv'],
                     [(h[0], *['' if v is None else v for v in h[1:]]) for h in res.hrv])
-    files.write_csv(os.path.join(out, 'rhr.csv'), ['date', 'resting_hr'], res.rhr)
+    files.write_csv(os.path.join(out, 'rhr.csv'), COLUMNS['rhr.csv'], res.rhr)
     files.write_csv(os.path.join(out, 'sleep.csv'), SLEEP_COLS, [[r[c] for c in SLEEP_COLS] for r in res.sleep])
     recent = sorted((r for r in res.rows if r['date'] > as_of - timedelta(days=90)),
                     key=lambda r: r['a']['start_local'], reverse=True)
     files.write_csv(os.path.join(out, 'recent_activities.csv'),
-                    ['start', 'name', 'type', 'hours', 'km', 'tss', 'tss_method', 'np', 'avg_power', 'avg_hr', 'if',
-                     'elev_m', 'source'],
+                    COLUMNS['recent_activities.csv'],
                     [(r['a']['start_local'][:16], r['a'].get('name') or '', r['type'], round(r['hours'], 2),
                       round(r['km'], 1), round(r['tss']), r['method'], r['np'] or '', r['a'].get('avg_power_w') or '',
                       r['hr'] or '', round(r['if_'], 2) if r['if_'] else '',
                       round(r['a'].get('elev_gain_m') or 0),
-                      '+'.join([r['a']['source']] + sorted({u.split(':', 1)[0] for u in r['a'].get('merged_from', [])})))
+                      '+'.join([r['a']['source']] + sorted({u.split(':', 1)[0] for u in r['a'].get('merged_from', [])})),
+                      ' '.join([r['a']['uid']] + sorted(r['a'].get('merged_from', []))))
                      for r in recent])
+
+
+def scored_with(counts):
+    """'FTP: 19 from a source, 11 back-filled; ...' from metrics.thresholds.scored_with."""
+    word = {'config': 'from config.json', 'source': 'from a source', 'estimate': 'estimated', 'backfill': 'back-filled'}
+    parts = [f"{k.replace('_w', '').replace('_', ' ').upper().replace('RESTING HR', 'resting HR')}: "
+             + ', '.join(f'{n} {word[b]}' for b, n in v.items()) for k, v in counts.items() if v]
+    return '; '.join(parts) or 'no session needed them'
 
 
 def write_summary(res, cfg, out):
     m, as_of, rows, hrv, rhr, sleep, th, pc = res.metrics, res.as_of, res.rows, res.hrv, res.rhr, res.sleep, res.th, res.pc
+    used_from = ', '.join(k.replace('_w', '') + ': ' + str(v) for k, v in th.sources.items())
     goal, bw = cfg['goal'], cfg['baseline_window']
     tc = m['tss_method_counts']
     lines = [f"# Fitness snapshot: {as_of:%d %b %Y}", '',
@@ -86,7 +96,8 @@ def write_summary(res, cfg, out):
              f"- **Daily resting HR:** {len(rhr)} days, {rhr[0][0] if rhr else '-'} – {rhr[-1][0] if rhr else '-'}.",
              f"- **Nightly sleep (summary: score, duration, stages, timing):** {len(sleep)} nights, "
              f"{sleep[0]['date'] if sleep else '-'} – {sleep[-1]['date'] if sleep else '-'}.",
-             f"- **Thresholds:** latest snapshot from extract {th.extract}.",
+             f"- **Thresholds:** each session is scored with the FTP, LTHR and resting HR in force on its day "
+             f"({scored_with(m['thresholds']['scored_with'])}).",
              '- **Not included:** minute-by-minute sleep stages, all-day Body Battery/stress/SpO2, Training Readiness/Status, '
              'second-by-second FIT data. See RUNBOOK.md → Foreword.', '',
              '## Headline numbers', '',
@@ -100,7 +111,7 @@ def write_summary(res, cfg, out):
              f"| Resting HR, 7-day avg | {m['rhr']['last_7d_avg'] if rhr else '-'} bpm (baseline window {m['rhr']['baseline_avg'] if rhr else '-'}, last 365 d {m['rhr']['last_365d_avg'] if rhr else '-'}) |",
              f"| Sleep, 7-day avg | {m['sleep']['last_7d_hours'] if sleep else '-'} h, score {m['sleep']['last_7d_score'] if sleep else '-'} (baseline window {m['sleep']['baseline_hours'] if sleep else '-'} h, score {m['sleep']['baseline_score'] if sleep else '-'}) |",
              f"| HRV 7-day avg | {m['hrv_latest']['weekly_avg'] if hrv else '-'} ms (baseline {m['hrv_latest']['baseline'] if hrv else '-'}) |",
-             f"| Thresholds used | FTP {th.ftp} W, LTHR {th.lthr}, RHR {th.rhr} (from extract {th.extract}) |",
+             f"| Thresholds used | FTP {th.ftp} W, LTHR {th.lthr}, RHR {th.rhr} on {as_of} ({used_from}) |",
              '', '## Power curve (best W)', '', '| Window | ' + ' | '.join(LBL[s] for s in DUR) + ' |',
              '|---' * (len(DUR) + 1) + '|']
     lines += [f"| {k} | " + ' | '.join(str(pc[k][s] or '-') for s in DUR) + ' |' for k in pc]
@@ -113,7 +124,7 @@ def write_provenance(res, cfg, out, prov):
     """prov: config_sha256, master_activities_sha256, extracts_in_master (from the store and config owners)."""
     files.write_json(os.path.join(out, 'run_meta.json'), dict(
         run_folder=os.path.basename(out), as_of=str(res.as_of), run_at=datetime.now().isoformat(timespec='seconds'),
-        analysis_version=ANALYSIS_VERSION, code_sha256=code_sha256(),
+        analysis_version=ANALYSIS_VERSION, run_format=RUN_FORMAT, code_sha256=code_sha256(),
         config_sha256=prov['config_sha256'], config=cfg,
         master_activities_sha256=prov['master_activities_sha256'], extracts_in_master=prov['extracts_in_master'],
         activities_used=len(res.acts), activities_in_master=res.n_master, cross_source_merges=res.merges,

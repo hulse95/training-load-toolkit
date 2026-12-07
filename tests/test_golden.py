@@ -42,9 +42,9 @@ def history():
                sleep=daily(lambda i: {'sleep_score': 70 + i % 20, 'total_min': 400 + i % 60, 'deep_min': 80,
                                       'light_min': 220, 'rem_min': 90, 'awake_min': 20, 'need_min': 480,
                                       'quality': 'GOOD', 'bedtime': '23:00', 'wake_time': '07:00'}))
-    m, _ = master.merge(master.Master(), b, 'e1')
+    m, _ = master.merge(master.Master(), b, 'e1', '2026-02-01T08:00:00Z')
     strava = bundle([activity('strava:1', '2026-01-01 07:02:00', hours=1.6, np_w=185, avg_hr=136)], source='strava')
-    m, _ = master.merge(m, strava, 'e2')
+    m, _ = master.merge(m, strava, 'e2', '2026-02-02T08:00:00Z')
     return m
 
 

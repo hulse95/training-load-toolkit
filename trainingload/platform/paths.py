@@ -27,6 +27,10 @@ class Paths:
     @property
     def manifest(self): return os.path.join(self.raw, 'manifest.json')
 
+    # ---- incoming files, before ingest: read by trainingload.connectors.inbox
+    @property
+    def inbox(self): return os.path.join(self.root, '01_Raw fitness files', 'inbox')
+
     # ---- outputs
     @property
     def runs(self): return os.path.join(self.root, '02_Fitness analysis')

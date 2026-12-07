@@ -2,6 +2,11 @@
 
 An extract is the raw file exactly as received, stored read-only under extracts/<id>/ and hashed in the
 manifest. rebuild re-runs each extract's adapter, so the master can always be re-derived from these.
+
+Lifecycle (ADR 0008): an extract is never edited or deleted, but it can be *retired* (manifest entry gets
+"retired": {at, reason}), which leaves it out of the master until restored. An activity can be *forgotten*
+(manifest "tombstones": {uid: {at, reason}}), which leaves it out of the master whichever extracts hold it, until
+unforgotten. Both are recorded in the manifest, so rebuild applies them and both can be undone.
 """
 import os, re, shutil
 from datetime import datetime
@@ -18,6 +23,20 @@ def load_manifest(paths):
 
 def save_manifest(paths, man):
     files.write_json(paths.manifest, man)
+
+
+def active(man):
+    """The manifest entries the master is built from: every extract that isn't retired, in manifest order."""
+    return [e for e in man['extracts'] if not e.get('retired')]
+
+
+def tombstones(man):
+    """{uid: {at, reason}}: activities left out of the master."""
+    return man.get('tombstones') or {}
+
+
+def find(man, extract_id):
+    return next((e for e in man['extracts'] if e['id'] == extract_id), None)
 
 
 def find_by_hash(man, sha):
@@ -65,3 +84,32 @@ def verify(paths):
     """[(extract id, hash ok)] for every manifest entry."""
     return [(e['id'], os.path.exists(path_of(paths, e)) and files.sha256(path_of(paths, e)) == e['sha256'])
             for e in load_manifest(paths)['extracts']]
+
+
+BACKUP_DIRS = ('extracts', 'connectors', 'inbox')   # under the raw folder; master/ and cache/ are derived
+BACKUP_FILES = ('manifest.json',)
+
+
+def backup_members(paths):
+    """[(absolute path, path relative to the raw folder)] of everything in the raw folder that can't be re-derived:
+    the extracts and manifest, connector state, and files waiting in the inbox. Not master/ or cache/ (rebuild
+    regenerates them) or the lock file."""
+    out = []
+    for name in BACKUP_FILES:
+        p = os.path.join(paths.raw, name)
+        if os.path.isfile(p):
+            out.append((p, name))
+    for d in BACKUP_DIRS:
+        top = os.path.join(paths.raw, d)
+        for dirpath, dirs, names in os.walk(top):
+            dirs.sort()
+            for n in sorted(names):
+                if n.startswith('.') or n.endswith('.tmp'):
+                    continue
+                p = os.path.join(dirpath, n)
+                out.append((p, os.path.relpath(p, paths.raw)))
+    return out
+
+
+def raw_folder_name(paths):
+    return os.path.basename(paths.raw)

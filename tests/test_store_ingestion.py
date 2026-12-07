@@ -12,26 +12,26 @@ class Merge(unittest.TestCase):
     def test_merge_returns_new_master_and_leaves_input_alone(self):
         m0 = master.Master()
         snapshot = copy.deepcopy(m0)
-        m1, c = master.merge(m0, bundle([activity()]), 'e1')
+        m1, c = master.merge(m0, bundle([activity()]), 'e1', '2026-02-01T08:00:00Z')
         self.assertEqual(m0, snapshot)
         self.assertEqual((c['activities_new'], len(m1.activities)), (1, 1))
 
     def test_update_keeps_fields_the_new_pull_lacks(self):
-        m1, _ = master.merge(master.Master(), bundle([activity(mean_max_power={'5': 900}, avg_hr=140)]), 'e1')
-        m2, c = master.merge(m1, bundle([activity(avg_hr=141)]), 'e2')
+        m1, _ = master.merge(master.Master(), bundle([activity(mean_max_power={'5': 900}, avg_hr=140)]), 'e1', '2026-02-01T08:00:00Z')
+        m2, c = master.merge(m1, bundle([activity(avg_hr=141)]), 'e2', '2026-02-02T08:00:00Z')
         a = m2.activities['garmin:1']
         self.assertEqual((a['avg_hr'], a['mean_max_power'], a['_first_seen']), (141, {'5': 900}, 'e1'))
         self.assertEqual(c['activities_updated'], 1)
 
     def test_unchanged_record_keeps_provenance(self):
-        m1, _ = master.merge(master.Master(), bundle([activity()]), 'e1')
-        m2, c = master.merge(m1, bundle([activity()]), 'e2')
+        m1, _ = master.merge(master.Master(), bundle([activity()]), 'e1', '2026-02-01T08:00:00Z')
+        m2, c = master.merge(m1, bundle([activity()]), 'e2', '2026-02-02T08:00:00Z')
         self.assertEqual((c['activities_unchanged'], m2.activities['garmin:1']['_extract_id']), (1, 'e1'))
 
     def test_daily_rows_per_source_and_thresholds(self):
         b = bundle([], rhr=[{'date': '2026-01-01', 'resting_hr': 45}], thresholds={'ftp_w': 250})
-        m1, c = master.merge(master.Master(), b, 'e1')
-        m2, _ = master.merge(m1, dict(b, meta=dict(b['meta'], source='oura')), 'e2')
+        m1, c = master.merge(master.Master(), b, 'e1', '2026-02-01T08:00:00Z')
+        m2, _ = master.merge(m1, dict(b, meta=dict(b['meta'], source='oura')), 'e2', '2026-02-02T08:00:00Z')
         self.assertEqual(sorted(m2.daily['rhr']), [('2026-01-01', 'garmin'), ('2026-01-01', 'oura')])
         self.assertEqual(len(m2.thresholds), 2)
 

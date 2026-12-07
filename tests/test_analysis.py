@@ -22,7 +22,7 @@ def history(days=60):
             for i in range(0, days, 2)]
     m, _ = master.merge(master.Master(), bundle(acts, thresholds={'ftp_w': 250, 'lthr': 170, 'resting_hr': 45},
                                                 rhr=[{'date': str(date(2026, 1, 1) + timedelta(days=i)), 'resting_hr': 45 + i % 3}
-                                                     for i in range(days)]), 'e1')
+                                                     for i in range(days)]), 'e1', '2026-02-01T08:00:00Z')
     return m
 
 
@@ -50,7 +50,7 @@ class Compute(unittest.TestCase):
     def test_config_wins_and_missing_thresholds_fail_clearly(self):
         res = compute.analyse(history(), cfg(thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': 200}), date(2026, 2, 28))
         self.assertEqual((res.th.ftp, res.th.sources['ftp_w']), (200, 'config'))
-        bare, _ = master.merge(master.Master(), bundle([activity()]), 'e1')
+        bare, _ = master.merge(master.Master(), bundle([activity()]), 'e1', '2026-02-01T08:00:00Z')
         with self.assertRaises(ConfigError):
             compute.analyse(bare, cfg(thresholds={}), date(2026, 2, 28))
 

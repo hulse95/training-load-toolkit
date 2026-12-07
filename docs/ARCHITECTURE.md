@@ -1,7 +1,7 @@
 # Architecture
 
 How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
-Version 1.1 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+Version 1.7 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
 
 **Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
 (`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
@@ -34,14 +34,15 @@ they put the repo on `sys.path` and call `trainingload.cli`. The command line is
 
 ```
 trainingload/
-├── cli/          composition root: argparse, wiring, printing, exit codes        (the only layer that prints/exits)
+├── cli/          composition root: argparse, wiring, printing, exit codes; tl and its Host   (the only layer that prints/exits)
 │
 ├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
 ├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
 ├── dashboard/    readiness (pure) + build (run folder → offline HTML)            │ (use cases)
 ├── plan/         projection (pure) + build (plan folder → schedule + chart)     ─┘
 │
-├── sources/      adapters: raw export → canonical bundle (garmin, strava, strava_export, file, fit)   ports & adapters
+├── connectors/   fetch raw data from a service into files (garmin, inbox; later APIs, MCP)        ports & adapters
+├── sources/      adapters: raw export → canonical bundle (garmin, strava, strava_export, file, fit)
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe)   pure core
@@ -68,6 +69,7 @@ Imports point **inward**: cli → use cases → store/sources → domain, and ev
 |---|---|
 | `platform` | nothing internal (leaf) |
 | `domain` | nothing internal (leaf; pure) |
+| `connectors` | domain, platform (the CLI passes in the pull window and a Host; connectors never see the store) |
 | `sources` | domain, platform |
 | `store` | domain, platform |
 | `ingestion` | sources, store, domain, platform |
@@ -96,7 +98,13 @@ waiver fails the check, so exceptions can't become permanent by accident.
 
 ## 5. Ports and adapters (sources)
 
-A source adapter is a **port implementation** registered in `sources/__init__.py`:
+Data comes in through two kinds of port implementation. A **connector** (`connectors/`) fetches raw data from a
+service and returns files; a **source adapter** (`sources/`) converts a file into the canonical bundle. They are
+separate so that a new way of fetching (an API, an MCP server) reuses an existing adapter, and the extract always
+keeps the raw response. Connectors interact with the user only through the `Host` the CLI passes them
+(`cli/host.py` in the terminal, a fake in tests), so rule 5 holds and they can be driven by an agent (ADR 0006).
+
+A source adapter is registered in `sources/__init__.py`:
 
 - **JSON adapter:** defines `KEY`, `detect(raw)`, `validate_raw(raw) → (errors, warnings)` and
   `to_canonical(raw, options) → bundle`.
@@ -128,8 +136,26 @@ master/ + config ─▶ analysis.compute (pure) ─▶ report + charts ─▶ ru
 run folder + plan folder ─▶ plan.projection (pure) ─▶ plan_schedule.csv ─▶ (read by the dashboard)
 ```
 
-- `store.master.merge(master, bundle, extract_id)` returns a **new** `Master` and leaves its input unchanged. Ingest
-  and rebuild share this one definition of how data accumulates.
+- `store.master.merge(master, bundle, extract_id, observed)` returns a **new** `Master` and leaves its input
+  unchanged. Ingest and rebuild share this one definition of how data accumulates. Competing values are ordered by
+  when they were observed (`schema.observed_at`), not by ingest order, so rebuild is independent of manifest order
+  (ADR 0007).
+- The master's `master_meta.json` records the manifest state it reflects (`built_from`); `master.load()` refuses a
+  master out of step with the manifest, so a crash between the two writes is caught, not silently built upon.
+- Thresholds are dated series (`domain/thresholds.py`, pure): config history > fixed config > source snapshots >
+  opt-in estimates > back-fill. `analysis.compute` looks up each session's values on its day and counts the basis
+  used (`metrics.json → thresholds.scored_with`) (ADR 0009).
+- The run folder is a versioned contract (`analysis/runs.py`: `RUN_FORMAT`, `COLUMNS`, `METRICS_KEYS`). `report.py`
+  writes from those constants and `dashboard.read_run()` calls `runs.check()` first, so a run it can't read is a
+  clear error, not a KeyError.
+- Connectors keep state between pulls in `ctx.state`; `store/connector_state.py` persists it (only after a fully
+  successful ingest, never anything credential-like) with a bounded log of each connector's runs. `tl status`
+  assembles a health report from those logs, the manifest and the latest run (ADR 0010).
+- Lifecycle (ADR 0008): extracts are never edited or deleted. `retire` (per extract) and `forget` (per activity,
+  as manifest tombstones) are manifest changes applied by rebuild; `service._change_manifest` saves the manifest,
+  rebuilds, and puts the manifest back if the rebuild fails. `built_from` pins the active extracts and tombstones.
+- `store/lock.py`: ingest and rebuild hold an OS file lock on the data folder, and `master.load()` takes it briefly,
+  so concurrent `tl` processes take turns and never read a half-finished ingest. Released by the OS on a crash.
 - All file writes in `store` are atomic (write to a temp file, then rename). If an ingest fails after its extract
   is filed, the extract is removed and the master restored, so the manifest never misses a stored file.
 - `store/cache.py` keeps each extract's converted bundle, keyed by the extract hash, adapter, options and
@@ -188,3 +214,9 @@ run folder + plan folder ─▶ plan.projection (pure) ─▶ plan_schedule.csv 
 |---|---|---|
 | 1.0 | 2026-12-06 | First version: `trainingload` package, dependency law, fitness functions, ADRs 0001–0004 |
 | 1.1 | 2026-12-06 | After the first standard review: rule 8 (hygiene), edge validation of daily rows/thresholds/meta, conversion cache, golden-output test, ADR 0005 |
+| 1.2 | 2026-12-07 | `connectors` package and the `tl` command; ADR 0006 |
+| 1.3 | 2026-12-07 | Store consistency: observation-ordered merge, manifest-state check, store lock; master schema 4; ADR 0007 |
+| 1.4 | 2026-12-07 | Extract lifecycle: retire/restore, forget/unforget (tombstones), deletions at the source; ADR 0008 |
+| 1.5 | 2026-12-07 | Dated thresholds (`domain/thresholds.py`) and the versioned run format (`analysis/runs.py`); ADR 0009 |
+| 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
+| 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `platform.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |
