@@ -206,6 +206,40 @@ class RaceMatching(unittest.TestCase):
         self.assertEqual(self.sessions(res, 'Marathon'), [('garmin:1', 'linked')])   # keyed by the master's uid
 
 
+class Benchmarks(unittest.TestCase):
+    """Test events (type test) measured alike, so a test at the start of each block shows what changed."""
+    analyse = RaceMatching.analyse
+
+    def test_each_test_is_measured_and_compared_with_the_last(self):
+        race = {'120': 400.0, '300': 390.0, '600': 375.0, '900': 370.0}
+        acts = [activity('garmin:1', '2026-01-10 09:00:00', sport='run', hours=1200 / 3600, distance_m=5000,
+                         avg_power_w=360, np_w=366, avg_hr=158, hr_close_10min=165.0, mean_max_power=race),
+                activity('garmin:2', '2026-01-10 12:00:00', sport='ride', hours=2),          # same day, other sport
+                activity('garmin:3', '2026-03-07 09:00:00', sport='run', hours=1100 / 3600, distance_m=5050,
+                         avg_power_w=370, mean_max_power={k: v * 1.03 for k, v in race.items()})]
+        cal = [ev(name='Parkrun test', start='2026-01-10', type='test', sport='run'),
+               ev(name='Parkrun test 2', start='2026-03-07', type='test', sport='run'),
+               ev(name='Skipped', start='2026-03-14', type='test', sport='run')]
+        res = self.analyse(acts, cal)
+        b = res.metrics['benchmarks']
+        self.assertEqual([x['name'] for x in b], ['Parkrun test', 'Parkrun test 2', 'Skipped'])
+        first, second, skipped = b
+        self.assertEqual((first['uid'], first['pace_s_per_km'], first['hr_close_10min']), ('garmin:1', 240, 165.0))
+        self.assertEqual(first['implied_ftp_w'], round(0.95 * 370 * 0.75 ** (0.06 / 1.06)))
+        self.assertIsNone(first['change'])
+        self.assertAlmostEqual(second['change'], 0.03, delta=0.002)   # implied FTPs are whole watts
+        self.assertFalse(skipped['found'])
+
+    def test_closing_heart_rate_is_the_last_10_minutes_of_a_long_enough_session(self):
+        from trainingload.domain import metrics
+        hr = [150] * 900 + [180] * 600
+        self.assertEqual(metrics.closing_hr(hr), 180)
+        self.assertEqual(metrics.closing_hr([170] * 600), None)                    # under 15 minutes
+        self.assertEqual(metrics.closing_hr([150, 180], [0, 1000]), 180)           # by the samples' time
+        a = metrics.derive_activity(dict(streams=dict(heartrate=hr)))
+        self.assertEqual(a['hr_close_10min'], 180)
+
+
 class Ids(unittest.TestCase):
     def test_a_row_without_an_id_gets_a_stable_one_written_once_and_kept_through_a_rename(self):
         with TempRoot() as r:

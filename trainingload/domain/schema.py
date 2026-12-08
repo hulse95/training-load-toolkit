@@ -34,6 +34,7 @@ ACTIVITY_FIELDS = {
     'elev_gain_m':      (float, False),
     'avg_hr':           (float, False),
     'max_hr':           (float, False),
+    'hr_close_10min':   (float, False),  # average HR over the last 10 minutes (sessions of 15 min or more): benchmarks
     'avg_power_w':      (float, False),
     'np_w':             (float, False),  # normalised power
     'intensity_factor': (float, False),

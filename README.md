@@ -109,6 +109,20 @@ tl events link tcr11 garmin:19408187409 garmin:19408187783   # these are the rac
 tl events unlink tcr11                                        # back to matching it automatically
 ```
 
+**Benchmarks.** A `test` event with a `sport` (say an all-out parkrun at the start of every training block) is found
+the way a race is, and measured the same way each time in a Benchmarks table on the dashboard and in `summary.md`:
+time, distance, pace, power, the FTP it implies (95% of its best 20-minute equivalent: runs of 15–60 minutes scaled
+by Riegel's law, so a 5 km counts; rides, the best 20 minutes), the FTP in force that day, the change since your
+previous test, average and closing 10-minute heart rate (at or just above LTHR in a hard 15–30 minute effort) and
+your form going in. Same course, warm-up and freshness make them comparable. On the dashboard, the events table has a
+*Tests* view beside *Races*, and the session is tagged **TEST** in the activities list (as races are tagged **RACE**).
+Name it as you like (`FTP test`, `Parkrun benchmark`); if the day has several sessions of its sport, point it at the
+right one with `tl events link <id> <uid>`.
+
+```csv
+,Parkrun benchmark,2027-01-09,,test,,run,5,,,,,All-out 5 km
+```
+
 The links live in `event_activities.csv` beside `events.csv`, one row per event and activity, which you can also edit
 by hand. Any event can have them, a test or a camp as well as a race.
 
