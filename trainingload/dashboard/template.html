@@ -743,7 +743,7 @@ function renderStatic() {
       if (w.run_threshold_pace) return tile('Threshold pace', U.runPaceV(w.run_threshold_pace), U.runPaceUnit(), `working estimate · ${th.run_threshold_pace ? 'source ' + U.runPace(th.run_threshold_pace) : 'no source value'}`);
       if (w.run_ftp_w) return tile('Run FTP', w.run_ftp_w, 'W', `working estimate · ${th.run_ftp_w ? 'source ' + th.run_ftp_w + ' W' : 'no source value'}`);
       const others = [th.run_ftp_w ? `run FTP ${th.run_ftp_w} W` : null, th.run_lthr ? `run LTHR ${th.run_lthr}` : null].filter(Boolean).join(' · ');
-      const est = (T.estimates || {}).run_ftp_w;   // you switched the run FTP estimate on: it leads, as it scores runs with power
+      const est = (T.estimates || {}).run_ftp_w;   // a run FTP estimate (used or compared): run FTP leads, as it scores runs with power
       if (est && th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', [est, th.run_lthr ? `run LTHR ${th.run_lthr}` : null].filter(Boolean).join(' · '));
       if (th.run_threshold_pace) return tile('Threshold pace', U.runPaceV(th.run_threshold_pace), U.runPaceUnit(), others || 'Runs on the flat are scored from pace');
       if (th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', others);

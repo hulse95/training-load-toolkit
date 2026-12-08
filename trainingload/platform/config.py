@@ -122,13 +122,19 @@ def validate(cfg):
         est = th.get('estimate') or []
         if not (isinstance(est, list) and all(x in ESTIMATED for x in est)):
             p.append('thresholds.estimate: expected a list of ' + ', '.join(f'"{x}"' for x in ESTIMATED))
+        cmp_ = th.get('compare') or []
+        if not (isinstance(cmp_, list) and all(x in ESTIMATED for x in cmp_)):
+            p.append('thresholds.compare: expected a list of ' + ', '.join(f'"{x}"' for x in ESTIMATED))
+        elif isinstance(est, list) and set(est) & set(cmp_):
+            p.append(f'thresholds.compare: {sorted(set(est) & set(cmp_))} also in thresholds.estimate; '
+                     'list a field in one: estimate (used) or compare (shown beside the source only)')
         win = th.get('estimate_window_days') or {}
         if not (isinstance(win, dict) and all(k in ('ftp_w', 'run_ftp_w') and isinstance(v, int)
                                               and not isinstance(v, bool) and 14 <= v <= 730 for k, v in win.items())):
             p.append('thresholds.estimate_window_days: expected {"ftp_w"/"run_ftp_w": days, 14 to 730}')
         how = th.get('estimate_method') or {}
-        if not (isinstance(how, dict) and all(k in ('ftp_w', 'run_ftp_w') and v in ('cp', '20min') for k, v in how.items())):
-            p.append('thresholds.estimate_method: expected {"ftp_w"/"run_ftp_w": "cp" or "20min"}')
+        if not (isinstance(how, dict) and all(k in ('ftp_w', 'run_ftp_w') and v in ('riegel', 'cp', '20min') for k, v in how.items())):
+            p.append('thresholds.estimate_method: expected {"ftp_w"/"run_ftp_w": "riegel", "cp" or "20min"}')
     def items(key):   # a list of objects; anything else is reported, not crashed on
         v = cfg.get(key)
         if not isinstance(v, list):

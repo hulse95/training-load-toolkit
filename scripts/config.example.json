@@ -12,7 +12,7 @@
     "swim_css": null,
     "_comment_history": "Optional, the most accurate: what you know from tests, each in force from its date until the next. Example: [{\"from\": \"2024-01-01\", \"ftp_w\": 240, \"lthr\": 168}, {\"from\": \"2025-03-01\", \"ftp_w\": 255, \"run_threshold_pace\": \"4:10\"}]. (The older ftp_history list still works.)",
     "history": [],
-    "_comment_estimate": "Optional: thresholds estimated from your data, used ahead of the sources' values (config values still come first): \"ftp_w\" (95% of the best 20-min ride power in the previous 90 days), \"run_ftp_w\" (critical power from the best 2-20 min run efforts over 150 days, else 95% of 20 min; checked against heart rate) and/or \"resting_hr\" (median of daily resting HR over 28 days). estimate_window_days changes an FTP window, e.g. {\"run_ftp_w\": 120}. Changes past scores; each run reports how many sessions used estimates.",
+    "_comment_estimate": "Optional: thresholds estimated from your data, used ahead of the sources' values (config values still come first): \"ftp_w\" (95% of the best 20-min ride power in the previous 90 days), \"run_ftp_w\" (95% of the best 20-min equivalent of a 15-60 min run effort over 150 days, so a 5 km race counts; checked against heart rate) and/or \"resting_hr\" (median of daily resting HR over 28 days). estimate_window_days changes an FTP window, e.g. {\"run_ftp_w\": 120}. Changes past scores; each run reports how many sessions used estimates. \"compare\": the same estimates, shown beside your source's value without being used (an independent check), e.g. [\"run_ftp_w\"].",
     "estimate": []
   },
   "tss_from_np": true,
