@@ -63,6 +63,7 @@ class Result:
     metrics: dict         # metrics.json
     events: list = field(default_factory=list)              # events.csv rows plus what the data says about each
     race_suggestions: list = field(default_factory=list)    # sessions a source tags as a race that no race event covers
+    benchmarks: list = field(default_factory=list)          # each past test event's session, measured (benchmarks)
     event_links: list = field(default_factory=list)         # [(event id, uid, matched_by)]: each event's sessions
     link_problems: list = field(default_factory=list)       # event_activities.csv rows that couldn't be used
 
@@ -165,6 +166,7 @@ def analyse(master, cfg, as_of):
     cal = cfg['calendar'] if 'calendar' in cfg else events_mod.merged([], events_mod.from_config(cfg))
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
+    res.benchmarks = benchmarks(res.events, res.event_links, rows, th)
     res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
     res.metrics = headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb)
     return res
@@ -243,7 +245,7 @@ def event_results(cal, rows, P, as_of, links=()):
                 elif id(s) not in seen:
                     seen.add(id(s))
                     ss.append((s, 'linked'))
-        elif e['type'] == 'race' and lo <= as_of:
+        elif e['type'] in ('race', 'test') and lo <= as_of:   # a test (benchmark) is found the way a race is
             ss = race_matches(e, rows)
         if ss is not None:
             ss = sorted(ss, key=lambda x: x[0]['a']['start_local'])
@@ -261,6 +263,53 @@ def event_results(cal, rows, P, as_of, links=()):
             for r in rows if r['a'].get('race') and r['a']['uid'] not in used
             and not any(lo <= r['date'] <= hi for lo, hi in races)]
     return out, sorted(sugg, key=lambda s: s['date']), pairs, problems
+
+
+BENCH_FIELD = {'run': 'run_ftp_w', 'bike': 'ftp_w'}
+
+
+def benchmarks(events, pairs, rows, th):
+    """Each past test event (events.csv type test) with its main session (linked, or found as a race is: the
+    longest in its sport that day), measured the same way every time, so tests at the start of each block compare:
+    duration, distance, pace, power, the FTP it implies (95% of its best 20-minute equivalent, run; 95% of its best
+    20 minutes, ride), heart rate (average, and over the closing 10 minutes: at or just above LTHR in a hard
+    15-30 minute effort), the FTP and LTHR in force that day, form going in, and the change in implied FTP since
+    the previous test of the sport."""
+    idx, out, last = by_uid(rows), [], {}
+    sess = defaultdict(list)
+    for eid, uid, _ in pairs:
+        if uid in idx:
+            sess[eid].append(idx[uid])
+    for e in sorted((e for e in events if e['type'] == 'test' and e['days_to_go'] <= 0), key=lambda e: e['start']):
+        if not sess.get(e['id']):
+            out.append(dict(id=e['id'], name=e['name'], date=e['start'], sport=e['sport'] or None, found=False))
+            continue
+        r = max(sess[e['id']], key=lambda s: s['hours'])
+        a, g = r['a'], r['group']
+        mmp = {int(k): float(v) for k, v in (a.get('mean_max_power') or {}).items()}
+        implied = None
+        if g == 'run' and thr.equiv_20min(mmp):
+            implied = round(thr.equiv_20min(mmp) * thr.FTP_FROM_20MIN)
+        elif g == 'bike' and mmp.get(1200):
+            implied = round(mmp[1200] * thr.FTP_FROM_20MIN)
+        f = BENCH_FIELD.get(g)
+        in_force = th.series[f].on(r['date'])[0] if f else None
+        lthr_f = 'run_lthr' if g == 'run' else 'lthr'
+        prev = last.get(g)
+        km = r['km'] or None
+        out.append(dict(
+            id=e['id'], name=e['name'], date=e['start'], sport=g, found=True, uid=a['uid'], session=a.get('name') or '',
+            hours=round(r['hours'], 3), km=round(km, 2) if km else None,
+            pace_s_per_km=round(r['hours'] * 3600 / km) if km and g == 'run' else None,
+            avg_power_w=a.get('avg_power_w'), np_w=a.get('np_w'), implied_ftp_w=implied,
+            ftp_in_force_w=in_force, vs_in_force=round(implied / in_force - 1, 3) if implied and in_force else None,
+            avg_hr=a.get('avg_hr'), hr_close_10min=a.get('hr_close_10min'), max_hr=a.get('max_hr'),
+            lthr_in_force=th.series[lthr_f].on(r['date'])[0] or th.series['lthr'].on(r['date'])[0],
+            ctl_before=e.get('ctl_before'), tsb_before=e.get('tsb_before'),
+            change=round(implied / prev - 1, 3) if implied and prev else None))
+        if implied:
+            last[g] = implied
+    return out
 
 
 def next_race(events, priority=None):
@@ -419,6 +468,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         now=dict(ctl=round(P[as_of]['ctl'], 1), atl=round(P[as_of]['atl'], 1), tsb=round(P[as_of]['tsb'], 1)),
         markers={mk['name']: round(P[d(mk['date'])]['ctl'], 1) for mk in cfg['markers'] if d(mk['date']) in P},
         # races (events.csv): the next one, the next A race, and sessions tagged as races that no event covers
+        # test events (events.csv type test), measured alike: see benchmarks()
+        benchmarks=res.benchmarks,
         races=dict(next=next_race(res.events), next_a=next_race(res.events, 'A'),
                    past=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] <= 0),
                    upcoming=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] > 0),

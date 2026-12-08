@@ -19,6 +19,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+- **Added (analysis 3.16, dashboard 1.16.0):** benchmarks. A `test` event with a sport is found the way a race is and measured alike every time: time, distance, pace, power, the FTP it implies (95% of its best 20-minute equivalent; rides, of its best 20 minutes), the FTP in force that day, the change since the previous test of the sport, average and closing 10-minute heart rate beside the LTHR in force, and form going in. `metrics.json → benchmarks`, a Benchmarks table under Races and events, and a line in `summary.md`.
+- **Added (dashboard 1.16.0):** test events are signposted like races: a *Tests* view in the Races and events table (Races · Tests · All events), a **TEST** tag on their sessions in the activities list, and "no session found" for a past test with none.
+- **Added (pipeline):** `hr_close_10min`, the average heart rate over a session's last 10 minutes (15 minutes or more), filled at ingest from samples. Run `tl data rebuild` to add it to existing activities.
+
 - **Added (analysis 3.15, dashboard 1.15.0):** `thresholds.compare` computes an estimate independently and shows it beside the source's value (FTP and Run FTP tiles, `summary.md`, `metrics.json → thresholds.compared`, with `in_use: false`) without scoring with it. An FTP estimate is flagged *likely too low* (`likely_low`) when a session of 30 minutes or more in the last 42 days scores above IF 1.05 against it (ADR 0022).
 - **Changed (analysis 3.15):** the run FTP estimate defaults to `riegel`: 95% of the best 20-minute equivalent, an effort of 15 to 60 minutes scaled to 20 minutes by Riegel's endurance law, so a 5 km race counts; comparable to an hour-based FTP such as Garmin's (ADR 0022). Critical power (`cp`) is now fitted over 2–15 minutes with W′ at most 25 kJ, which rejects fits that mix all-out short bests with an easier long one, and falls back to `riegel`.
 - **Added (pipeline):** power curves include a 15-minute best (`mean_max_power['900']`). Run `tl data rebuild` to add it to existing activities.

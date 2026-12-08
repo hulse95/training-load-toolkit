@@ -5,6 +5,15 @@
   "name": "Base",
   "start": "2026-01-15"
  },
+ "benchmarks": [
+  {
+   "date": "2026-03-01",
+   "found": false,
+   "id": "ev-a56013fc",
+   "name": "FTP test",
+   "sport": "bike"
+  }
+ ],
  "calendar": [
   {
    "act_elev_m": null,
@@ -131,7 +140,7 @@
    "act_elev_m": null,
    "act_hours": null,
    "act_km": null,
-   "act_n": null,
+   "act_n": 0.0,
    "act_tss": null,
    "atl_before": 58.6,
    "ctl_before": 44.0,

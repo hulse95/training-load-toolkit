@@ -155,6 +155,7 @@ th.n button.sort { flex-direction: row-reverse; }
 .pri.C { color: var(--ink2); border-color: var(--axis); }
 .race-tag { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; padding: 0 5px; border-radius: 4px;
   background: var(--ink); color: var(--surface); vertical-align: 1px; }
+.test-tag { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 tr.div td { padding: 4px 8px; font-size: 11.5px; font-weight: 600; color: var(--ink2); background: var(--wash); border-bottom: 1px solid var(--axis); }
 tr.past td { color: var(--ink2); } tr.past td:nth-child(3) { color: var(--ink); }
 #events td.when { white-space: nowrap; color: var(--ink2); }
@@ -320,6 +321,14 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
     <div class="act-bar" id="ev-bar"></div>
     <div id="events"></div>
     <div class="ev-sugg" id="ev-sugg"></div>
+    <div id="bench" hidden>
+      <h3>Benchmarks</h3>
+      <p class="desc">Your <b>test</b> events (events.csv, type <span class="muted">test</span>, with a sport), each measured the same way, so a test at the start of every block shows what changed.
+        <b>Implied FTP</b> is 95% of the effort's best 20-minute equivalent (runs: any 15–60 minutes, scaled by Riegel's law, so a 5 km counts; rides: the best 20 minutes),
+        beside the FTP in force that day. <b>Closing HR</b> is the average over the last 10 minutes: in a hard 15–30 minute effort it sits at or just above LTHR.
+        Compare like with like: same course, warm-up and freshness.</p>
+      <div class="scroll" id="bench-table"></div>
+    </div>
   </section>
 
   <section class="card section anchor" id="sec-activities" data-nav="Activities">
@@ -650,6 +659,8 @@ const pIdx = new Map(plan.map((p) => [p.t, p]));
 const cal = (DATA.calendar || []).map((e) => ({ ...e, t: t(e.start), t1: t(e.end || e.start) }));
 const races = cal.filter((e) => e.type === 'race');
 const raceUids = new Set(races.flatMap((e) => (e.sessions || []).flatMap((s) => s.ids || [s.uid])));
+const tests = cal.filter((e) => e.type === 'test');   // key tests (benchmarks): signposted like races
+const testUids = new Set(tests.flatMap((e) => (e.sessions || []).flatMap((s) => s.ids || [s.uid])));
 const racesOn = (ms) => races.filter((e) => ms >= e.t && ms <= e.t1);
 const PRI_TEXT = { A: 'A race', B: 'B race', C: 'C race' };
 const EV_FILL = { block: '--ev-block', medical: '--ev-medical', race: '--ev-race' };   // shaded spans by kind
@@ -1305,7 +1316,7 @@ function whenText(e) {
   const ago = Math.round((AS_OF - e.t1) / DAY);
   return ago < 60 ? `${ago} d ago` : ago < 730 ? `${Math.round(ago / 30.4)} mo ago` : `${Math.round(ago / 365.25)} y ago`;
 }
-let evAll = false;
+let evView = null;   // 'races' | 'tests' | 'all'; null: races if there are any, else all
 const evOpen = new Set();   // ids of events whose sessions are shown
 const MATCHED = { linked: 'linked by you', race_tag: 'tagged as a race', longest: 'longest session', part: 'split part', multi: 'multisport leg' };
 const srcLinks = (links) => {
@@ -1340,17 +1351,18 @@ function sessRows(e, span) {
 }
 function renderEvents() {
   const sec = $('#sec-events');
-  const list = (evAll || !races.length ? cal : races);
+  const view = evView || (races.length ? 'races' : 'all');
+  const list = view === 'races' ? races : view === 'tests' ? tests : cal;
   const bar = $('#ev-bar');
   if (!cal.length) {
     bar.replaceChildren();
     $('#events').replaceChildren(h('p', { className: 'muted', textContent: 'No events yet. List your races (and camps, illness, injury, tests) in events.csv in the project folder: one row each with name, start and type. See README → Races and events.' }));
   } else {
     const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Which events');
-    for (const [lab, all] of [[`Races (${races.length})`, false], [`All events (${cal.length})`, true]]) {
-      const b = h('button', { type: 'button', textContent: lab }); b.setAttribute('aria-pressed', String(all === (evAll || !races.length)));
-      b.disabled = !all && !races.length;
-      b.addEventListener('click', () => { evAll = all; renderEvents(); }); seg.append(b);
+    for (const [lab, v, n] of [[`Races (${races.length})`, 'races', races.length], [`Tests (${tests.length})`, 'tests', tests.length], [`All events (${cal.length})`, 'all', cal.length]]) {
+      const b = h('button', { type: 'button', textContent: lab }); b.setAttribute('aria-pressed', String(v === view));
+      b.disabled = !n;
+      b.addEventListener('click', () => { evView = v; renderEvents(); }); seg.append(b);
     }
     bar.replaceChildren(seg);
     const up = list.filter((e) => e.t > AS_OF).sort((a, b) => a.t - b.t), past = list.filter((e) => e.t <= AS_OF).sort((a, b) => b.t - a.t);
@@ -1362,7 +1374,7 @@ function renderEvents() {
       const name = h('span', { textContent: e.name }); if (e.notes) name.title = e.notes;
       const result = e.result || (e.status === 'dnf' ? 'DNF' : e.status === 'dns' ? 'DNS' : e.status === 'finished' ? 'finished' : '');
       const cells = [date, whenText(e), name, e.type, e.type === 'race' ? priBadge(e.priority) : '', e.sport ? (e.sport === 'multi' ? 'multisport' : sportName(e.sport)) : '',
-        dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', e.target || '', result || (e.t <= AS_OF && e.type === 'race' && !e.act_n ? 'no session found' : ''),
+        dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', e.target || '', result || (e.t <= AS_OF && (e.type === 'race' || e.type === 'test') && !e.act_n ? 'no session found' : ''),
         sessCell(e), e.act_tss != null ? fmtN(e.act_tss) : '–',
         f ? `${fmtN(f.ctl)} / ${f.tsb != null ? (f.tsb > 0 ? '+' : '') + fmtN(f.tsb) : '–'}${f.plan ? ' (plan)' : ''}` : '–'];
       return h('tr', { className: cls }, ...cells.map((c, i) => c instanceof Node ? h('td', { className: num.includes(i) ? 'n' : i === 1 ? 'when' : '' }, c)
@@ -1380,6 +1392,27 @@ function renderEvents() {
     h('div', { textContent: `${sg.length} session${sg.length > 1 ? 's are' : ' is'} tagged as a race at the source but not in events.csv. Add a row for each race to see it here:` }),
     h('ul', {}, ...sg.slice(-8).reverse().map((x) => h('li', { textContent: `${fmtD(t(x.date))} · ${x.name || sportName(x.sport)} · ${sportName(x.sport).toLowerCase()}, ${hmm(x.hours)}, ${U.dist(x.km)} ${U.distUnit()}, ${x.tss} TSS` })))] : []));
 }
+// benchmarks: test events measured alike (metrics.json -> benchmarks), newest first
+function renderBench() {
+  const bs = DATA.benchmarks || [];
+  $('#bench').hidden = !bs.length;
+  if (!bs.length) return;
+  const mmss = (hrs) => { const s = Math.round(hrs * 3600); return s >= 3600 ? hmm(hrs) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const pct = (v) => v == null ? '–' : `${v > 0 ? '+' : ''}${fmtN(100 * v, 1)}%`;
+  const cols = ['Date', 'Test', 'Sport', 'Time', U.distUnit(), 'Pace', 'Power avg / NP', 'Implied FTP', 'FTP in force', 'Change', 'HR avg / closing', 'LTHR in force', 'CTL / TSB in'];
+  const num = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const row = (b) => {
+    const cells = !b.found ? [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, b.sport ? sportName(b.sport) : '', 'no session found on its date', '', '', '', '', '', '', '', '', '']
+      : [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, sportName(b.sport), mmss(b.hours), b.km ? U.dist(b.km, 2) : '–',
+        b.pace_s_per_km ? U.runPace(b.pace_s_per_km) : '–', b.avg_power_w ? `${fmtN(b.avg_power_w)} / ${fmtN(b.np_w)} W` : '–',
+        b.implied_ftp_w ? `${b.implied_ftp_w} W` : '–', b.ftp_in_force_w ? `${fmtN(b.ftp_in_force_w)} W (${pct(b.vs_in_force)})` : '–', pct(b.change),
+        b.avg_hr ? `${fmtN(b.avg_hr)} / ${b.hr_close_10min ? fmtN(b.hr_close_10min) : '–'}` : '–', b.lthr_in_force ? fmtN(b.lthr_in_force) : '–',
+        b.ctl_before != null ? `${fmtN(b.ctl_before)} / ${b.tsb_before != null ? (b.tsb_before > 0 ? '+' : '') + fmtN(b.tsb_before) : '–'}` : '–'];
+    return h('tr', {}, ...cells.map((c, i) => h('td', { className: num.includes(i) ? 'n' : '', textContent: c })));
+  };
+  $('#bench-table').replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { textContent: c, className: num.includes(i) ? 'n' : '' })))),
+    h('tbody', {}, ...bs.slice().reverse().map(row))));
+}
 // the next A race, else the next race: days to go, and fitness now against the plan's projection for race day
 function raceTile() {
   const up = races.filter((e) => e.t > AS_OF).sort((a, b) => a.t - b.t);
@@ -1392,6 +1425,7 @@ function raceTile() {
   return [c];
 }
 const isRace = (a) => (a.source_ids || '').split(' ').some((u) => raceUids.has(u));
+const isTest = (a) => (a.source_ids || '').split(' ').some((u) => testUids.has(u));
 function renderRecent() {
   // Source: each source that recorded the session, linked to its activity page where there is one (Garmin, Strava)
   const multi = CAPS.multi_source || DATA.recent.some((a) => (a.links || []).length);
@@ -1416,7 +1450,7 @@ function renderRecent() {
   // [id, header, cell, sort value, numeric]
   const cols = [
     ['date', 'Date', (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), (a) => a.start, false],
-    ['name', 'Activity', (a) => isRace(a) ? h('span', {}, a.name || sportName(a.group), h('span', { className: 'race-tag', textContent: 'RACE' })) : a.name,
+    ['name', 'Activity', (a) => isRace(a) || isTest(a) ? h('span', {}, a.name || sportName(a.group), h('span', { className: 'race-tag' + (isRace(a) ? '' : ' test-tag'), textContent: isRace(a) ? 'RACE' : 'TEST' })) : a.name,
       (a) => a.name.toLowerCase(), false],
     ['type', 'Type', (a) => a.type.replace(/_/g, ' '), (a) => a.type, false],
     ['time', 'Time', (a) => `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, (a) => num(a.hours), true],
@@ -1518,7 +1552,7 @@ function renderUnits() {
   const preset = (text, u) => { const b = h('button', { className: 'btn', type: 'button', textContent: text }); b.addEventListener('click', () => setUnits(u)); return b; };
   $('#units').replaceChildren(...groups, h('div', { className: 'presets' }, preset('All metric', METRIC), preset('All imperial', IMPERIAL)));
 }
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderEvents(); renderRecent(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCharts(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');

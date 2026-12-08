@@ -11,13 +11,29 @@ from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS,
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import files
 
-ANALYSIS_VERSION = '3.15'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.16'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('Per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
               '(bike, run, swim); NP x FTP (bike: ftp_w; run: run_ftp_w); pace vs threshold pace (flat runs: '
               'run_threshold_pace; swims: swim_css, IF cubed); hrTSS from HR reserve vs LTHR (run_lthr for runs when '
               'known), capped for low-intensity sessions; else a flat rate per hour for the sport group')
 
+
+
+def bench_lines(bs):
+    """summary.md: the latest benchmark per sport (test events, compute.benchmarks)."""
+    out, seen = [], set()
+    for b in reversed(bs):
+        if not b.get('found') or b['sport'] in seen:
+            continue
+        seen.add(b['sport'])
+        pct = lambda v: f"{'+' if v > 0 else ''}{100 * v:.1f}%"
+        bits = [f"implied FTP {b['implied_ftp_w']} W" if b.get('implied_ftp_w') else None,
+                f"FTP in force {b['ftp_in_force_w']:.0f} W ({pct(b['vs_in_force'])})" if b.get('vs_in_force') is not None else None,
+                f"{pct(b['change'])} since the previous test" if b.get('change') is not None else None,
+                f"closing HR {b['hr_close_10min']:.0f} (LTHR {b['lthr_in_force']:.0f})" if b.get('hr_close_10min') and b.get('lthr_in_force') else None]
+        out.append(f"- **Benchmark ({b['sport']}):** {b['name']}, {b['date']}: " + '; '.join(x for x in bits if x) + '.')
+    return out
 
 def code_sha256():
     """One hash over the toolkit's code (every .py and .html in the package, so the dashboard template too),
@@ -167,6 +183,7 @@ def write_summary(res, cfg, out):
                   '; shown for comparison, not used' if not c.get('in_use') else '; not in use (a config value applies)')
                + (f'; {thr.check_text(c)}' if thr.check_text(c) else '') + '.'
                for f, c in (m['thresholds'].get('compared') or {}).items() if c['estimate'] is not None],
+             *bench_lines(m.get('benchmarks') or []),
              '- **Not included:** minute-by-minute sleep stages, all-day Body Battery/stress/SpO2, Training Readiness/Status, '
              'second-by-second FIT data. See RUNBOOK.md → Foreword.', '',
              '## Headline numbers', '',

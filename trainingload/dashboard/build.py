@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.15.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.16.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -215,6 +215,7 @@ def build(paths, run_dir):
         # shaded spans and labelled dates come from the events; races are drawn as flags (calendar)
         events=events_mod.spans(cal), markers=events_mod.markers(cal, races=False), calendar=cal,
         race_suggestions=(m.get('races') or {}).get('suggestions') or [],
+        benchmarks=m.get('benchmarks') or [],   # test events, measured alike (Analysis 3.15+)
         baseline_window=cfg['baseline_window'], goal=cfg['goal'],
         readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
         readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},

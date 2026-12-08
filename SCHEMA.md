@@ -91,6 +91,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `distance_m` | number | | |
 | `elev_gain_m` | number | | |
 | `avg_hr`, `max_hr` | number | | bpm |
+| `hr_close_10min` | number | | bpm: average over the last 10 minutes of a session of 15 minutes or more (benchmarks); ingest fills it from samples |
 | `avg_power_w` | number | | |
 | `np_w` | number | | Normalised power. Needed for the aerobic-efficiency (EF) trend. |
 | `intensity_factor` | number | | |
@@ -109,7 +110,7 @@ If a source gives you samples rather than summaries (Strava streams, a FIT file)
 ```
 
 - The keys are `time` (seconds from the start; leave it out for 1 Hz samples), `watts` and `heartrate`. All the lists must be the same length, and each sample is a number or `null`.
-- Ingest fills `avg_power_w`, `np_w`, `mean_max_power`, `avg_hr` and `max_hr`, but only those the activity doesn't already have. Gaps of up to 5 s hold the last value; longer gaps count as stopped.
+- Ingest fills `avg_power_w`, `np_w`, `mean_max_power`, `avg_hr`, `max_hr` and `hr_close_10min`, but only those the activity doesn't already have. Gaps of up to 5 s hold the last value; longer gaps count as stopped.
 - The extract keeps the samples, so a later improvement to the calculation applies to them after a `rebuild`. The master keeps only the summary fields.
 - For rides that have `np_w` but no `vendor_tss`, the analysis calculates power TSS from NP and FTP. Summaries alone are enough for that, but the power curve needs `mean_max_power` or `watts` samples.
 

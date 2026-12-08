@@ -80,7 +80,23 @@ def derive_activity(a):
     if hr:
         fill('avg_hr', round(statistics.mean(hr), 1))
         fill('max_hr', max(hr))
+        fill('hr_close_10min', closing_hr(st['heartrate'], t))
     return a
+
+
+CLOSING_S, CLOSING_MIN_S = 600, 900   # benchmarks: the closing 10 minutes of a session of 15 minutes or more
+
+
+def closing_hr(hr, time=None):
+    """Average heart rate over the last CLOSING_S seconds, by the samples' time (or 1 Hz), when the session lasts
+    CLOSING_MIN_S or more; None otherwise. In a hard effort of 15-30 minutes it sits at or just above LTHR."""
+    ts = time if time else range(len(hr))
+    pts = [(t, v) for t, v in zip(ts, hr) if v]
+    if not pts or pts[-1][0] - pts[0][0] < CLOSING_MIN_S:
+        return None
+    end = pts[-1][0]
+    last = [v for t, v in pts if t > end - CLOSING_S]
+    return round(statistics.mean(last), 1)
 
 
 # ---------------------------------------------------------------- HRV
