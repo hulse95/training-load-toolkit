@@ -203,6 +203,42 @@ def race_matches(e, rows):
             if r['group'] == top['group'] and r['hours'] >= RACE_MIN_SHARE * top['hours']]
 
 
+def implied_ftp(a, g):
+    """The FTP a session implies: 95% of its best 20-minute equivalent (run; thresholds.equiv_20min) or of its best
+    20 minutes (ride); None without the power for it."""
+    mmp = {}
+    for k, v in (a.get('mean_max_power') or {}).items():
+        try:
+            mmp[int(k)] = float(v)
+        except (TypeError, ValueError):
+            continue
+    if g == 'run' and thr.equiv_20min(mmp):
+        return round(thr.equiv_20min(mmp) * thr.FTP_FROM_20MIN)
+    if g == 'bike' and mmp.get(1200):
+        return round(mmp[1200] * thr.FTP_FROM_20MIN)
+    return None
+
+
+def effort(r):
+    """How hard a session was, for picking a test's session among a day's: the FTP it implies, then its IF, then its
+    TSS per hour. A warm-up or cool-down is longer, never harder."""
+    try:
+        if_ = float(r.get('if_') or 0)
+    except (TypeError, ValueError):
+        if_ = 0.0
+    return (implied_ftp(r['a'], r['group']) or 0, if_, r['tss'] / r['hours'] if r['hours'] else 0)
+
+
+def test_matches(e, rows):
+    """[(session, 'hardest')]: the session that was this test, the hardest of its sport on its dates (effort), so a
+    warm-up or cool-down recorded on its own isn't picked. No sport given: the hardest of any. DNS: none."""
+    if e['status'] == 'dns':
+        return []
+    lo, hi = d(e['start']), d(e['end'])
+    cand = [r for r in rows if lo <= r['date'] <= hi and (e['sport'] in ('', 'multi') or r['group'] == e['sport'])]
+    return [(max(cand, key=effort), 'hardest')] if cand else []
+
+
 def race_sessions(e, rows):
     return [r for r, _ in race_matches(e, rows)]
 
@@ -245,8 +281,10 @@ def event_results(cal, rows, P, as_of, links=()):
                 elif id(s) not in seen:
                     seen.add(id(s))
                     ss.append((s, 'linked'))
-        elif e['type'] in ('race', 'test') and lo <= as_of:   # a test (benchmark) is found the way a race is
+        elif e['type'] == 'race' and lo <= as_of:
             ss = race_matches(e, rows)
+        elif e['type'] == 'test' and lo <= as_of:   # a benchmark: the hardest session, not the longest
+            ss = test_matches(e, rows)
         if ss is not None:
             ss = sorted(ss, key=lambda x: x[0]['a']['start_local'])
             pairs += [(e['id'], s['a']['uid'], how) for s, how in ss]
@@ -269,8 +307,8 @@ BENCH_FIELD = {'run': 'run_ftp_w', 'bike': 'ftp_w'}
 
 
 def benchmarks(events, pairs, rows, th):
-    """Each past test event (events.csv type test) with its main session (linked, or found as a race is: the
-    longest in its sport that day), measured the same way every time, so tests at the start of each block compare:
+    """Each past test event (events.csv type test) with its session (linked, or the hardest in its sport that day:
+    test_matches), measured the same way every time, so tests at the start of each block compare:
     duration, distance, pace, power, the FTP it implies (95% of its best 20-minute equivalent, run; 95% of its best
     20 minutes, ride), heart rate (average, and over the closing 10 minutes: at or just above LTHR in a hard
     15-30 minute effort), the FTP and LTHR in force that day, form going in, and the change in implied FTP since
@@ -284,14 +322,10 @@ def benchmarks(events, pairs, rows, th):
         if not sess.get(e['id']):
             out.append(dict(id=e['id'], name=e['name'], date=e['start'], sport=e['sport'] or None, found=False))
             continue
-        r = max(sess[e['id']], key=lambda s: s['hours'])
+        r = max(sess[e['id']], key=effort)   # several linked: the hardest
         a, g = r['a'], r['group']
-        mmp = {int(k): float(v) for k, v in (a.get('mean_max_power') or {}).items()}
-        implied = None
-        if g == 'run' and thr.equiv_20min(mmp):
-            implied = round(thr.equiv_20min(mmp) * thr.FTP_FROM_20MIN)
-        elif g == 'bike' and mmp.get(1200):
-            implied = round(mmp[1200] * thr.FTP_FROM_20MIN)
+        implied = implied_ftp(a, g)
+        hours = float(a.get('moving_s') or a['duration_s']) / 3600   # moving: a watch left running doesn't count
         f = BENCH_FIELD.get(g)
         in_force = th.series[f].on(r['date'])[0] if f else None
         lthr_f = 'run_lthr' if g == 'run' else 'lthr'
@@ -299,8 +333,8 @@ def benchmarks(events, pairs, rows, th):
         km = r['km'] or None
         out.append(dict(
             id=e['id'], name=e['name'], date=e['start'], sport=g, found=True, uid=a['uid'], session=a.get('name') or '',
-            hours=round(r['hours'], 3), km=round(km, 2) if km else None,
-            pace_s_per_km=round(r['hours'] * 3600 / km) if km and g == 'run' else None,
+            hours=round(hours, 3), km=round(km, 2) if km else None,
+            pace_s_per_km=round(hours * 3600 / km) if km and g == 'run' else None,
             avg_power_w=a.get('avg_power_w'), np_w=a.get('np_w'), implied_ftp_w=implied,
             ftp_in_force_w=in_force, vs_in_force=round(implied / in_force - 1, 3) if implied and in_force else None,
             avg_hr=a.get('avg_hr'), hr_close_10min=a.get('hr_close_10min'), max_hr=a.get('max_hr'),

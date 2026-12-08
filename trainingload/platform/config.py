@@ -90,6 +90,9 @@ def validate(cfg):
         for k in ('lthr', 'resting_hr', 'ftp_override_w', 'run_ftp_w', 'run_lthr'):
             if th.get(k) is not None and not _num(th[k]):
                 p.append(f'thresholds.{k}: expected a number or null')
+        for k in ('lthr', 'run_lthr'):   # heart-rate TSS scales by LTHR - resting HR: it must be a real range
+            if _num(th.get(k)) and _num(th.get('resting_hr')) and th[k] <= th['resting_hr'] + 10:
+                p.append(f'thresholds.{k} ({th[k]}) must be well above thresholds.resting_hr ({th["resting_hr"]})')
         for k in PACE_FIELDS:
             if th.get(k) is not None and not _pace(k, th[k]):
                 p.append(f'thresholds.{k}: expected a pace like "{PACE_EG[k]}" (min:sec), seconds, or null')

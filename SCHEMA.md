@@ -91,7 +91,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `distance_m` | number | | |
 | `elev_gain_m` | number | | |
 | `avg_hr`, `max_hr` | number | | bpm |
-| `hr_close_10min` | number | | bpm: average over the last 10 minutes of a session of 15 minutes or more (benchmarks); ingest fills it from samples |
+| `hr_close_10min` | number | | bpm: average over the closing 10 minutes of the session's effort (benchmarks): its best 20 minutes of power, or the whole session if it lasts 15–35 minutes; ingest fills it from samples |
 | `avg_power_w` | number | | |
 | `np_w` | number | | Normalised power. Needed for the aerobic-efficiency (EF) trend. |
 | `intensity_factor` | number | | |

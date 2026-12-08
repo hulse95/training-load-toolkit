@@ -214,8 +214,10 @@ def import_legacy(paths, cfg):
     if problems:
         raise ConfigError(f'events.csv has {len(problems)} problem(s); fix them before importing:', problems)
     new = [e for e in from_config(cfg) if not any(same(e, c) for c in evs)]
-    if new or not os.path.exists(paths.events_file):
-        write(paths, evs + new)
+    if not os.path.exists(paths.events_file):
+        write(paths, new)
+    elif new:
+        _edit_in_place(paths, evs, append=new)
     return new
 
 
@@ -231,8 +233,41 @@ def assign_ids(paths):
     evs, problems = read(paths)
     new = [e for e in evs if e.get('_new_id')]
     if new and not problems:
-        write(paths, evs)
+        _edit_in_place(paths, evs)
     return len(new) if not problems else 0
+
+
+def _edit_in_place(paths, evs, append=()):
+    """Fill in the ids of rows that lack one (evs: read()'s events, in file order) and append rows, leaving every
+    other line as the user wrote it: order, commented-out rows, blank lines and their own columns."""
+    with open(paths.events_file, newline='', encoding='utf-8-sig') as f:
+        raw = list(csv.reader(f))
+    head = raw[0]
+    norm = [h.strip().lower() for h in head]
+    if 'id' not in norm:   # a file written without the id column: add it first
+        raw = [['id' if i == 0 else ''] + r if r else r for i, r in enumerate(raw)]
+        head, norm = raw[0], ['id'] + norm
+    idx = norm.index('id')
+    it = iter(evs)
+    for row in raw[1:]:
+        cells = {h: (v or '').strip() for h, v in zip(norm, row) if h}
+        if not any(cells.values()) or cells.get('name', '').startswith('#'):
+            continue   # what check() skips: left alone
+        e = next(it)
+        if not cells.get('id'):
+            row.extend([''] * (idx + 1 - len(row)))
+            row[idx] = e['id']
+    cols = {c: i for i, c in reversed(list(enumerate(norm)))}
+    for e in append:
+        row = [''] * len(head)
+        for c, v in zip(COLUMNS, to_row(e)):
+            if c in cols:
+                row[cols[c]] = v
+        raw.append(row)
+    tmp = paths.events_file + '.tmp'
+    with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
+        csv.writer(f).writerows(raw)
+    os.replace(tmp, paths.events_file)
 
 
 # ---------------------------------------------------------------- event_activities.csv: which activities an event was

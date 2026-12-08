@@ -105,7 +105,8 @@ def tss_for(a, group, th, tss_from_np=True):
             t, i_f = pace_tss(secs, speed, 100 / th['swim_css'], exponent=3)
             return Score(t, 'pace', ('swim_css',), i_f)
     hr, rhr, lthr_f = a.get('avg_hr'), th.get('resting_hr'), lthr_for(group, th)
-    if hr and rhr and th.get(lthr_f) and hr > rhr + HR_TSS_MIN_ABOVE_RHR:
+    # an LTHR not above resting HR (a typo, a bad snapshot) can't scale anything: the estimate below applies
+    if hr and rhr and th.get(lthr_f) and th[lthr_f] > rhr + HR_TSS_MIN_ABOVE_RHR and hr > rhr + HR_TSS_MIN_ABOVE_RHR:
         t = hr_tss(hours, hr, rhr, th[lthr_f])
         return Score(min(t, hours * LOW_INTENSITY_CAP_PER_H) if group == 'low' else t, 'hr', (lthr_f, 'resting_hr'))
     return Score(hours * FALLBACK_TSS_PER_H.get(group, FALLBACK_TSS_PER_H['other']), 'est')

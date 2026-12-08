@@ -236,8 +236,9 @@ def validate(bundle):
         errs.append('thresholds must be an object or null')
     elif th:
         bad = [f'{f} {th[f]!r} must be a number' for f in THRESHOLD_NUMBERS if th.get(f) is not None and not _is_num(th[f])]
-        if th.get('ftp_date') is not None and not (isinstance(th['ftp_date'], str) and _is_date(th['ftp_date'][:10])):
-            bad.append(f"ftp_date {th['ftp_date']!r} must be \"YYYY-MM-DD\"")
+        for f in ('ftp_date', 'run_ftp_date'):   # read as dates by the threshold series on every analysis
+            if th.get(f) is not None and not (isinstance(th[f], str) and _is_date(th[f][:10])):
+                bad.append(f"{f} {th[f]!r} must be \"YYYY-MM-DD\"")
         _limited(errs, 'thresholds', bad)
     return errs, warns
 

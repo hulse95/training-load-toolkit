@@ -11,7 +11,7 @@ from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS,
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import files
 
-ANALYSIS_VERSION = '3.16'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.17'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('Per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
               '(bike, run, swim); NP x FTP (bike: ftp_w; run: run_ftp_w); pace vs threshold pace (flat runs: '
@@ -32,7 +32,11 @@ def bench_lines(bs):
                 f"FTP in force {b['ftp_in_force_w']:.0f} W ({pct(b['vs_in_force'])})" if b.get('vs_in_force') is not None else None,
                 f"{pct(b['change'])} since the previous test" if b.get('change') is not None else None,
                 f"closing HR {b['hr_close_10min']:.0f} (LTHR {b['lthr_in_force']:.0f})" if b.get('hr_close_10min') and b.get('lthr_in_force') else None]
-        out.append(f"- **Benchmark ({b['sport']}):** {b['name']}, {b['date']}: " + '; '.join(x for x in bits if x) + '.')
+        bits = [x for x in bits if x]
+        if not bits:   # no power or closing HR (a swim, a short run): what it was
+            secs = round(b['hours'] * 3600)
+            bits = [f"{secs // 60}:{secs % 60:02d}" + (f" for {b['km']} km" if b.get('km') else '')]
+        out.append(f"- **Benchmark ({b['sport']}):** {b['name']}, {b['date']}: " + '; '.join(bits) + '.')
     return out
 
 def code_sha256():

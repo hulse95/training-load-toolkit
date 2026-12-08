@@ -37,7 +37,7 @@ def project(sessions, start, ctl, atl):
     if start.weekday() != 0:
         raise DataError(f'plan.json start {start} is a {DAYS[start.weekday()]}; use a Monday.')
     weeks = max(w for w, _ in sessions)
-    phases = {int(r['week']): r['phase'] for r in sessions.values()}
+    phases = {int(r['week']): r.get('phase') or '' for r in sessions.values()}   # phase is optional
     rows, d = [], start
     for wk in range(1, weeks + 1):
         for day in DAYS:

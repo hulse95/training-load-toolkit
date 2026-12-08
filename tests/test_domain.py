@@ -36,6 +36,11 @@ class LoadModel(unittest.TestCase):
         self.assertEqual(load.tss_for(a, 'bike', TH(), tss_from_np=False)[1], 'hr')
         self.assertEqual(load.tss_for(activity(sport='run', avg_hr=50), 'run', TH())[:2], (60.0, 'est'))
 
+    def test_an_lthr_not_above_resting_hr_falls_back_to_the_estimate(self):
+        a = dict(duration_s=3600, avg_hr=150)
+        for lthr in (55, 50):   # equal to resting HR (division by zero), and below it
+            self.assertEqual(load.tss_for(a, 'bike', TH(lthr=lthr, resting_hr=55)).method, 'est')
+
     def test_hr_tss_capped_for_low_intensity(self):
         t, m, *_ = load.tss_for(activity(sport='yoga', avg_hr=160), 'low', TH())
         self.assertEqual((t, m), (load.LOW_INTENSITY_CAP_PER_H, 'hr'))

@@ -49,9 +49,12 @@ def assess(m, cfg, rhr):
         v, base = r['last_7d_avg'], r['baseline_avg']
         last = rhr[-1][1] if rhr else None
         delta = f"{v - base:+.1f} bpm vs {cfg['baseline_window']['name']} ({base:.1f})" if base else ''
-        if v >= rules.get('rhr_7d_max_bpm', 999) or (last and last >= rules.get('rhr_single_day_max_bpm', 999)):
+        week_high = v >= rules.get('rhr_7d_max_bpm', 999)
+        if week_high or (last and last >= rules.get('rhr_single_day_max_bpm', 999)):   # name the rule that fired
+            rule = (f"≥ {rules['rhr_7d_max_bpm']} (7-day)" if week_high
+                    else f"≥ {rules['rhr_single_day_max_bpm']} (single day, {last:.0f})")
             sig.append(dict(key='Resting HR 7-day', value=f'{v:.1f} bpm', **status('serious', 'Above plan threshold',
-                        f"≥ {rules['rhr_7d_max_bpm']} (7-day) or ≥ {rules['rhr_single_day_max_bpm']} (single day): swap hard session for Z2 or rest. {delta}")))
+                        f"{rule}: swap hard session for Z2 or rest. {delta}")))
         elif base and v - base > 3:
             sig.append(dict(key='Resting HR 7-day', value=f'{v:.1f} bpm', **status('warning', 'Elevated vs baseline', delta)))
         else:

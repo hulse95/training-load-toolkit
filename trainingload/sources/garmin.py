@@ -73,8 +73,8 @@ def _ts(s):
 
 def streams(st):
     """Samples the API connector took from the activity's FIT file ({time, watts, heartrate}) -> canonical
-    streams, or None. Equal lengths, and power, or they are ignored."""
-    if not isinstance(st, dict) or not st.get('watts'):
+    streams, or None. Equal lengths, and power or heart rate, or they are ignored."""
+    if not isinstance(st, dict) or not (st.get('watts') or st.get('heartrate')):
         return None
     out = {k: st[k] for k in ('time', 'watts', 'heartrate') if st.get(k)}
     return out if len({len(v) for v in out.values()}) == 1 else None

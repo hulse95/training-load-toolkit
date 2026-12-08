@@ -9,10 +9,12 @@ Each field's value on a day comes from, in order:
               thresholds.ftp_history is read the same way): the latest one on or before the day
   2. config   the fixed value (thresholds.ftp_override_w, or the field's own name): every day not covered by 1
   3. estimate derived from your data, for the fields named in thresholds.estimate (switched off by default):
-              FTP as 95% of the best 20-minute power in the previous 90 days (rides), run FTP the same from runs over
-              the previous 150 days (hard 20-minute run efforts are rarer), resting HR as the median of daily resting
-              HR over the previous 28 days. A field you switch on is estimated in preference to the sources' value;
-              where no estimate exists yet (before your first qualifying effort), the source's value applies
+              FTP from the previous 90 days' rides, run FTP from the previous 150 days' runs, each by its
+              estimate_method (METHODS below: by default 95% of the best 20 minutes for rides, of the best 20-minute
+              equivalent for runs), resting HR as the median of daily resting HR over the previous 28 days. A field
+              you switch on is estimated in preference to the sources' value; where no estimate exists yet (before
+              your first qualifying effort), the source's value applies. Fields in thresholds.compare are estimated
+              the same way but only reported beside the source's value (Series.shadow), never used
   4. source   the latest source snapshot in force: a snapshot says "from this date, the value is V". Its date is
               the field's own date when the source gives one (ftp_date), else the day it was observed
   5. backfill before the first dated value of any kind, the earliest one known (marked, so runs can say how much

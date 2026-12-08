@@ -91,9 +91,8 @@ def save(paths, m, built):
     os.makedirs(paths.master, exist_ok=True)
     files.write_json(os.path.join(paths.master, 'activities.json'),
                      sorted(m.activities.values(), key=lambda a: (a['start_local'], a['uid'])))
-    for k, cols in COLS.items():
-        if m.daily[k]:
-            files.write_dict_csv(os.path.join(paths.master, f'{k}.csv'), cols, [m.daily[k][key] for key in sorted(m.daily[k])])
+    for k, cols in COLS.items():   # always written: a dataset emptied by retire/forget must not keep its old rows
+        files.write_dict_csv(os.path.join(paths.master, f'{k}.csv'), cols, [m.daily[k][key] for key in sorted(m.daily[k])])
     files.write_json(os.path.join(paths.master, 'thresholds.json'), list(m.thresholds))
     files.write_json(os.path.join(paths.master, 'master_meta.json'),
                      {'schema': schema.MASTER_SCHEMA, 'written_at': datetime.now().isoformat(timespec='seconds'),

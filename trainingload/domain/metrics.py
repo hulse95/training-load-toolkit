@@ -69,34 +69,54 @@ def derive_activity(a):
         if v not in (None, {}) and a.get(k) in (None, '', {}):
             a[k] = v
     t = st.get('time')
+    w = resample_1hz(st['watts'], t) if st.get('watts') else []
     if st.get('watts'):
-        w = resample_1hz(st['watts'], t)
         if w:
             fill('avg_power_w', round(statistics.mean(w), 1))
             np_ = normalized_power(w)
             fill('np_w', round(np_, 1) if np_ else None)
-            fill('mean_max_power', mean_max(w))
+            mm = mean_max(w)
+            fill('mean_max_power', mm)
+            if isinstance(a.get('mean_max_power'), dict):   # the source's curve: add the durations it lacks (900 s)
+                a['mean_max_power'] = {**{k: v for k, v in mm.items() if k not in a['mean_max_power']},
+                                       **a['mean_max_power']}
     hr = [v for v in (st.get('heartrate') or []) if v]
     if hr:
         fill('avg_hr', round(statistics.mean(hr), 1))
         fill('max_hr', max(hr))
-        fill('hr_close_10min', closing_hr(st['heartrate'], t))
+        fill('hr_close_10min', closing_hr(resample_1hz(st['heartrate'], t), w))
     return a
 
 
-CLOSING_S, CLOSING_MIN_S = 600, 900   # benchmarks: the closing 10 minutes of a session of 15 minutes or more
+CLOSING_S, CLOSING_MIN_S = 600, 900   # benchmarks: the closing 10 minutes of an effort of 15 minutes or more
+EFFORT_S, WHOLE_MAX_S = 1200, 2100    # the effort: the best 20 minutes of power, or (shorter) a session under 35 min
 
 
-def closing_hr(hr, time=None):
-    """Average heart rate over the last CLOSING_S seconds, by the samples' time (or 1 Hz), when the session lasts
-    CLOSING_MIN_S or more; None otherwise. In a hard effort of 15-30 minutes it sits at or just above LTHR."""
-    ts = time if time else range(len(hr))
-    pts = [(t, v) for t, v in zip(ts, hr) if v]
-    if not pts or pts[-1][0] - pts[0][0] < CLOSING_MIN_S:
+def best_window_end(w, d):
+    """The index just past the best d-sample window of w (1 Hz power), or None if w is shorter than d."""
+    if len(w) < d:
         return None
-    end = pts[-1][0]
-    last = [v for t, v in pts if t > end - CLOSING_S]
-    return round(statistics.mean(last), 1)
+    s = sum(w[:d])
+    best, end = s, d
+    for i in range(d, len(w)):
+        s += w[i] - w[i - d]
+        if s > best:
+            best, end = s, i + 1
+    return end
+
+
+def closing_hr(hr, w=()):
+    """Average heart rate over the last CLOSING_S seconds of the session's effort (hr, w: 1 Hz, aligned): in a hard
+    effort of 15-30 minutes it sits at or just above LTHR. The effort is the best EFFORT_S of power when the session
+    is longer (an FTP test inside a ride), else the whole session, if it lasts CLOSING_MIN_S to WHOLE_MAX_S (a 5 km).
+    None otherwise: the end of a longer session without power may be a cool-down."""
+    end = best_window_end(w, EFFORT_S) if len(w) > EFFORT_S and len(w) >= len(hr) - 5 else None
+    if end is None:
+        if not CLOSING_MIN_S <= len(hr) <= WHOLE_MAX_S:
+            return None
+        end = len(hr)
+    last = [v for v in hr[max(0, end - CLOSING_S):end] if v]
+    return round(statistics.mean(last), 1) if len(last) >= CLOSING_S // 2 else None
 
 
 # ---------------------------------------------------------------- HRV

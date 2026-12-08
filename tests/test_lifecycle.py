@@ -40,6 +40,16 @@ class Retire(Base):
             service.restore(t.paths, bad)
             self.assertEqual(self.uids(t), ['garmin:1', 'garmin:2'])
 
+    def test_retiring_the_only_source_of_a_dataset_empties_it(self):
+        with TempRoot() as t:
+            self.ingest(t, 'a.json', bundle([activity('garmin:1')]))
+            sl = self.ingest(t, 'b.json', bundle([activity('garmin:2')], sleep=[dict(date='2026-01-05', sleep_score=80)]))
+            self.assertEqual(len(master.load(t.paths).daily['sleep']), 1)
+            service.retire(t.paths, sl['extract_id'])
+            self.assertEqual(master.load(t.paths).daily['sleep'], {})   # not the retired extract's rows
+            service.rebuild(t.paths)
+            self.assertEqual(master.load(t.paths).daily['sleep'], {})
+
     def test_retiring_an_update_falls_back_to_the_earlier_values(self):
         with TempRoot() as t:
             self.ingest(t, 'a.json', bundle([activity(avg_hr=140)]))

@@ -225,7 +225,8 @@ def read(path, options, progress=None):
            for i, a in enumerate(acts)]
     bundle = dict(schema=schema.CANONICAL_SCHEMA,
                   meta=dict(source=src, adapter=KEY, source_detail=f'activity file ({os.path.splitext(path)[1]})',
-                            pulled_at=datetime.now().isoformat(timespec='seconds')),
+                            # the file's own time (kept by the stored copy), not now: rebuild must give the same bundle
+                            pulled_at=datetime.fromtimestamp(os.path.getmtime(path)).isoformat(timespec='seconds')),
                   activities=out)
     is_fit = path.lower().endswith(('.fit', '.fit.gz'))
     warns = [f'{os.path.basename(path)}: {p}; ingested what could be read' for p in problems]

@@ -260,7 +260,8 @@ class GarminApi(unittest.TestCase):
             a = master.load(t.paths).activities
             self.assertEqual(a['garmin:1']['mean_max_power']['1200'], 310)     # computed from the samples
             self.assertEqual(a['garmin:1']['np_w'], 300.0)                     # Garmin's own values are kept
-            self.assertEqual(a['garmin:2']['mean_max_power'], {'1200': 310})   # Garmin's curve is kept
+            self.assertEqual(a['garmin:2']['mean_max_power']['1200'], 310)   # Garmin's values are kept...
+            self.assertIn('900', a['garmin:2']['mean_max_power'])             # ...and the durations it lacks filled in
             asked = sorted(c[1] for c in fake.calls if 'download-service' in c[1])
             self.assertEqual(asked, ['/download-service/files/activity/1', '/download-service/files/activity/2'])
             e, raw = extract(t)                                                # 3 was entered by hand: no file
@@ -348,6 +349,28 @@ class GarminApi(unittest.TestCase):
             self.assertTrue(any('Stopped after tranche 1' in x for x in said), said)
             items = tl.health(t.paths, None, None)
             self.assertTrue(any(h['level'] == 'warn' and 'stopped early' in h['message'] for h in items), items)
+
+    def test_an_unreadable_file_is_counted_as_done_and_backfill_stops_when_nothing_moves(self):
+        fake = self.history()
+        fake.fits['2'] = b'PK not a zip'                                    # permanently unreadable
+        fake.fail_first = {'/download-service/files/activity/1': [500] * 400}   # keeps failing (the oldest)
+        said = []
+        with TempRoot() as t, keychain(), fake_garmin(fake), mock.patch.object(garmin_api, 'TRANCHE', 1), \
+                mock.patch.object(garmin_api, 'BACKFILL_TRANCHE', 1):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            fake.window_only = [fake.acts[0]]
+            run_tl(t, ['pull', 'garmin', '--backfill', '--no-open'], said)
+            state = connector_state.load(t.paths, 'garmin')
+            self.assertIn('2', state['samples_done'])                       # not fetched again
+            self.assertNotIn('1', state['samples_done'])
+            self.assertTrue(any('no progress' in x for x in said), said)    # not 500 tranches of the same failure
+
+    def test_a_rate_limit_on_the_activity_list_is_an_error_not_a_crash(self):
+        fake = FakeGarmin([act(1, D1)], fail_first={'/search/activities': [429] * garmin_api.RETRIES})
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            with self.assertRaises(ToolkitError) as e:
+                run_tl(t, ['pull', 'garmin', '--no-open'])
+            self.assertIn('rate limiting', str(e.exception))
 
     def test_fit_samples_reads_every_channel_but_position(self):
         st = garmin_api.fit_samples(zipped(fit_file(datetime(2026, 1, 1, tzinfo=timezone.utc), [200, 210, 0], [140, 141, 142])))
