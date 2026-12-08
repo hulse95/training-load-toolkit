@@ -39,6 +39,7 @@ class Context:
     settings: dict          # config.json -> connectors.<key>, already validated as an object
     host: Host
     state: dict = field(default_factory=dict)
+    backfill: bool = False  # tl pull <key> --backfill: take a large tranche of history (an api connector's choice)
     # the connector's own memory between pulls (a sync cursor, the last id seen), loaded by the CLI. Update it in
     # place; it is saved only once everything this pull returned has been ingested. JSON values only, and never
     # credentials (refused): tokens belong in the OS keychain. ADR 0010.
@@ -51,3 +52,8 @@ class Pulled:
     adapter: Optional[str] = None   # force an adapter (trainingload.sources key); None = detect from the file
     remove_after_ingest: bool = True   # the file is a throwaway download/inbox item; extracts/ keeps a copy
     note: str = ''                  # shown to the user, e.g. "partial pull"
+    # tranches (an api connector's long downloads, a batch per pull; tl pull <key> --backfill repeats them):
+    more: bool = False              # history still to fetch after this tranche
+    left: Optional[int] = None      # how much, when known
+    wait_s: Optional[float] = None  # the service asked to wait this long before the next tranche (rate limit)
+    stopped: str = ''               # why this pull ended early; what it fetched is still in the file

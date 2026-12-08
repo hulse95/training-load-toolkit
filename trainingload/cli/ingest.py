@@ -6,7 +6,7 @@ Commands
   ingest <file> [--source X] [--option k=v ...]
                                validate a raw export or canonical bundle, file it as an immutable extract, merge
   rebuild                      rebuild master/ from every active extract (master is always derivable)
-  relabel                      rename extracts named by date alone to <date>_<source>_<method>[_mode]
+  relabel                      rename extracts to YYYY-MM-DD-HH-MM_<source>_<method>[_mode] (older names still work)
   verify                       re-hash every extract and compare with the manifest
 
 Backup
@@ -29,7 +29,7 @@ The master keeps every source side by side. Which record represents a session or
 analysis time (trainingload/domain/combine.py, config.json -> source_priority), so nothing is lost if you change your mind.
 
 Layout (under "01_Raw fitness files/")
-  extracts/<YYYY_MM_DD>_<source>_<method>[_full|_incremental][_n]/bundle.json
+  extracts/<YYYY-MM-DD-HH-MM>_<source>_<method>[_full|_incremental][_n]/bundle.json
                                           exactly what was pulled; never edited after ingest. method: browser,
                                           api, export, file or bundle; pulls add full or incremental
   manifest.json                           one entry per extract: source, hash, counts, coverage, merge result
@@ -98,7 +98,7 @@ def cmd_relabel(p, a):
     ui = term.Reporter(sys.stdout)
     done = service.relabel(p)
     if not done:
-        ui.info('Every extract is already named by date, source and method.')
+        ui.info('Every extract is already named YYYY-MM-DD-HH-MM_<source>_<method>.')
         return
     ui.table([[o, '->', n] for o, n in done], head=['was', '', 'now'])
     ui.ok(f'Renamed {len(done)} extracts and rebuilt the master. The old names still work in tl data commands.')
@@ -195,7 +195,7 @@ def main(argv=None):
     r = sp.add_parser('retire', help='leave an extract out of the master'); r.add_argument('extract')
     r.add_argument('--reason'); r.set_defaults(f=cmd_retire)
     r = sp.add_parser('restore', help='undo retire'); r.add_argument('extract'); r.set_defaults(f=cmd_restore)
-    sp.add_parser('relabel', help='name extracts from before labels by date, source and method').set_defaults(f=cmd_relabel)
+    sp.add_parser('relabel', help='rename extracts to YYYY-MM-DD-HH-MM_<source>_<method>[_mode]').set_defaults(f=cmd_relabel)
     r = sp.add_parser('trim', help='keep only the activities of a Strava export stored whole (ADR 0016)')
     r.add_argument('extract'); r.set_defaults(f=cmd_trim)
     b = sp.add_parser('backup', help='zip everything rebuild cannot regenerate'); b.add_argument('folder')

@@ -29,7 +29,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 | **Sleep detail**: minute-by-minute stage timeline, movement, overnight HR/SpO2 samples | Only the nightly summary is pulled. The detail is per-night (`wellness-service/wellness/dailySleepData`), so a backfill would take one call per night. |
 | **Body Battery, all-day stress, SpO2, all-day respiration, steps, intensity minutes** | Daily wellness data, not pulled. Only the per-activity Body Battery and stress fields above. |
 | **Training Readiness, Training Status, Garmin acute/chronic load, recovery time** | Not pulled. The analysis computes its own CTL/ATL/TSB instead. |
-| **Second-by-second activity data (FIT files)**: power/HR streams, laps, GPS tracks | Not pulled. The analysis uses summary values, so it can't do things like aerobic decoupling within a ride, interval detection, or a full mean-maximal power curve beyond Garmin's preset durations. |
+| **Second-by-second activity data (FIT files)**: power/HR streams, laps, GPS tracks | With a Garmin API key, every activity's FIT file is downloaded once and its per-second power, heart rate, cadence, speed, distance, altitude and temperature are kept in the extract (`.json.gz`); laps, the file itself and its GPS track are not (ADR 0020). The analysis uses them for power curves where Garmin gives none; aerobic decoupling and interval detection aren't computed yet. The browser pull gets summaries only. |
 | **History of FTP, LTHR, weight, VO2max changes before your first pull** | Only current values at pull time. Garmin's own power TSS uses the FTP Garmin had then. Other scores use the thresholds in force on the day where known (each pull adds a dated value), and back-fill the earliest known value before that. Add what you know to `thresholds.history`, or switch on estimates (see *Thresholds over time*). |
 | **Planned workouts, calendar, courses, gear/bike mileage, personal records, nutrition/hydration logs** | Not pulled. |
 | **Anything outside Garmin**: Strava, Zwift (except rides synced to Garmin), TrainingPeaks, medical data | Only what's in Garmin Connect. Record context such as races, illness, injury or surgery in `events.csv`. |
@@ -53,8 +53,9 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 ├── LOCAL_NOTES.md              your personal notes (coverage, caveats, context)
 ├── 00_*/ (optional)            any personal documents you keep alongside, e.g. medical letters
 ├── 01_Raw fitness files/
-│   ├── extracts/<YYYY_MM_DD>_<source>_<method>[_n]/   one folder per pull, read-only, never edited: bundle.json, or source.zip / .fit … for file exports.
-│   │                           method: browser, api, export, file or bundle; pulls add _full or _incremental (e.g. 2026_12_07_garmin_browser_incremental)
+│   ├── extracts/<YYYY-MM-DD-HH-MM>_<source>_<method>[_n]/   one folder per pull, read-only, never edited: bundle.json, or source.zip / .fit … for file exports.
+│   │                           the time is when the data was pulled (else ingested), local; method: browser, api, export, file or bundle;
+│   │                           pulls add _full or _incremental (e.g. 2026-12-07-22-27_garmin_api_incremental). tl data relabel renames older names.
 │   ├── manifest.json           register of every extract: hash, counts, coverage, merge result
 │   ├── inbox/                  drop files here (exports, FIT/TCX/GPX, JSON); tl refresh ingests and removes them
 │   ├── connectors/<key>.json   each connector's state between pulls (e.g. a sync cursor) and a log of its recent runs
@@ -87,10 +88,10 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
 │   ├── dashboard/              readiness verdict, page builder, template.html
 │   ├── plan/                   projection and plan files
-│   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, activity_files (FIT/TCX/GPX), fit
+│   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, activity_files (FIT/TCX/GPX)
 │   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/
 │   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe)
-│   └── platform/               paths, config validation, errors, file helpers
+│   └── platform/               paths, config validation, errors, file helpers, the FIT reader
 ├── tests/                      unit tests (python3 -m unittest discover -s tests -t .)
 ├── tools/check_architecture.py the layering rules, checked in CI
 └── docs/                       ARCHITECTURE.md and decision records (adr/)
@@ -105,7 +106,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 5. **Validate before writing.** A bundle with a truncated download (count mismatch), duplicate IDs, missing required fields or a wrong schema is rejected and nothing is written. Re-ingesting an identical file is refused (hash match).
 6. **Runs are reproducible.** Each analysis run records the as-of date, the analysis version, the hashes of the code, config and master data, and which extracts were included (`run_meta.json`). It also keeps a copy of the config it used. `--as-of` ignores later data, so you can regenerate any past snapshot.
 7. **Runs never overwrite each other.** A second run on the same date gets `(2)`, `(3)`, … Extracts get `_2`, `_3`, ….
-8. **Minimal personal data.** Garmin owner/profile fields are stripped at pull and again at ingest. No credentials are stored in files: the browser pull uses your existing browser session, and API keys and tokens (Garmin, Strava) live only in the OS keychain.
+8. **Minimal personal data.** Garmin owner/profile fields are stripped at pull and again at ingest. No GPS position is stored from any connector: the FIT reader never reads it and Strava's `latlng` is dropped (per-second power, HR, cadence, speed and altitude are kept; ADR 0020). No credentials are stored in files: the browser pull uses your existing browser session, and API keys and tokens (Garmin, Strava) live only in the OS keychain.
 
 ## First-time setup
 
@@ -199,6 +200,7 @@ The first ingest of a large Strava export parses every activity file and can tak
 |---|---|---|
 | Monthly | `tl data verify`, then `tl data backup <folder on another disk>` | Re-hashes every extract against the manifest to catch corruption or accidental edits, then keeps a verified copy elsewhere. |
 | Every few months | `tl prune`, then `tl prune --delete` if the list looks right | Removes old analysis runs, keeping recent, monthly, plan-pinned and annotated ones. |
+| After connecting an API key (Garmin, Strava) | `tl pull <key> --backfill`, then `tl analyse` | Fetches history's per-second samples in tranches, each stored as it arrives; waits out rate limits. Stop with Ctrl-C and run it again to continue. Without it, everyday pulls fetch history a small tranche at a time. `tl status` says while history is still being fetched. |
 | Quarterly, or after bulk edits/deletions in Garmin | `tl pull garmin --full`, then `tl data deleted`, then `tl analyse` | Picks up edits older than the 14-day overlap and activities you uploaded late with old dates. Activities the full pull no longer returns (deleted in Garmin) stay in the master until you choose: `tl data deleted` lists them, `tl data forget --deleted` leaves them out (`tl status` mentions them too). |
 | After changing the merge logic (`store/master.py`), an adapter or `domain/schema.py`, or when told the master is an old schema | `tl data rebuild` | Regenerates the master from extracts. |
 
@@ -252,8 +254,8 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
 - **Thresholds over time:** every threshold is a dated series, and each session uses the values in force on its day. The fields: `ftp_w` (cycling FTP), `lthr` (LTHR for cycling and any sport without its own), `resting_hr`, and the optional `run_ftp_w`, `run_lthr`, `run_threshold_pace` and `swim_css`. Paces are written `"4:30"` (min:sec per km; per 100 m for `swim_css`) or as seconds. Only `lthr` and `resting_hr` are required: without an FTP, rides are scored from heart rate. Garmin pulls supply FTP, both LTHRs, the running FTP and the running threshold pace from your profile. For each day, the first of these that covers it wins:
   1. `config.json → thresholds.history`: dated values you know, e.g. from tests: `[{"from": "2024-01-01", "ftp_w": 240, "lthr": 168}, {"from": "2025-03-01", "ftp_w": 255}]`. Each is in force until the next for that field. (The older `ftp_history` list is read the same way.)
   2. A fixed value (`thresholds.ftp_override_w`, or `lthr`, `resting_hr`, `run_lthr`, `run_ftp_w`, `run_threshold_pace`, `swim_css`): every day. Use only when no source provides the field, since it overrides all history.
-  3. Source snapshots: each pull records the values then, in force from that day (FTP from Garmin's own FTP date).
-  4. Estimates, only if `thresholds.estimate` lists them: `"ftp_w"` = 95% of the best 20-minute power in the previous 90 days; `"resting_hr"` = median of daily resting HR over the previous 28 days. No estimate exists for LTHR.
+  3. Estimates, for the fields `thresholds.estimate` lists (ADR 0019): `"ftp_w"` = 95% of the best 20-minute ride power in the previous 90 days; `"run_ftp_w"` = critical power fitted to the best 2-, 5-, 10- and 20-minute run power over 150 days (ADR 0022), or 95% of the best 20 minutes when the efforts don't fit the model, with a heart-rate check beside it (power at run LTHR from at least 4 steady runs in 90 days; flagged `uncertain` when more than 8% apart); `thresholds.estimate_method` picks `"cp"` or `"20min"` per field; `"resting_hr"` = median of daily resting HR over the previous 28 days. `thresholds.estimate_window_days` (e.g. `{"run_ftp_w": 120}`) changes an FTP window. A week without an effort in the window keeps the last estimate. No estimate exists for LTHR. Switched on, an estimate is used ahead of the sources' values, which the dashboard tile and `summary.md` show beside it (`metrics.json → thresholds.compared`). With a Garmin API key this is how FTP stays current, as the API offers none.
+  4. Source snapshots: each pull records the values then, in force from that day (FTP from Garmin's own FTP date).
   5. Back-fill: before the first known value, the earliest known one.
 
   `metrics.json → thresholds.scored_with` counts which basis each scored session used, and `thresholds.history` lists every value; the run summary and the dashboard's Provenance say the same. A large back-filled count means older scores rest on today's values: dated test results in `history` fix that most reliably.
@@ -291,7 +293,7 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 - **Matching a race to its sessions:** sessions a source tags as a race (Garmin's event type, Strava's workout type) win. Otherwise the longest session on the race's dates and in its sport counts, with any at least 20% of its length (a run split in two by a flat watch counts whole, a warm-up doesn't). No `sport`: the longest session's sport. `multi`: every leg of 10 minutes or more. `dns`: none.
 - **New goal:** edit `goal` and `baseline_window`. Keep `power_curve_windows` to 4 or fewer for chart legibility.
 - **Readiness thresholds:** `readiness_rules` drives the dashboard's verdict. `sleep_7d_min_score` (60) and `sleep_7d_max_shortfall_h` (1.0 h under Garmin's need) set the sleep signal, which is amber only and never forces "Recovery first" on its own. Keep it in step with the plan's "How to adjust" rules.
-- **Connectors:** `connectors.refresh` lists what `tl refresh` runs, in order (default `["inbox", "garmin"]`). `connectors.garmin.method` is `auto` (the Personal API when a key is connected, else the browser), `api` or `browser`. `connectors.garmin.downloads` is your browser's download folder if it isn't `~/Downloads`; `connectors.inbox.folder` moves the inbox.
+- **Connectors:** `connectors.refresh` lists what `tl refresh` runs, in order (default `["inbox", "garmin"]`). `connectors.garmin.method` is `auto` (the Personal API when a key is connected, else the browser), `api` or `browser`; API connectors fetch per-second samples in tranches: an everyday pull takes `connectors.<key>.tranche` (Garmin 50, Strava 80), new activities first, then older ones, until every activity has its samples; `tl pull <key> --backfill` takes `backfill_tranche` (Garmin 400, Strava 90) at a time until done, waiting out rate limits (Ctrl-C stops; finished tranches are kept). `connectors.garmin.downloads` is your browser's download folder if it isn't `~/Downloads`; `connectors.inbox.folder` moves the inbox.
 - **After an FTP or LTHR test:** add a dated entry to `thresholds.history`, e.g. `{"from": "2026-12-01", "ftp_w": 280}` (or update it in Garmin and pull). Don't use `ftp_override_w` for this: a fixed value applies to every day and rescores your whole history.
 
 ## Troubleshooting

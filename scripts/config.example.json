@@ -12,7 +12,7 @@
     "swim_css": null,
     "_comment_history": "Optional, the most accurate: what you know from tests, each in force from its date until the next. Example: [{\"from\": \"2024-01-01\", \"ftp_w\": 240, \"lthr\": 168}, {\"from\": \"2025-03-01\", \"ftp_w\": 255, \"run_threshold_pace\": \"4:10\"}]. (The older ftp_history list still works.)",
     "history": [],
-    "_comment_estimate": "Optional: estimate history from your data where nothing else covers a period: \"ftp_w\" (95% of the best 20-min power in the previous 90 days) and/or \"resting_hr\" (median of daily resting HR over 28 days). Changes past scores; each run reports how many sessions used estimates.",
+    "_comment_estimate": "Optional: thresholds estimated from your data, used ahead of the sources' values (config values still come first): \"ftp_w\" (95% of the best 20-min ride power in the previous 90 days), \"run_ftp_w\" (critical power from the best 2-20 min run efforts over 150 days, else 95% of 20 min; checked against heart rate) and/or \"resting_hr\" (median of daily resting HR over 28 days). estimate_window_days changes an FTP window, e.g. {\"run_ftp_w\": 120}. Changes past scores; each run reports how many sessions used estimates.",
     "estimate": []
   },
   "tss_from_np": true,
@@ -53,7 +53,7 @@
   "connectors": {
     "_comment": "Where `tl refresh` pulls from, in order (tl sources lists them), and each connector's settings. All optional.",
     "refresh": ["inbox", "garmin"],
-    "garmin": {"_comment": "method: auto (the Personal API once `tl connect garmin` has a key, else the browser), api or browser. downloads: the folder your browser saves to; timeout_min: how long to wait for a browser pull", "method": "auto", "downloads": "~/Downloads", "timeout_min": 15},
+    "garmin": {"_comment": "method: auto (the Personal API once `tl connect garmin` has a key, else the browser), api or browser. downloads: the folder your browser saves to; timeout_min: how long to wait for a browser pull. tranche: per-second samples per everyday API pull; backfill_tranche: per tranche of tl pull garmin --backfill", "method": "auto", "downloads": "~/Downloads", "timeout_min": 15, "tranche": 50, "backfill_tranche": 400},
     "inbox": {"_comment": "folder: use a different drop folder (default: 01_Raw fitness files/inbox)"}
   },
   "sport_groups": {

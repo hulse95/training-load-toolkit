@@ -10,7 +10,7 @@ from trainingload.cli.oauth import Catcher
 from trainingload.connectors import strava
 from trainingload.platform import secrets
 from trainingload.platform.errors import DataError, ToolkitError
-from trainingload.store import extracts, master
+from trainingload.store import connector_state, extracts, master
 
 
 def act(i, start, manual=False):
@@ -34,7 +34,11 @@ class FakeStrava:
             return {'access_token': 'acc', 'refresh_token': 'ref2'}, {}
         assert token == 'acc'
         if u.path.endswith('/athlete/activities'):
-            return (self.acts if q.get('page') == '1' else []), {}
+            if q.get('page') != '1':
+                return [], {}
+            when = lambda a: strava._epoch(a)
+            return [a for a in self.acts if ('after' not in q or when(a) > int(q['after']))
+                    and ('before' not in q or when(a) < int(q['before']))], {}
         if u.path.endswith('/athlete'):
             return {'ftp': 260, 'weight': 70.0, 'firstname': 'Someone', 'id': 99}, {}
         if '/streams' in u.path:
@@ -42,7 +46,8 @@ class FakeStrava:
             if self.rate_limit_after is not None and n > self.rate_limit_after:
                 raise urllib.error.HTTPError(url, 429, 'Too Many Requests', {}, io.BytesIO(b''))
             return ({'time': {'data': list(range(600))}, 'watts': {'data': [200] * 600},
-                     'heartrate': {'data': [140] * 600}},
+                     'heartrate': {'data': [140] * 600}, 'cadence': {'data': [90] * 600},
+                     'latlng': {'data': [[51.5, -0.1]] * 600}},   # sent even though not asked for: never kept
                     {'X-ReadRateLimit-Limit': '100,1000', 'X-ReadRateLimit-Usage': f'{n},{n}'})
         raise AssertionError(url)
 
@@ -77,6 +82,10 @@ class StravaConnector(unittest.TestCase):
                 self.assertNotIn(gone, text)
             self.assertEqual(raw['athlete'], {'ftp': 260, 'weight': 70.0})
             self.assertEqual(list(raw['streams']), ['1'])           # the manual activity has none to fetch
+            self.assertEqual(sorted(raw['streams']['1']), ['cadence', 'heartrate', 'time', 'watts'])   # no latlng
+            asked = next(c[2] for c in fake.calls if '/streams' in c[1])['keys'].split(',')
+            self.assertNotIn('latlng', asked)
+            self.assertIn('altitude', asked)
             self.assertEqual(kc['refresh_token'], 'ref2')
             m = master.load(t.paths).activities
             self.assertEqual(sorted(m), ['strava:1', 'strava:2'])
@@ -97,6 +106,38 @@ class StravaConnector(unittest.TestCase):
             run_tl(t, ['pull', 'strava', '--no-open'], said)
             self.assertEqual(len(master.load(t.paths).activities), 5)
         self.assertTrue(any('without streams (Strava rate limit)' in s for s in said))
+
+    def test_streams_come_in_tranches_and_backfill_pages_back_through_history(self):
+        fake = FakeStrava([act(i, f'2025-{i:02d}-01T07:00:00') for i in range(5, 0, -1)])   # newest first
+        said, waited = [], []
+
+        def sleep(s):   # the backfill waits out the rate limit; Strava then answers again
+            waited.append(s)
+            fake.rate_limit_after = None
+
+        with TempRoot() as t, keychain(), mock.patch.object(strava, 'http_json', fake), \
+                mock.patch.object(strava, 'TRANCHE', 2), mock.patch.object(strava, 'BACKFILL_TRANCHE', 2), \
+                mock.patch.object(tl.time, 'sleep', sleep):
+            run_tl(t, ['pull', 'strava', '--no-open'])                  # full: the newest 2
+            st = connector_state.load(t.paths, 'strava')
+            self.assertEqual(sorted(st['streams_done']), ['4', '5'])
+            self.assertTrue(connector_state.runs(t.paths, 'strava')[-1]['more'])
+            fake.rate_limit_after = 3                                    # Strava throttles the next stream
+            run_tl(t, ['pull', 'strava', '--backfill', '--no-open'], said)
+            st = connector_state.load(t.paths, 'strava')
+            self.assertEqual(sorted(st['streams_done']), ['1', '2', '3', '4', '5'])
+            self.assertTrue(st['streams_complete'])
+            self.assertEqual(len(waited), 1)
+            self.assertTrue(0 < waited[0] <= 15 * 60 + 30)
+            self.assertFalse(any('start before since' in x for x in said), said)
+            self.assertTrue(any('history complete' in x for x in said), said)
+            self.assertEqual(master.load(t.paths).activities['strava:1']['mean_max_power']['300'], 200)
+
+    def test_backfill_is_only_for_api_connectors(self):
+        said = []
+        with TempRoot() as t:
+            with self.assertRaises((SystemExit, ToolkitError)):
+                run_tl(t, ['pull', 'inbox', '--backfill', '--no-open'], said)
 
     def test_not_connected(self):
         with keychain({}):

@@ -16,6 +16,7 @@ from trainingload.platform.errors import ConfigError
 GROUPS = ('bike', 'run', 'swim', 'low', 'other')
 # threshold fields (the same list as domain/thresholds.FIELDS; a test keeps them in step). Paces are min:sec or seconds.
 THRESHOLD_FIELDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
+ESTIMATED = ('ftp_w', 'run_ftp_w', 'resting_hr')   # domain.thresholds.ESTIMATED (platform imports nothing)
 PACE_FIELDS = ('run_threshold_pace', 'swim_css')
 PACE_EG = {'run_threshold_pace': '4:30', 'swim_css': '1:45'}
 DEFAULTS = {
@@ -119,8 +120,15 @@ def validate(cfg):
             p.extend(f'thresholds.history[{i}].{k}: expected a pace like "{PACE_EG[k]}"' for k in vals
                      if k in PACE_FIELDS and not _pace(k, e[k]))
         est = th.get('estimate') or []
-        if not (isinstance(est, list) and all(x in ('ftp_w', 'resting_hr') for x in est)):
-            p.append('thresholds.estimate: expected a list of "ftp_w" and/or "resting_hr"')
+        if not (isinstance(est, list) and all(x in ESTIMATED for x in est)):
+            p.append('thresholds.estimate: expected a list of ' + ', '.join(f'"{x}"' for x in ESTIMATED))
+        win = th.get('estimate_window_days') or {}
+        if not (isinstance(win, dict) and all(k in ('ftp_w', 'run_ftp_w') and isinstance(v, int)
+                                              and not isinstance(v, bool) and 14 <= v <= 730 for k, v in win.items())):
+            p.append('thresholds.estimate_window_days: expected {"ftp_w"/"run_ftp_w": days, 14 to 730}')
+        how = th.get('estimate_method') or {}
+        if not (isinstance(how, dict) and all(k in ('ftp_w', 'run_ftp_w') and v in ('cp', '20min') for k, v in how.items())):
+            p.append('thresholds.estimate_method: expected {"ftp_w"/"run_ftp_w": "cp" or "20min"}')
     def items(key):   # a list of objects; anything else is reported, not crashed on
         v = cfg.get(key)
         if not isinstance(v, list):

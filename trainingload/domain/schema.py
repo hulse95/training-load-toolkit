@@ -207,7 +207,9 @@ def validate(bundle):
         warns.append(f'unclassified activity types counted as "unknown" (group other): {unknown}')
     since = meta.get('since')
     if since and acts and _is_date(since):
-        early = [a for a in acts if isinstance(a.get('start_local'), str) and a['start_local'][:10] < since]
+        carried = set(meta.get('backfilled') or [])   # older activities a tranche fetched samples for, on purpose
+        early = [a for a in acts if isinstance(a.get('start_local'), str) and a['start_local'][:10] < since
+                 and a.get('uid') not in carried]
         if early:
             warns.append(f'{len(early)} activities start before since={since} (kept)')
     for k, cols in DAILY.items():

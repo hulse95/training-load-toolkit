@@ -15,9 +15,10 @@ no adapter: it is ingested as-is and validated against the canonical schema.
 options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They are recorded in the manifest so
 `rebuild` re-runs the adapter exactly as at ingest.
 """
-import hashlib, json, os
+import gzip, hashlib, json, os
 
 from trainingload.domain import metrics, schema
+from trainingload.platform import fit
 from trainingload.sources import activity_files, garmin, garmin_api, strava_api, strava_export, whoop_export
 
 JSON_ADAPTERS = {m.KEY: m for m in (garmin_api, garmin, strava_api)}   # garmin_api first: garmin would match it too
@@ -29,12 +30,12 @@ _CODE_VERSION = None
 
 
 def code_version():
-    """A hash of the code that turns a raw file into a canonical bundle (every adapter, plus the schema and the
-    stream metrics). Cached conversions are only reused while it is unchanged."""
+    """A hash of the code that turns a raw file into a canonical bundle (every adapter, plus the schema, the
+    stream metrics and the FIT reader). Cached conversions are only reused while it is unchanged."""
     global _CODE_VERSION
     if _CODE_VERSION is None:
         here = os.path.dirname(os.path.abspath(__file__))
-        parts = sorted(os.path.join(here, f) for f in os.listdir(here) if f.endswith('.py')) + [schema.__file__, metrics.__file__]
+        parts = sorted(os.path.join(here, f) for f in os.listdir(here) if f.endswith('.py')) + [schema.__file__, metrics.__file__, fit.__file__]
         h = hashlib.sha256()
         for p in parts:
             with open(p, 'rb') as f:
@@ -94,9 +95,13 @@ def load(path, adapter=None, options=None, progress=None):
             return None, key, errs, warns, options
         return _finish(bundle, key, errs, warns, options)
     try:
-        with open(path) as f:
-            raw = json.load(f)
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        if path.lower().endswith('.json.gz'):   # a connector's bundle with per-second samples, stored compressed
+            with gzip.open(path, 'rt', encoding='utf-8') as f:
+                raw = json.load(f)
+        else:
+            with open(path) as f:
+                raw = json.load(f)
+    except (UnicodeDecodeError, json.JSONDecodeError, OSError, EOFError) as e:
         return None, key, [f'not JSON and no file adapter for this extension ({os.path.basename(path)}): {e}'], [], options
     if isinstance(raw, list):   # a bare list of activities (e.g. a connector's raw response)
         raw = {'activities': raw}

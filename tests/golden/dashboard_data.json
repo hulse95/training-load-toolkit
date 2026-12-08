@@ -5622,6 +5622,7 @@
   }
  ],
  "thresholds": {
+  "compared": {},
   "ftp_w": 250,
   "history": {
    "ftp_w": [
@@ -5715,6 +5716,7 @@
   "best20_recent": 268.0,
   "ctl": 50.0,
   "ctl_delta_7d": -1.2,
+  "estimates": {},
   "ftp_goal": null,
   "ftp_source": "Garmin",
   "ftp_source_w": 250,

@@ -6,7 +6,11 @@ exchanges it for an access token (valid 24 hours), held only in memory, and fetc
 personal.connectapi.garmin.com the same data the browser pull gets:
   - activities started in the pull window (the activity list: summaries with power, HR and Garmin's own TSS);
   - HRV, resting HR and sleep summaries for the daily windows (ingestion.service.window);
-  - a thresholds snapshot: FTP, lactate threshold HR, HR zones, weight.
+  - a thresholds snapshot: lactate threshold HR, HR zones, weight (Garmin doesn't offer FTP to a personal key);
+  - per-second samples for every activity, from its original FIT file: power, heart rate, cadence, speed,
+    distance, altitude and temperature (as Strava names its streams). Ingest computes the power curve from them
+    where Garmin gives none (about half of runs), and the extract keeps them for later analysis. Position is never
+    read, and the FIT file itself is never written.
 The result is one bundle in the browser pull's own layout (schema 1), read by sources.garmin_api, so activities keep
 their uids (garmin:<activity id>) whichever way they arrived.
 
@@ -18,10 +22,10 @@ Garmin doesn't offer at all is listed in the bundle (meta.unavailable), not trea
 
 Garmin documents no rate limits: calls are paced, and 429 and 5xx are retried with back-off.
 """
-import json, os, tempfile, time, urllib.error, urllib.parse, urllib.request
+import gzip, io, json, os, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
 from datetime import date, datetime, timedelta, timezone
 
-from trainingload.platform import secrets
+from trainingload.platform import fit, secrets
 from trainingload.platform.errors import DataError
 
 SERVICE = 'garmin'   # keychain service trainingload-garmin
@@ -39,10 +43,25 @@ PAGE = 100                # activities per page
 PII_FIELDS = ('ownerDisplayName', 'ownerFullName', 'ownerProfileImageUrlSmall', 'ownerProfileImageUrlMedium',
               'ownerProfileImageUrlLarge', 'userRoles', 'ownerId')
 NOT_OFFERED = (403, 404, 405)   # Garmin doesn't offer this path to a personal key
+FIT_PATH = '/download-service/files/activity/{id}'   # the original file, zipped
+TRANCHE = 50              # FIT downloads in an everyday pull (settings: tranche): new activities, then older ones
+BACKFILL_TRANCHE = 400    # per tranche of tl pull garmin --backfill (settings: backfill_tranche)
+MAX_PACE_S = 5.0          # the pause between calls grows (doubling) after Garmin throttles, up to this
+RATE_WAIT_S = 900         # how long to wait after a 429 that persists and gives no Retry-After
+KEEP_FIT_IDS = 20000      # how many activity ids state.samples_done remembers
+DONE_KEY = 'samples_done'   # state key; 'fit_done' (power and HR only, before all channels) is not honoured
+# FIT record field -> stream name (Strava's names), and how to round it to keep the extract compact
+CHANNELS = (('power', 'watts', 0), ('heart_rate', 'heartrate', 0), ('cadence', 'cadence', 1),
+            ('speed', 'velocity_smooth', 3), ('distance', 'distance', 1), ('altitude', 'altitude', 1),
+            ('temperature', 'temp', 0))
+
+
+NETWORK = 0   # http()'s status for a timeout or dropped connection: retried like a 5xx
 
 
 def http(method, url, headers, timeout=60):
-    """(status, body bytes, headers). An error status is returned, not raised. Tests replace this function."""
+    """(status, body bytes, headers). An error status is returned, not raised; a timeout or dropped connection is
+    status NETWORK. Tests replace this function."""
     req = urllib.request.Request(url, method=method, headers=headers, data=b'' if method == 'POST' else None)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -50,7 +69,11 @@ def http(method, url, headers, timeout=60):
     except urllib.error.HTTPError as e:
         return e.code, e.read() or b'', dict(e.headers or {})
     except urllib.error.URLError as e:
+        if isinstance(e.reason, (TimeoutError, ConnectionError)):
+            return NETWORK, str(e.reason).encode(), {}
         raise DataError(f'Could not reach Garmin ({BASE}): {e.reason}')
+    except (TimeoutError, ConnectionError) as e:   # a read that stalls mid-response isn't wrapped by urllib
+        return NETWORK, (str(e) or type(e).__name__).encode(), {}
 
 
 def sleep(seconds):   # tests replace this
@@ -96,6 +119,8 @@ def access_token(key=None):
     if not key:
         raise DataError('No Garmin API key: run `tl connect garmin` in your own terminal (once).')
     status, body, _ = http('POST', BASE + TOKEN_PATH, {'Authorization': f'ApiKey {key}', 'Accept': '*/*'})
+    if status == NETWORK:
+        raise DataError(f'Could not reach Garmin for a token ({body.decode("utf-8", "replace")}); try again later.')
     if status in (400, 401, 403):
         raise DataError(f'Garmin refused the API key ({status}): it may have expired or been deleted. Create a new '
                         f'one at {KEY_PAGE} and run `tl connect garmin` again.')
@@ -136,6 +161,10 @@ class CallFailed(Exception):
     pass
 
 
+class RateLimited(Exception):
+    """Garmin still answered 429 after the retries: stop this tranche. args[0]: seconds to wait before the next."""
+
+
 class Api:
     """GETs against the Personal API with one access token, renewed once if Garmin stops accepting it."""
 
@@ -143,15 +172,19 @@ class Api:
         self.token = access_token()
         self.renewed = False
         self.calls = 0
+        self.pace = PACE_S   # grows after a 429, for the rest of this pull
 
-    def get(self, path, params=None):
+    def get(self, path, params=None, raw=False):
+        """Parsed JSON (or the bytes, with raw=True). Raises NotOffered, CallFailed or DataError."""
         url = BASE + path + (f'?{urllib.parse.urlencode(params)}' if params else '')
-        last = ''
+        last, throttled = '', None
         for attempt in range(1, RETRIES + 1):
-            sleep(PACE_S)
+            sleep(self.pace)
             self.calls += 1
             status, body, headers = http('GET', url, {'Authorization': f'Bearer {self.token}',
-                                                      'Accept': 'application/json'})
+                                                      'Accept': '*/*' if raw else 'application/json'})
+            if status == 200 and raw:
+                return body
             if status == 200:
                 try:
                     return json.loads(body.decode('utf-8') or 'null')
@@ -167,20 +200,35 @@ class Api:
                                 f'{KEY_PAGE} and run `tl connect garmin` again.')
             if status in NOT_OFFERED:
                 raise NotOffered(status)
-            last = f'{status} {body[:120].decode("utf-8", "replace")}'.strip()
-            if status == 429 or status >= 500:
+            last = (f'network: {body[:120].decode("utf-8", "replace")}' if status == NETWORK
+                    else f'{status} {body[:120].decode("utf-8", "replace")}'.strip())
+            if status == 429:
+                self.pace = min(MAX_PACE_S, self.pace * 2)
+                throttled = _retry_after(headers)
+            if status in (429, NETWORK) or status >= 500:
                 sleep(_wait(headers, attempt))
                 continue
             break
+        if throttled is not None or last.startswith('429'):
+            raise RateLimited(throttled or RATE_WAIT_S)
         raise CallFailed(last)
 
 
-def _wait(headers, attempt):
+def _dur(seconds):
+    return f'{round(seconds)} s' if seconds < 90 else f'{round(seconds / 60)} min'
+
+
+def _retry_after(headers):
     h = {k.lower(): v for k, v in (headers or {}).items()}
     try:
-        return min(MAX_WAIT_S, max(1.0, float(h.get('retry-after'))))
+        return max(1.0, float(h.get('retry-after')))
     except (TypeError, ValueError):
-        return min(MAX_WAIT_S, 2.0 * 2 ** (attempt - 1))
+        return None
+
+
+def _wait(headers, attempt):
+    ra = _retry_after(headers)
+    return min(MAX_WAIT_S, ra) if ra else min(MAX_WAIT_S, 2.0 * 2 ** (attempt - 1))
 
 
 # ---------------------------------------------------------------- reading responses
@@ -295,6 +343,46 @@ def parse_sleep(j):
     return [out[k] for k in sorted(out)]
 
 
+# ---------------------------------------------------------------- FIT samples
+def needs_samples(a):
+    """Every activity with a recording (not one entered by hand)."""
+    return not a.get('manualActivity') and (a.get('duration') or 0) > 0
+
+
+def _channel(r, field):
+    """A record's value, with the enhanced (wider) field preferred and fractional cadence added."""
+    if field == 'speed':
+        return r.get('enhanced_speed', r.get('speed'))
+    if field == 'altitude':
+        return r.get('enhanced_altitude', r.get('altitude'))
+    if field == 'cadence' and r.get('cadence') is not None:
+        return r['cadence'] + (r.get('fractional_cadence') or 0)
+    return r.get(field)
+
+
+def fit_samples(blob):
+    """The original file (a zip holding a .fit, or the .fit itself) -> {"time": [s from start], "watts", "heartrate",
+    "cadence", "velocity_smooth", "distance", "altitude", "temp"} (Strava's stream names; a channel the file lacks
+    is left out; a missing sample is null), or None if it holds no samples. Position is never read."""
+    data = blob
+    if blob[:2] == b'PK':
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            names = [n for n in z.namelist() if n.lower().endswith('.fit')]
+            if not names:
+                return None
+            data = z.read(names[0])
+    recs = [r for r in fit.read(data)['record'] if 'timestamp' in r]
+    if not recs:
+        return None
+    t0 = recs[0]['timestamp']
+    out = dict(time=[r['timestamp'] - t0 for r in recs])
+    for field, name, digits in CHANNELS:
+        vals = [_channel(r, field) for r in recs]
+        if any(v is not None for v in vals):
+            out[name] = [None if v is None else (round(v) if digits == 0 else round(v, digits)) for v in vals]
+    return out if len(out) > 1 else None
+
+
 # ---------------------------------------------------------------- datasets
 def _d(x):
     return x.isoformat()
@@ -344,6 +432,7 @@ class Pull:
     def __init__(self, api, state):
         self.api, self.state = api, state
         self.failed, self.unavailable = [], []
+        self.streams, self.left = {}, 0
         self._name = None
 
     def display_name(self):
@@ -402,6 +491,65 @@ class Pull:
         self.unavailable.append(name)
         return []
 
+    def older_pending(self, have):
+        """Activities still without samples that the pull window doesn't hold, newest first: the whole list is paged
+        (summaries only, about 30 calls for 3,000 activities) until none are left; state.samples_complete then
+        stops the paging. Returns None if the list couldn't be read."""
+        done = set(self.state.get(DONE_KEY) or [])
+        out = []
+        for start in range(0, 100000, PAGE):
+            try:
+                page = self.api.get('/activitylist-service/activities/search/activities', dict(start=start, limit=PAGE))
+            except (NotOffered, CallFailed) as e:
+                self.failed.append(dict(path='activity list (older)', error=str(e)))
+                return None
+            if not page:
+                break
+            for a in page:
+                aid = str(a.get('activityId'))
+                if aid not in have and aid not in done and needs_samples(a):
+                    for k in PII_FIELDS:
+                        a.pop(k, None)
+                    out.append(a)
+        return out
+
+    def samples(self, acts, cap):
+        """Fetch samples for the activities needing them, newest first, up to cap, into self.streams. Each id done
+        (fetched, or found to have no file) goes into state.samples_done at once, so a tranche that stops part-way
+        keeps what it fetched. Returns how many still need them. Raises RateLimited or DataError to stop."""
+        self.state.pop('fit_done', None)   # power-only downloads (before all channels): fetched again
+        done = self.state.setdefault(DONE_KEY, [])
+        seen = set(done)
+        todo = sorted((a for a in acts if needs_samples(a) and str(a['activityId']) not in seen),
+                      key=lambda a: a.get('startTimeLocal') or '', reverse=True)
+        self.left = len(todo)
+        for a in todo[:cap]:
+            aid = str(a['activityId'])
+            try:
+                blob = self.api.get(FIT_PATH.format(id=aid), raw=True)
+            except NotOffered as e:
+                if e.args[0] != 404:   # downloads aren't offered to this key at all
+                    self.unavailable.append('fit')
+                    self.left = 0
+                    return 0
+                done.append(aid)   # this one has no original file
+                self.left -= 1
+                continue
+            except CallFailed as err:
+                self.failed.append(dict(path=f'fit/{aid}', error=str(err)))
+                continue
+            try:
+                st = fit_samples(blob)
+            except (zipfile.BadZipFile, fit.FitError, ValueError) as err:
+                self.failed.append(dict(path=f'fit/{aid}', error=f'unreadable FIT file: {err}'))
+                continue
+            if st:
+                self.streams[aid] = st
+            done.append(aid)
+            self.left -= 1
+        del done[:-KEEP_FIT_IDS]
+        return self.left
+
     def first(self, paths):
         for p in paths:
             try:
@@ -456,31 +604,61 @@ class Pull:
             lactate_threshold_speed=_num(us.get('lactateThresholdSpeed')))
 
 
-def pull(window, state, today=None):
-    """Fetch the window and write one bundle; returns (path, note). state (the connector's) is updated in place."""
+def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
+    """Fetch the window and one tranche of samples, and write one bundle. Returns dict(path, note, more, wait_s,
+    stopped): more = activities still need samples; wait_s = Garmin asked to wait this long (rate limit);
+    stopped = why the pull ended early (what was fetched is still in the bundle). A backfill tranche skips the daily
+    data and profile, which a tranche doesn't change. state (the connector's) is updated in place."""
     today = today or date.today()
     p = Pull(Api(), state)
     since = window.get('since')
-    acts = p.activities(since, today)
-    daily = {}
-    for name in DATASETS:
-        start = window.get(f'{name}_since')
-        start = datetime.strptime(start, '%Y-%m-%d').date() if start else today
-        daily[name] = p.dataset(name, start, today)
-    profile = p.profile()
+    acts = p.activities(since, today)   # required: nothing to save without it
+    older, daily, profile, stopped, wait_s = [], {k: [] for k in DATASETS}, None, '', None
+    try:
+        if not state.get('samples_complete'):
+            older = p.older_pending({str(a['activityId']) for a in acts}) if since else []
+            if older is None:   # the list failed: new activities still get theirs
+                older = []
+                p.samples(acts, tranche)
+            elif not p.samples(acts + older, tranche):
+                state['samples_complete'] = True
+        else:
+            p.samples(acts, tranche)   # only new activities can lack samples now
+        if not backfill:
+            for name in DATASETS:
+                start = window.get(f'{name}_since')
+                daily[name] = p.dataset(name, datetime.strptime(start, '%Y-%m-%d').date() if start else today, today)
+            profile = p.profile()
+    except RateLimited as e:
+        stopped, wait_s = 'Garmin is rate limiting', e.args[0]
+    except DataError as e:   # e.g. the key was refused mid-pull: keep what was fetched, say why it stopped
+        stopped = str(e)
+    carried = [a for a in older if str(a['activityId']) in p.streams]
+    acts += carried   # their current summaries ride along (meta.backfilled: not a since-window mistake)
+    more = p.left > 0 or (not state.get('samples_complete') and bool(stopped))
     meta = dict(source=SOURCE, pulled_at=datetime.now().isoformat(timespec='seconds'),
                 mode='incremental' if since else 'full', since=since, n_activities=len(acts),
-                failed_windows=p.failed, unavailable=p.unavailable, partial=False, error=None, calls=p.api.calls,
+                failed_windows=p.failed, unavailable=p.unavailable, partial=bool(stopped), error=stopped or None,
+                calls=p.api.calls, backfill=backfill, n_streams=len(p.streams), streams_left=p.left,
+                backfilled=[f"garmin:{a['activityId']}" for a in carried],
                 **{f'{k}_since': window.get(f'{k}_since') for k in DATASETS})
-    raw = dict(schema=1, meta=meta, activities=acts, profile=profile, **daily)
+    raw = dict(schema=1, meta=meta, activities=acts, profile=profile, streams=p.streams, **daily)
     folder = tempfile.mkdtemp(prefix='trainingload-garmin-')
-    path = os.path.join(folder, f"garmin_api_{time.strftime('%Y-%m-%dT%H-%M-%S')}.json")
-    with open(path, 'w') as f:
-        json.dump(raw, f)
+    name = f"garmin_api_{time.strftime('%Y-%m-%dT%H-%M-%S')}"
+    if p.streams:   # per-second samples: stored compressed (mtime 0, so the same pull gives the same bytes)
+        path = os.path.join(folder, name + '.json.gz')
+        with open(path, 'wb') as f, gzip.GzipFile(fileobj=f, mode='wb', mtime=0) as gz:
+            gz.write(json.dumps(raw, separators=(',', ':')).encode())
+    else:
+        path = os.path.join(folder, name + '.json')
+        with open(path, 'w') as f:
+            json.dump(raw, f)
     missing = [u for u in p.unavailable if not u.startswith('profile.ftp')]   # FTP is often not set: not news
-    note = (f'Garmin does not offer {", ".join(missing)} to a personal API key; the rest was pulled'
-            if missing else '')
-    return path, note
+    notes = [f'Garmin does not offer {", ".join(missing)} to a personal API key; the rest was pulled'] if missing else []
+    if stopped:
+        notes.append(f'stopped early ({stopped}); the {len(p.streams)} activities fetched are kept'
+                     + (f'; try again in {_dur(wait_s)}' if wait_s else ''))
+    return dict(path=path, note='; '.join(notes), more=more, left=p.left, wait_s=wait_s, stopped=stopped)
 
 
 # ---------------------------------------------------------------- tl connect garmin --check

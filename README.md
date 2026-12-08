@@ -150,7 +150,7 @@ Garmin lets you create a personal API key for your own data. Once, in your own t
 (connect.garmin.com/app/settings/personalApiToken): choose *Create Key*, accept the terms and pick an expiry (30 days to
 a year). Garmin shows the key once; paste it at the prompt (it isn't shown as you type). It is checked with Garmin and
 kept in your keychain, never a file. From then on `tl refresh` and `tl pull garmin` fetch Garmin directly: no browser,
-console or clipboard. The activities are the same records as a browser pull's.
+console or clipboard. The activities are the same records as a browser pull's, plus each activity's per-second data from its FIT file (power, heart rate, cadence, speed, altitude, temperature; never GPS), backfilled over your first few pulls.
 
 `tl status` warns before the key expires; create a new one and run `tl connect garmin` again. `tl connect garmin
 --check` shows what Garmin offers the key (field names only), and `--disconnect` removes it (delete it on Garmin's page
@@ -165,7 +165,7 @@ and overlaps are handled.
 Once, in your own terminal, run `python3 scripts/tl.py connect strava`. It walks you through creating a free Strava API
 app (strava.com/settings/api, callback domain `127.0.0.1`), asks for its client ID and secret, and opens Strava to
 approve access. The credentials go into your keychain, never a file. From then on `tl refresh` (or `tl pull strava`)
-fetches new Strava activities with their power and heart-rate data. GPS maps and descriptions are left out.
+fetches new Strava activities with their per-second data (power, heart rate, cadence, speed, altitude and more). GPS maps, tracks and descriptions are left out.
 `tl connect strava --disconnect` removes the credentials.
 
 ### Your Strava history

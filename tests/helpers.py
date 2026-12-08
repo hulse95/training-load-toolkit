@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from trainingload.domain import schema
 from trainingload.platform.paths import Paths
-from trainingload.sources import fit
+from trainingload.platform import fit
 
 CONFIG = {
     'baseline_window': {'name': 'Base', 'start': '2026-01-05', 'end': '2026-02-01'},

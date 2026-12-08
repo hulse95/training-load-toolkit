@@ -11,6 +11,8 @@ Both write the same bundle layout, and activities keep the same uids (garmin:<ac
 
 Settings (config.json -> connectors.garmin, all optional)
   method      auto (default: the API when a key is connected, else the browser), api or browser
+  tranche     API only: per-second samples (FIT files) fetched in an everyday pull, new activities first, then older
+              ones (default 50); tl pull garmin --backfill takes backfill_tranche (400) at a time until all are done
   downloads   the folder your browser saves downloads to (default ~/Downloads)
   timeout_min minutes to wait for the download (default 15; a first full-history pull takes a few minutes)
 """
@@ -61,6 +63,11 @@ def method(settings):
     return m
 
 
+def tranches(settings=None):
+    """Whether pulls come in tranches (tl pull garmin --backfill): only through the API."""
+    return method(settings) == 'api'
+
+
 def kind(settings=None):
     return 'api' if method(settings) == 'api' else KIND
 
@@ -77,8 +84,11 @@ attention = garmin_api.attention
 def pull(ctx):
     if method(ctx.settings) == 'api':
         ctx.host.say('Garmin Connect: pulling through the Personal API.')
-        path, note = garmin_api.pull(ctx.window, ctx.state)
-        return [Pulled(path, adapter='garmin_api', remove_after_ingest=True, note=note)]
+        size = (int(ctx.settings.get('backfill_tranche', garmin_api.BACKFILL_TRANCHE)) if ctx.backfill
+                else int(ctx.settings.get('tranche', garmin_api.TRANCHE)))
+        r = garmin_api.pull(ctx.window, ctx.state, tranche=size, backfill=ctx.backfill)
+        return [Pulled(r['path'], adapter='garmin_api', remove_after_ingest=True, note=r['note'], more=r['more'],
+                       left=r['left'] or None, wait_s=r['wait_s'], stopped=r['stopped'])]
     return pull_browser(ctx)
 
 

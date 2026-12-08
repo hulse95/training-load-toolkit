@@ -71,7 +71,16 @@ def _ts(s):
     return s.replace('T', ' ')[:19] if s else None
 
 
-def activity(a):
+def streams(st):
+    """Samples the API connector took from the activity's FIT file ({time, watts, heartrate}) -> canonical
+    streams, or None. Equal lengths, and power, or they are ignored."""
+    if not isinstance(st, dict) or not st.get('watts'):
+        return None
+    out = {k: st[k] for k in ('time', 'watts', 'heartrate') if st.get(k)}
+    return out if len({len(v) for v in out.values()}) == 1 else None
+
+
+def activity(a, st=None):
     tk = a['activityType']['typeKey']
     mmp = {k.split('_', 1)[1]: v for k, v in a.items() if k.startswith('maxAvgPower_') and v}
     out = dict(
@@ -83,6 +92,7 @@ def activity(a):
         avg_power_w=a.get('avgPower'), np_w=a.get('normPower'), intensity_factor=a.get('intensityFactor'),
         vendor_tss=a.get('trainingStressScore'), mean_max_power=mmp or None, calories=a.get('calories'),
         race=True if (a.get('eventType') or {}).get('typeKey') == 'race' else None,   # tagged as a race in Garmin Connect
+        streams=streams(st),   # API pulls: power samples where Garmin gave no power curve (domain.metrics fills it)
     )
     return {k: v for k, v in out.items() if v is not None}
 
@@ -102,7 +112,7 @@ def to_canonical(raw, options=None):
     meta = dict(raw.get('meta') or {})
     meta.update(source=KEY, adapter=KEY, source_detail=meta.get('source'))
     out = dict(schema=schema.CANONICAL_SCHEMA, meta=meta,
-               activities=[activity(a) for a in raw['activities']],
+               activities=[activity(a, (raw.get('streams') or {}).get(str(a['activityId']))) for a in raw['activities']],
                thresholds=thresholds(raw.get('profile')))
     for k, cols in schema.DAILY.items():
         out[k] = [{c: r[c] for c in cols if c in r} for r in raw.get(k) or []]

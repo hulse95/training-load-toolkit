@@ -39,6 +39,7 @@ class Thresholds:
     sources: dict         # field -> where the as_of value came from: "config", a source key, or "estimate"
     series: dict          # field -> domain.thresholds.Series
     values: dict = field(default_factory=dict)   # every field's value on as_of (None when unknown)
+    checks: dict = field(default_factory=dict)   # field -> a cross-check of its estimate (run_ftp_w: heart rate)
 
 
 @dataclass
@@ -70,9 +71,9 @@ class Result:
 
 
 # ---------------------------------------------------------------- inputs
-def thresholds(snapshots, cfg, as_of, rides_20min=(), daily_rhr=()):
+def thresholds(snapshots, cfg, as_of, rides=(), daily_rhr=(), runs=()):
     """Dated threshold series (domain.thresholds), and the values in force on as_of."""
-    series = thr.build(snapshots, cfg['thresholds'], as_of, rides_20min, daily_rhr)
+    series = thr.build(snapshots, cfg['thresholds'], as_of, rides, daily_rhr, runs)
     now = {f: series[f].on(as_of) for f in thr.FIELDS}
     missing = [thr.CONFIG_FIXED[f] for f in thr.REQUIRED if not now[f][0]]
     if missing:
@@ -82,6 +83,30 @@ def thresholds(snapshots, cfg, as_of, rides_20min=(), daily_rhr=()):
     return Thresholds(now['ftp_w'][0], lthr[0], now['resting_hr'][0],
                       lthr[2].ref if lthr[2].basis == 'source' else 'config.json',
                       {f: origin(now[f]) for f in thr.FIELDS if now[f][0]}, series, {f: now[f][0] for f in thr.FIELDS})
+
+
+def compared(series, day, check=None):
+    """{estimate, estimate_rule, source_value, source} on day for one threshold: what the estimate says and what
+    the latest source snapshot says, whichever is in use. check: a heart-rate check (thresholds.hr_check), added
+    with `uncertain` when it and the estimate differ by more than thresholds.DISAGREE."""
+    e, s = series.latest('estimate', day), series.latest('source', day)
+    out = dict(estimate=e.value if e else None, estimate_rule=e.ref if e else None,
+               source_value=s.value if s else None, source=(s.source or s.ref) if s else None)
+    if check is not None:
+        out['hr_check'] = check
+        out['uncertain'] = bool(e and check.get('value') and abs(e.value - check['value']) > thr.DISAGREE * check['value'])
+    return out
+
+
+def curves(acts, group, g):
+    """[(date, power curve {seconds: watts})] for one sport group."""
+    return [(d(a['start_local']), a.get('mean_max_power')) for a in acts if group(a['sport']) == g and a.get('mean_max_power')]
+
+
+def steady_runs(acts, group):
+    """[(date, avg power, NP, avg HR, seconds)] for runs with power and heart rate (thresholds.hr_check)."""
+    return [(d(a['start_local']), a.get('avg_power_w'), a.get('np_w'), a.get('avg_hr'), a.get('moving_s') or a.get('duration_s'))
+            for a in acts if group(a['sport']) == 'run' and a.get('avg_power_w') and a.get('avg_hr')]
 
 
 def daily_rows(master, cfg, name):
@@ -103,9 +128,9 @@ def analyse(master, cfg, as_of):
     rhr = [(d(r['date']), float(r['resting_hr'])) for r in daily_rows(master, cfg, 'rhr')
            if r['resting_hr'] and d(r['date']) <= as_of]
     th = thresholds(master.thresholds, cfg, as_of,
-                    rides_20min=[(d(a['start_local']), (a.get('mean_max_power') or {}).get('1200'))
-                                 for a in acts if group(a['sport']) == 'bike'],
-                    daily_rhr=rhr)
+                    rides=curves(acts, group, 'bike'), daily_rhr=rhr, runs=curves(acts, group, 'run'))
+    run_lthr = th.series['run_lthr'].on(as_of)[0] or th.lthr
+    th.checks['run_ftp_w'] = thr.hr_check(steady_runs(acts, group), run_lthr, as_of)
 
     rows = activity_rows(acts, th, group, cfg.get('tss_from_np', True))
     pmc = pmc_series(rows, as_of)
@@ -370,6 +395,9 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
             **{f: th.values.get(f) for f in thr.FIELDS if f not in ('ftp_w', 'lthr', 'resting_hr')},
             # past sessions are scored with the thresholds in force on their day (ADR 0009)
             history={f: th.series[f].entries() for f in thr.FIELDS},
+            # for each field you switched estimates on for: the estimate and the source's own value, side by side
+            compared={f: compared(th.series[f], as_of, th.checks.get(f)) for f in thr.ESTIMATED
+                      if f in (cfg['thresholds'].get('estimate') or [])},
             scored_with={f: dict(sorted(collections.Counter(r['basis'][f] for r in rows if f in r['basis']).items()))
                          for f in thr.FIELDS},
             # runs scored from heart rate with the general (cycling) LTHR, for want of a run-specific threshold

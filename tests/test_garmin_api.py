@@ -1,10 +1,10 @@
 """The Garmin Personal API connector against a fake Garmin: the key in a fake keychain, tokens never stored, the same
 uids as the browser pull, fallback paths for daily data, retries, expiry warnings, and tl connect garmin."""
-import contextlib, io, json, os, unittest, urllib.parse
-from datetime import date, timedelta
+import contextlib, io, json, os, unittest, urllib.parse, zipfile
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
-from tests.helpers import TempRoot
+from tests.helpers import TempRoot, fit_file
 from trainingload import sources
 from trainingload.cli import tl
 from trainingload.connectors import garmin, garmin_api
@@ -14,6 +14,22 @@ from trainingload.store import connector_state, extracts, master
 
 TODAY = date.today()
 D1, D2 = str(TODAY - timedelta(days=3)), str(TODAY - timedelta(days=2))
+
+
+def zipped(data, name='1_ACTIVITY.fit'):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr(name, data)
+    return buf.getvalue()
+
+
+def run(i, day, minutes=30, curve=False):
+    """A run with power; Garmin gives a power curve only when curve=True."""
+    a = dict(act(i, day), activityType={'typeKey': 'running'}, duration=minutes * 60.0, normPower=300.0, avgPower=290.0)
+    a.pop('trainingStressScore')
+    if curve:
+        a['maxAvgPower_1200'] = 310
+    return a
 
 
 def act(i, day):
@@ -30,6 +46,7 @@ class FakeGarmin:
         self.acts, self.web_paths, self.token_status = acts, web_paths, token_status
         self.fail_first = dict(fail_first or {})   # path fragment -> statuses to return first
         self.calls, self.tokens = [], 0
+        self.fits = {}   # activity id -> bytes of its original file (zipped FIT); others 404
 
     def __call__(self, method, url, headers, timeout=60):
         u = urllib.parse.urlparse(url)
@@ -44,8 +61,14 @@ class FakeGarmin:
             if frag in u.path and statuses:
                 return statuses.pop(0), b'busy', {'Retry-After': '1'}
         p = u.path
+        if p.startswith('/download-service/files/activity/'):
+            blob = self.fits.get(p.rsplit('/', 1)[1])
+            return (200, blob, {}) if blob is not None else (404, b'', {})
         if p.endswith('/activities/search/activities'):
-            return 200, json.dumps(self.acts if q['start'] == '0' else []).encode(), {}
+            acts = getattr(self, 'window_only', None) if 'startDate' in q else None
+            acts = self.acts if acts is None else acts
+            page = acts[int(q['start']):int(q['start']) + int(q['limit'])]
+            return 200, json.dumps(page).encode(), {}
         if p.startswith('/hrv-service/hrv/daily/'):
             return 200, json.dumps({'hrvSummaries': [{'calendarDate': D1, 'lastNightAvg': 60, 'weeklyAvg': 58,
                                                       'baseline': {'balancedLow': 50, 'balancedUpper': 65},
@@ -105,6 +128,15 @@ def run_tl(t, args, said=None):
     with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}), contextlib.redirect_stdout(out):
         tl.main(args, host=host)
     return out.getvalue()
+
+
+def extract(t):
+    """The newest extract's entry and its raw bundle (plain or gzipped JSON)."""
+    import gzip
+    e = extracts.load_manifest(t.paths)['extracts'][-1]
+    p = extracts.path_of(t.paths, e)
+    with (gzip.open(p, 'rt') if p.endswith('.gz') else open(p)) as f:
+        return e, json.load(f)
 
 
 def extract_text(t):
@@ -217,6 +249,125 @@ class GarminApi(unittest.TestCase):
             self.assertIsNone(garmin_api.attention())
         with keychain({'api_key': 'k', 'key_expires': str(TODAY - timedelta(days=1))}):
             self.assertIn('expired', garmin_api.attention()[1])
+
+    def test_every_activity_gets_its_samples_once_and_garmins_values_are_kept(self):
+        start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)
+        fake = FakeGarmin([run(1, D1), run(2, D2, curve=True), dict(run(3, D2), manualActivity=True)])
+        fake.fits['1'] = zipped(fit_file(start, [300 + (i % 2) * 20 for i in range(1500)], [160] * 1500))
+        fake.fits['2'] = zipped(fit_file(start, [250] * 1300, [150] * 1300))
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            a = master.load(t.paths).activities
+            self.assertEqual(a['garmin:1']['mean_max_power']['1200'], 310)     # computed from the samples
+            self.assertEqual(a['garmin:1']['np_w'], 300.0)                     # Garmin's own values are kept
+            self.assertEqual(a['garmin:2']['mean_max_power'], {'1200': 310})   # Garmin's curve is kept
+            asked = sorted(c[1] for c in fake.calls if 'download-service' in c[1])
+            self.assertEqual(asked, ['/download-service/files/activity/1', '/download-service/files/activity/2'])
+            e, raw = extract(t)                                                # 3 was entered by hand: no file
+            self.assertTrue(e['path'].endswith('.json.gz'))
+            self.assertEqual(sorted(raw['streams']), ['1', '2'])
+            self.assertEqual(sorted(connector_state.load(t.paths, 'garmin')['samples_done']), ['1', '2'])
+            # the next pull doesn't download them again, and the curve stays
+            fake.calls.clear()
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            self.assertFalse([c for c in fake.calls if 'download-service' in c[1]])
+            self.assertEqual(master.load(t.paths).activities['garmin:1']['mean_max_power']['1200'], 310)
+
+    def history(self, n_old=3):
+        """A fake Garmin with run 9 in the pull window and older runs 1..n_old, each with a FIT file."""
+        start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)
+        old = [run(i, '2024-05-%02d' % i) for i in range(1, n_old + 1)]
+        fake = FakeGarmin([run(9, D1)] + old[::-1])   # Garmin's list: newest first
+        for i in list(range(1, n_old + 1)) + [9]:
+            fake.fits[str(i)] = zipped(fit_file(start, [250] * 1300, [150] * 1300))
+        return fake
+
+    def test_everyday_pulls_take_a_small_tranche_of_history(self):
+        fake = self.history()
+        said = []
+        with TempRoot() as t, keychain(), fake_garmin(fake), mock.patch.object(garmin_api, 'TRANCHE', 2):
+            run_tl(t, ['pull', 'garmin', '--no-open'], said)     # first pull (full): 2 of 4, newest first
+            state = connector_state.load(t.paths, 'garmin')
+            self.assertEqual(sorted(state['samples_done']), ['3', '9'])
+            self.assertFalse(state.get('samples_complete'))
+            run = connector_state.runs(t.paths, 'garmin')[-1]
+            self.assertEqual((run['more'], run['left']), (True, 2))
+            fake.window_only = [run_ for run_ in fake.acts if run_['activityId'] == 9]
+            run_tl(t, ['pull', 'garmin', '--no-open'])           # incremental: the older ones, a tranche
+            self.assertEqual(sorted(connector_state.load(t.paths, 'garmin')['samples_done']), ['1', '2', '3', '9'])
+            run_tl(t, ['pull', 'garmin', '--no-open'])           # nothing left: the paging stops
+            self.assertTrue(connector_state.load(t.paths, 'garmin')['samples_complete'])
+            self.assertFalse(connector_state.runs(t.paths, 'garmin')[-1]['more'])
+            self.assertEqual(master.load(t.paths).activities['garmin:1']['mean_max_power']['1200'], 250)
+
+    def test_backfill_repeats_tranches_until_history_is_complete(self):
+        fake = self.history(n_old=5)
+        said = []
+        with TempRoot() as t, keychain(), fake_garmin(fake), mock.patch.object(garmin_api, 'TRANCHE', 1), \
+                mock.patch.object(garmin_api, 'BACKFILL_TRANCHE', 2):
+            run_tl(t, ['pull', 'garmin', '--no-open'])            # first pull: 1 of 6
+            fake.window_only = [fake.acts[0]]
+            fake.calls.clear()
+            run_tl(t, ['pull', 'garmin', '--backfill', '--no-open'], said)
+            self.assertTrue(connector_state.load(t.paths, 'garmin')['samples_complete'])
+            self.assertEqual(len(connector_state.load(t.paths, 'garmin')['samples_done']), 6)
+            self.assertTrue(any('history complete after 3 tranche(s)' in x for x in said), said)
+            # a backfill tranche skips the daily data: the window's is unchanged
+            self.assertFalse([c for c in fake.calls if '/hrv-service/' in c[1]])
+            self.assertIn('2024-05-01', master.load(t.paths).activities['garmin:1']['start_local'])
+
+    def test_a_rate_limit_keeps_what_was_fetched_and_backfill_waits_it_out(self):
+        fake = self.history()
+        fake.fail_first = {'/download-service/files/activity/2': [429] * garmin_api.RETRIES}
+        said, waited = [], []
+        with TempRoot() as t, keychain(), fake_garmin(fake), mock.patch.object(garmin_api, 'TRANCHE', 1), \
+                mock.patch.object(tl.time, 'sleep', waited.append):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            fake.window_only = [fake.acts[0]]
+            run_tl(t, ['pull', 'garmin', '--backfill', '--no-open'], said)
+            state = connector_state.load(t.paths, 'garmin')
+            self.assertTrue(state['samples_complete'])
+            self.assertEqual(sorted(state['samples_done']), ['1', '2', '3', '9'])
+            self.assertEqual(waited, [1.0])                       # Garmin's Retry-After, then on
+            stopped = [r for r in connector_state.runs(t.paths, 'garmin') if r.get('stopped')]
+            self.assertEqual(stopped[0]['wait_s'], 1.0)
+            self.assertFalse(any('start before since' in x for x in said), said)   # carried on purpose
+
+    def test_a_key_refused_mid_tranche_keeps_what_was_fetched_and_says_so(self):
+        fake = self.history()
+        fake.fail_first = {'/download-service/files/activity/2': [401, 401]}
+        said = []
+        with TempRoot() as t, keychain(), fake_garmin(fake), mock.patch.object(garmin_api, 'TRANCHE', 1):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            fake.window_only = [fake.acts[0]]
+            run_tl(t, ['pull', 'garmin', '--backfill', '--no-open'], said)
+            state = connector_state.load(t.paths, 'garmin')
+            self.assertEqual(sorted(state['samples_done']), ['3', '9'])   # 3 came in before 2 failed
+            last = connector_state.runs(t.paths, 'garmin')[-1]
+            self.assertIn('stopped accepting the API key', last['stopped'])
+            self.assertTrue(any('Stopped after tranche 1' in x for x in said), said)
+            items = tl.health(t.paths, None, None)
+            self.assertTrue(any(h['level'] == 'warn' and 'stopped early' in h['message'] for h in items), items)
+
+    def test_fit_samples_reads_every_channel_but_position(self):
+        st = garmin_api.fit_samples(zipped(fit_file(datetime(2026, 1, 1, tzinfo=timezone.utc), [200, 210, 0], [140, 141, 142])))
+        self.assertEqual(st, {'time': [0, 1, 2], 'watts': [200, 210, 0], 'heartrate': [140, 141, 142]})
+        rec = {'timestamp': 10, 'power': 200, 'cadence': 85, 'fractional_cadence': 0.5, 'enhanced_speed': 3.4567,
+               'enhanced_altitude': 12.34, 'temperature': 21, 'distance': 10.25}
+        with mock.patch.object(garmin_api.fit, 'read', lambda data: {'record': [rec]}):
+            st = garmin_api.fit_samples(b'fit')
+        self.assertEqual(st, {'time': [0], 'watts': [200], 'cadence': [85.5], 'velocity_smooth': [3.457],
+                              'distance': [10.2], 'altitude': [12.3], 'temp': [21]})
+        self.assertNotIn(0, garmin_api.fit.WANTED[20])   # position_lat
+        self.assertNotIn(1, garmin_api.fit.WANTED[20])   # position_long
+
+    def test_a_timeout_is_retried_then_recorded_not_fatal(self):
+        fake = FakeGarmin([act(1, D1)], fail_first={'/hrv-service/': [garmin_api.NETWORK] * 8})
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            _, raw = extract(t)
+            self.assertTrue(any(f['error'].startswith('network') for f in raw['meta']['failed_windows']))
+            self.assertIn('garmin:1', master.load(t.paths).activities)
 
     def test_check_shows_field_names_not_values(self):
         with TempRoot() as t, keychain(), fake_garmin(FakeGarmin([act(1, D1)])):

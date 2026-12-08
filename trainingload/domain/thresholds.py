@@ -8,12 +8,16 @@ Each field's value on a day comes from, in order:
   1. config   thresholds.history entries ({"from": date, <field>: value, ...}; the older
               thresholds.ftp_history is read the same way): the latest one on or before the day
   2. config   the fixed value (thresholds.ftp_override_w, or the field's own name): every day not covered by 1
-  3. source   the latest source snapshot in force: a snapshot says "from this date, the value is V". Its date is
+  3. estimate derived from your data, for the fields named in thresholds.estimate (switched off by default):
+              FTP as 95% of the best 20-minute power in the previous 90 days (rides), run FTP the same from runs over
+              the previous 150 days (hard 20-minute run efforts are rarer), resting HR as the median of daily resting
+              HR over the previous 28 days. A field you switch on is estimated in preference to the sources' value;
+              where no estimate exists yet (before your first qualifying effort), the source's value applies
+  4. source   the latest source snapshot in force: a snapshot says "from this date, the value is V". Its date is
               the field's own date when the source gives one (ftp_date), else the day it was observed
-  4. estimate derived from your data, only if switched on (thresholds.estimate): FTP as 95% of the best 20-minute
-              power in the previous 90 days, resting HR as the median of daily resting HR over the previous 28 days
   5. backfill before the first dated value of any kind, the earliest one known (marked, so runs can say how much
               of the history rests on it)
+thresholds.estimate_window_days ({"run_ftp_w": 120}) changes an FTP estimate's look-back.
 Pure: no I/O.
 """
 import re
@@ -30,7 +34,20 @@ DATE_FIELD = {'ftp_w': 'ftp_date', 'run_ftp_w': 'run_ftp_date'}   # snapshot fie
 LABELS = {'ftp_w': 'FTP', 'lthr': 'LTHR', 'resting_hr': 'resting HR', 'run_ftp_w': 'run FTP', 'run_lthr': 'run LTHR',
           'run_threshold_pace': 'run threshold pace', 'swim_css': 'swim CSS'}
 BASES = ('config', 'source', 'estimate', 'backfill')
-FTP_FROM_20MIN, FTP_WINDOW_DAYS = 0.95, 90
+FTP_FROM_20MIN = 0.95
+WINDOW_DAYS = {'ftp_w': 90, 'run_ftp_w': 150}   # FTP estimates' look-back, per field (config: estimate_window_days)
+ESTIMATED = ('ftp_w', 'run_ftp_w', 'resting_hr')   # the fields thresholds.estimate can switch on
+# how a power threshold is estimated (config: thresholds.estimate_method): 'cp' = critical power from the best
+# efforts of 2 to 20 minutes (Poole et al. 2016), falling back to '20min' (95% of the best 20 minutes) when the
+# efforts don't fit; '20min' alone is the cycling convention (ADR 0019, 0022)
+METHODS = ('cp', '20min')
+DEFAULT_METHOD = {'ftp_w': '20min', 'run_ftp_w': 'cp'}
+CP_DURATIONS = (120, 300, 600, 1200)    # seconds: the bests the critical-power model is fitted to
+W_PRIME_J = (2000, 50000)               # a plausible W' (work above CP); outside it, the efforts weren't all-out
+# heart-rate check (run FTP): power at run LTHR from steady runs' average power against average heart rate
+HR_CHECK_DAYS, HR_CHECK_MIN_RUNS, HR_CHECK_MIN_SPREAD = 90, 4, 8   # look-back; runs needed; bpm of spread needed
+STEADY_MIN_S, STEADY_MAX_VI = 1200, 1.05   # a steady run: 20 min or more, NP within 5% of average power
+DISAGREE = 0.08                            # estimate and check further apart than this: flagged as uncertain
 RHR_WINDOW_DAYS, RHR_MIN_DAYS = 28, 7
 
 
@@ -120,12 +137,16 @@ class Series:
             return e.value, 'config', e
         if self.fixed:
             return self.fixed, 'config', Entry(date.min, self.fixed, 'config', 'config.json')
-        for entries in (source, estimate):
+        for entries in (estimate, source):   # estimates exist only for fields switched on: they come first
             e = _in_force(entries, day)
             if e:
                 return e.value, e.basis, e
         first = min((es[0] for _, es in self.layers if es), key=lambda e: e.start, default=None)
         return (first.value, 'backfill', first) if first else (None, None, None)
+
+    def latest(self, basis, day):
+        """The entry of one basis (source, estimate, config) in force on day, whatever wins; None if there is none."""
+        return _in_force(dict(self.layers)[basis], day)
 
     def entries(self):
         """Every entry, for reporting: [[from, value, basis, ref]] by date."""
@@ -153,18 +174,98 @@ def _in_force(entries, day):
 
 
 # ---------------------------------------------------------------- estimates from data
-def estimate_ftp(rides, as_of):
-    """rides: [(date, best 20-minute power)]. Weekly entries (Mondays): 95% of the best in the previous 90 days."""
-    rides = sorted((d, w) for d, w in rides if w)
-    if not rides:
+def _curve(v):
+    """An effort's power curve {seconds: watts}: a bare number is a best 20 minutes."""
+    if isinstance(v, dict):
+        out = {}
+        for k, w in v.items():
+            try:
+                k, w = int(k), float(w)
+            except (TypeError, ValueError):
+                continue
+            if w > 0:
+                out[k] = w
+        return out
+    try:
+        return {1200: float(v)} if v and float(v) > 0 else {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def fit_cp(curve):
+    """(CP watts, W' joules) from bests {seconds: watts} at CP_DURATIONS, by the linear work-time model
+    (work = W' + CP x t, least squares); None unless at least 3 durations from 5 min or less to 20 min fit with a
+    plausible W' and a CP below the 20-minute power."""
+    pts = [(t, curve[t] * t) for t in CP_DURATIONS if curve.get(t)]
+    if len(pts) < 3 or min(t for t, _ in pts) > 300 or max(t for t, _ in pts) < 1200:
+        return None
+    n = len(pts)
+    mt, mw = sum(t for t, _ in pts) / n, sum(w for _, w in pts) / n
+    cp = sum((t - mt) * (w - mw) for t, w in pts) / sum((t - mt) ** 2 for t, _ in pts)
+    wp = mw - cp * mt
+    if not (W_PRIME_J[0] <= wp <= W_PRIME_J[1]) or not 0 < cp < curve[1200]:
+        return None
+    return cp, wp
+
+
+def estimate_ftp(efforts, as_of, window=WINDOW_DAYS['ftp_w'], method='20min'):
+    """efforts: [(date, power curve {seconds: watts}, or a best 20-minute power)] from one sport. Weekly entries
+    (Mondays) from the previous `window` days' bests: critical power (method 'cp') when the bests fit, else 95% of
+    the best 20 minutes. A week with no effort in its window has no entry, so the last estimate stays in force."""
+    efforts = sorted(((d, c) for d, c in ((d, _curve(v)) for d, v in efforts) if c), key=lambda e: e[0])
+    if not efforts:
         return []
-    out, day = [], rides[0][0] - timedelta(days=rides[0][0].weekday())
+    out, day = [], efforts[0][0] - timedelta(days=efforts[0][0].weekday())
     while day <= as_of:
-        best = max((w for d, w in rides if day - timedelta(days=FTP_WINDOW_DAYS) <= d < day), default=None)
-        if best:
-            out.append(Entry(day, round(best * FTP_FROM_20MIN), 'estimate', f'95% of best 20 min, {FTP_WINDOW_DAYS} days'))
+        best = {}
+        for d, c in efforts:
+            if day - timedelta(days=window) <= d < day:
+                for t, w in c.items():
+                    best[t] = max(best.get(t, 0), w)
+        fit = fit_cp(best) if method == 'cp' else None
+        if fit:
+            out.append(Entry(day, round(fit[0]), 'estimate', f'critical power from 2-20 min bests, {window} days'))
+        elif best.get(1200):
+            rule = f'95% of best 20 min, {window} days' + (' (too few all-out efforts for critical power)'
+                                                           if method == 'cp' else '')
+            out.append(Entry(day, round(best[1200] * FTP_FROM_20MIN), 'estimate', rule))
         day += timedelta(days=7)
     return out
+
+
+def hr_check(runs, lthr, as_of, window=HR_CHECK_DAYS):
+    """Power at LTHR from steady runs: a line through their (average heart rate, average power), read at lthr.
+    runs: [(date, avg power, NP, avg HR, seconds)]. Needs no all-out effort, so it follows fitness as it changes.
+    Returns dict(value, runs, r2, spread_bpm, lthr), value None (with why) when there aren't enough steady runs."""
+    pts = []
+    for d, p, np_, hr, secs in runs:
+        try:
+            p, hr, secs = float(p), float(hr), float(secs)
+            np_ = float(np_) if np_ else p
+        except (TypeError, ValueError):
+            continue
+        if as_of - timedelta(days=window) < d <= as_of and secs >= STEADY_MIN_S and p > 0 and hr >= 90 \
+                and np_ / p <= STEADY_MAX_VI:
+            pts.append((hr, p))
+    out = dict(value=None, runs=len(pts), r2=None, spread_bpm=None, lthr=lthr, window_days=window)
+    if not lthr:
+        return dict(out, why='no run LTHR')
+    if len(pts) < HR_CHECK_MIN_RUNS:
+        return dict(out, why=f"{len(pts)} steady run{'' if len(pts) == 1 else 's'} in {window} days; "
+                             f'{HR_CHECK_MIN_RUNS} needed')
+    spread = max(h for h, _ in pts) - min(h for h, _ in pts)
+    out['spread_bpm'] = round(spread)
+    if spread < HR_CHECK_MIN_SPREAD:
+        return dict(out, why=f'steady runs span only {round(spread)} bpm; {HR_CHECK_MIN_SPREAD} needed')
+    n = len(pts)
+    mh, mp = sum(h for h, _ in pts) / n, sum(p for _, p in pts) / n
+    sxx = sum((h - mh) ** 2 for h, _ in pts)
+    slope = sum((h - mh) * (p - mp) for h, p in pts) / sxx
+    if slope <= 0:
+        return dict(out, why='power did not rise with heart rate across these runs')
+    ss_tot = sum((p - mp) ** 2 for _, p in pts)
+    ss_res = sum((p - (mp + slope * (h - mh))) ** 2 for h, p in pts)
+    return dict(out, value=round(mp + slope * (lthr - mh)), r2=round(1 - ss_res / ss_tot, 2) if ss_tot else None)
 
 
 def estimate_resting_hr(daily, as_of):
@@ -181,10 +282,25 @@ def estimate_resting_hr(daily, as_of):
     return out
 
 
+def check_text(c):
+    """One line on a compared threshold's heart-rate check (compute.compared), or '' when it has none."""
+    ck = c.get('hr_check')
+    if not ck:
+        return ''
+    if ck.get('value') is None:
+        return f"heart-rate check: not yet ({ck.get('why')})"
+    fit = f", r² {ck['r2']}" if ck.get('r2') is not None else ''
+    out = f"heart-rate check: {ck['value']} W at LTHR {round(ck['lthr'])} ({ck['runs']} steady runs{fit})"
+    if c.get('uncertain'):
+        out += f"; more than {round(DISAGREE * 100)}% apart, so treat the estimate as uncertain"
+    return out
+
+
 # ---------------------------------------------------------------- building the series
-def build(snapshots, th_cfg, as_of, rides_20min=(), daily_rhr=()):
+def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=()):
     """{field: Series} from master threshold snapshots (observed on/before as_of), config.json -> thresholds, and
-    the data the estimates need (used only for fields named in thresholds.estimate)."""
+    the data the estimates need (used only for fields named in thresholds.estimate). rides, runs: [(date, power
+    curve or best 20-minute power)]."""
     th_cfg = th_cfg or {}
     hist = {f: [] for f in FIELDS}
     for e in th_cfg.get('ftp_history') or []:
@@ -206,6 +322,9 @@ def build(snapshots, th_cfg, as_of, rides_20min=(), daily_rhr=()):
                 src[f].append(Entry(min(start, seen), value(f, p[f]), 'source', p.get('extract_id') or '',
                                     p.get('source') or ''))
     want = set(th_cfg.get('estimate') or [])
-    est = {'ftp_w': estimate_ftp(rides_20min, as_of) if 'ftp_w' in want else [],
+    win = dict(WINDOW_DAYS, **(th_cfg.get('estimate_window_days') or {}))
+    how = dict(DEFAULT_METHOD, **(th_cfg.get('estimate_method') or {}))
+    est = {'ftp_w': estimate_ftp(rides, as_of, win['ftp_w'], how['ftp_w']) if 'ftp_w' in want else [],
+           'run_ftp_w': estimate_ftp(runs, as_of, win['run_ftp_w'], how['run_ftp_w']) if 'run_ftp_w' in want else [],
            'resting_hr': estimate_resting_hr(daily_rhr, as_of) if 'resting_hr' in want else []}
     return {f: Series(f, hist[f], value(f, th_cfg.get(CONFIG_FIXED[f])), src[f], est.get(f, [])) for f in FIELDS}
