@@ -12,6 +12,9 @@ Adding a connector: one module in this package, registered in CONNECTORS below. 
   pull(ctx: base.Context) -> [base.Pulled]   fetch, write files, return them; raise ToolkitError on a problem
   ready() -> (bool, what to do)              optional: whether it's set up (an api connector's credentials);
                                              tl refresh skips one that isn't, unless it was asked for by name
+  tranches(settings) -> bool                 optional: long downloads come a tranche per pull (Pulled.more,
+                                             left, wait_s, stopped); tl pull <key> --backfill repeats them,
+                                             with ctx.backfill set, waiting out rate limits in between
 The CLI supplies ctx: the pull window (since dates), the connector's settings from config.json, a Host for any
 interaction (messages, clipboard, opening a page, waiting for a download), and ctx.state, the connector's own memory
 between pulls (saved only after a successful ingest). See SCHEMA.md -> Adding a connector.

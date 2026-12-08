@@ -9,6 +9,7 @@ Data
   tl pull <connector>        pull from one connector and ingest it (tl sources lists them)
   tl pull garmin --print-script   print the filled-in Garmin pull script instead (for an agent or manual paste)
   tl pull garmin --full      request all history again (quarterly: picks up old edits and deletions)
+  tl pull <api> --backfill   fetch history's per-second data in tranches until done (Ctrl-C stops; progress is kept)
   tl ingest <file>           ingest one file you already have (Strava export, FIT/TCX/GPX, JSON bundle)
   tl sources                 list connectors and the file formats ingest reads
   tl connect garmin          once: keep your Garmin personal API key in the keychain, so pulls need no browser
@@ -32,7 +33,7 @@ tab, no clipboard (for agents and scripts). tl status --json and tl refresh --js
 with progress messages on stderr.
 Settings: config.json -> connectors (which connectors `refresh` uses, and each one's settings; see RUNBOOK.md).
 """
-import argparse, json, os, sys
+import argparse, json, os, sys, time
 from datetime import date, datetime
 
 from trainingload import connectors, sources
@@ -51,14 +52,17 @@ STALE_DAYS = 3   # status suggests a refresh after this many days without new da
 
 
 # ---------------------------------------------------------------- building blocks
-def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False):
+def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False, backfill=False):
     """Run one connector and ingest what it returns. Returns the ingest results. A folder connector reports a bad
     file and carries on with the rest; any other connector's failure is raised. Every run is logged with the
     connector's state (store.connector_state); the state itself is saved only if everything was ingested."""
     con = connectors.get(key)
     ctx = connectors.Context(paths=p, window=service.window(p, key, full=full), host=host,
-                             settings=(cfg.get('connectors') or {}).get(key) or {}, state=connector_state.load(p, key))
+                             settings=(cfg.get('connectors') or {}).get(key) or {}, state=connector_state.load(p, key),
+                             backfill=backfill)
     run = dict(at=datetime.now().isoformat(timespec='seconds'), ok=False, full=bool(full), files=[], skipped=[], notes=[])
+    if backfill:
+        run['backfill'] = True
     try:
         results = _ingest_pulled(p, con, ctx, host, ingest_options, run)
     except BaseException as e:
@@ -75,6 +79,10 @@ def _ingest_pulled(p, con, ctx, host, ingest_options, run):
     pulled = con.pull(ctx)
     if not pulled:
         ui.info(f'Nothing new from {con.NAME}.')
+    # tranches: what's still to fetch, and whether the service asked to wait (tl pull --backfill, tl status)
+    run.update(more=any(f.more for f in pulled), left=sum(f.left or 0 for f in pulled) or None,
+               wait_s=max((f.wait_s for f in pulled if f.wait_s), default=None),
+               stopped='; '.join(f.stopped for f in pulled if f.stopped))
     results = []
     for f in pulled:
         name = os.path.basename(f.path.rstrip(os.sep))
@@ -199,8 +207,10 @@ def cmd_refresh(p, a, host):
         try:
             results = pull_and_ingest(p, cfg, k, host)
             ingested += len(results)
+            last = (connector_state.runs(p, k) or [{}])[-1]
             report[k] = dict(ok=True, ingested=[{x: r[x] for x in ('file', 'source', 'extract_id', 'merge', 'warnings')}
-                                                for r in results])
+                                                for r in results],
+                             **({'more': True, 'left': last.get('left')} if last.get('more') else {}))
         except ToolkitError as e:
             failed.append(k)
             report[k] = dict(ok=False, error=str(e), details=list(e.details))
@@ -227,8 +237,55 @@ def cmd_refresh(p, a, host):
         raise ToolkitError(f'Refresh finished, but {", ".join(failed)} failed (see above). Fix it and run tl refresh again.')
 
 
+TRANCHE_MAX = 500        # tl pull --backfill: tranches in one run, at most
+TRANCHE_MAX_WAIT_S = 3600   # a rate-limit wait longer than this ends the run instead
+
+
+def backfill(p, a, host):
+    """tl pull <key> --backfill: pull tranche after tranche, each ingested on its own, until the connector has
+    nothing more to fetch. Waits when the service asks (rate limit), stops on Ctrl-C (between or during a tranche:
+    every finished tranche is kept), on a failure, or when a tranche stops early for another reason."""
+    con = connectors.get(a.connector)
+    cfg = config.load_optional(p)
+    settings = (cfg.get('connectors') or {}).get(con.KEY) or {}
+    if not (hasattr(con, 'tranches') and con.tranches(settings)):
+        raise ToolkitError(f'{con.NAME} has no backfill: only API connectors fetch history in tranches '
+                           f'({"connect a key with tl connect " + con.KEY if con.KEY == "garmin" else "see tl sources"}).')
+    ui = term.reporter_for(host)
+    n = got = 0
+    try:
+        while n < TRANCHE_MAX:
+            n += 1
+            ui.section(f'{con.NAME}: tranche {n}')
+            got += len(pull_and_ingest(p, cfg, con.KEY, host, service.parse_options(a.option), backfill=True))
+            last = connector_state.runs(p, con.KEY)[-1]
+            if not last.get('more'):
+                ui.ok(f'{con.NAME}: history complete after {n} tranche(s).')
+                break
+            left = f" ({last['left']} left)" if last.get('left') else ''
+            wait = last.get('wait_s')
+            if wait and wait <= TRANCHE_MAX_WAIT_S:
+                with ui.waiting(f'{con.NAME} rate limit: waiting {round(wait / 60) or 1} min before the next tranche{left} '
+                                '(Ctrl-C stops; finished tranches are kept)', timeout=wait):
+                    time.sleep(wait)
+            elif last.get('stopped'):
+                ui.warn(f"Stopped after tranche {n}: {last['stopped']}. Run tl pull {con.KEY} --backfill again later{left}.")
+                break
+            elif wait:
+                ui.warn(f'{con.NAME} asks to wait {round(wait / 3600, 1)} h: run tl pull {con.KEY} --backfill again then{left}.')
+                break
+    except KeyboardInterrupt:
+        ui.warn(f'Stopped. Every finished tranche is kept; tl pull {con.KEY} --backfill continues from there.')
+    if got and a.analyse:
+        finish_with_dashboard(p, analyse(p, date.today(), host), host, not a.no_open)
+    elif got:
+        ui.info('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
+
+
 def cmd_pull(p, a, host):
     con = connectors.get(a.connector)
+    if a.backfill:
+        return backfill(p, a, host)
     if a.print_script:
         if not hasattr(con, 'script'):
             raise ToolkitError(f'{con.NAME} has no script to print (only browser connectors do).')
@@ -520,8 +577,18 @@ def health(p, src, latest, cfg=None):
         elif last.get('skipped'):
             add('warn', key, f"last pull skipped {len(last['skipped'])} file(s) it couldn't ingest: "
                 + ', '.join(last['skipped'][:3]), 'fix or remove them, then tl refresh (the reason was shown at the time)')
-        elif last.get('notes'):
+        elif last.get('stopped'):
+            add('warn', key, f"last pull ({when}) stopped early: {last['stopped']}", f'tl pull {key} --backfill')
+        elif last.get('notes') and not last.get('more'):
             add('warn', key, f"last pull ({when}): {'; '.join(last['notes'])}", f'tl pull {key}')
+        if last.get('ok') and last.get('more'):
+            left = f" ({last['left']} still to fetch)" if last.get('left') else ''
+            add('info', key, f'history is being fetched in tranches{left}: each pull takes one',
+                f'tl pull {key} --backfill (all of it now, in tranches)')
+    old_names = [e['id'] for e in extracts.load_manifest(p)['extracts'] if not extracts.CURRENT_ID.fullmatch(e['id'])]
+    if old_names:
+        add('info', 'data', f'{len(old_names)} extract(s) still have an older folder name (e.g. {old_names[0]})',
+            'tl data relabel (renames them to YYYY-MM-DD-HH-MM_<source>_<method>; the old names keep working)')
     _, ev_problems = events.read(p)
     if ev_problems:
         add('warn', 'events', f'events.csv has {len(ev_problems)} problem(s), e.g. {ev_problems[0]}; the analysis '
@@ -691,6 +758,8 @@ def parser():
     pl.add_argument('connector', help='e.g. garmin, inbox (tl sources lists them)')
     pl.add_argument('--print-script', action='store_true', help='print the filled-in browser script and stop')
     pl.add_argument('--full', action='store_true', help='request all history again, not just what is new (quarterly)')
+    pl.add_argument('--backfill', action='store_true',
+                    help="api connectors: fetch history's per-second data in tranches until done (Ctrl-C stops)")
     pl.add_argument('--option', action='append', metavar='KEY=VALUE', help='adapter setting for the pulled files')
     pl.add_argument('--analyse', action='store_true', help='analyse afterwards')
     pl.set_defaults(f=cmd_pull)

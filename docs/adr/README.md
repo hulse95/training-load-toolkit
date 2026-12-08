@@ -24,3 +24,7 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0016](0016-store-only-the-activities-of-an-export.md) | A Strava export is stored cut down to its activities | Accepted |
 | [0017](0017-strava-api-connector.md) | Strava API connector: OAuth on this machine, tokens in the keychain | Accepted |
 | [0018](0018-garmin-personal-api.md) | Garmin through the Personal API, with the browser pull as fallback | Accepted |
+| [0019](0019-estimates-ahead-of-sources.md) | Threshold estimates you switch on come before the sources' values; a run FTP estimate | Accepted |
+| [0020](0020-richest-samples-never-gps.md) | Connectors fetch the richest per-second data a service offers, never GPS | Accepted |
+| [0021](0021-api-downloads-in-tranches.md) | API connectors download history in tranches | Accepted |
+| [0022](0022-run-ftp-critical-power-and-hr-check.md) | Run FTP is estimated as critical power, cross-checked against heart rate | Accepted |

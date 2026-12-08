@@ -5,8 +5,10 @@ Set up once with `tl connect strava` (in your own terminal: it asks for your Str
 then opens Strava to approve access). After that `tl refresh` and `tl pull strava` fetch, without a browser:
   - the activities that started in the pull window (ingestion.service.window: from 14 days before the latest
     Strava activity held, or everything with --full), as Strava's summary JSON;
-  - each one's time, power and heart-rate streams (power curve, NP, HR TSS), newest first, up to max_streams per
-    pull and within Strava's rate limits; an activity whose streams were fetched before is not asked for again;
+  - each one's per-second streams, every kind Strava has except GPS (latlng): time, power, heart rate, cadence,
+    speed, distance, altitude, temperature, grade and moving. Power and heart rate give the power curve, NP and HR
+    TSS; the rest is kept in the extract for later analysis. Newest first, up to max_streams per pull and within
+    Strava's rate limits; an activity whose streams were fetched before is not asked for again;
   - your FTP and weight from the athlete profile.
 The result is one Strava API JSON file (trainingload.sources.strava_api reads it); its activity uids are the same
 as a Strava export's, so the two update the same records.
@@ -15,8 +17,13 @@ Credentials (client ID, client secret, refresh token) live only in the OS keycha
 rotates the refresh token; the new one replaces the old there. GPS (maps, start and end points) and the athlete's
 identity are removed from the response before it is written.
 
+Streams come in tranches: an everyday pull fetches up to `tranche` (new activities first, then older ones, paging
+back from where the last tranche stopped); `tl pull strava --backfill` repeats tranches, waiting for Strava's
+15-minute allowance to reset in between, until every activity has its streams or the daily allowance is used.
+
 Settings (config.json -> connectors.strava, optional)
-  max_streams   streams to fetch per pull (default 80; Strava allows 100 reads per 15 minutes, 1000 a day)
+  tranche           streams per everyday pull (default 80; the older max_streams is read the same way)
+  backfill_tranche  streams per tranche of --backfill (default 90; Strava allows 100 reads per 15 minutes, 1000 a day)
 """
 import json, os, secrets as rnd, tempfile, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
@@ -34,11 +41,12 @@ AUTHORIZE = 'https://www.strava.com/oauth/authorize'
 TOKEN = 'https://www.strava.com/oauth/token'
 APP_SETTINGS = 'https://www.strava.com/settings/api'
 SCOPE = 'read,activity:read_all,profile:read_all'
-STREAM_KEYS = 'time,watts,heartrate'
+STREAM_KEYS = 'time,watts,heartrate,cadence,velocity_smooth,distance,altitude,temp,grade_smooth,moving'   # never latlng
 DROP = ('map', 'athlete', 'start_latlng', 'end_latlng', 'location_city', 'location_state', 'location_country',
         'photos', 'segment_efforts', 'splits_metric', 'splits_standard', 'laps', 'best_efforts', 'gear', 'description',
         'private_note', 'embed_token', 'similar_activities')   # identity, GPS and free text: never stored
-KEEP_STREAM_IDS = 2000   # how many fetched-stream activity ids ctx.state remembers
+KEEP_STREAM_IDS = 20000
+TRANCHE, BACKFILL_TRANCHE = 80, 90   # streams per everyday pull, per --backfill tranche   # how many fetched-stream activity ids ctx.state remembers
 ACCOUNTS = ('client_id', 'client_secret', 'refresh_token')
 
 
@@ -121,16 +129,24 @@ def access_token():
 
 # ---------------------------------------------------------------- pulling
 def _near_limit(headers):
-    """True when Strava's 15-minute or daily read allowance is (almost) used up."""
+    """'' when there's allowance left; '15min' or 'daily' when Strava's 15-minute or daily read allowance is
+    (almost) used up."""
     h = {k.lower(): v for k, v in (headers or {}).items()}
     for kind in ('x-readratelimit', 'x-ratelimit'):
         lim, use = h.get(f'{kind}-limit'), h.get(f'{kind}-usage')
         if lim and use:
             try:
-                return any(int(u) >= int(l) - 2 for u, l in zip(use.split(','), lim.split(',')))
+                hit = [int(u) >= int(l) - 2 for u, l in zip(use.split(','), lim.split(','))]
             except ValueError:
-                return False
-    return False
+                return ''
+            return 'daily' if len(hit) > 1 and hit[1] else '15min' if any(hit) else ''
+    return ''
+
+
+def until_next_window(now=None):
+    """Seconds until Strava's 15-minute allowance resets (at :00, :15, :30, :45), plus a margin."""
+    now = now or datetime.now(timezone.utc)
+    return (15 - now.minute % 15) * 60 - now.second + 30
 
 
 def _get(token, path, params=None):
@@ -151,62 +167,128 @@ def _strip(a):
     return {k: v for k, v in a.items() if k not in DROP}
 
 
-def pull(ctx):
-    token = access_token()
-    since = ctx.window.get('since')
-    full = not since
-    after = int(datetime.strptime(since, '%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp()) if since else None
+def tranches(settings=None):
+    """Streams come in tranches (tl pull strava --backfill)."""
+    return True
+
+
+def _list(token, params):
+    """Pages of /athlete/activities (200 each) with these filters, stripped. Raises DataError on a rate limit."""
     acts, page = [], 1
     while True:
-        params = dict(per_page=200, page=page, **({'after': after} if after else {}))
         try:
-            batch, _ = _get(token, '/athlete/activities', params)
+            batch, _ = _get(token, '/athlete/activities', dict(per_page=200, page=page, **params))
         except RateLimited:
             raise DataError('Strava rate limit reached while listing activities; try again in 15 minutes.')
         if not batch:
-            break
+            return acts
         acts += [_strip(a) for a in batch]
         page += 1
         if page > 200:
             raise DataError('Strava kept returning pages of activities; stopped (runaway paging).')
+
+
+def _epoch(a):
+    return int(datetime.strptime(a['start_date'][:19], '%Y-%m-%dT%H:%M:%S').replace(tzinfo=timezone.utc).timestamp())
+
+
+def _older(token, state, have, want):
+    """Up to `want` activities older than the backfill cursor (state.backfill_before), newest first, still without
+    streams; [] and state.streams_complete once there are none."""
+    done, out = set(state.get('streams_done') or []), []
+    before = state.get('backfill_before')
+    page = 1
+    while len(out) < want:
+        params = dict(per_page=200, page=page, **({'before': before} if before else {}))
+        try:
+            batch, _ = _get(token, '/athlete/activities', params)
+        except RateLimited:
+            return out
+        if not batch:
+            if not out:
+                state['streams_complete'] = True
+            return out
+        out += [_strip(a) for a in batch if str(a['id']) not in done and str(a['id']) not in have and not a.get('manual')]
+        page += 1
+    return out[:want]
+
+
+def pull(ctx):
+    token = access_token()
+    since = ctx.window.get('since')
+    full = not since
+    acts = _list(token, {'after': int(datetime.strptime(since, '%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp())}
+                 if since else {})
     try:
         ath, _ = _get(token, '/athlete')
     except (RateLimited, urllib.error.HTTPError):
         ath = {}
-    done = list(ctx.state.get('streams_fetched') or [])
-    have, cap = set(done), int(ctx.settings.get('max_streams', 80))
-    streams, skipped, limited = {}, 0, False
-    for a in sorted(acts, key=lambda a: a.get('start_date') or '', reverse=True):
+    st_ = ctx.state
+    st_.pop('streams_fetched', None)   # power and HR only (before every stream kind): fetched again
+    done = st_.setdefault('streams_done', [])
+    have = set(done)
+    cap = int(ctx.settings.get('backfill_tranche', BACKFILL_TRANCHE) if ctx.backfill
+              else ctx.settings.get('tranche', ctx.settings.get('max_streams', TRANCHE)))
+    todo = sorted((a for a in acts if str(a['id']) not in have and not a.get('manual')),
+                  key=lambda a: a.get('start_date') or '', reverse=True)
+    older = []
+    if not full and len(todo) < cap and not st_.get('streams_complete'):
+        older = _older(token, st_, {str(a['id']) for a in acts}, cap - len(todo))
+    streams, limit, stopped = {}, '', ''
+    for a in (todo + older)[:cap]:
         aid = str(a['id'])
-        if aid in have or a.get('manual'):
-            continue   # fetched on an earlier pull (streams don't change), or entered by hand (no streams)
-        if limited or len(streams) >= cap:
-            skipped += 1
-            continue
         try:
             st, headers = _get(token, f'/activities/{aid}/streams', dict(keys=STREAM_KEYS, key_by_type='true'))
         except RateLimited:
-            limited, skipped = True, skipped + 1
-            continue
+            limit = limit or '15min'
+            break
         except urllib.error.HTTPError as e:
-            if e.code == 404:   # no streams recorded
-                continue
-            raise DataError(f'Strava streams for activity {aid} failed ({e.code}).')
-        streams[aid] = st
+            if e.code != 404:   # 404: no streams recorded
+                stopped = f'Strava streams for activity {aid} failed ({e.code})'
+                break
+            st, headers = None, {}
+        except DataError as e:
+            stopped = str(e)
+            break
+        if isinstance(st, dict):   # never keep GPS, even if Strava sends it
+            st.pop('latlng', None)
+        elif isinstance(st, list):
+            st = [x for x in st if not (isinstance(x, dict) and x.get('type') == 'latlng')]
+        if st:
+            streams[aid] = st
         done.append(aid)
-        limited = _near_limit(headers)
-    ctx.state['streams_fetched'] = done[-KEEP_STREAM_IDS:]
+        if a in older:
+            st_['backfill_before'] = _epoch(a)   # the cursor moves only past what was fetched
+        limit = _near_limit(headers)
+        if limit:
+            break
+    del done[:-KEEP_STREAM_IDS]
+    carried = [a for a in older if str(a['id']) in streams]
+    acts += carried   # their summaries ride along (backfilled: not a since-window mistake)
+    left = sum(1 for a in todo + older if str(a['id']) not in set(done))
+    if full and not left:   # a full pull lists every activity: none left means history is complete
+        st_['streams_complete'] = True
+    more = bool(left) or not st_.get('streams_complete')
     if not acts:
         return []
     raw = dict(format='strava_api', pulled_at=datetime.now().isoformat(timespec='seconds'),
                mode='full' if full else 'incremental', since=since, activities=acts, streams=streams,
+               backfilled=[f"strava:{a['id']}" for a in carried],
                athlete={k: ath.get(k) for k in ('ftp', 'weight') if ath.get(k)})
     folder = tempfile.mkdtemp(prefix='trainingload-strava-')
     path = os.path.join(folder, f"strava_api_{time.strftime('%Y-%m-%dT%H-%M-%S')}.json")
     with open(path, 'w') as f:
         json.dump(raw, f)
-    note = ''
-    if skipped:
-        note = (f'{skipped} activities came without streams ({"Strava rate limit" if limited else f"max_streams {cap}"}): '
-                'they keep summaries, and any power data from a Strava export')
-    return [Pulled(path, adapter='strava', remove_after_ingest=True, note=note)]
+    wait_s = until_next_window() if limit == '15min' else None
+    if limit == 'daily':
+        stopped = "Strava's daily allowance is used up; the next pull tomorrow continues"
+    notes = []
+    if left and limit:
+        notes.append(f'{left} activities came without streams (Strava rate limit): they keep summaries, and any '
+                     'power data from a Strava export; the next pull continues')
+    elif left:
+        notes.append(f'{left} activities still need streams (tranche {cap}); the next pull continues')
+    if stopped:
+        notes.append(f'stopped early ({stopped})')
+    return [Pulled(path, adapter='strava', remove_after_ingest=True, note='; '.join(notes), more=more,
+                   left=left or None, wait_s=wait_s, stopped=stopped)]

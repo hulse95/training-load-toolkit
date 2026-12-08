@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 from trainingload.domain import schema
 from trainingload.platform.numbers import to_float as _num
-from trainingload.sources import fit
+from trainingload.platform import fit
 
 KEY = 'file'
 METHOD = 'file'   # how the data was got; part of the extract folder's name

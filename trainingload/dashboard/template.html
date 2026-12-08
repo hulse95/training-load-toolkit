@@ -737,12 +737,14 @@ function renderStatic() {
   // a threshold tile for each of your main sports (cycling and running), most-trained first
   function sportTiles() {
     const th = DATA.thresholds, out = [];
-    const bike = () => (T.ftp_working ?? T.ftp_source_w) == null ? tile('LTHR', th.lthr, 'bpm', 'No FTP: rides are scored from heart rate') : tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${T.ftp_source} ${T.ftp_source_w} W${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null);
+    const bike = () => (T.ftp_working ?? T.ftp_source_w) == null ? tile('LTHR', th.lthr, 'bpm', 'No FTP: rides are scored from heart rate') : tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${(T.estimates || {}).ftp_w ? `${T.ftp_working ? T.ftp_source_w + ' W ' : ''}${T.estimates.ftp_w}` : `${T.ftp_source} ${T.ftp_source_w} W`}${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null);
     const run = () => {
       const w = (P && P.working) || {};   // the plan's working values, when it sets them, come first
       if (w.run_threshold_pace) return tile('Threshold pace', U.runPaceV(w.run_threshold_pace), U.runPaceUnit(), `working estimate · ${th.run_threshold_pace ? 'source ' + U.runPace(th.run_threshold_pace) : 'no source value'}`);
       if (w.run_ftp_w) return tile('Run FTP', w.run_ftp_w, 'W', `working estimate · ${th.run_ftp_w ? 'source ' + th.run_ftp_w + ' W' : 'no source value'}`);
       const others = [th.run_ftp_w ? `run FTP ${th.run_ftp_w} W` : null, th.run_lthr ? `run LTHR ${th.run_lthr}` : null].filter(Boolean).join(' · ');
+      const est = (T.estimates || {}).run_ftp_w;   // you switched the run FTP estimate on: it leads, as it scores runs with power
+      if (est && th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', [est, th.run_lthr ? `run LTHR ${th.run_lthr}` : null].filter(Boolean).join(' · '));
       if (th.run_threshold_pace) return tile('Threshold pace', U.runPaceV(th.run_threshold_pace), U.runPaceUnit(), others || 'Runs on the flat are scored from pace');
       if (th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', others);
       return tile('Run LTHR', th.run_lthr ?? th.lthr, 'bpm', th.run_lthr ? 'Runs are scored from heart rate' : 'No running threshold: runs use your general LTHR');

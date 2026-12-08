@@ -11,7 +11,7 @@ from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS,
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import files
 
-ANALYSIS_VERSION = '3.12'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.14'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('Per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
               '(bike, run, swim); NP x FTP (bike: ftp_w; run: run_ftp_w); pace vs threshold pace (flat runs: '
@@ -161,6 +161,11 @@ def write_summary(res, cfg, out):
              f"{sleep[0]['date'] if sleep else '-'} – {sleep[-1]['date'] if sleep else '-'}.",
              f"- **Thresholds:** each session is scored with its sport's thresholds in force on its day "
              f"({scored_with(m['thresholds']['scored_with'])}).",
+             *[f"- **{thr.LABELS[f]} estimated:** {c['estimate']} ({c['estimate_rule']})"
+               + (f"; the source says {c['source_value']} ({c['source']})" if c['source_value'] else '')
+               + ('' if th.sources.get(f) == 'estimate' else '; not in use (a config value applies)')
+               + (f'; {thr.check_text(c)}' if thr.check_text(c) else '') + '.'
+               for f, c in (m['thresholds'].get('compared') or {}).items() if c['estimate'] is not None],
              '- **Not included:** minute-by-minute sleep stages, all-day Body Battery/stress/SpO2, Training Readiness/Status, '
              'second-by-second FIT data. See RUNBOOK.md → Foreword.', '',
              '## Headline numbers', '',

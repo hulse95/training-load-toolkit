@@ -19,10 +19,38 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-- **Added (connectors):** Garmin through the **Garmin Personal API** (ADR 0018). Create a personal API key in Garmin Connect (Settings → Personal API Key) and run `tl connect garmin` once in your own terminal: the key is checked with Garmin and kept in your keychain (access tokens are never stored). `tl refresh` and `tl pull garmin` then fetch activities, HRV, resting HR, sleep and thresholds without a browser. Without a key, the browser pull works as before. `tl connect garmin --check` lists which API paths answer, with field names only; `--disconnect` removes the key. `tl status` warns 10 days before the key expires. A personal key isn't offered FTP or the running threshold pace: earlier snapshots and `config.json → thresholds` still apply. Sleep respiration arrives rounded, and overnight Body Battery is absent.
-- **Added (pipeline):** a `garmin_api` adapter for the API pull's bundle (the browser bundle's layout, recognised by `meta.source`). Activities keep their `garmin:<id>` uids and daily rows their `garmin` source, so API and browser pulls update the same records; extracts are named `<date>_garmin_api_<mode>`.
+## 2026-12-08 · v0.7 (pre-release)
+
+> **Upgrading:** once, in this order:
+> 1. **Extract names:** `tl data relabel` renames your extracts to `YYYY-MM-DD-HH-MM_<source>_<method>[_full|_incremental]` and rebuilds the master. Every former name still works.
+> 2. **Garmin API key (optional):** create a Personal API Key in Garmin Connect and run `tl connect garmin` in your own terminal. Then `tl pull garmin --backfill` fetches every activity's per-second data in tranches (Ctrl-C stops; run it again to continue).
+> 3. **Estimates (optional):** add `"estimate": ["ftp_w", "run_ftp_w"]` under `thresholds` in `config.json`, then `tl analyse`.
+>
+> Settings renamed: `connectors.garmin.max_fit` is now `tranche` (Strava's `max_streams` is still read).
+
+### Connectors · Garmin Personal API (ADR 0018)
+- **Added:** Garmin through the **Garmin Personal API**. Create a personal API key in Garmin Connect (Settings → Personal API Key) and run `tl connect garmin` once in your own terminal: the key is checked with Garmin and kept in your keychain (access tokens are never stored). `tl refresh` and `tl pull garmin` then fetch activities, HRV, resting HR, sleep and thresholds without a browser. Without a key, the browser pull works as before. `tl connect garmin --check` lists which API paths answer, with field names only; `--disconnect` removes the key. `tl status` warns 10 days before the key expires. A personal key isn't offered FTP or the running threshold pace: earlier snapshots and `config.json → thresholds` still apply. Sleep respiration arrives rounded, and overnight Body Battery is absent.
+- **Added (pipeline):** a `garmin_api` adapter for the API pull's bundle (the browser bundle's layout, recognised by `meta.source`). Activities keep their `garmin:<id>` uids and daily rows their `garmin` source, so API and browser pulls update the same records.
 - **Added (config):** `connectors.garmin.method`: `auto` (default: the API when a key is connected, else the browser), `api` or `browser`.
 - **Changed (CLI):** `tl sources` shows garmin's kind as `api` once a key is connected. `tl connect` takes `--check` and `--json`.
+- **Fixed:** a Garmin API call that times out or loses its connection is retried, then recorded as a failed window, instead of stopping the pull.
+
+### Connectors · per-second data, never GPS (ADR 0020)
+- **Added:** with a Garmin API key, **every** activity's original FIT file is downloaded once and its per-second power, heart rate, cadence, speed, distance, altitude and temperature are kept in the extract; GPS position is never read and the file isn't kept. Ingest computes the power curve from them where Garmin gives none (about half of runs). Bundles with samples are stored as `.json.gz`.
+- **Changed:** Strava API pulls ask for every stream kind except GPS (`latlng`, dropped if sent): adds cadence, speed, distance, altitude, temperature, grade and moving. Activities whose streams were fetched before (power and HR only) are fetched again.
+- **Changed (pipeline):** the FIT reader moved from `trainingload/sources/fit.py` to `trainingload/platform/fit.py`, so connectors can use it; it also reads cadence, speed, altitude and temperature (never position). Extracts and `sources.load` accept gzipped JSON bundles (`.json.gz`).
+
+### Connectors · downloads in tranches (ADR 0021)
+- **Added:** API connectors download history in tranches. Everyday pulls take a small tranche of per-second samples (`connectors.<key>.tranche`: Garmin 50, Strava 80), new activities first; `tl pull garmin|strava --backfill` repeats larger tranches (`backfill_tranche`: 400, 90), each stored as it arrives, until history is complete, waiting out rate limits (Garmin's Retry-After, Strava's 15-minute window); Ctrl-C stops and keeps finished tranches. A tranche stopped by a rate limit or a refused key keeps what it fetched. Garmin slows its calls after a 429. `tl status` shows history still being fetched, or a pull that stopped early; `tl refresh --json` reports `more` and `left`. Replaces `max_fit` (and `max_streams`, still read).
+
+### Pipeline · extract names with the time
+- **Changed:** extract folders, which are also their ids, are named `YYYY-MM-DD-HH-MM_<source>_<method>[_full|_incremental]`, e.g. `2026-12-07-22-27_garmin_api_incremental`: the time is when the data was pulled (a UTC time converted to local), else when it was ingested. `tl data relabel` renames older extracts (date-only, and `<date>_<source>_<method>`) and rebuilds the master; every former id is kept in `renamed_from` and still works in `tl data` commands. `tl status` mentions extracts with an older name.
+
+### Analysis 3.13–3.14 · Dashboard 1.14.0–1.14.1 · threshold estimates (ADR 0019, 0022)
+- **Changed (3.13):** a threshold estimate you switch on (`thresholds.estimate`) is now used **ahead of** the sources' values, not only where none applies. Before your first qualifying effort, the source's value still applies. Re-scores past sessions for anyone with estimates switched on.
+- **Added (3.13):** a running FTP estimate, `"run_ftp_w"`. `thresholds.estimate_window_days` changes the FTP windows. `metrics.json → thresholds.compared` and `summary.md` give each estimate beside the source's value.
+- **Changed (3.14):** the run FTP estimate is critical power, fitted to the best 2-, 5-, 10- and 20-minute run power in its window (150 days), falling back to 95% of the best 20 minutes when the efforts don't fit. A heart-rate check (power at run LTHR from steady runs) is shown beside it, and the estimate is flagged uncertain when they differ by more than 8%. `thresholds.estimate_method` chooses `cp` or `20min` per field.
+- **Changed (dashboard):** the FTP and Run FTP tiles say when an estimate is in use, with the source's value and the heart-rate check beside it; a run FTP estimate leads the running tile.
 
 ## 2026-12-07 · v0.6 (pre-release)
 

@@ -102,7 +102,7 @@ def to_canonical(raw, options=None):
     th = dict(ftp_w=ath.get('ftp'), weight_kg=ath.get('weight'))
     out = dict(schema=schema.CANONICAL_SCHEMA,
                meta=dict(source=KEY, adapter='strava_api', pulled_at=raw.get('pulled_at'), mode=raw.get('mode'),
-                         since=raw.get('since'), source_detail='Strava API'),
+                         since=raw.get('since'), source_detail='Strava API', backfilled=raw.get('backfilled') or []),
                activities=[activity(a, st.get(str(a['id']))) for a in raw['activities']],
                thresholds={k: v for k, v in th.items() if v} or None)
     return out

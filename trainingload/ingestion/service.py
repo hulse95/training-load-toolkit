@@ -122,8 +122,9 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
         if missing:
             warns.append(f'{len(missing)} master activities absent from this full pull (kept; listed in manifest)')
     before = master.built_from(man)
-    eid, dest = extracts.store(paths, stored, meta.get('pulled_at'), name_for(meta['source'], key, meta.get('mode')))
     ingested_at = datetime.now().isoformat(timespec='seconds')
+    eid, dest = extracts.store(paths, stored, extracts.stamp(meta.get('pulled_at'), ingested_at),
+                               name_for(meta['source'], key, meta.get('mode')))
     try:
         m1, res = master.merge(m0, bundle, eid, schema.observed_at(meta.get('pulled_at'), ingested_at))
         m1, res['activities_forgotten'] = master.without(m1, extracts.tombstones(man))
@@ -426,17 +427,19 @@ def name_for(source, adapter, mode):
 
 
 def relabel(paths):
-    """Rename extracts named by date alone (before labels) to <date>_<source>_<method>[_mode], then rebuild the
-    master, which records extract ids. Each keeps its old id as renamed_from, which every tl data command still
-    accepts. Nothing in a file changes. Returns [(old id, new id)]."""
+    """Rename extracts not yet named YYYY-MM-DD-HH-MM_<source>_<method>[_mode] (date alone, or <date>_<source>_...)
+    to that, then rebuild the master, which records extract ids. The time is when the data was pulled (or ingested).
+    Each keeps its former ids in renamed_from, which every tl data command still accepts. Nothing in a file changes.
+    Returns [(old id, new id)]."""
     with lock.held(paths):
         man = extracts.load_manifest(paths)
         done, taken = [], set()
         try:
             for e in man['extracts']:
-                if not extracts.OLD_ID.fullmatch(e['id']):
+                if extracts.CURRENT_ID.fullmatch(e['id']):
                     continue
-                base = e['id'][:10] + '_' + name_for(source_of(e), e.get('adapter') or 'garmin', e.get('mode'))
+                base = (extracts.stamp(e.get('pulled_at'), e.get('ingested_at')) + '_'
+                        + name_for(source_of(e), e.get('adapter') or 'garmin', e.get('mode')))
                 new = extracts.free_id(paths, base, taken)
                 taken.add(new)
                 old_id = e['id']

@@ -9,7 +9,7 @@ from trainingload.ingestion import service
 from trainingload.platform import config
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.plan import build as plan_build
-from trainingload.sources import fit
+from trainingload.platform import fit
 from trainingload.store import cache, extracts, master
 
 
@@ -54,7 +54,7 @@ class BundleValidation(unittest.TestCase):
             src = t.write('a.json', {})
             eid, dest = extracts.store(t.paths, src, '../../evil')
             self.assertTrue(os.path.realpath(dest).startswith(os.path.realpath(t.paths.extracts) + os.sep))
-            self.assertRegex(eid, r'^\d{4}_\d{2}_\d{2}')
+            self.assertRegex(eid, r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}$')
 
 
 class SplitRecordings(unittest.TestCase):

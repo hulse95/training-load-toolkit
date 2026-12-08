@@ -44,6 +44,10 @@ says the key was refused or `tl status` warns it expires soon, ask the user to c
 `tl refresh` re-runs the analysis only if something new arrived or today isn't analysed yet; to force a new run, use
 `tl analyse --no-open`. Quarterly or after editing old activities in Garmin: `tl pull garmin --full`.
 
+API connectors fetch history's per-second samples in tranches (ADR 0021). If `tl status` says history is still being
+fetched, offer `tl pull <key> --backfill --no-open` and run it **in the background** (it can take an hour or more,
+waiting out rate limits); it keeps every finished tranche if stopped.
+
 ## Rules
 
 - **Personal data never leaves the machine and is never committed.** `.gitignore` is a whitelist (only the toolkit

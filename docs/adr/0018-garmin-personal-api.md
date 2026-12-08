@@ -21,7 +21,7 @@ limits.
 - **Same bundle, same uids.** The API pull writes the browser pull's schema-1 bundle. A new adapter, `garmin_api`
   (method `api`), recognises it by `meta.source` and delegates to the `garmin` adapter, so activities keep their uids
   (`garmin:<activity id>`) and daily rows their source (`garmin`) whichever way they arrived. Only the extract's name
-  says how: `<date>_garmin_api_<mode>`.
+  says how: `<YYYY-MM-DD-HH-MM>_garmin_api_<mode>`.
 - **The key only in the OS keychain** (`platform/secrets.py`, service `trainingload-garmin`), with the expiry date the
   person chose. Set up by the person in their own terminal: `tl connect garmin` reads the key without echo, checks it
   with Garmin (it must yield a token), and only then stores it. Access tokens are never stored: each pull asks for one.
@@ -45,6 +45,8 @@ limits.
   the browser pull remains available for it (`connectors.garmin.method: "browser"`).
 - Checked against a real key: activities, HRV, resting HR (`heartRate.restingValue`), sleep, HR zones and weight are
   read; FTP and the running threshold pace are not offered, so they come from earlier snapshots or config.
-- Not yet used: the API's original FIT downloads (power and HR samples). A later change can add them through the
-  existing FIT parser.
+- **Samples from FIT files:** the connector downloads each activity's original file once and keeps its per-second
+  samples, never the file nor its GPS track; ingest computes the power curve from them where Garmin gives none.
+  Which activities and channels: ADR 0020. The FIT reader moved to `platform/fit.py` so the connector can use it.
+  Feeds the run FTP estimate (ADR 0019).
 - Tests: `tests/test_garmin_api.py` (a fake Garmin and keychain, both path variants, retries, expiry, `--check`).

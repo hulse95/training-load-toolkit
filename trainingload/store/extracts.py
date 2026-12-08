@@ -13,7 +13,7 @@ from datetime import datetime
 
 from trainingload.platform import files
 
-COMPOUND_EXT = ('.fit.gz', '.tcx.gz', '.gpx.gz')
+COMPOUND_EXT = ('.fit.gz', '.tcx.gz', '.gpx.gz', '.json.gz')   # .json.gz: a JSON bundle with per-second samples
 
 
 def load_manifest(paths):
@@ -35,13 +35,34 @@ def tombstones(man):
     return man.get('tombstones') or {}
 
 
+def former_ids(entry):
+    """Every id an extract had before tl data relabel renamed it, oldest first."""
+    v = entry.get('renamed_from')
+    return [v] if isinstance(v, str) else list(v or [])
+
+
 def find(man, extract_id):
-    """The entry with this id, or the one renamed from it (tl data relabel keeps the old id as renamed_from)."""
+    """The entry with this id, or the one renamed from it (tl data relabel keeps former ids in renamed_from)."""
     return next((e for e in man['extracts'] if e['id'] == extract_id), None) \
-        or next((e for e in man['extracts'] if e.get('renamed_from') == extract_id), None)
+        or next((e for e in man['extracts'] if extract_id in former_ids(e)), None)
 
 
 OLD_ID = re.compile(r'\d{4}_\d{2}_\d{2}(_\d+)?')   # an id from before labels: the date alone
+STAMP = '%Y-%m-%d-%H-%M'   # an id starts with when the data was retrieved, local time, to the minute
+CURRENT_ID = re.compile(r'\d{4}-\d{2}-\d{2}-\d{2}-\d{2}_[a-z0-9_-]+')   # YYYY-MM-DD-HH-MM_<source>_<method>[_mode][_n]
+
+
+def stamp(pulled_at, ingested_at=None):
+    """YYYY-MM-DD-HH-MM, local time: when the source says the data was pulled, if it gives a time of day (a UTC time
+    is converted), else when it was ingested, else now."""
+    for v in (pulled_at, ingested_at):
+        if isinstance(v, str) and len(v) >= 16:
+            try:
+                t = datetime.fromisoformat(v.replace('Z', '+00:00'))
+            except ValueError:
+                continue
+            return (t.astimezone() if t.tzinfo else t).strftime(STAMP)
+    return datetime.now().strftime(STAMP)
 
 
 def label(source, method, mode=None, pull=False):
@@ -74,14 +95,13 @@ def path_of(paths, entry):
     return os.path.join(paths.raw, entry['path'])
 
 
-def store(paths, src, pulled_at, name=''):
-    """Copy src into a new extracts/<YYYY_MM_DD>_<name>[_n]/ folder, read-only; name is label()'s.
-    Returns (extract_id, stored path)."""
-    day = (pulled_at or '')[:10]
-    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):   # validated upstream; never let a name leave extracts/
-        day = datetime.now().strftime('%Y-%m-%d')
+def store(paths, src, when, name=''):
+    """Copy src into a new extracts/<YYYY-MM-DD-HH-MM>_<name>[_n]/ folder, read-only; when is stamp()'s, name is
+    label()'s. Returns (extract_id, stored path)."""
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}-\d{2}-\d{2}', when or ''):   # never let a name leave extracts/
+        when = datetime.now().strftime(STAMP)
     name = re.sub(r'[^a-z0-9_-]+', '-', name.lower()).strip('-_')
-    eid = free_id(paths, day.replace('-', '_') + (f'_{name}' if name else ''))
+    eid = free_id(paths, when + (f'_{name}' if name else ''))
     dest_dir = os.path.join(paths.extracts, eid)
     os.makedirs(dest_dir)
     low = src.lower()
@@ -93,12 +113,12 @@ def store(paths, src, pulled_at, name=''):
 
 
 def rename(paths, entry, new_id):
-    """Move an extract's folder to extracts/<new_id>/ and update its entry (not saved): the old id is kept as
+    """Move an extract's folder to extracts/<new_id>/ and update its entry (not saved): every former id is kept in
     renamed_from. The file itself, and so its hash, is unchanged."""
     old_dir = os.path.dirname(path_of(paths, entry))
     new_dir = os.path.join(paths.extracts, new_id)
     os.rename(old_dir, new_dir)
-    entry.update(renamed_from=entry.get('renamed_from') or entry['id'], id=new_id,
+    entry.update(renamed_from=former_ids(entry) + [entry['id']], id=new_id,
                  path=relpath(paths, os.path.join(new_dir, os.path.basename(entry['path']))))
     return old_dir, new_dir
 

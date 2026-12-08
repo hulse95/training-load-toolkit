@@ -3,7 +3,7 @@ import gzip, os, shutil, tempfile, unittest
 
 from tests.helpers import T0, activity, bundle, fit_file
 from trainingload import sources
-from trainingload.sources import fit
+from trainingload.platform import fit
 
 
 class Files(unittest.TestCase):

@@ -1,6 +1,6 @@
 # 0017 · Strava API connector: OAuth on this machine, tokens in the keychain
 
-**Status:** Accepted (2026-12-07). Builds on [0006](0006-connectors.md) (connectors) and [0010](0010-connector-state-and-health.md) (connector state).
+**Status:** Accepted (2026-12-07); which streams are fetched amended by [0020](0020-richest-samples-never-gps.md). Builds on [0006](0006-connectors.md) (connectors) and [0010](0010-connector-state-and-health.md) (connector state).
 
 ## Context
 Strava data reached the toolkit two ways: a bulk account export (hours to arrive, the whole history each time) or an
@@ -21,7 +21,7 @@ date on its own. Strava has a public API for a person's own data, behind OAuth w
   switches the keychain off (`TRAININGLOAD_KEYCHAIN=off`).
 - **Only training data is written:** maps, start and end points, the athlete object, descriptions, photos, segment
   efforts and laps are removed before the file is written; from the profile, only FTP and weight.
-- **Rate limits are respected:** streams (time, power, heart rate) are fetched newest first, up to `max_streams` per pull
+- **Rate limits are respected:** streams (time, power, heart rate) are fetched newest first, up to a tranche per pull (ADR 0021)
   (default 80), stopping on a 429 or when the read allowance is nearly used. Activities whose streams were fetched
   are remembered in the connector state, so overlapping windows don't ask again. Skipped streams are a note on the run.
 - **Not connected is not a failure:** `tl refresh` skips a connector whose `ready()` is false, unless asked for it by

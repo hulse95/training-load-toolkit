@@ -43,11 +43,11 @@ trainingload/
 ├── plan/         projection (pure) + build (plan folder → schedule + chart)     ─┘
 │
 ├── connectors/   fetch raw data from a service into files (garmin, strava, inbox; later MCP)       ports & adapters
-├── sources/      adapters: raw export → canonical bundle (garmin, garmin_api, strava, strava_export, whoop_export, file, fit)
+├── sources/      adapters: raw export → canonical bundle (garmin, garmin_api, strava, strava_export, whoop_export, file)
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe)   pure core
-└── platform/     paths, config, errors, file helpers                                                   infrastructure
+└── platform/     paths, config, errors, file helpers, the FIT reader                                   infrastructure
 ```
 
 ### Layering inside a context
@@ -162,7 +162,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the p
  │               ──▶ domain.schema.validate (the one edge check) ──▶ domain.metrics.derive_activity           │
  │               (streams ──▶ NP, avg power, mean-max power; samples are not kept)                            │
  │ d. cache      store.cache: the bundle, keyed by hash + adapter + options + adapter code version            │
- │ e. file       store.extracts.store ──▶ raw/extracts/<date>_<source>_<method>[_full|_incremental][_n]/      │
+ │ e. file       store.extracts.store ──▶ raw/extracts/<YYYY-MM-DD-HH-MM>_<source>_<method>[_mode][_n]/       │
  │               read-only; manifest.json entry: hashes, counts, coverage, merge result, warnings             │
  │ f. merge      store.master.merge (pure; newest observation wins) ──▶ master.without(tombstones)            │
  │               ──▶ master/ saved with built_from = the manifest state it reflects                           │

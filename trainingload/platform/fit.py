@@ -1,5 +1,6 @@
 """Minimal FIT file reader (standard library only). Reads the messages the toolkit needs:
-file_id, session (summary), record (per-sample timestamp / heart rate / power / distance), activity (local time).
+file_id, session (summary), record (per-sample timestamp, heart rate, power, cadence, speed, distance, altitude,
+temperature), activity (local time). Position (latitude and longitude) is never read: no GPS leaves a file.
 
 FIT layout: header (12 or 14 bytes) -> records -> 2-byte CRC; files may be chained. Each record is a definition
 message (field layout for a local message type) or a data message (values in that layout). Developer fields
@@ -24,7 +25,10 @@ WANTED = {
          11: ('total_calories', 1, 0), 16: ('avg_heart_rate', 1, 0), 17: ('max_heart_rate', 1, 0),
          20: ('avg_power', 1, 0), 22: ('total_ascent', 1, 0), 34: ('normalized_power', 1, 0),
          35: ('training_stress_score', 10, 0), 36: ('intensity_factor', 1000, 0)},
-    20: {253: ('timestamp', 1, 0), 3: ('heart_rate', 1, 0), 7: ('power', 1, 0), 5: ('distance', 100, 0)},
+    20: {253: ('timestamp', 1, 0), 3: ('heart_rate', 1, 0), 7: ('power', 1, 0), 5: ('distance', 100, 0),
+         4: ('cadence', 1, 0), 53: ('fractional_cadence', 128, 0), 6: ('speed', 1000, 0), 73: ('enhanced_speed', 1000, 0),
+         2: ('altitude', 5, 500), 78: ('enhanced_altitude', 5, 500), 13: ('temperature', 1, 0)},
+    # record fields 0 and 1 (position_lat, position_long) are deliberately absent
     34: {253: ('timestamp', 1, 0), 5: ('local_timestamp', 1, 0)},
 }
 NAMES = {0: 'file_id', 18: 'session', 20: 'record', 34: 'activity'}

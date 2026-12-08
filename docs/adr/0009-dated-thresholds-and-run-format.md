@@ -1,6 +1,6 @@
 # 0009 · Thresholds are dated series; the run folder is a versioned contract
 
-**Status:** Accepted (2026-12-07)
+**Status:** Accepted (2026-12-07); the order of estimates and source snapshots amended by [0019](0019-estimates-ahead-of-sources.md)
 
 ## Context
 A design review found two gaps between the store and its readers:
