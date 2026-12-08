@@ -71,34 +71,55 @@ class Series(unittest.TestCase):
         off = thr.build(snaps, {}, D(2025, 12, 1), runs=runs_)
         self.assertEqual(off['run_ftp_w'].on(D(2025, 8, 4))[:2], (330, 'source'))
 
-    def test_critical_power_fits_the_bests_of_2_to_20_minutes(self):
+    def test_critical_power_fits_the_bests_of_2_to_15_minutes(self):
         cp, wp = 350, 15000   # an athlete on the model: P(t) = CP + W'/t
         curve = {t: cp + wp / t for t in thr.CP_DURATIONS}
         got = thr.fit_cp(curve)
         self.assertAlmostEqual(got[0], cp, places=6)
         self.assertAlmostEqual(got[1], wp, places=3)
         # bests spread over several runs: the envelope is fitted
-        runs_ = [(D(2025, 5, 5), {'120': 475, '1200': 362.5}), (D(2025, 5, 20), {'300': 400, '600': 375}),
+        runs_ = [(D(2025, 5, 5), {'120': 475, '900': 366.7}), (D(2025, 5, 20), {'300': 400, '600': 375}),
                  (D(2025, 5, 20), {'300': 300})]   # two on one day
         e = thr.estimate_ftp(runs_, D(2025, 6, 2), 150, 'cp')
-        self.assertEqual((e[-1].value, e[-1].ref), (350, 'critical power from 2-20 min bests, 150 days'))
+        self.assertEqual((e[-1].value, e[-1].ref), (350, 'critical power from 2-15 min bests, 150 days'))
 
-    def test_critical_power_falls_back_when_the_efforts_were_not_all_out(self):
-        self.assertIsNone(thr.fit_cp({1200: 380}))                                  # one duration
-        self.assertIsNone(thr.fit_cp({600: 390, 1200: 380, 1800: 370}))            # nothing short
-        self.assertIsNone(thr.fit_cp({120: 300, 300: 330, 600: 360, 1200: 380}))   # short bests easier: W' < 0
+    def test_critical_power_rejects_all_out_short_bests_fitted_with_an_easier_long_one(self):
+        self.assertIsNone(thr.fit_cp({900: 380}))                                  # one duration
+        self.assertIsNone(thr.fit_cp({600: 390, 900: 380, 1200: 370}))             # nothing short
+        self.assertIsNone(thr.fit_cp({120: 300, 300: 330, 600: 360, 900: 380}))    # short bests easier: W' < 0
+        self.assertIsNone(thr.fit_cp({120: 520, 300: 490, 600: 470, 900: 390}))    # 15 min easy: W' too large
         e = thr.estimate_ftp([(D(2025, 5, 5), {'120': 300, '300': 330, '600': 360, '1200': 380})], D(2025, 5, 12), 150, 'cp')
         self.assertEqual(e[-1].value, 361)                                          # 95% of 380
         self.assertIn('too few all-out efforts', e[-1].ref)
 
-    def test_run_ftp_uses_critical_power_by_default_and_20min_on_request(self):
-        runs_ = [(D(2025, 5, 5), {str(t): 350 + 15000 / t for t in thr.CP_DURATIONS})]
+    def test_a_15_to_60_minute_effort_counts_as_its_20_minute_equivalent(self):
+        k = 0.06 / 1.06
+        self.assertAlmostEqual(thr.equiv_20min({1200: 400}), 400)
+        self.assertAlmostEqual(thr.equiv_20min({900: 400}), 400 * 0.75 ** k)          # shorter: scaled down
+        self.assertAlmostEqual(thr.equiv_20min({3600: 360, 1200: 300}), 360 * 3 ** k)  # longer: scaled up
+        self.assertIsNone(thr.equiv_20min({600: 450}))                                  # too short to count
+
+    def test_calibration_an_all_out_5km_lands_near_the_rules_for_a_20_minute_test(self):
+        # a synthetic athlete: an all-out 5 km (18:45 at 363 W average, fading through the race) and an easier
+        # 20 minutes a month later. 95% of the race's power (close to 20 minutes) is 345 W; an hour-based FTP set
+        # after it is 338 W
+        race = {'120': 398.4, '300': 391.1, '600': 375.8, '900': 375.4}
+        easier = {'120': 376.0, '300': 344.0, '600': 328.0, '900': 316.0, '1200': 310.6}
+        e = thr.estimate_ftp([(D(2026, 7, 18), race), (D(2026, 8, 18), easier)], D(2026, 9, 7), 150, 'riegel')
+        self.assertLess(abs(e[-1].value - 345) / 345, 0.03, e[-1])
+        self.assertLess(abs(e[-1].value - 338) / 338, 0.05, e[-1])
+        # a critical-power fit mixing the race's short bests with an easier 15 minutes is rejected (it read far low)
+        self.assertIsNone(thr.fit_cp({120: 398.4, 300: 391.1, 600: 375.8, 900: 300.0}))
+
+    def test_run_ftp_uses_the_20_minute_equivalent_by_default(self):
+        runs_ = [(D(2025, 5, 5), {'120': 470, '900': 400})]
         snaps = [snap('2025-02-01', 'e1', run_ftp_w=330)]
         on = thr.build(snaps, {'estimate': ['run_ftp_w']}, D(2025, 6, 1), runs=runs_)
+        self.assertEqual(on['run_ftp_w'].on(D(2025, 5, 12))[0], round(0.95 * 400 * 0.75 ** (0.06 / 1.06)))
+        cp = {str(t): 350 + 15000 / t for t in thr.CP_DURATIONS}
+        on = thr.build(snaps, {'estimate': ['run_ftp_w'], 'estimate_method': {'run_ftp_w': 'cp'}}, D(2025, 6, 1),
+                       runs=[(D(2025, 5, 5), cp)])
         self.assertEqual(on['run_ftp_w'].on(D(2025, 5, 12))[0], 350)
-        twenty = thr.build(snaps, {'estimate': ['run_ftp_w'], 'estimate_method': {'run_ftp_w': '20min'}},
-                           D(2025, 6, 1), runs=runs_)
-        self.assertEqual(twenty['run_ftp_w'].on(D(2025, 5, 12))[0], round(0.95 * 362.5))
 
     def test_heart_rate_check_reads_power_at_lthr_from_steady_runs(self):
         day = D(2026, 3, 1)
@@ -153,12 +174,40 @@ class ScoringUsesTheDay(unittest.TestCase):
         self.assertEqual(tss['garmin:2'], 100)   # NP 380 against 95% of the 400 W 20-minute best: IF 1.0
         th = res.metrics['thresholds']
         self.assertEqual((th['run_ftp_w'], th['sources']['run_ftp_w']), (380, 'estimate'))
-        c = th['compared']['run_ftp_w']   # one 20-minute best: too little for critical power
+        c = th['compared']['run_ftp_w']
         self.assertEqual({k: c[k] for k in ('estimate', 'estimate_rule', 'source_value', 'source', 'uncertain')},
-                         dict(estimate=380, estimate_rule='95% of best 20 min, 150 days (too few all-out efforts for '
-                              'critical power)', source_value=330, source='garmin', uncertain=False))
+                         dict(estimate=380, estimate_rule='95% of best 20-min equivalent (15-60 min efforts, Riegel), 150 days',
+                              source_value=330, source='garmin', uncertain=False))
         self.assertIsNone(c['hr_check']['value'])
         self.assertEqual(th['scored_with']['run_ftp_w'], {'backfill': 1, 'estimate': 1})   # the first run predates both
+
+
+    def test_compare_shows_an_estimate_beside_the_source_without_scoring_with_it(self):
+        cfg = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': None, 'compare': ['run_ftp_w']})
+        acts = [activity('garmin:1', '2026-01-10 07:00:00', sport='run', np_w=380, mean_max_power={'1200': 400}),
+                activity('garmin:2', '2026-03-01 07:00:00', sport='run', np_w=380, hours=0.6)]
+        b = bundle(acts, thresholds=dict(lthr=170, resting_hr=45, run_ftp_w=330))
+        m, _ = master.merge(master.Master(), b, 'e1', '2025-12-01T08:00:00Z')
+        res = compute.analyse(m, cfg, D(2026, 3, 2))
+        th = res.metrics['thresholds']
+        self.assertEqual((th['run_ftp_w'], th['sources']['run_ftp_w']), (330, 'garmin'))   # scored with the source
+        self.assertEqual(th['scored_with']['run_ftp_w'], {'backfill': 1, 'source': 1})
+        c = th['compared']['run_ftp_w']
+        self.assertEqual((c['estimate'], c['in_use'], c['source_value']), (380, False, 330))
+        # 36 minutes at NP 380 is IF 1.0 against 380: nothing flagged
+        self.assertIsNone(c['likely_low'])
+        note = dashboard.estimate_note(c)
+        self.assertTrue(note.startswith('Garmin 330 W · own estimate 380 W'), note)
+        both = config.validate(dict(cfg, thresholds=dict(cfg['thresholds'], estimate=['run_ftp_w'])))
+        self.assertTrue(any('also in thresholds.estimate' in x for x in both), both)
+
+    def test_an_estimate_beaten_by_a_long_session_is_flagged_likely_too_low(self):
+        low = thr.likely_low(370, [(D(2026, 12, 7), 393, 1950), (D(2026, 12, 1), 500, 600), (D(2026, 9, 1), 450, 3600)],
+                             D(2026, 12, 8), thr.LOW_WINDOW_DAYS)
+        self.assertEqual(low, dict(sessions=1, highest_if=1.06, latest='2026-12-07'))   # short and old ones ignored
+        self.assertIsNone(thr.likely_low(380, [(D(2026, 12, 7), 393, 1950)], D(2026, 12, 8), thr.LOW_WINDOW_DAYS))
+        text = thr.check_text(dict(likely_low=low))
+        self.assertIn('likely too low: 1 session of 30 min or more scored up to IF 1.06', text)
 
 
 class RunFormat(unittest.TestCase):

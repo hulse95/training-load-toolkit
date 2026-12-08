@@ -37,17 +37,26 @@ BASES = ('config', 'source', 'estimate', 'backfill')
 FTP_FROM_20MIN = 0.95
 WINDOW_DAYS = {'ftp_w': 90, 'run_ftp_w': 150}   # FTP estimates' look-back, per field (config: estimate_window_days)
 ESTIMATED = ('ftp_w', 'run_ftp_w', 'resting_hr')   # the fields thresholds.estimate can switch on
-# how a power threshold is estimated (config: thresholds.estimate_method): 'cp' = critical power from the best
-# efforts of 2 to 20 minutes (Poole et al. 2016), falling back to '20min' (95% of the best 20 minutes) when the
-# efforts don't fit; '20min' alone is the cycling convention (ADR 0019, 0022)
-METHODS = ('cp', '20min')
-DEFAULT_METHOD = {'ftp_w': '20min', 'run_ftp_w': 'cp'}
-CP_DURATIONS = (120, 300, 600, 1200)    # seconds: the bests the critical-power model is fitted to
-W_PRIME_J = (2000, 50000)               # a plausible W' (work above CP); outside it, the efforts weren't all-out
+# how a power threshold is estimated (config: thresholds.estimate_method), ADR 0019, 0022:
+#   '20min'  95% of the best 20 minutes: the cycling convention
+#   'riegel' 95% of the best 20-minute equivalent: an effort of 15 to 60 minutes scaled to 20 minutes with Riegel's
+#            endurance exponent (time ~ distance^1.06, Riegel 1981), so a 5 km race counts; comparable to an
+#            hour-based FTP such as Garmin's
+#   'cp'     critical power fitted to the best 2- to 15-minute efforts (Poole et al. 2016), falling back to 'riegel'.
+#            CP sits above an hour-based FTP, so it isn't comparable to Garmin's
+METHODS = ('riegel', 'cp', '20min')
+DEFAULT_METHOD = {'ftp_w': '20min', 'run_ftp_w': 'riegel'}
+RIEGEL = 1.06
+EQUIV_DURATIONS = (900, 1200, 1800, 3600)   # efforts scaled to 20 minutes ('riegel')
+CP_DURATIONS = (120, 300, 600, 900)     # seconds: the bests the critical-power model is fitted to
+W_PRIME_J = (2000, 25000)               # a plausible W' (work above CP); outside it, the efforts weren't all-out
 # heart-rate check (run FTP): power at run LTHR from steady runs' average power against average heart rate
 HR_CHECK_DAYS, HR_CHECK_MIN_RUNS, HR_CHECK_MIN_SPREAD = 90, 4, 8   # look-back; runs needed; bpm of spread needed
 STEADY_MIN_S, STEADY_MAX_VI = 1200, 1.05   # a steady run: 20 min or more, NP within 5% of average power
 DISAGREE = 0.08                            # estimate and check further apart than this: flagged as uncertain
+# an estimate is likely too low when sessions this long score above this IF against it: near race efforts, which
+# ordinary training isn't, so the efforts it was estimated from weren't all-out
+LOW_MIN_S, LOW_IF, LOW_WINDOW_DAYS = 1800, 1.05, 42   # ...in the last 42 days
 RHR_WINDOW_DAYS, RHR_MIN_DAYS = 28, 7
 
 
@@ -126,9 +135,10 @@ class Entry:
 class Series:
     """One field's dated entries, by basis. on(day) -> (value, basis, entry)."""
 
-    def __init__(self, field, config_hist=(), fixed=None, source=(), estimate=()):
+    def __init__(self, field, config_hist=(), fixed=None, source=(), estimate=(), shadow=()):
         self.field, self.fixed = field, fixed
         self.layers = [('config', _sorted(config_hist)), ('source', _sorted(source)), ('estimate', _sorted(estimate))]
+        self.shadow = _sorted(shadow)   # an estimate computed for comparison only (thresholds.compare): never used
 
     def on(self, day):
         cfg_hist, source, estimate = (entries for _, entries in self.layers)
@@ -146,7 +156,8 @@ class Series:
 
     def latest(self, basis, day):
         """The entry of one basis (source, estimate, config) in force on day, whatever wins; None if there is none."""
-        return _in_force(dict(self.layers)[basis], day)
+        e = _in_force(dict(self.layers)[basis], day)
+        return e or (_in_force(self.shadow, day) if basis == 'estimate' else None)
 
     def entries(self):
         """Every entry, for reporting: [[from, value, basis, ref]] by date."""
@@ -192,26 +203,34 @@ def _curve(v):
         return {}
 
 
+def equiv_20min(curve):
+    """The best 20-minute equivalent power: each best of 15 to 60 minutes scaled to 20 minutes by Riegel's law. With
+    time ~ distance^1.06 and running power ~ speed, power ~ time^-(0.06/1.06). None without such a best."""
+    k = (RIEGEL - 1) / RIEGEL
+    return max((curve[t] * (t / 1200) ** k for t in EQUIV_DURATIONS if curve.get(t)), default=None)
+
+
 def fit_cp(curve):
     """(CP watts, W' joules) from bests {seconds: watts} at CP_DURATIONS, by the linear work-time model
-    (work = W' + CP x t, least squares); None unless at least 3 durations from 5 min or less to 20 min fit with a
-    plausible W' and a CP below the 20-minute power."""
+    (work = W' + CP x t, least squares); None unless at least 3 durations from 5 min or less to 15 min fit with a
+    plausible W' and a CP below the 15-minute power. A fit mixing all-out short bests with an easier long one
+    gives a W' too large to accept."""
     pts = [(t, curve[t] * t) for t in CP_DURATIONS if curve.get(t)]
-    if len(pts) < 3 or min(t for t, _ in pts) > 300 or max(t for t, _ in pts) < 1200:
+    if len(pts) < 3 or min(t for t, _ in pts) > 300 or max(t for t, _ in pts) < 900:
         return None
     n = len(pts)
     mt, mw = sum(t for t, _ in pts) / n, sum(w for _, w in pts) / n
     cp = sum((t - mt) * (w - mw) for t, w in pts) / sum((t - mt) ** 2 for t, _ in pts)
     wp = mw - cp * mt
-    if not (W_PRIME_J[0] <= wp <= W_PRIME_J[1]) or not 0 < cp < curve[1200]:
+    if not (W_PRIME_J[0] <= wp <= W_PRIME_J[1]) or not 0 < cp < curve[900]:
         return None
     return cp, wp
 
 
 def estimate_ftp(efforts, as_of, window=WINDOW_DAYS['ftp_w'], method='20min'):
     """efforts: [(date, power curve {seconds: watts}, or a best 20-minute power)] from one sport. Weekly entries
-    (Mondays) from the previous `window` days' bests: critical power (method 'cp') when the bests fit, else 95% of
-    the best 20 minutes. A week with no effort in its window has no entry, so the last estimate stays in force."""
+    (Mondays) from the previous `window` days' bests, by method (METHODS; 'cp' falls back to 'riegel' when the bests
+    don't fit). A week with no effort in its window has no entry, so the last estimate stays in force."""
     efforts = sorted(((d, c) for d, c in ((d, _curve(v)) for d, v in efforts) if c), key=lambda e: e[0])
     if not efforts:
         return []
@@ -223,12 +242,14 @@ def estimate_ftp(efforts, as_of, window=WINDOW_DAYS['ftp_w'], method='20min'):
                 for t, w in c.items():
                     best[t] = max(best.get(t, 0), w)
         fit = fit_cp(best) if method == 'cp' else None
+        eq = equiv_20min(best) if method in ('riegel', 'cp') else best.get(1200)
         if fit:
-            out.append(Entry(day, round(fit[0]), 'estimate', f'critical power from 2-20 min bests, {window} days'))
-        elif best.get(1200):
-            rule = f'95% of best 20 min, {window} days' + (' (too few all-out efforts for critical power)'
-                                                           if method == 'cp' else '')
-            out.append(Entry(day, round(best[1200] * FTP_FROM_20MIN), 'estimate', rule))
+            out.append(Entry(day, round(fit[0]), 'estimate', f'critical power from 2-15 min bests, {window} days'))
+        elif eq:
+            rule = (f'95% of best 20 min, {window} days' if method == '20min' else
+                    f'95% of best 20-min equivalent (15-60 min efforts, Riegel), {window} days'
+                    + (' (too few all-out efforts for critical power)' if method == 'cp' else ''))
+            out.append(Entry(day, round(eq * FTP_FROM_20MIN), 'estimate', rule))
         day += timedelta(days=7)
     return out
 
@@ -284,16 +305,19 @@ def estimate_resting_hr(daily, as_of):
 
 def check_text(c):
     """One line on a compared threshold's heart-rate check (compute.compared), or '' when it has none."""
+    low = c.get('likely_low')
+    low = (f"likely too low: {low['sessions']} session{'' if low['sessions'] == 1 else 's'} of 30 min or more "
+           f"scored up to IF {low['highest_if']} against it, so recent efforts weren't all-out") if low else ''
     ck = c.get('hr_check')
     if not ck:
-        return ''
+        return low
     if ck.get('value') is None:
-        return f"heart-rate check: not yet ({ck.get('why')})"
+        return '; '.join(x for x in (low, f"heart-rate check: not yet ({ck.get('why')})") if x)
     fit = f", r² {ck['r2']}" if ck.get('r2') is not None else ''
     out = f"heart-rate check: {ck['value']} W at LTHR {round(ck['lthr'])} ({ck['runs']} steady runs{fit})"
     if c.get('uncertain'):
         out += f"; more than {round(DISAGREE * 100)}% apart, so treat the estimate as uncertain"
-    return out
+    return '; '.join(x for x in (low, out) if x)
 
 
 # ---------------------------------------------------------------- building the series
@@ -322,9 +346,30 @@ def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=()):
                 src[f].append(Entry(min(start, seen), value(f, p[f]), 'source', p.get('extract_id') or '',
                                     p.get('source') or ''))
     want = set(th_cfg.get('estimate') or [])
+    shown = set(th_cfg.get('compare') or []) - want   # estimated beside the source's value, not used
     win = dict(WINDOW_DAYS, **(th_cfg.get('estimate_window_days') or {}))
     how = dict(DEFAULT_METHOD, **(th_cfg.get('estimate_method') or {}))
-    est = {'ftp_w': estimate_ftp(rides, as_of, win['ftp_w'], how['ftp_w']) if 'ftp_w' in want else [],
-           'run_ftp_w': estimate_ftp(runs, as_of, win['run_ftp_w'], how['run_ftp_w']) if 'run_ftp_w' in want else [],
-           'resting_hr': estimate_resting_hr(daily_rhr, as_of) if 'resting_hr' in want else []}
-    return {f: Series(f, hist[f], value(f, th_cfg.get(CONFIG_FIXED[f])), src[f], est.get(f, [])) for f in FIELDS}
+    on = want | shown
+    est = {'ftp_w': estimate_ftp(rides, as_of, win['ftp_w'], how['ftp_w']) if 'ftp_w' in on else [],
+           'run_ftp_w': estimate_ftp(runs, as_of, win['run_ftp_w'], how['run_ftp_w']) if 'run_ftp_w' in on else [],
+           'resting_hr': estimate_resting_hr(daily_rhr, as_of) if 'resting_hr' in on else []}
+    return {f: Series(f, hist[f], value(f, th_cfg.get(CONFIG_FIXED[f])), src[f],
+                      est.get(f, []) if f in want else (), est.get(f, []) if f in shown else ())
+            for f in FIELDS}
+
+
+def likely_low(estimate, efforts, as_of, window):
+    """Sessions in the window that score above LOW_IF for LOW_MIN_S or longer against an FTP estimate: a sign it
+    was estimated from efforts that weren't all-out. efforts: [(date, NP, seconds)]. None, or dict(sessions,
+    highest_if, latest)."""
+    hits = []
+    for d, np_, secs in efforts:
+        try:
+            np_, secs = float(np_), float(secs)
+        except (TypeError, ValueError):
+            continue
+        if estimate and as_of - timedelta(days=window) < d <= as_of and secs >= LOW_MIN_S and np_ > LOW_IF * estimate:
+            hits.append((d, np_ / estimate))
+    if not hits:
+        return None
+    return dict(sessions=len(hits), highest_if=round(max(i for _, i in hits), 2), latest=str(max(d for d, _ in hits)))

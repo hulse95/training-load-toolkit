@@ -10,7 +10,7 @@ import statistics
 from datetime import timedelta
 
 # durations (s) for mean-max power; matches the set Garmin reports, so sources are comparable
-MMP_DURATIONS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200, 18000)
+MMP_DURATIONS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 18000)
 MAX_FILL_GAP_S = 5   # gaps up to this are smart-recording gaps (hold the last value); longer = stopped, skipped
 
 

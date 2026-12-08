@@ -19,6 +19,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+- **Added (analysis 3.15, dashboard 1.15.0):** `thresholds.compare` computes an estimate independently and shows it beside the source's value (FTP and Run FTP tiles, `summary.md`, `metrics.json → thresholds.compared`, with `in_use: false`) without scoring with it. An FTP estimate is flagged *likely too low* (`likely_low`) when a session of 30 minutes or more in the last 42 days scores above IF 1.05 against it (ADR 0022).
+- **Changed (analysis 3.15):** the run FTP estimate defaults to `riegel`: 95% of the best 20-minute equivalent, an effort of 15 to 60 minutes scaled to 20 minutes by Riegel's endurance law, so a 5 km race counts; comparable to an hour-based FTP such as Garmin's (ADR 0022). Critical power (`cp`) is now fitted over 2–15 minutes with W′ at most 25 kJ, which rejects fits that mix all-out short bests with an easier long one, and falls back to `riegel`.
+- **Added (pipeline):** power curves include a 15-minute best (`mean_max_power['900']`). Run `tl data rebuild` to add it to existing activities.
+
 ## 2026-12-08 · v0.7 (pre-release)
 
 > **Upgrading:** once, in this order:

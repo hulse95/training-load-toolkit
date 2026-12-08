@@ -27,4 +27,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0019](0019-estimates-ahead-of-sources.md) | Threshold estimates you switch on come before the sources' values; a run FTP estimate | Accepted |
 | [0020](0020-richest-samples-never-gps.md) | Connectors fetch the richest per-second data a service offers, never GPS | Accepted |
 | [0021](0021-api-downloads-in-tranches.md) | API connectors download history in tranches | Accepted |
-| [0022](0022-run-ftp-critical-power-and-hr-check.md) | Run FTP is estimated as critical power, cross-checked against heart rate | Accepted |
+| [0022](0022-run-ftp-critical-power-and-hr-check.md) | Run FTP from a 20-minute equivalent or critical power, cross-checked against heart rate | Accepted |

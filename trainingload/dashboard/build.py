@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.14.1'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.15.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -159,10 +159,15 @@ def capabilities(m, s):
 
 
 def estimate_note(c):
-    """A threshold tile's note when an estimate is in use: the rule, and the source's own value beside it."""
-    src = f" · {label(c['source'])} {c['source_value']} W" if c.get('source_value') else ''
+    """A threshold tile's note when an estimate is in use, the rule and the source's own value beside it; or, for one
+    shown for comparison (thresholds.compare), the source the tile's value comes from and the estimate beside it."""
     check = thr.check_text(c)
-    return f"estimated ({c['estimate_rule']}){src}" + (f' · {check}' if check else '')
+    check = f' · {check}' if check else ''
+    if not c.get('in_use'):
+        src = f"{label(c['source'])} {c['source_value']} W · " if c.get('source_value') else ''
+        return f"{src}own estimate {c['estimate']} W ({c['estimate_rule']}){check}"
+    src = f" · {label(c['source'])} {c['source_value']} W" if c.get('source_value') else ''
+    return f"estimated ({c['estimate_rule']}){src}{check}"
 
 def build(paths, run_dir):
     """Write <run>/dashboard.html and copy it to Dashboard.html at the root. Returns the run's page path."""
@@ -191,9 +196,11 @@ def build(paths, run_dir):
         ftp_source=label((m['thresholds'].get('sources') or {}).get('ftp_w') or 'garmin'),
         ftp_working=plan_info['working_ftp'] if plan_info else None,
         ftp_goal=cfg['goal'].get('ftp_w'),
-        # thresholds you switched estimates on for: "estimated (95% of best 20 min, 150 days) · Garmin 300 W"
+        # FTPs estimated: "estimated (95% of best 20 min, 90 days) · Garmin 300 W"; or compared, not used:
+        # "Garmin 300 W · own estimate 290 W (...)"
         estimates={f: estimate_note(c) for f, c in (m['thresholds'].get('compared') or {}).items()
-                   if f in ('ftp_w', 'run_ftp_w') and m['thresholds'].get('sources', {}).get(f) == 'estimate'},
+                   if f in ('ftp_w', 'run_ftp_w') and c.get('estimate') is not None
+                   and (m['thresholds'].get('sources', {}).get(f) == 'estimate' or not c.get('in_use'))},
         best20_recent=next((p['values'][3] for p in pc if p['sport'] == 'bike' and p['name'].startswith('Last 28')), None),
         last28=m['last_28d'], baseline=m['baseline'],
     )
