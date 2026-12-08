@@ -1318,7 +1318,7 @@ function whenText(e) {
 }
 let evView = null;   // 'races' | 'tests' | 'all'; null: races if there are any, else all
 const evOpen = new Set();   // ids of events whose sessions are shown
-const MATCHED = { linked: 'linked by you', race_tag: 'tagged as a race', longest: 'longest session', part: 'split part', multi: 'multisport leg' };
+const MATCHED = { linked: 'linked by you', race_tag: 'tagged as a race', longest: 'longest session', part: 'split part', multi: 'multisport leg', hardest: 'hardest session that day' };
 const srcLinks = (links) => {
   const span = h('span', { className: 'src-links' });
   links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: l.source, target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${l.source}` })); });
@@ -1402,8 +1402,9 @@ function renderBench() {
   const cols = ['Date', 'Test', 'Sport', 'Time', U.distUnit(), 'Pace', 'Power avg / NP', 'Implied FTP', 'FTP in force', 'Change', 'HR avg / closing', 'LTHR in force', 'CTL / TSB in'];
   const num = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   const row = (b) => {
-    const cells = !b.found ? [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, b.sport ? sportName(b.sport) : '', 'no session found on its date', '', '', '', '', '', '', '', '', '']
-      : [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, sportName(b.sport), mmss(b.hours), b.km ? U.dist(b.km, 2) : '–',
+    const sport = (g) => !g ? '' : g === 'multi' ? 'multisport' : sportName(g);
+    const cells = !b.found ? [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, sport(b.sport), 'no session found on its date', '', '', '', '', '', '', '', '', '']
+      : [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, sport(b.sport), mmss(b.hours), b.km ? U.dist(b.km, 2) : '–',
         b.pace_s_per_km ? U.runPace(b.pace_s_per_km) : '–', b.avg_power_w ? `${fmtN(b.avg_power_w)} / ${fmtN(b.np_w)} W` : '–',
         b.implied_ftp_w ? `${b.implied_ftp_w} W` : '–', b.ftp_in_force_w ? `${fmtN(b.ftp_in_force_w)} W (${pct(b.vs_in_force)})` : '–', pct(b.change),
         b.avg_hr ? `${fmtN(b.avg_hr)} / ${b.hr_close_10min ? fmtN(b.hr_close_10min) : '–'}` : '–', b.lthr_in_force ? fmtN(b.lthr_in_force) : '–',

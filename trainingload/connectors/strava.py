@@ -194,7 +194,7 @@ def _epoch(a):
 
 def _older(token, state, have, want):
     """Up to `want` activities older than the backfill cursor (state.backfill_before), newest first, still without
-    streams; [] and state.streams_complete once there are none."""
+    streams; [] and state.streams_complete once there are none. Returns (activities, rate limited?)."""
     done, out = set(state.get('streams_done') or []), []
     before = state.get('backfill_before')
     page = 1
@@ -203,14 +203,14 @@ def _older(token, state, have, want):
         try:
             batch, _ = _get(token, '/athlete/activities', params)
         except RateLimited:
-            return out
+            return out, True
         if not batch:
             if not out:
                 state['streams_complete'] = True
-            return out
+            return out, False
         out += [_strip(a) for a in batch if str(a['id']) not in done and str(a['id']) not in have and not a.get('manual')]
         page += 1
-    return out[:want]
+    return out[:want], False
 
 
 def pull(ctx):
@@ -231,11 +231,12 @@ def pull(ctx):
               else ctx.settings.get('tranche', ctx.settings.get('max_streams', TRANCHE)))
     todo = sorted((a for a in acts if str(a['id']) not in have and not a.get('manual')),
                   key=lambda a: a.get('start_date') or '', reverse=True)
-    older = []
+    older, limit = [], ''
     if not full and len(todo) < cap and not st_.get('streams_complete'):
-        older = _older(token, st_, {str(a['id']) for a in acts}, cap - len(todo))
-    streams, limit, stopped = {}, '', ''
-    for a in (todo + older)[:cap]:
+        older, listed_to_limit = _older(token, st_, {str(a['id']) for a in acts}, cap - len(todo))
+        limit = '15min' if listed_to_limit and not older else ''
+    streams, stopped = {}, ''
+    for a in (todo + older)[:cap] if not limit else []:
         aid = str(a['id'])
         try:
             st, headers = _get(token, f'/activities/{aid}/streams', dict(keys=STREAM_KEYS, key_by_type='true'))
@@ -269,8 +270,11 @@ def pull(ctx):
     if full and not left:   # a full pull lists every activity: none left means history is complete
         st_['streams_complete'] = True
     more = bool(left) or not st_.get('streams_complete')
-    if not acts:
-        return []
+    wait_s = until_next_window() if limit == '15min' else None
+    if limit == 'daily':
+        stopped = "Strava's daily allowance is used up; the next pull tomorrow continues"
+    if not acts:   # nothing to ingest, but say whether history is still to come (tl pull --backfill, tl status)
+        return [Pulled('', more=True, wait_s=wait_s, stopped=stopped)] if more and (wait_s or stopped) else []
     raw = dict(format='strava_api', pulled_at=datetime.now().isoformat(timespec='seconds'),
                mode='full' if full else 'incremental', since=since, activities=acts, streams=streams,
                backfilled=[f"strava:{a['id']}" for a in carried],
@@ -279,9 +283,6 @@ def pull(ctx):
     path = os.path.join(folder, f"strava_api_{time.strftime('%Y-%m-%dT%H-%M-%S')}.json")
     with open(path, 'w') as f:
         json.dump(raw, f)
-    wait_s = until_next_window() if limit == '15min' else None
-    if limit == 'daily':
-        stopped = "Strava's daily allowance is used up; the next pull tomorrow continues"
     notes = []
     if left and limit:
         notes.append(f'{left} activities came without streams (Strava rate limit): they keep summaries, and any '

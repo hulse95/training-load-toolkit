@@ -133,6 +133,35 @@ class StravaConnector(unittest.TestCase):
             self.assertTrue(any('history complete' in x for x in said), said)
             self.assertEqual(master.load(t.paths).activities['strava:1']['mean_max_power']['300'], 200)
 
+    def test_a_rate_limit_while_listing_history_waits_instead_of_saying_complete(self):
+        fake = FakeStrava([act(i, f'2025-{i:02d}-01T07:00:00') for i in range(5, 0, -1)])
+        listing_limited = [True]
+
+        def strava_(method, url, data=None, token=None):   # the history listing (no "after") is throttled once
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+            if url.split('?')[0].endswith('/athlete/activities') and 'after' not in q and listing_limited[0]:
+                fake.calls.append((method, '/athlete/activities', q))
+                raise urllib.error.HTTPError(url, 429, 'Too Many Requests', {}, io.BytesIO(b''))
+            return fake(method, url, data, token)
+
+        said, waited = [], []
+
+        def sleep(s):
+            waited.append(s)
+            listing_limited[0] = False
+
+        with TempRoot() as t, keychain(), mock.patch.object(strava, 'http_json', strava_), \
+                mock.patch.object(strava, 'TRANCHE', 2), mock.patch.object(strava, 'BACKFILL_TRANCHE', 2), \
+                mock.patch.object(tl.time, 'sleep', sleep):
+            listing_limited[0] = False
+            run_tl(t, ['pull', 'strava', '--no-open'])                  # full: the newest 2
+            listing_limited[0] = True
+            run_tl(t, ['pull', 'strava', '--backfill', '--no-open'], said)
+            self.assertEqual(len(waited), 1, said)                      # waited out the limit...
+            st = connector_state.load(t.paths, 'strava')
+            self.assertEqual(sorted(st['streams_done']), ['1', '2', '3', '4', '5'])   # ...then finished
+            self.assertTrue(st['streams_complete'])
+
     def test_backfill_is_only_for_api_connectors(self):
         said = []
         with TempRoot() as t:

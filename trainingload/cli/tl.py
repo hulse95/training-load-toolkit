@@ -77,14 +77,14 @@ def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False, backfill
 def _ingest_pulled(p, con, ctx, host, ingest_options, run):
     ui = term.reporter_for(host)
     pulled = con.pull(ctx)
-    if not pulled:
+    if not any(f.path for f in pulled):
         ui.info(f'Nothing new from {con.NAME}.')
     # tranches: what's still to fetch, and whether the service asked to wait (tl pull --backfill, tl status)
     run.update(more=any(f.more for f in pulled), left=sum(f.left or 0 for f in pulled) or None,
                wait_s=max((f.wait_s for f in pulled if f.wait_s), default=None),
                stopped='; '.join(f.stopped for f in pulled if f.stopped))
     results = []
-    for f in pulled:
+    for f in (f for f in pulled if f.path):
         name = os.path.basename(f.path.rstrip(os.sep))
         if f.note:
             ui.warn(f'Note: {f.note}')
@@ -253,17 +253,25 @@ def backfill(p, a, host):
                            f'({"connect a key with tl connect " + con.KEY if con.KEY == "garmin" else "see tl sources"}).')
     ui = term.reporter_for(host)
     n = got = 0
+    before = None   # activities left after the previous tranche
     try:
         while n < TRANCHE_MAX:
             n += 1
             ui.section(f'{con.NAME}: tranche {n}')
-            got += len(pull_and_ingest(p, cfg, con.KEY, host, service.parse_options(a.option), backfill=True))
+            new = len(pull_and_ingest(p, cfg, con.KEY, host, service.parse_options(a.option), backfill=True))
+            got += new
             last = connector_state.runs(p, con.KEY)[-1]
             if not last.get('more'):
                 ui.ok(f'{con.NAME}: history complete after {n} tranche(s).')
                 break
             left = f" ({last['left']} left)" if last.get('left') else ''
             wait = last.get('wait_s')
+            if not wait and not last.get('stopped') and (not new or (last.get('left') and last['left'] == before)):
+                # nothing came in, or the same ones failed again: another tranche now would do the same
+                ui.warn(f'Stopped after tranche {n}: no progress (the downloads that are left keep failing; '
+                        f'tl status shows why). Run tl pull {con.KEY} --backfill again later{left}.')
+                break
+            before = last.get('left')
             if wait and wait <= TRANCHE_MAX_WAIT_S:
                 with ui.waiting(f'{con.NAME} rate limit: waiting {round(wait / 60) or 1} min before the next tranche{left} '
                                 '(Ctrl-C stops; finished tranches are kept)', timeout=wait):

@@ -451,6 +451,8 @@ class Pull:
                 page = self.api.get('/activitylist-service/activities/search/activities', q)
             except (NotOffered, CallFailed) as e:
                 raise DataError(f'Garmin activity list failed ({e}); try `tl pull garmin` again later.')
+            except RateLimited as e:   # nothing fetched yet, so no bundle: say when to try again
+                raise DataError(f'Garmin is rate limiting; try `tl pull garmin` again in {_dur(e.args[0])}.')
             if not page:
                 return acts
             if not isinstance(page, list):
@@ -542,7 +544,7 @@ class Pull:
                 st = fit_samples(blob)
             except (zipfile.BadZipFile, fit.FitError, ValueError) as err:
                 self.failed.append(dict(path=f'fit/{aid}', error=f'unreadable FIT file: {err}'))
-                continue
+                st = None   # it will be just as unreadable next time: counted as done, not fetched again
             if st:
                 self.streams[aid] = st
             done.append(aid)
@@ -695,4 +697,7 @@ def check(today=None):
             out.append(dict(name=name, path=path, status=e.args[0], shape=None))
         except CallFailed as e:
             out.append(dict(name=name, path=path, status=str(e)[:3], shape=None))
+        except RateLimited:
+            out.append(dict(name=name, path=path, status=429, shape=None))
+            break   # the rest would be refused too
     return out

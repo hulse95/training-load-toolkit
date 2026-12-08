@@ -19,6 +19,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+- **Fixed (analysis 3.17):** a test event's session is the hardest of its sport that day (by the FTP it implies, then IF, then TSS per hour), not the longest, so a warm-up or cool-down recorded on its own isn't benchmarked (`matched_by` `hardest`). Benchmark time and pace use moving time.
+- **Fixed (pipeline):** `hr_close_10min` is the closing 10 minutes of the session's effort: its best 20 minutes of power, or the whole session if it lasts 15–35 minutes. A longer session without power has none (its end may be a cool-down). Run `tl data rebuild`.
+- **Fixed (analysis 3.17, dashboard 1.16.1):** a benchmark line in `summary.md` with no power or closing HR says the time and distance instead of ending in ": ."; the Benchmarks table says "multisport", not "multi".
+- **Fixed (data):** `tl data retire` or `forget` that removed every row of a daily dataset (HRV, resting HR, sleep) left the old rows in the master; the master now always rewrites them.
+- **Fixed (data):** an analysis that gave an `events.csv` row its id rewrote the whole file, re-sorting it, replacing your header and dropping commented-out (`#`) rows. Ids are now filled in place and the rest of the file is left as you wrote it; `tl events import` appends the same way.
+- **Fixed (data):** a single FIT/TCX/GPX file's observed time was the time it was read, so a rebuild could reorder its values against other extracts; it is now the file's own time, as for exports.
+- **Fixed (pipeline):** an activity with Garmin's own power curve also gets the durations Garmin doesn't report (15 minutes) from its samples, so the run-FTP and critical-power estimates see them; Garmin's values are kept. Samples with heart rate but no power are kept too. Run `tl data rebuild`.
+- **Fixed (connectors):** `tl pull --backfill` stops when a tranche brings nothing in or the same activities fail again, instead of repeating up to 500 tranches. A Garmin FIT file that can't be read is counted as done, not fetched on every pull. A Strava rate limit while listing older activities is waited out, not reported as "history complete". A persistent Garmin rate limit on the activity list, or during `tl connect garmin --check`, is a clear message, not a traceback.
+- **Fixed (analysis):** an LTHR not above resting HR (a typo, a bad snapshot) no longer divides by zero in heart-rate TSS; the session is estimated, and `config.json` reports the pair. A resting-HR readiness signal set off by the single-day rule names that rule (it failed when only that rule was configured). A `sessions.csv` without a `phase` column works. A source's `run_ftp_date` is validated like `ftp_date`.
+
 ## 2026-12-08 · v0.8 (pre-release)
 
 > **Upgrading:** `tl data rebuild` (adds each activity's 15-minute best power and closing 10-minute heart rate), then `tl analyse`.

@@ -47,7 +47,8 @@ class Context:
 
 @dataclass
 class Pulled:
-    """One file a connector produced, ready for ingest."""
+    """One file a connector produced, ready for ingest. An empty path: no file, only tranche status (a rate limit
+    hit before anything was fetched)."""
     path: str
     adapter: Optional[str] = None   # force an adapter (trainingload.sources key); None = detect from the file
     remove_after_ingest: bool = True   # the file is a throwaway download/inbox item; extracts/ keeps a copy

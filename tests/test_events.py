@@ -230,14 +230,39 @@ class Benchmarks(unittest.TestCase):
         self.assertAlmostEqual(second['change'], 0.03, delta=0.002)   # implied FTPs are whole watts
         self.assertFalse(skipped['found'])
 
-    def test_closing_heart_rate_is_the_last_10_minutes_of_a_long_enough_session(self):
+    def test_closing_heart_rate_is_the_last_10_minutes_of_the_effort(self):
         from trainingload.domain import metrics
-        hr = [150] * 900 + [180] * 600
+        hr = [150] * 900 + [180] * 600                                              # a 25-minute test
         self.assertEqual(metrics.closing_hr(hr), 180)
-        self.assertEqual(metrics.closing_hr([170] * 600), None)                    # under 15 minutes
-        self.assertEqual(metrics.closing_hr([150, 180], [0, 1000]), 180)           # by the samples' time
-        a = metrics.derive_activity(dict(streams=dict(heartrate=hr)))
-        self.assertEqual(a['hr_close_10min'], 180)
+        self.assertIsNone(metrics.closing_hr([170] * 600))                          # under 15 minutes
+        self.assertIsNone(metrics.closing_hr([150] * 3600))                         # long, no power: maybe a cool-down
+        # an FTP test inside a ride: 10 min easy, 20 min hard (the last 10 at 172 bpm), 15 min spin home
+        w = [150] * 600 + [300] * 1200 + [120] * 900
+        hr2 = [120] * 600 + [160] * 600 + [172] * 600 + [125] * 900
+        self.assertEqual(metrics.closing_hr(hr2, w), 172)
+        a = metrics.derive_activity(dict(streams=dict(heartrate=hr2, watts=w)))
+        self.assertEqual(a['hr_close_10min'], 172)
+        # by the samples' time: 1 s samples with a 3 s gap held, still aligned with power
+        t = list(range(0, 1500)) + list(range(1503, 2700))
+        a = metrics.derive_activity(dict(streams=dict(time=t, heartrate=hr2[:len(t)], watts=w[:len(t)])))
+        self.assertAlmostEqual(a['hr_close_10min'], 172, delta=1)
+
+    def test_a_benchmark_without_power_or_heart_rate_still_says_what_it_was(self):
+        from trainingload.analysis import report
+        lines = report.bench_lines([dict(found=True, sport='swim', name='CSS test', date='2026-11-02', hours=0.5, km=1.5)])
+        self.assertEqual(lines, ['- **Benchmark (swim):** CSS test, 2026-11-02: 30:00 for 1.5 km.'])
+
+    def test_a_test_is_the_hardest_session_that_day_not_the_longest(self):
+        race = {'120': 400.0, '300': 390.0, '600': 375.0, '900': 370.0}
+        acts = [activity('garmin:1', '2026-01-10 08:30:00', sport='run', hours=0.45, avg_hr=130, distance_m=5000),
+                activity('garmin:2', '2026-01-10 09:00:00', sport='run', hours=1250 / 3600, moving_s=1200,
+                         distance_m=5000, mean_max_power=race),
+                activity('garmin:3', '2026-01-10 09:30:00', sport='run', hours=0.2, avg_hr=120)]
+        res = self.analyse(acts, [ev(name='Parkrun test', start='2026-01-10', type='test', sport='run')])
+        b = res.metrics['benchmarks'][0]
+        self.assertEqual(b['uid'], 'garmin:2')
+        self.assertEqual((b['hours'], b['pace_s_per_km']), (round(1200 / 3600, 3), 240))   # moving time
+        self.assertEqual([u for e, u, how in res.event_links if how == 'hardest'], ['garmin:2'])
 
 
 class Ids(unittest.TestCase):
@@ -253,6 +278,25 @@ class Ids(unittest.TestCase):
             self.assertIn(first + ',Mountain 100', text)
             write(r, text.replace('Mountain 100', 'Mountain 100 miler').replace('2026-08-28', '2026-08-29'))
             self.assertEqual(events.read(r.paths)[0][0]['id'], first)
+
+    def test_writing_ids_leaves_the_rest_of_the_file_as_written(self):
+        with TempRoot() as r:
+            text = ('name,start,type,my notes\n'                       # no id column, a column of their own
+                    'Spring race,2026-05-01,race,keep me\n'
+                    '# Old race,2025-05-01,race,commented out\n'
+                    '\n'
+                    'Camp,2026-02-01,camp,\n')                         # not in date order
+            write(r, text)
+            self.assertEqual(events.assign_ids(r.paths), 2)
+            out = read(r.paths.events_file).replace('\r\n', '\n').lstrip('\ufeff')
+            lines = out.split('\n')
+            self.assertEqual(lines[0], 'id,name,start,type,my notes')
+            self.assertTrue(lines[1].endswith(',Spring race,2026-05-01,race,keep me'))
+            self.assertEqual(lines[2], ',# Old race,2025-05-01,race,commented out')   # kept, not dropped
+            self.assertTrue(lines[4].endswith(',Camp,2026-02-01,camp,'))              # order kept
+            ids = [e['id'] for e in events.read(r.paths)[0]]
+            self.assertTrue(all(i.startswith('ev-') for i in ids))
+            self.assertEqual(events.assign_ids(r.paths), 0)
 
     def test_chosen_ids_must_be_unique_and_plain_and_same_named_rows_get_distinct_ones(self):
         with TempRoot() as r:
