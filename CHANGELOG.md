@@ -19,6 +19,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-08 · v0.9 (pre-release)
+
+> **Upgrading:** `tl data rebuild` (fills in each activity's 15-minute best power from its samples, and re-reads closing heart rate), then `tl analyse`.
+
+### Analysis 3.17 · Dashboard 1.16.1 · fixes from a full code review
 - **Fixed (analysis 3.17):** a test event's session is the hardest of its sport that day (by the FTP it implies, then IF, then TSS per hour), not the longest, so a warm-up or cool-down recorded on its own isn't benchmarked (`matched_by` `hardest`). Benchmark time and pace use moving time.
 - **Fixed (pipeline):** `hr_close_10min` is the closing 10 minutes of the session's effort: its best 20 minutes of power, or the whole session if it lasts 15–35 minutes. A longer session without power has none (its end may be a cool-down). Run `tl data rebuild`.
 - **Fixed (analysis 3.17, dashboard 1.16.1):** a benchmark line in `summary.md` with no power or closing HR says the time and distance instead of ending in ": ."; the Benchmarks table says "multisport", not "multi".
