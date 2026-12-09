@@ -6,8 +6,9 @@ Per activity, at ingest (independent of thresholds), from optional 1 Hz-ish stre
 Daily:
   HRV 7-day average and a personal baseline band, for sources that don't supply one.
 """
-import statistics
+import math, operator, statistics
 from datetime import timedelta
+from itertools import accumulate
 
 # durations (s) for mean-max power; matches the set Garmin reports, so sources are comparable
 MMP_DURATIONS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 18000)
@@ -47,15 +48,19 @@ def normalized_power(w):
 
 def mean_max(w, durations=MMP_DURATIONS):
     """{"<seconds>": best average watts over any window of that length}, for durations the ride covers."""
-    pre = [0.0]
-    for v in w:
-        pre.append(pre[-1] + v)
+    pre = list(accumulate(w, initial=0.0))   # the same sums, in the same order, as a running total
     out = {}
     for d in durations:
         if d > len(w):
             break
-        out[str(d)] = round(max(pre[i + d] - pre[i] for i in range(len(w) - d + 1)) / d, 1)
+        out[str(d)] = round(max(map(operator.sub, pre[d:], pre)) / d, 1)   # window sums, compared in C
     return out
+
+
+def _mean(xs):
+    """Mean of a non-empty list of floats: an exactly rounded sum (fsum), so it agrees with statistics.mean at the
+    precision kept (0.1) and is far quicker on hours of 1 Hz samples."""
+    return math.fsum(xs) / len(xs)
 
 
 def derive_activity(a):
@@ -72,7 +77,7 @@ def derive_activity(a):
     w = resample_1hz(st['watts'], t) if st.get('watts') else []
     if st.get('watts'):
         if w:
-            fill('avg_power_w', round(statistics.mean(w), 1))
+            fill('avg_power_w', round(_mean(w), 1))
             np_ = normalized_power(w)
             fill('np_w', round(np_, 1) if np_ else None)
             mm = mean_max(w)
@@ -82,7 +87,7 @@ def derive_activity(a):
                                        **a['mean_max_power']}
     hr = [v for v in (st.get('heartrate') or []) if v]
     if hr:
-        fill('avg_hr', round(statistics.mean(hr), 1))
+        fill('avg_hr', round(_mean(hr), 1))
         fill('max_hr', max(hr))
         fill('hr_close_10min', closing_hr(resample_1hz(st['heartrate'], t), w))
     return a
@@ -116,7 +121,7 @@ def closing_hr(hr, w=()):
             return None
         end = len(hr)
     last = [v for v in hr[max(0, end - CLOSING_S):end] if v]
-    return round(statistics.mean(last), 1) if len(last) >= CLOSING_S // 2 else None
+    return round(_mean(last), 1) if len(last) >= CLOSING_S // 2 else None
 
 
 # ---------------------------------------------------------------- HRV

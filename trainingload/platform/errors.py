@@ -12,6 +12,9 @@ class ToolkitError(Exception):
         super().__init__(message)
         self.details = list(details or [])   # extra lines (e.g. every validation problem found)
 
+    def __reduce__(self):   # keep the details when raised in a worker process (platform/parallel.py)
+        return self.__class__, (str(self), self.details)
+
 
 class ConfigError(ToolkitError):
     """config.json is missing or invalid."""

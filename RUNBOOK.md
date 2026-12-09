@@ -190,7 +190,7 @@ Only `01_Raw fitness files/inbox/` is read: a file put in `01_Raw fitness files/
 
 Your own files (FIT, TCX, GPX, export zips, JSON) are **kept** after ingest; add `--remove` to delete them. Only Garmin bundle downloads are deleted by default (`--keep` keeps them). Either way, a read-only copy is filed in `extracts/`.
 
-The first ingest of a large Strava export parses every activity file and can take several minutes. Later `rebuild`s reuse the converted result from `cache/`, unless the adapter code or options change.
+The first ingest of a large Strava export parses every activity file and can take several minutes. Later `rebuild`s reuse the converted result from `cache/`, unless that adapter's code (or code it uses) or its options change; a change to another adapter leaves it cached. Reading an export's files and converting extracts run in worker processes, one per CPU (at most 8); set `TRAININGLOAD_WORKERS=1` to run them serially, e.g. when debugging an adapter (ADR 0023).
 
 **What's stored from a Strava export** (ADR 0016): `activities.csv`, without its description, private-note and gear columns, and the activity files it names. Nothing else from the account (messages, contacts, logins, photos, routes) reaches `extracts/`. The cut-down copy is built the same way every time, so the same export, zipped or unzipped, is recognised as already ingested before anything is read; in the inbox, a repeat is simply removed. An export stored whole by an older toolkit is cut down with `tl data trim <id>` (`tl status` names it), which first checks the trimmed copy gives exactly the same activities. Each export holds your whole history, so after a newer one `tl status` suggests `tl data retire <older id>`.
 

@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 
 from trainingload import sources
 from trainingload.domain import combine, schema
-from trainingload.platform import files
+from trainingload.platform import files, parallel
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import cache, extracts, lock, master
 
@@ -47,7 +47,7 @@ def load_bundle(path, adapter=None, options=None, label='', progress=None):
 def load_cached(paths, path, sha, adapter, options, label='', progress=None):
     """load_bundle, reusing the cached conversion of this exact file, adapter, options and code when there is one.
     Returns (result, cache key)."""
-    k = cache.key(sha, adapter, options, sources.code_version())
+    k = cache.key(sha, adapter, options, sources.code_version(adapter))
     hit = cache.get(paths, k)
     if hit is not None:
         return hit, k
@@ -109,7 +109,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
         warns.append(f"{len(u)} activity file(s) in the export are damaged and were left out; their summaries from "
                      f"activities.csv are used ({', '.join(u[:3])}{', ...' if len(u) > 3 else ''})")
     # cache the conversion under the options as resolved (what the manifest records), so rebuild reuses it
-    cache.put(paths, cache.key(src_hash, key, options, sources.code_version()), (bundle, key, warns, options))
+    cache.put(paths, cache.key(src_hash, key, options, sources.code_version(key)), (bundle, key, warns, options))
 
     meta = bundle['meta']
     m0 = master.load(paths)
@@ -198,20 +198,48 @@ def rebuild(paths, progress=None):
         return _rebuild(paths, progress)
 
 
+def _convert(job):
+    """In a worker: one extract -> load_bundle's result (path, adapter, options, label)."""
+    return load_bundle(*job)
+
+
 def _rebuild(paths, progress=None):
     man = extracts.load_manifest(paths)
     m, used = master.Master(), set()
     active = extracts.active(man)
+    # 1. check every extract and find its cached conversion
+    keys, results = {}, {}   # by extract id
     for i, e in enumerate(active):
         if progress:
             progress(i, len(active), f"extract {e['id']}")
-        inner = (lambda d, t, i=i, e=e: progress(d, t, f"reading {e['id']} ({i + 1}/{len(active)})")) if progress else None
         p = extracts.path_of(paths, e)
         if files.sha256(p) != e['sha256']:
             raise DataError(f"Extract {e['id']} hash mismatch; refusing to rebuild.")
-        (bundle, _, _, _), k = load_cached(paths, p, e['sha256'], e.get('adapter'), e.get('adapter_options'),
-                                           label=f"[{e['id']}]", progress=inner)
-        used.add(k)
+        k = cache.key(e['sha256'], e.get('adapter'), e.get('adapter_options'), sources.code_version(e.get('adapter')))
+        keys[e['id']] = k
+        hit = cache.get(paths, k)
+        if hit is not None:
+            results[e['id']] = hit
+    # 2. convert the rest: several at once in worker processes, except an adapter that reads in parallel itself
+    #    (a pool can't start another); the order of the merge below doesn't depend on this
+    todo = [e for e in active if e['id'] not in results]
+    pooled = [e for e in todo if not sources.reads_in_parallel(e.get('adapter'))]
+    jobs = [(extracts.path_of(paths, e), e.get('adapter'), e.get('adapter_options'), f"[{e['id']}]") for e in pooled]
+    for n, (e, res) in enumerate(zip(pooled, parallel.map_ordered(_convert, jobs)), start=1):
+        if progress:
+            progress(n, len(todo), f'converting {len(pooled)} extracts')
+        results[e['id']] = res
+    for j, e in enumerate([x for x in todo if x['id'] not in results]):
+        inner = (lambda d, t, e=e: progress(d, t, f"reading {e['id']} ({len(pooled) + j + 1}/{len(todo)})")) \
+            if progress else None
+        results[e['id']] = load_bundle(extracts.path_of(paths, e), e.get('adapter'), e.get('adapter_options'),
+                                       f"[{e['id']}]", inner)
+    for e in todo:
+        cache.put(paths, keys[e['id']], results[e['id']])
+    # 3. merge in manifest order
+    for e in active:
+        bundle = results[e['id']][0]
+        used.add(keys[e['id']])
         m, _ = master.merge(m, bundle, e['id'], schema.observed_at(bundle['meta'].get('pulled_at'), e.get('ingested_at')))
     m, _ = master.without(m, extracts.tombstones(man))
     master.save(paths, m, master.built_from(man))
@@ -322,7 +350,7 @@ def trim(paths, extract_id):
             if before['activities'] != after['activities']:
                 raise DataError(f'Trimming extract {extract_id} would change its activities; left as it is.')
             new_sha = files.sha256(new)
-            cache.put(paths, cache.key(new_sha, key, opts, sources.code_version()), (after, key, warns, opts))
+            cache.put(paths, cache.key(new_sha, key, opts, sources.code_version(key)), (after, key, warns, opts))
             old, before_entry = dict(sha256=e['sha256'], bytes=e.get('bytes')), dict(e)
             orig = os.path.join(work, 'untrimmed')
             os.chmod(p, 0o644)

@@ -19,6 +19,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · faster rebuilds
+- **Changed (pipeline):** cached conversions are versioned per adapter (`sources.code_version(adapter)`: the adapter, the toolkit modules it imports, the registry, schema and stream metrics). Changing one adapter re-reads only its own extracts, not a Strava export's thousands of files. The first `tl data rebuild` after upgrading converts every extract once more.
+- **Changed (pipeline):** reading per-second samples is quicker (a cold `tl data rebuild` about 20% faster): mean-max power compares window sums in C, averages use `math.fsum`, the FIT checksum takes two bytes a step, and the stream check in `schema.validate` tests sample types as a set. Results are unchanged: equivalence tests in `tests/test_pipeline_speed.py`.
+- **Changed (pipeline):** a Strava export's activity files, and the extracts a `rebuild` has to convert again, are read in worker processes (`platform/parallel.py`, ADR 0023), one per CPU up to 8; `TRAININGLOAD_WORKERS=1` runs them serially. The merge still runs in manifest order, so the master is the same byte for byte. On a 4-core Mac a cold rebuild took about half the time.
+
 ## 2026-12-08 · v0.9 (pre-release)
 
 > **Upgrading:** `tl data rebuild` (fills in each activity's 15-minute best power from its samples, and re-reads closing heart rate), then `tl analyse`.

@@ -47,7 +47,7 @@ trainingload/
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe)   pure core
-└── platform/     paths, config, errors, file helpers, the FIT reader                                   infrastructure
+└── platform/     paths, config, errors, file helpers, the FIT reader, worker processes                infrastructure
 ```
 
 ### Layering inside a context
@@ -239,8 +239,13 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 - All file writes in `store` are atomic (write to a temp file, then rename). If an ingest fails after its extract
   is filed, the extract is removed and the master restored, so the manifest never misses a stored file.
 - `store/cache.py` keeps each extract's converted bundle, keyed by the extract hash, adapter, options and
-  `sources.code_version()`, so `rebuild` reuses conversions until the conversion code changes. Like the master, it is
+  `sources.code_version(adapter)`, so `rebuild` reuses conversions until the conversion code changes. The version is
+  per adapter: a hash of the adapter, every toolkit module it imports (found by reading the imports), the registry
+  and the schema and stream metrics, so changing one adapter re-reads only its own extracts. Like the master, it is
   derived and safe to delete. `rebuild` prunes entries it didn't use.
+- `platform/parallel.py` runs CPU-bound conversions in worker processes, results in input order (ADR 0023):
+  a Strava export's activity files, and the extracts `rebuild` has to convert again. The merge into the master is
+  never parallel; it runs in manifest order.
 - `schema.validate()` is the single edge check for everything that reaches the master: activities, daily rows,
   thresholds and the `meta` fields that name files. Extracts are immutable, so a bad value let in here would come
   back on every rebuild.

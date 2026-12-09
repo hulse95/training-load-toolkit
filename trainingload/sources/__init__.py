@@ -15,10 +15,9 @@ no adapter: it is ingested as-is and validated against the canonical schema.
 options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They are recorded in the manifest so
 `rebuild` re-runs the adapter exactly as at ingest.
 """
-import gzip, hashlib, json, os
+import ast, gzip, hashlib, json, os
 
 from trainingload.domain import metrics, schema
-from trainingload.platform import fit
 from trainingload.sources import activity_files, garmin, garmin_api, strava_api, strava_export, whoop_export
 
 JSON_ADAPTERS = {m.KEY: m for m in (garmin_api, garmin, strava_api)}   # garmin_api first: garmin would match it too
@@ -26,22 +25,72 @@ FILE_ADAPTERS = {m.KEY: m for m in (whoop_export, strava_export, activity_files)
 ADAPTERS = {**JSON_ADAPTERS, **FILE_ADAPTERS}
 
 
-_CODE_VERSION = None
+_CODE_VERSIONS = {}
+_PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # trainingload/
 
 
-def code_version():
-    """A hash of the code that turns a raw file into a canonical bundle (every adapter, plus the schema, the
-    stream metrics and the FIT reader). Cached conversions are only reused while it is unchanged."""
-    global _CODE_VERSION
-    if _CODE_VERSION is None:
-        here = os.path.dirname(os.path.abspath(__file__))
-        parts = sorted(os.path.join(here, f) for f in os.listdir(here) if f.endswith('.py')) + [schema.__file__, metrics.__file__, fit.__file__]
+def _module_file(name):
+    """trainingload.x.y -> its .py file (a package -> its __init__.py), or None if it isn't one of ours."""
+    if not name.startswith('trainingload.'):
+        return None
+    base = os.path.join(_PKG, *name.split('.')[1:])
+    for f in (base + '.py', os.path.join(base, '__init__.py')):
+        if os.path.isfile(f):
+            return f
+    return None
+
+
+def _imports(path):
+    """The toolkit modules a file imports (a name imported from a package counts as its module if it is one)."""
+    with open(path, 'rb') as f:
+        tree = ast.parse(f.read(), path)
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.update(_module_file(a.name) for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            for a in node.names:
+                out.add(_module_file(f'{node.module}.{a.name}') or _module_file(node.module))
+    return out - {None}
+
+
+def _closure(files_):
+    """files_ plus every toolkit module they import, directly or not. This registry's own imports are not followed
+    (it imports every adapter); its file is hashed as part of every version instead."""
+    seen, todo = set(), list(files_)
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        if f != __file__:
+            todo.extend(_imports(f))
+    return seen
+
+
+def code_version(adapter=None):
+    """A hash of the code that turns a raw file into a canonical bundle with this adapter: the adapter module, every
+    toolkit module it imports (directly or not), this registry, and what _finish runs (the schema, the stream
+    metrics). Cached conversions are only reused while it is unchanged, so changing one adapter re-reads only that
+    adapter's extracts. An unknown adapter or None (an old extract whose adapter was detected when read) covers every
+    adapter."""
+    key = adapter if adapter in ADAPTERS or adapter == 'canonical' else None
+    if key not in _CODE_VERSIONS:
+        mods = [ADAPTERS[key]] if key in ADAPTERS else [] if key == 'canonical' else list(ADAPTERS.values())
+        parts = sorted(_closure([__file__, schema.__file__, metrics.__file__] + [m.__file__ for m in mods]))
         h = hashlib.sha256()
         for p in parts:
+            h.update(os.path.relpath(p, _PKG).encode() + b'\0')
             with open(p, 'rb') as f:
                 h.update(f.read())
-        _CODE_VERSION = h.hexdigest()[:16]
-    return _CODE_VERSION
+        _CODE_VERSIONS[key] = h.hexdigest()[:16]
+    return _CODE_VERSIONS[key]
+
+
+def reads_in_parallel(adapter):
+    """True if this adapter reads one input with worker processes itself (READS_IN_PARALLEL), so a caller running
+    several conversions in workers runs this one in its own process instead."""
+    return bool(getattr(ADAPTERS.get(adapter or ''), 'READS_IN_PARALLEL', False))
 
 
 def trimmer(path, adapter=None):
