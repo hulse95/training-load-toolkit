@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from trainingload.domain import schema
+from trainingload.platform import parallel
 from trainingload.platform.numbers import to_float
 from trainingload.sources import activity_files, strava_api
 
@@ -135,6 +136,32 @@ def _date(s):
     raise ValueError(f'unrecognised Activity Date "{s}"')
 
 
+READS_IN_PARALLEL = True   # its activity files are read in worker processes: sources.reads_in_parallel
+PARALLEL_MIN_FILES = 64   # fewer files than this are read here: starting worker processes would cost more
+_OPEN_ZIP = None           # a worker's open export: (path, ZipFile), kept for the rest of its share of the files
+
+
+def _parse_from(z, name, options):
+    """One activity file in the open zip -> (activities, problems, failed). A file that can't be read (a damaged
+    member, a malformed file) fails alone; problems found before it failed are kept."""
+    mine = []
+    try:
+        return activity_files.parse(name, z.read(name), options, mine), mine, False
+    except Exception:
+        return [], mine, True
+
+
+def _parse_member(job):
+    """In a worker: (zip path, member, options) -> _parse_from, opening the zip once per process."""
+    global _OPEN_ZIP
+    path, name, options = job
+    if _OPEN_ZIP is None or _OPEN_ZIP[0] != path:
+        if _OPEN_ZIP is not None:
+            _OPEN_ZIP[1].close()
+        _OPEN_ZIP = (path, zipfile.ZipFile(path))
+    return _parse_from(_OPEN_ZIP[1], name, options)
+
+
 def read(path, options, progress=None):
     try:
         z = zipfile.ZipFile(path)
@@ -176,9 +203,8 @@ def _read(z, path, options, progress):
     use_files = str(options.setdefault('files', 'yes')).lower() not in ('no', 'false', '0')
     member = {n.lower(): n for n in names}
     acts, file_errors, est_power, problems, relative = [], 0, 0, [], 0
-    for n_row, r in enumerate(rows[1:], start=1):
-        if progress:
-            progress(n_row, len(rows) - 1)
+    rows_in = []   # (summary, file named, its member) in activities.csv order
+    for r in rows[1:]:
         if not r or not col(r, 'Activity ID'):
             continue
         try:
@@ -198,14 +224,20 @@ def _read(z, path, options, progress):
                  distance_m=(dist * 1000 if km_only else dist) if dist is not None else None,
                  elev_gain_m=_num(col(r, 'Elevation Gain')), avg_hr=_num(col(r, 'Average Heart Rate')),
                  max_hr=_num(col(r, 'Max Heart Rate')), avg_power_w=avg_w, np_w=np_w, calories=_num(col(r, 'Calories')))
-        fn = col(r, 'Filename')
-        if use_files and fn:
-            m = member.get((root + fn).lower())
-            mine = []
-            try:
-                parsed = activity_files.parse(m, z.read(m), options, mine) if m else []
-            except Exception:
-                parsed, file_errors = [], file_errors + 1
+        fn = col(r, 'Filename') if use_files else None
+        rows_in.append((a, fn, member.get((root + fn).lower()) if fn else None, col(r, 'Activity ID').strip()))
+    if errs:
+        return None, errs, warns
+    # the activity files, read in worker processes when there are many (parallel.py); results in this order
+    jobs = [(path, m, options) for _, _, m, _ in rows_in if m]
+    parsed_files = parallel.map_ordered(_parse_member, jobs, min_items=PARALLEL_MIN_FILES, chunksize=8,
+                                        local=lambda job: _parse_from(z, job[1], job[2]))
+    for n_row, (a, fn, m, aid) in enumerate(rows_in, start=1):
+        if progress:
+            progress(n_row, len(rows_in))
+        if fn:
+            parsed, mine, failed = next(parsed_files) if m else ([], [], False)
+            file_errors += failed
             undated = [p for p in mine if 'no date' in p]
             problems += [f'{fn}: {p}' for p in mine if p not in undated]
             relative += bool(undated)
@@ -217,7 +249,7 @@ def _read(z, path, options, progress):
                           'elev_gain_m', 'moving_s'):
                     if a.get(k) is None and f.get(k) is not None:
                         a[k] = f[k]
-        acts.append(activity_files.finish(a, SOURCE, col(r, 'Activity ID').strip()))
+        acts.append(activity_files.finish(a, SOURCE, aid))
     if est_power:
         warns.append(f'{est_power} activities had Strava-estimated power (no power meter); ignored')
     if problems:
@@ -230,8 +262,6 @@ def _read(z, path, options, progress):
         warns.append(f'{file_errors} activity files could not be read; their summaries from activities.csv are used')
     if not use_files:
         warns.append(f"files=no: summaries only, local time from time zone {options['tz']}")
-    if errs:
-        return None, errs, warns
     bundle = dict(schema=schema.CANONICAL_SCHEMA,
                   meta=dict(source=SOURCE, adapter=KEY, mode='full', source_detail='Strava account export',
                             pulled_at=datetime.fromtimestamp(os.path.getmtime(path)).isoformat(timespec='seconds')),

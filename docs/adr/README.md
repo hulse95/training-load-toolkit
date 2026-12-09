@@ -28,3 +28,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0020](0020-richest-samples-never-gps.md) | Connectors fetch the richest per-second data a service offers, never GPS | Accepted |
 | [0021](0021-api-downloads-in-tranches.md) | API connectors download history in tranches | Accepted |
 | [0022](0022-run-ftp-critical-power-and-hr-check.md) | Run FTP from a 20-minute equivalent or critical power, cross-checked against heart rate | Accepted |
+| [0023](0023-parallel-conversion.md) | Conversions run in worker processes; caches are versioned per adapter | Accepted |

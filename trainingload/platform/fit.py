@@ -6,7 +6,8 @@ FIT layout: header (12 or 14 bytes) -> records -> 2-byte CRC; files may be chain
 message (field layout for a local message type) or a data message (values in that layout). Developer fields
 are skipped. Reference: Garmin FIT SDK, "FIT Protocol".
 """
-import struct
+import struct, sys
+from array import array
 from datetime import datetime, timedelta, timezone
 
 FIT_EPOCH = datetime(1989, 12, 31, tzinfo=timezone.utc)
@@ -64,10 +65,33 @@ def _crc_table():
 CRC_TABLE = _crc_table()   # CRC-16/ARC (poly 0xA001 reflected), the FIT checksum, one table lookup per byte
 
 
+_CRC_TABLE16 = None
+
+
+def _crc_table16():
+    """The CRC after two bytes, for every register value: the register is 16 bits, so two byte steps with the
+    word XORed in first are one lookup (built once, on first use)."""
+    global _CRC_TABLE16
+    if _CRC_TABLE16 is None:
+        t, out = CRC_TABLE, []
+        for c in range(0x10000):
+            c = (c >> 8) ^ t[c & 0xFF]
+            out.append((c >> 8) ^ t[c & 0xFF])
+        _CRC_TABLE16 = out
+    return _CRC_TABLE16
+
+
 def crc16(data, crc=0):
-    t = CRC_TABLE
-    for b in data:
-        crc = (crc >> 8) ^ t[(crc ^ b) & 0xFF]
+    """CRC-16/ARC of data, two bytes per step (little-endian words)."""
+    t16, n = _crc_table16(), len(data) & ~1
+    words = array('H')
+    words.frombytes(bytes(data[:n]))
+    if sys.byteorder == 'big':
+        words.byteswap()
+    for w in words:
+        crc = t16[crc ^ w]
+    if n < len(data):
+        crc = (crc >> 8) ^ CRC_TABLE[(crc ^ data[n]) & 0xFF]
     return crc
 
 

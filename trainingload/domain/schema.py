@@ -117,6 +117,9 @@ def _is_num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+_SAMPLE_TYPES = frozenset((int, float, type(None)))   # a stream sample: a JSON number or null (bool is its own type)
+
+
 def _is_date(v):
     return isinstance(v, str) and bool(DATE.match(v))
 
@@ -188,7 +191,7 @@ def validate(bundle):
                 issues.append(f'streams: unknown keys {bad} (use {list(STREAM_KEYS)})')
             if len(lens) > 1 or any(not isinstance(v, list) for v in st.values()):
                 issues.append('streams: every stream must be a list, all the same length')
-            elif any(not (x is None or _is_num(x)) for v in st.values() for x in v):
+            elif not all(_SAMPLE_TYPES.issuperset(map(type, v)) for v in st.values()):
                 issues.append('streams: samples must be numbers or null')
         for k in ('start_local', 'start_utc'):
             v = a.get(k)
