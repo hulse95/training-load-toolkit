@@ -47,6 +47,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 <repo>/                          tracked in git: only the toolkit (see .gitignore)
 ├── README.md, RUNBOOK.md (this file), SCHEMA.md, CHANGELOG.md, LICENSE, requirements.txt
 ├── examples/plan/              example plan.json + sessions.csv for scripts/plan.py
+├── examples/plan-generate/     example plan.json + availability.csv for a generated plan
 │
 │                               git-ignored: your data and outputs, never committed
 ├── Dashboard.html              ← open this: interactive dashboard for the latest analysis run
@@ -72,6 +73,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   └── <YYYY_MM_DD> analysis/  one self-contained folder per run (see "What a run contains")
 ├── 03_Training plan/
 │   └── <YYYY_MM_DD> plan/      plan.json + sessions.csv → plan_schedule.csv + plan_meta.json, pinned to a run
+│                               (generate mode: plan.json + availability.csv → plan_targets.csv + plan_decisions.json)
 ├── scripts/                    entry points (thin wrappers: same commands as always)
 │   ├── tl.py                   everything in one command: refresh, status, pull, ingest, analyse, plan, open
 │   ├── ingest.py               status | window | ingest | rebuild | verify, for every source (garmin.py = alias)
@@ -171,6 +173,8 @@ These are what `tl refresh` does for Garmin, for debugging or when you can't use
    python3 scripts/plan.py "03_Training plan/<YYYY_MM_DD> plan"
    ```
    → `plan_schedule.csv`, `projected_ctl.png` and `plan_meta.json` (the run, start CTL/ATL, rest days assumed before the start, goal date and a summary per week, stamped with the plan builder's version; `tl plan <folder> --json` prints the same). The dashboard picks up the newest plan dated on or before the run. Sessions with "test" in the name appear as test days.
+
+   **Generated targets instead (ADR 0024).** Start from `examples/plan-generate/`: `"mode": "generate"`, `goal.event_id` (from `tl events`; null for the first A race after `start`), `weekly_hours` `{min, max}`, `approach` (`conservative` 3 CTL/week with 2:1 load:recovery, `moderate` 4, `balanced` 5, `demanding` 6.5, `aggressive` 8), `sports` (others than the race's are easy cross-training, 10% of the hours each), `long_day` and `working`. `availability.csv` (`day_or_date,max_h`; `0` for a day off; a date overrides its weekday) is optional. Give the race a `discipline` and `duration_h` in `events.csv`, and a clinician's `limits` on any illness, injury or medical row. `tl plan` prints the phases, a table per week and sport, your zones and every decision, and writes `plan_targets.csv`, `plan_decisions.json` and `projected_ctl.png`. The dashboard doesn't show a generated plan until sessions are generated.
    A hand-written plan works too, as long as it writes a `plan_schedule.csv` with the same columns plus `projected_ctl` and `projected_tsb`.
 
 ## Other sources

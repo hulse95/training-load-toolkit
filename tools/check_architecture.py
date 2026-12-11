@@ -38,7 +38,7 @@ ALLOWED = {
     'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'store', 'sources', 'domain', 'platform'},
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute', 'trainingload.dashboard.readiness',
-        'trainingload.plan.projection')
+        'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise')
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}

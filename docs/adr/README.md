@@ -19,7 +19,7 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0011](0011-stream-store.md) | A derived stream store, built when the first consumer needs it | Proposed |
 | [0012](0012-backup-and-pruning.md) | One verified backup of what can't be regenerated; pruning keeps the record | Accepted |
 | [0013](0013-sport-specific-scoring.md) | Each sport is scored with its own thresholds | Accepted |
-| [0014](0014-events-csv.md) | Races and other events live in events.csv; the analysis matches past races to their sessions | Accepted |
+| [0014](0014-events-csv.md) | Races and other events live in events.csv; the analysis matches past races to their sessions | Accepted; superseded in part by 0024 |
 | [0015](0015-event-keys-and-links.md) | Events have permanent ids; event_activities.csv links them to activities | Accepted |
 | [0016](0016-store-only-the-activities-of-an-export.md) | A Strava export is stored cut down to its activities | Accepted |
 | [0017](0017-strava-api-connector.md) | Strava API connector: OAuth on this machine, tokens in the keychain | Accepted |
@@ -29,3 +29,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0021](0021-api-downloads-in-tranches.md) | API connectors download history in tranches | Accepted |
 | [0022](0022-run-ftp-critical-power-and-hr-check.md) | Run FTP from a 20-minute equivalent or critical power, cross-checked against heart rate | Accepted |
 | [0023](0023-parallel-conversion.md) | Conversions run in worker processes; caches are versioned per adapter | Accepted |
+| [0024](0024-event-anchored-plan-generation.md) | The plan builder can generate weekly targets for a goal event: hours, a long session and time in each zone | Accepted |

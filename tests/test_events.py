@@ -113,7 +113,7 @@ class ConfigIntegration(unittest.TestCase):
         with TempRoot() as r:
             self.assertEqual(events.import_legacy(r.paths, config.load_config(r.paths)), [])
             with open(r.paths.events_file, encoding='utf-8-sig') as f:
-                self.assertEqual(f.read().strip(), 'id,' + HEAD.strip())
+                self.assertEqual(f.read().strip(), 'id,' + HEAD.strip() + ',discipline,duration_h,limits')
 
 
 def ev(**kw):

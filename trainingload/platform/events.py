@@ -1,7 +1,8 @@
 """events.csv: races, camps, illness, injury, tests. The only module that reads or writes it (ADR 0014).
 
 One row per event, in a spreadsheet-friendly file at the top of the project folder. Only name, start and type are
-required; the race columns (priority, sport, distance, target, result, status) stay empty for other types. Columns
+required; the race columns (priority, sport, distance, target, result, status, discipline, duration_h) stay empty
+for other types, and limits is only for illness, injury and medical rows. Columns
 the toolkit doesn't know are kept in the file and ignored. Rows are validated once, at load, with every problem
 reported together.
 
@@ -24,7 +25,7 @@ from datetime import datetime
 from trainingload.platform.errors import ConfigError
 
 COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
-           'status', 'notes']
+           'status', 'notes', 'discipline', 'duration_h', 'limits']
 REQUIRED = ('name', 'start', 'type')
 TYPES = ('race', 'camp', 'block', 'travel', 'illness', 'injury', 'medical', 'test', 'other')
 SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'other': 'block',   # shaded on the charts
@@ -32,7 +33,15 @@ SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'other': 'blo
 PRIORITIES = ('A', 'B', 'C')        # TrainingPeaks: A = the goal you peak for, B = short taper, C = train through
 STATUSES = ('finished', 'dnf', 'dns')
 SPORTS = ('bike', 'run', 'swim', 'low', 'other', 'multi')   # schema groups, plus multi (triathlon, adventure race)
-NUMBERS = ('distance_km', 'elevation_m')
+NUMBERS = ('distance_km', 'elevation_m', 'duration_h')
+# discipline: what a race demands, for the plan generator (plan/demand.py holds a profile for each; ADR 0024)
+DISCIPLINES = ('crit', 'road_race', 'time_trial', 'hill_climb', 'gran_fondo', 'gravel', 'mtb_xc', 'ultra_bike',
+               '5k', '10k', 'half', 'marathon', 'trail', 'ultra_run')
+# limits, on illness / injury / medical rows: what a clinician (or you) allowed until the event ends or until cleared.
+# Tokens separated by ; or spaces: no:<sport> (none of that sport), cap:z1..z6 (nothing above that zone),
+# max_h:<hours> (per day), cleared:<YYYY-MM-DD> (the limits hold until that date, even past the event's end)
+LIMIT_TYPES = ('illness', 'injury', 'medical')
+ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
 HEADER_HELP = 'id,name,start,end,type,priority,...'
 ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
 UID_RE = re.compile(r'^[a-z][a-z0-9_]*:\S+$')
@@ -98,6 +107,14 @@ def check(rows, where='events.csv'):
         e['sport'] = e['sport'].lower()
         if e['sport'] and e['sport'] not in SPORTS:
             bad(f'sport: one of {", ".join(SPORTS)} or blank, got {e["sport"]!r}')
+        e['discipline'] = e['discipline'].lower()
+        if e['discipline'] and e['discipline'] not in DISCIPLINES:
+            bad(f'discipline: one of {", ".join(DISCIPLINES)} or blank, got {e["discipline"]!r}')
+        e['_limits'], why = parse_limits(e['limits'])
+        if why:
+            bad(f'limits: {why}')
+        elif e['limits'] and e['type'] not in LIMIT_TYPES:
+            bad(f'limits: only on {", ".join(LIMIT_TYPES)} rows (this one is {e["type"]!r})')
         for k in NUMBERS:
             if e[k] in ('', None):
                 e[k] = None
@@ -124,6 +141,28 @@ def check(rows, where='events.csv'):
     return out, problems
 
 
+def parse_limits(text):
+    """'no:run; cap:z2 cleared:2027-02-01' -> ({'no': ['run'], 'cap': 'z2', 'cleared': '2027-02-01'}, None), or
+    ({}, why) for the first token that doesn't parse."""
+    out = {}
+    for tok in re.split(r'[;\s]+', (text or '').strip().lower()):
+        if not tok:
+            continue
+        key, _, val = tok.partition(':')
+        if key == 'no' and val in SPORTS:
+            out.setdefault('no', []).append(val)
+        elif key == 'cap' and val in ZONES:
+            out['cap'] = val
+        elif key == 'max_h' and _number(val) is not None and _number(val) > 0:
+            out['max_h'] = _number(val)
+        elif key == 'cleared' and _date(val):
+            out['cleared'] = val
+        else:
+            return {}, (f'{tok!r} is not a limit; use no:<sport>, cap:z1..z6, max_h:<hours per day> or '
+                        'cleared:<YYYY-MM-DD>, separated by ; or spaces')
+    return out, None
+
+
 def read(paths):
     """(events from events.csv, problems). No file: ([], [])."""
     path = paths.events_file
@@ -146,10 +185,11 @@ def from_config(cfg):
     if 'legacy_events' in cfg:
         return list(cfg['legacy_events'])
     out = [dict({c: '' for c in COLUMNS}, id=derived_id(e['start'], e.get('name') or ''), name=e.get('name') or '', start=e['start'], end=e.get('end') or e['start'],
-                type=e.get('kind') if e.get('kind') in TYPES else 'block', distance_km=None, elevation_m=None, legacy='events')
+                type=e.get('kind') if e.get('kind') in TYPES else 'block', distance_km=None, elevation_m=None, duration_h=None,
+                _limits={}, legacy='events')
            for e in cfg.get('events') or [] if e.get('start')]
     out += [dict({c: '' for c in COLUMNS}, id=derived_id(m['date'], m.get('name') or ''), name=m.get('name') or '', start=m['date'], end=m['date'], type='other',
-                 distance_km=None, elevation_m=None, legacy='markers')
+                 distance_km=None, elevation_m=None, duration_h=None, _limits={}, legacy='markers')
             for m in cfg.get('markers') or [] if m.get('date')]
     return out
 
@@ -191,7 +231,7 @@ def markers(events, races=True):
 
 # ---------------------------------------------------------------- writing (tl events import)
 def to_row(e):
-    num = lambda v: '' if v is None else f'{v:g}'
+    num = lambda v: '' if v in (None, '') else f'{v:g}'
     return [num(e[c]) if c in NUMBERS else (e.get(c) or '') for c in COLUMNS]
 
 

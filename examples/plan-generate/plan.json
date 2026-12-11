@@ -1,0 +1,15 @@
+{
+  "start": "2027-01-04",
+  "mode": "generate",
+  "analysis_run": null,
+  "goal": {"event_id": null},
+  "weekly_hours": {"min": 6, "max": 12},
+  "approach": "balanced",
+  "sports": ["bike"],
+  "long_day": "Sat",
+  "working": {
+    "ftp_w": 250,
+    "lthr": 165
+  },
+  "notes": "Generates weekly targets (hours, long session, minutes in each zone) for your goal event. goal.event_id: an id from `tl events`, or null for the first A race on or after start. approach: conservative, moderate, balanced, demanding or aggressive (how fast load may rise). sports: add \"run\" etc. for easy cross-training. Copy this folder to '03_Training plan/<YYYY_MM_DD> plan/', set start to a Monday, then run `tl plan` on it."
+}
