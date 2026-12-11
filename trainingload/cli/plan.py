@@ -32,12 +32,45 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('folder', help='plan folder holding plan.json and sessions.csv')
     rows, s = build.build(paths_mod.default(), ap.parse_args(argv).folder)
+    if s['mode'] == 'generate':
+        return print_targets(s)
     for w in s['weeks']:
         print(f"Wk{w['week']:>2} {w['start']} {w['phase']:<24} {w['hours']:>5.1f} h {w['tss']:>5} TSS  CTL -> {w['ctl_end']}")
     gap = f", after {s['gap_days']} rest day{'s' if s['gap_days'] != 1 else ''} since the run" if s['gap_days'] else ''
     print(f"Start CTL {s['start_ctl']:.1f} (run {s['run']}{gap}); goal {s['goal']}: "
           f"{'reached ' + str(s['goal_date']) if s['goal_date'] else 'not reached in this plan'}")
     print(f"Wrote {s['out']}")
+
+
+def span(lo, hi, unit):
+    """A zone's range: '143-191 W', '<140 W', '301+ W'; pace from slow to fast: '5:10-4:45/km'."""
+    if unit == 'pace_s_per_km':
+        mm = lambda v: f'{v // 60}:{v % 60:02d}'
+        return f'slower than {mm(hi)}/km' if lo is None else f'faster than {mm(lo)}/km' if hi is None else f'{mm(lo)}-{mm(hi)}/km'
+    u = ' W' if unit == 'watts' else ' bpm'
+    return f'<{hi}{u}' if lo is None else f'{lo}+{u}' if hi is None else f'{lo}-{hi}{u}'
+
+
+def print_targets(s):
+    e, p, sm = s['event'], s['profile'], s['summary']
+    print(f"Plan for {e['name']} ({p['discipline']}, {e['start']}; {p['chosen_by']}): {sm['weeks']} weeks from {s['start']}, "
+          f"{s['approach']} (CTL ramp at most {sm['ramp_cap']:g}/week, {sm['cadence']} load:recovery)")
+    print('Phases: ' + ', '.join(f"{ph['phase']} wk {ph['weeks'][0]}-{ph['weeks'][1]}" for ph in s['phases']))
+    print(f"{'Wk':>3} {'starts':<10} {'phase':<10} {'h':>5} {'long':>5}  minutes Z1/Z2/Z3/Z4/Z5/Z6{'':>4} {'TSS':>4} {'CTL':>5}")
+    print('(R: recovery week. Hours and long session per sport; zone minutes add up to the hours.)')
+    for w in s['weeks']:
+        for sport, sp in w['sports'].items():
+            z = '/'.join(str(sp['zones'].get(k, 0)) for k in ('z1', 'z2', 'z3', 'z4', 'z5', 'z6'))
+            print(f"{w['week']:>3} {w['start']:<10} {w['phase'] + (' R' if w['recovery'] else ''):<10} "
+                  f"{sp['hours']:>5.1f} {sp['long_h'] or '':>5} {sport:<5} {z:<27} {sp['tss']:>4} {w['ctl_end']:>5}")
+    for sport, zt in s['zones'].items():
+        unit = next((u for u in ('watts', 'pace_s_per_km', 'hr') if u in zt['z1']), None)
+        if unit:
+            print(f"Zones, {sport}: " + ', '.join(f"{k.upper()} {span(*z[unit], unit)}" for k, z in zt.items()))
+    for d in s['decisions']:
+        wks = f" (weeks {', '.join(map(str, d['weeks']))})" if d['weeks'] else ''
+        print(f"{'!' if d['severity'] == 'warn' else '·'} {d['message']}{wks}")
+    print(f"Wrote {s['out']} and plan_decisions.json")
 
 
 if __name__ == "__main__":

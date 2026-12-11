@@ -71,7 +71,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    ```
    It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console, paste and press Enter. The console is Cmd-Opt-J (Mac) or Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K or Ctrl-Shift-K in Firefox, and Cmd-Opt-C in Safari once Settings → Advanced → "Show features for web developers" is on. The browser may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
 4. **Look around.** `Dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers.
-5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`.
+5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`. Or let the toolkit lay the plan out for your A race: copy `examples/plan-generate/` instead, set `weekly_hours` and an `approach`, and optionally say how long each day can be in `availability.csv`. `tl plan` then writes weekly targets (hours, the long session and minutes in each power or pace zone) and the reasons behind them; sessions come in a later version.
 
 After that, every refresh is `tl refresh` and one paste. Run `tl --help` for every command.
 
@@ -93,6 +93,8 @@ cp scripts/events.example.csv events.csv
 | `priority` | Races, as in TrainingPeaks: **A** the goal you peak and taper for, **B** a short taper, **C** a training race you train through |
 | `sport` | `run`, `bike`, `swim`, `other`, or `multi` for triathlon and adventure racing |
 | `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. `status`: `finished`, `dnf` or `dns` |
+| `discipline`, `duration_h` | Races, for a generated plan: `crit`, `road_race`, `time_trial`, `hill_climb`, `gran_fondo`, `gravel`, `mtb_xc`, `ultra_bike`, `5k`, `10k`, `half`, `marathon`, `trail` or `ultra_run`, and how long you expect it to take. Left blank, the discipline is worked out from the sport and duration |
+| `limits` | Illness, injury and medical rows: what your clinician allows, e.g. `no:run cap:z2 max_h:1.5 cleared:2027-01-04` (no running, nothing above zone 2, at most 1.5 h a day, cleared from that date; until then a generated plan stays in zones 1-2) |
 
 You don't type the race's numbers: the analysis finds the sessions recorded on its dates and fills in the time,
 distance, TSS, and your fitness and form going in. Races appear as flags on the fitness chart (so a 600-TSS ultra day
@@ -238,6 +240,7 @@ the folder it unzips to, into `01_Raw fitness files/inbox/` and run `tl refresh 
 | `scripts/` | The commands you run: `tl.py` (everything), plus the single-purpose `ingest.py`/`garmin.py`, `analyse.py`, `dashboard.py` and `plan.py`; `config.example.json` |
 | `trainingload/` | The toolkit's code, a Python package (see Development). `trainingload/connectors/` holds the connectors, including the Garmin pull script |
 | `examples/plan/` | A 4-week example plan to copy |
+| `examples/plan-generate/` | An example generated plan: goal, weekly hours and availability |
 | `tests/`, `tools/` | The automated tests and the architecture checker CI runs |
 | `.github/` | CI and Dependabot settings |
 

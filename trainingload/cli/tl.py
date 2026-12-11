@@ -333,8 +333,8 @@ def cmd_plan(p, a, host):
     dashboard.build(p, run)
     finish_with_dashboard(p, run, host, not a.no_open)
     if a.json:
-        emit_json(dict(ok=True, folder=os.path.abspath(a.folder), **{k: v for k, v in s.items() if k != 'start_ctl'},
-                       start_ctl=round(s['start_ctl'], 1)))
+        emit_json(dict(ok=True, folder=os.path.abspath(a.folder), **dict(s, start_ctl=round(s['start_ctl'], 1))
+                       if 'start_ctl' in s else s))
 
 
 def cmd_open(p, a, host):

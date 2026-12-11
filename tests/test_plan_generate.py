@@ -1,0 +1,212 @@
+"""The plan generator, phase 1 (ADR 0024): event demand profiles, phases and weekly targets, guardrails, inputs."""
+import contextlib, io, json, os, unittest
+from unittest import mock
+from datetime import date
+
+from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.test_tl import FakeHost
+from trainingload.cli import analyse, tl
+from trainingload.domain import load
+from trainingload.ingestion import service
+from trainingload.platform import events, files
+from trainingload.platform.errors import DataError
+from trainingload.plan import build as plan_build, demand, periodise
+
+ULTRA = dict(id='ultra', name='600k', start='2027-05-15', end='2027-05-16', type='race', priority='A', sport='bike',
+             discipline='ultra_bike', duration_h=30.0)
+STATE = dict(ctl=53.0, atl=60.0, hours_4wk={'bike': 6.0, 'run': 0.5}, longest_30d={'bike': 2.8, 'run': 0.75})
+
+
+def plan(event=ULTRA, start=date(2026, 12, 14), approach='balanced', hours=None, sports=('bike',), state=STATE,
+         availability=None, long_day='Sat', evs=None):
+    return periodise.targets(start, event, demand.profile(event), approach, hours or {'max': 12, 'min': 6}, list(sports),
+                             state, availability, long_day, evs if evs is not None else [event])
+
+
+def rules(p):
+    return {d['rule']: d for d in p['decisions']}
+
+
+class Layout(unittest.TestCase):
+    def test_phases_count_back_from_the_event(self):
+        weeks = periodise.layout(date(2026, 12, 14), date(2027, 5, 15), 2, 3)   # 22 weeks
+        self.assertEqual(len(weeks), 22)
+        phases = [w['phase'] for w in weeks]
+        self.assertEqual((phases.count('Taper'), phases.count('Specific'), phases.count('Build'), phases.count('Base')),
+                         (2, 6, 8, 6))
+        self.assertEqual([w['week'] for w in weeks if w['recovery']], [4, 8, 12, 16])   # 3:1, never right before the taper
+
+    def test_a_short_runway_loses_base_then_build_never_the_taper(self):
+        phases = [w['phase'] for w in periodise.layout(date(2027, 4, 5), date(2027, 5, 15), 2, 3)]
+        self.assertEqual(phases, ['Specific'] * 4 + ['Taper'] * 2)
+        self.assertEqual([w['phase'] for w in periodise.layout(date(2027, 5, 10), date(2027, 5, 15), 2, 3)], ['Taper'])
+
+    def test_bad_dates(self):
+        with self.assertRaisesRegex(DataError, 'use a Monday'):
+            periodise.layout(date(2026, 12, 15), date(2027, 5, 15), 2, 3)
+        with self.assertRaisesRegex(DataError, 'before the plan starts'):
+            periodise.layout(date(2027, 6, 7), date(2027, 5, 15), 2, 3)
+
+
+class Targets(unittest.TestCase):
+    def test_zone_minutes_long_session_and_taper(self):
+        p = plan()
+        w1, taper = p['weeks'][0], p['weeks'][-2:]
+        self.assertEqual(sum(w1['sports']['bike']['zones'].values()), round(w1['hours'] * 60))   # zones add up to the hours
+        self.assertGreater(w1['sports']['bike']['long_h'], STATE['longest_30d']['bike'])         # the long ride grows
+        peak = max(w['hours'] for w in p['weeks'])
+        self.assertTrue(0.4 * peak <= taper[-1]['hours'] <= 0.6 * peak)   # Bosquet: volume cut 41-60%...
+        self.assertGreater(taper[0]['sports']['bike']['zones'].get('z4', 0), 0)   # ...intensity kept
+        self.assertEqual(taper[-1]['sports']['bike']['long_h'], 0)          # the race week's long ride is the race
+
+    def test_the_ramp_cap_holds_ctl_growth(self):
+        p = plan(approach='conservative', hours={'max': 15, 'min': 12}, state=dict(STATE, ctl=30, atl=30))
+        ctl = 30
+        for w in p['weeks']:
+            if w['phase'] != 'Taper' and not w['recovery']:
+                self.assertLessEqual(w['ctl_end'] - ctl, 3.0 + 0.11, w)
+            ctl = w['ctl_end']
+        self.assertIn('ramp_cap', rules(p))
+        self.assertIn('feasibility', rules(p))   # it says the 15 h peak wasn't reached, rather than breaking the cap
+
+    def test_a_run_never_exceeds_110_percent_of_the_30_day_longest(self):
+        mara = dict(id='m', name='Marathon', start='2027-04-25', type='race', priority='A', sport='run', discipline='marathon')
+        p = plan(mara, start=date(2027, 1, 4), approach='aggressive', hours={'max': 9}, sports=('run',),
+                 state=dict(ctl=30, atl=30, hours_4wk={'run': 3}, longest_30d={'run': 1.0}), long_day='Sun')
+        longs = [1.0] * 4 + [w['sports']['run']['long_h'] for w in p['weeks']]
+        for i in range(4, len(longs)):
+            self.assertLessEqual(longs[i], 1.1 * max(longs[i - 4:i]) + 1e-6, (i, longs))
+        self.assertIn('run_spike', rules(p))
+
+    def test_limits_until_cleared(self):
+        surgery = dict(id='s', name='Surgery', start='2026-12-01', end='2026-12-20', type='medical', sport='',
+                       _limits={'no': ['run'], 'cleared': '2027-01-04'})
+        p = plan(sports=('bike', 'run'), evs=[ULTRA, surgery])
+        for w in p['weeks'][:3]:   # to 3 Jan: no running, cycling at Z2 and below
+            self.assertEqual(w['sports']['run']['hours'], 0)
+            self.assertFalse(any(w['sports']['bike']['zones'].get(z) for z in ('z3', 'z4', 'z5', 'z6')), w)
+        self.assertGreater(p['weeks'][4]['sports']['run']['hours'], 0)   # cleared
+        self.assertEqual(rules(p)['limit']['weeks'], [1, 2, 3])
+
+    def test_availability_and_b_races(self):
+        b = dict(id='b', name='Spring 200', start='2027-03-20', type='race', priority='B', sport='bike')
+        a2 = dict(id='a2', name='Other A', start='2027-04-10', type='race', priority='A', sport='bike')
+        p = plan(availability={d: 1.0 for d in periodise.DAYS[:5]} | {'Sat': 3.0, 'Sun': 2.0}, evs=[ULTRA, b, a2])
+        self.assertTrue(all(w['hours'] <= 10.0 + 1e-9 for w in p['weeks']))
+        self.assertTrue(all(w['sports']['bike']['long_h'] <= 3.0 for w in p['weeks']))
+        r = rules(p)
+        self.assertIn('availability', r)
+        self.assertEqual(r['b_race']['weeks'], [14])
+        self.assertIn('also an A race', r['two_a_races']['message'])
+
+    def test_unknown_approach(self):
+        with self.assertRaisesRegex(DataError, 'approach'):
+            plan(approach='heroic')
+
+
+class Demand(unittest.TestCase):
+    def test_every_discipline_has_a_profile(self):
+        self.assertEqual(set(events.DISCIPLINES), set(demand.PROFILES))
+        for name, p in demand.PROFILES.items():
+            for phase, dist in p['dist'].items():
+                self.assertAlmostEqual(sum(dist.values()), 1.0, places=6, msg=(name, phase))
+
+    def test_a_race_without_a_discipline(self):
+        self.assertEqual(demand.discipline_for(dict(sport='run', duration_h=3.5))[0], 'marathon')
+        self.assertEqual(demand.discipline_for(dict(sport='bike', duration_h=30))[0], 'ultra_bike')
+        self.assertEqual(demand.discipline_for(dict(sport='bike'))[0], 'gran_fondo')
+        p = demand.profile(dict(ULTRA, duration_h=None))
+        self.assertEqual((p['duration_h'], p['long_target_h']), (24.0, 10.0))
+
+    def test_zones_in_watts_pace_and_heart_rate(self):
+        bike = demand.zone_table('bike', {'ftp_w': 250, 'lthr': 170})
+        self.assertEqual((bike['z2']['watts'], bike['z6']['watts'], bike['z1']['hr']), ((138, 188), (300, None), (None, 138)))
+        run = demand.zone_table('run', {'run_threshold_pace': 270})   # 4:30/km
+        self.assertEqual(run['z4']['pace_s_per_km'], (284, 265))      # 4:44 to 4:25 per km
+        self.assertNotIn('watts', run['z4'])
+
+
+class Inputs(unittest.TestCase):
+    def test_limits_and_discipline_in_events_csv(self):
+        evs, problems = events.check([
+            dict(name='Op', start='2026-12-01', type='medical', limits='no:run; cap:z2 max_h:1.5 cleared:2027-01-04'),
+            dict(name='Race', start='2027-05-15', type='race', discipline='Ultra_Bike', duration_h='30'),
+            dict(name='Bad', start='2027-01-01', type='injury', limits='no:kayak'),
+            dict(name='Odd', start='2027-01-01', type='race', limits='cap:z2', discipline='enduro')])
+        self.assertEqual(evs[0]['_limits'], {'no': ['run'], 'cap': 'z2', 'max_h': 1.5, 'cleared': '2027-01-04'})
+        self.assertEqual((evs[1]['discipline'], evs[1]['duration_h']), ('ultra_bike', 30.0))
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("'no:kayak' is not a limit", problems[0])
+        self.assertTrue(any('only on illness, injury, medical rows' in p for p in problems))
+        self.assertTrue(any('discipline: one of' in p for p in problems))
+
+    def test_availability_csv(self):
+        self.assertEqual(periodise.parse_availability([dict(day_or_date='sat', max_h='6'), dict(day_or_date='2027-01-09', max_h='0')]),
+                         {'Sat': 6.0, '2027-01-09': 0.0})
+        with self.assertRaisesRegex(DataError, 'line 2: day_or_date'):
+            periodise.parse_availability([dict(day_or_date='weekend', max_h='6')])
+        with self.assertRaisesRegex(DataError, 'line 2: max_h'):
+            periodise.parse_availability([dict(day_or_date='Mon', max_h='lots')])
+
+    def test_plan_json_for_generate(self):
+        meta = {'start': '2027-01-04', 'mode': 'generate', 'approach': 'heroic', 'weekly_hours': {'min': 9, 'max': 6},
+                'long_day': 'Weekend', 'sports': ['bike', 'kayak']}
+        problems = plan_build.check_generate_keys(meta)
+        self.assertEqual(len(problems), 4, problems)
+        meta = {'start': '2027-01-04', 'mode': 'generate'}
+        self.assertIn('weekly_hours: required', plan_build.check_generate_keys(meta)[0])
+        meta = {'start': '2027-01-04'}
+        self.assertEqual((plan_build.check_generate_keys(meta), meta['mode'], meta['approach']), ([], 'manual', 'balanced'))
+
+
+class EndToEnd(unittest.TestCase):
+    def test_tl_plan_generates_targets_from_events_and_availability(self):
+        with TempRoot(CONFIG) as t:
+            acts = [activity(f'garmin:{i}', f'2026-11-{10 + 2 * i:02d} 08:00:00', hours=2.0 + i / 10, np_w=190, avg_hr=140)
+                    for i in range(10)]
+            service.ingest(t.paths, t.write('a.json', bundle(acts)))
+            out, _ = analyse.run_analysis(t.paths, date(2026, 12, 2))   # a Wednesday
+            with open(t.paths.events_file, 'w') as f:
+                f.write('name,start,end,type,priority,sport,discipline,duration_h,limits\n'
+                        '600k,2027-05-15,2027-05-16,race,A,bike,ultra_bike,30,\n'
+                        'Surgery,2026-11-25,2026-12-10,medical,,,,,no:run cleared:2026-12-21\n')
+            folder = os.path.join(t.paths.plans, '2026_12_02 plan')
+            os.makedirs(folder)
+            files.write_json(os.path.join(folder, 'plan.json'), {
+                'start': '2026-12-07', 'mode': 'generate', 'analysis_run': os.path.basename(out), 'sports': ['bike', 'run'],
+                'weekly_hours': {'min': 5, 'max': 11}, 'long_day': 'Sat', 'working': {'ftp_w': 260}})
+            files.write_csv(os.path.join(folder, 'availability.csv'), ['day_or_date', 'max_h'], [['Sat', 6], ['Sun', 4]])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}):
+                tl.main(['plan', folder, '--no-open', '--json'], host=FakeHost())
+            d = json.loads(buf.getvalue())
+            self.assertTrue(d['ok'])
+            self.assertEqual((d['plan_version'], d['mode'], d['event']['name']), (plan_build.PLAN_VERSION, 'generate', '600k'))
+            self.assertEqual(d['gap_days'], 4)
+            self.assertEqual(d['zones']['bike']['z2']['watts'], [143, 195])   # from the plan's working FTP
+            self.assertEqual([p['phase'] for p in d['phases']], ['Base', 'Build', 'Specific', 'Taper'])
+            self.assertTrue(any(x['rule'] == 'limit' for x in d['decisions']))
+            rows = files.read_csv(os.path.join(folder, 'plan_targets.csv'))
+            self.assertEqual(list(rows[0])[:7], ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'])
+            self.assertEqual([r['hours'] for r in rows if r['sport'] == 'run'][:2], ['0.0', '0.0'])   # not cleared yet
+            self.assertTrue(os.path.exists(os.path.join(folder, 'projected_ctl.png')))
+            saved = files.read_json(os.path.join(folder, 'plan_decisions.json'))
+            self.assertEqual(saved['state']['longest_30d']['bike'], 2.9)
+            self.assertAlmostEqual(saved['state']['ctl'], round(_decayed(out, 4), 1), places=1)
+
+
+def _decayed(run, days):
+    last = files.read_csv(os.path.join(run, 'daily_load.csv'))[-1]
+    ctl, atl = float(last['ctl_fitness']), float(last['atl_fatigue'])
+    for _ in range(days):
+        ctl, atl, _ = load.step(ctl, atl, 0)
+    return ctl
+
+
+class Example(unittest.TestCase):
+    def test_the_generate_example_is_valid(self):
+        here = os.path.join(os.path.dirname(__file__), '..', 'examples', 'plan-generate')
+        meta = plan_build.read_plan_json(here)
+        self.assertEqual((meta['mode'], meta['approach']), ('generate', 'balanced'))
+        avail = plan_build.read_availability(here)
+        self.assertEqual((avail['Mon'], avail['Sat'], avail['2027-02-14']), (0.0, 6.0, 0.0))
