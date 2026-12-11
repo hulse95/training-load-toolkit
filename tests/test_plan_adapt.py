@@ -1,0 +1,237 @@
+"""Adapting a plan to what was done and to readiness (ADR 0026): matching, the policy, progression, tl plan adapt."""
+import contextlib, io, json, os, unittest
+from datetime import date, timedelta
+from unittest import mock
+
+from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.test_tl import FakeHost
+from trainingload.cli import analyse, tl
+from trainingload.ingestion import service
+from trainingload.platform import files
+from trainingload.platform.errors import DataError
+from trainingload.plan import adapt, build, library
+
+TH = {'ftp_w': 250}
+MON = date(2027, 1, 4)
+
+
+def session(day, template, hours, sport='bike', slot=1):
+    """A planned session: template is a library key template, 'long', 'easy' or 'race'."""
+    if template in library.KEYS:
+        s = library.key_session(template, 30, 4)
+    elif template == 'long':
+        s = library.long_session(sport, hours)
+    elif template == 'race':
+        s = dict(template='race', family='race', key=True, name='RACE', steps=[(hours * 60, (0.8, 0.8), '')])
+    else:
+        s = library.easy(sport, hours)
+    f = library.finish(sport, s, TH)
+    return dict(f, date=day, slot=slot, session=f['name'], pinned=0, why='')
+
+
+def week(monday=MON):
+    d = lambda i: monday + timedelta(days=i)
+    return [session(d(1), 'bike_threshold', 1.2), session(d(2), 'easy', 1.0), session(d(3), 'easy', 1.0),
+            session(d(5), 'long', 3.0), session(d(6), 'easy', 1.5)]
+
+
+def act(uid, day, hours, tss, sport='bike'):
+    return dict(uid=uid, date=day, sport=sport, hours=hours, tss=tss, name=uid)
+
+
+def did(sessions, upto, skip=()):
+    """Activities that do every session before `upto` except those on the `skip` dates."""
+    return [act(f'a{i}', s['date'], s['hours'], s['planned_tss']) for i, s in enumerate(sessions)
+            if s['date'] < upto and s['date'] not in skip]
+
+
+def run(sessions, acts, today, readiness='good', tsb=-10, events=(), availability=None):
+    matched, extras = adapt.match(sessions, acts, today)
+    return matched, extras, adapt.propose(sessions, matched, extras, acts, today, readiness, tsb, list(events),
+                                          availability or {}, TH)
+
+
+class Matching(unittest.TestCase):
+    def test_same_day_then_a_day_either_side_and_extras(self):
+        plan = week()
+        acts = [act('x', MON + timedelta(days=1), 2.0, 100),         # Tue threshold, done
+                act('y', MON + timedelta(days=2), 0.5, 20),          # Wed's easy ride, cut short
+                act('z', MON + timedelta(days=4), 3.0, 120),         # Sat's long ride, done a day early
+                act('w', MON + timedelta(days=3), 0.5, 40, 'run')]   # a run nobody planned
+        m, extras, _ = run(plan, acts, MON + timedelta(days=6))
+        st = {x['session']['date'].weekday(): x['status'] for x in m}
+        self.assertEqual(st, {1: 'done', 2: 'partial', 3: 'missed', 5: 'done', 6: 'pending'})
+        self.assertEqual([a['uid'] for a in extras], ['w'])
+
+    def test_overrides_and_pending_today(self):
+        plan = week()
+        acts = [act('x', MON + timedelta(days=1), 1.2, 70)]
+        m, extras = adapt.match(plan, acts, MON + timedelta(days=1), [dict(date=str(MON + timedelta(days=1)), slot=1, uid='')])
+        self.assertEqual(m[0]['status'], 'pending')   # today, and the override says it wasn't this activity
+        self.assertEqual([a['uid'] for a in extras], ['x'])
+
+
+class Policy(unittest.TestCase):
+    def test_a_missed_key_session_moves_once_replacing_an_easy_one(self):
+        plan = week()
+        wed = MON + timedelta(days=2)
+        m, _, changes = run(plan, did(plan, wed, skip=[MON + timedelta(days=1)]), wed)
+        moves = [c for c in changes if c['action'] == 'move']
+        self.assertEqual([(c['before']['template'], c['to_date']) for c in moves], [('bike_threshold', wed)])
+        self.assertEqual([c['before']['date'] for c in changes if c['action'] == 'drop'], [wed])   # the easy ride
+        after = adapt.apply(plan, changes)
+        self.assertLessEqual(sum(s['hours'] for s in after), sum(s['hours'] for s in plan))   # nothing made up
+        # once moved, a second look the same day changes nothing
+        _, _, again = run(after, did(plan, wed, skip=[MON + timedelta(days=1)]), wed)
+        self.assertFalse([c for c in again if c['action'] in ('move', 'drop', 'replace')])
+
+    def test_a_missed_key_session_is_dropped_when_no_day_keeps_the_spacing(self):
+        plan = week()
+        fri = MON + timedelta(days=4)   # Sat is the long ride: Fri is next to it
+        _, _, changes = run(plan, did(plan, fri, skip=[MON + timedelta(days=1)]), fri)
+        self.assertEqual([(c['action'], c['rule']) for c in changes if c['before']['template'] == 'bike_threshold'],
+                         [('missed', 'missed_key')])
+        self.assertFalse([c for c in changes if c['action'] == 'move'])
+
+    def test_readiness_only_ever_subtracts(self):
+        plan = week()
+        tue = MON + timedelta(days=1)
+        for level in ('good', 'warning', 'serious'):
+            _, _, changes = run(plan, did(plan, tue), tue, readiness=level)
+            after = {(s['date'], s['slot']): s for s in adapt.apply(plan, changes)}
+            for s in plan:
+                a = after.get((s['date'], s['slot']))
+                if a:
+                    self.assertLessEqual(a['hours'], s['hours'] + 1e-9, level)
+                    self.assertLessEqual(a['planned_tss'], s['planned_tss'] + 0.5, level)
+            today = after[(tue, 1)]
+            if level == 'good':
+                self.assertEqual(today['template'], 'bike_threshold')
+            elif level == 'warning':   # same time, at endurance
+                self.assertEqual(today['template'], 'bike_endurance')
+                self.assertAlmostEqual(today['hours'], plan[0]['hours'], delta=0.05)
+            else:
+                self.assertEqual(today['template'], 'bike_recovery')
+                self.assertLessEqual(today['hours'], 1.0)
+
+    def test_extra_load_downgrades_the_next_key_session_only_when_tired(self):
+        plan = week() + week(MON + timedelta(days=7))
+        sun = MON + timedelta(days=6)
+        acts = did(plan, sun) + [act('extra', MON + timedelta(days=4), 3.0, 200)]
+        _, _, rested = run(plan, acts, sun, tsb=-10)
+        self.assertFalse([c for c in rested if c['rule'] == 'extra_load'])
+        _, _, tired = run(plan, acts, sun, tsb=-35)
+        down = [c for c in tired if c['rule'] == 'extra_load']
+        self.assertEqual([(c['date'], c['after']['template']) for c in down], [(MON + timedelta(days=8), 'bike_endurance')])
+
+    def test_illness_then_a_return_ramp(self):
+        plan = week() + week(MON + timedelta(days=7))
+        flu = dict(type='illness', name='Flu', start=str(MON + timedelta(days=2)), end=str(MON + timedelta(days=4)))
+        today = MON + timedelta(days=2)
+        _, _, changes = run(plan, did(plan, today), today, events=[flu])
+        dropped = sorted(c['date'] for c in changes if c['action'] == 'drop')
+        self.assertEqual(dropped, [MON + timedelta(days=2), MON + timedelta(days=3)])   # nothing while ill
+        ramp = {c['date']: c['after'] for c in changes if c['rule'] == 'return_ramp' and c['after']}
+        sat = MON + timedelta(days=5)
+        self.assertEqual((ramp[sat]['template'], ramp[sat]['hours']), ('bike_endurance', 1.5))   # day 1: half
+        self.assertFalse([s for s in ramp.values() if any(s['zones'].get(z) for z in ('z3', 'z4', 'z5', 'z6'))])
+
+    def test_a_week_without_training_starts_a_ramp(self):
+        plan = week() + week(MON + timedelta(days=7))
+        today = MON + timedelta(days=7)
+        acts = [act('old', MON - timedelta(days=3), 1.0, 50)]
+        _, _, changes = run(plan, acts, today)
+        ramp = [c for c in changes if c['rule'] == 'return_ramp']
+        self.assertTrue(ramp)
+        self.assertIn('days without training', ramp[0]['reason'])
+
+    def test_limits_from_events(self):
+        plan = week() + [session(MON + timedelta(days=4), 'easy', 0.5, sport='run')]
+        knee = dict(type='injury', name='Knee', start=str(MON), end=str(MON + timedelta(days=13)), sport='',
+                    _limits={'no': ['run'], 'cap': 'z2'})
+        _, _, changes = run(plan, [], MON, events=[knee])
+        self.assertIn(('drop', 'run'), [(c['action'], c['before']['sport']) for c in changes])
+        tue = next(c for c in changes if c['date'] == MON + timedelta(days=1))
+        self.assertEqual(tue['after']['template'], 'bike_endurance')
+
+
+class Progression(unittest.TestCase):
+    def test_levels_follow_what_was_done(self):
+        plan = [session(MON + timedelta(days=7 * i + 1), 'bike_threshold', 1.2) for i in range(5)]
+        today = MON + timedelta(days=36)
+        acts = [act('a', plan[0]['date'], 1.2, plan[0]['planned_tss']), act('b', plan[1]['date'], 1.2, plan[1]['planned_tss'])]
+        # weeks 3 and 4 missed: down a step; week 5 missed again but the count restarted
+        acts += [act(f'e{i}', plan[0]['date'] + timedelta(days=i), 1.0, 40, 'run') for i in range(2, 34, 3)]   # still training
+        m, _ = adapt.match(plan, acts, today)
+        levels, steps = adapt.progression(m, acts, 3, today)
+        self.assertEqual([s['level'] for s in steps], [4, 5, 5, 4, 4])
+        self.assertEqual(levels, {'threshold': 4})
+        # a fortnight off costs two steps
+        levels, _ = adapt.progression(m[:2], acts[:2], 3, plan[1]['date'] + timedelta(days=16))
+        self.assertEqual(levels, {'threshold': 3})
+
+
+class EndToEnd(unittest.TestCase):
+    def setUp(self):
+        self.t = TempRoot(CONFIG).__enter__()
+        acts = [activity(f'garmin:{i}', f'2026-11-{2 + 2 * i:02d} 08:00:00', hours=1.5 + i / 10, np_w=190, avg_hr=140)
+                for i in range(13)]
+        service.ingest(self.t.paths, self.t.write('a.json', bundle(acts)))
+        out, _ = analyse.run_analysis(self.t.paths, date(2026, 11, 27))
+        with open(self.t.paths.events_file, 'w') as f:
+            f.write('name,start,end,type,priority,sport,discipline,duration_h,limits\nFondo,2027-04-17,,race,A,bike,gran_fondo,6,\n')
+        self.folder = os.path.join(self.t.paths.plans, '2026_11_27 plan')
+        os.makedirs(self.folder)
+        files.write_json(os.path.join(self.folder, 'plan.json'), {
+            'start': '2026-11-30', 'mode': 'generate', 'analysis_run': os.path.basename(out),
+            'weekly_hours': {'min': 6, 'max': 10}, 'working': {'ftp_w': 250}})
+        build.build(self.t.paths, self.folder)
+        self.sessions = files.read_csv(os.path.join(self.folder, 'sessions.csv'))
+        self.today = date(2026, 12, 10)
+        done = [activity(f'garmin:{100 + i}', f"{r['date']} 07:00:00", hours=float(r['hours']), np_w=210, avg_hr=140)
+                for i, r in enumerate(self.sessions)
+                if date.fromisoformat(r['date']) < self.today and not (r['key'] == '1' and r['date'] >= '2026-12-07')]
+        service.ingest(self.t.paths, self.t.write('b.json', bundle(done)))
+        analyse.run_analysis(self.t.paths, self.today)
+
+    def tearDown(self):
+        self.t.__exit__(None, None, None)
+
+    def tl(self, *args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}):
+            try:
+                tl.main(['plan', 'adapt', *args, '--no-open', '--json'], host=FakeHost())
+            except DataError:
+                pass
+        return json.loads(buf.getvalue())
+
+    def test_propose_then_apply_keeps_the_old_version(self):
+        before = files.read_text(os.path.join(self.folder, 'sessions.csv'))
+        d = self.tl()   # the plan in force, found by date
+        self.assertTrue(d['ok'], d)
+        self.assertEqual((d['today'], d['folder'], d['applied']), ('2026-12-10', self.folder, None))
+        self.assertEqual([c['action'] for c in d['changes'] if c['action'] != 'missed'], ['move'])
+        self.assertEqual(files.read_text(os.path.join(self.folder, 'sessions.csv')), before)   # nothing written
+        d = self.tl(self.folder, '--apply')
+        rev = d['applied']
+        self.assertEqual(files.read_text(os.path.join(rev, 'sessions.csv')), before)
+        self.assertTrue(os.path.exists(os.path.join(rev, 'changes.json')))
+        rows = files.read_csv(os.path.join(self.folder, 'sessions.csv'))
+        moved = [r for r in rows if r['why'].startswith('Adapted 2026-12-10')]
+        self.assertEqual([(r['date'], r['pinned'], r['key']) for r in moved], [('2026-12-10', '1', '1')])
+        sched = files.read_csv(os.path.join(self.folder, 'plan_schedule.csv'))
+        self.assertIn(moved[0]['session'], next(r['session'] for r in sched if r['date'] == '2026-12-10'))
+        self.assertIn('sweet_spot', files.read_json(os.path.join(self.folder, 'progression.json'))['levels'])
+        again = self.tl('--apply')
+        self.assertFalse([c for c in again['changes'] if c['action'] in ('move', 'drop', 'replace')])
+        self.assertIsNone(again['applied'])
+
+    def test_plan_matches_corrects_a_match(self):
+        sat = next(r for r in self.sessions if r['date'] == '2026-12-05')
+        files.write_csv(os.path.join(self.folder, 'plan_matches.csv'), ['date', 'slot', 'uid', 'note'],
+                        [[sat['date'], 1, '', 'that ride was something else']])
+        d = self.tl()
+        st = {m['session']['date']: m['status'] for m in d['matched']}
+        self.assertEqual(st['2026-12-05'], 'missed')
+        self.assertIn('2026-12-05', [a['date'] for a in d['extras']])

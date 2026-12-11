@@ -40,8 +40,9 @@ trainingload/
 ├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
 ├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
 ├── dashboard/    readiness (pure) + build (run folder → offline HTML)            │ (use cases)
-├── plan/         projection, demand, periodise, library, place, guard (pure)     │
-│                 + build (plan folder → sessions, schedule + chart)            ─┘
+├── plan/         projection, demand, periodise, library, place, guard, adapt    │
+│                 (pure) + build (plan folder → sessions, schedule + chart) and  │
+│                 revise (tl plan adapt: propose, apply with a revision kept)   ─┘
 │
 ├── connectors/   fetch raw data from a service into files (garmin, strava, inbox; later MCP)       ports & adapters
 ├── sources/      adapters: raw export → canonical bundle (garmin, garmin_api, strava, strava_export, whoop_export, file)
@@ -89,7 +90,7 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 1 | **Layers:** imports follow the table above | keeps the core independent of I/O and the UI |
 | 2 | **Acyclic:** no import cycles between modules | cycles make modules impossible to change one at a time |
 | 3 | **Completeness:** every package has a row in the table | a new package must be placed deliberately, not drift in |
-| 4 | **Purity:** `domain/*`, `analysis/compute`, `dashboard/readiness` and `plan/projection`, `demand`, `periodise`, `library`, `place`, `guard` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
+| 4 | **Purity:** `domain/*` (readiness included), `analysis/compute` and `plan/projection`, `demand`, `periodise`, `library`, `place`, `guard`, `adapt` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
 | 5 | **Output:** only `cli` prints or exits; library code returns or raises `ToolkitError` | use cases are callable from tests, agents and other code |
 | 6 | **Ownership:** only `store` uses the raw-data paths; only `platform/config` reads the config file | one owner per file set, so a format change touches one module |
 | 7 | **Bootstrap:** no `sys.path` changes inside the package | imports resolve the same way everywhere |
@@ -205,7 +206,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the p
  │   power_curve.csv, ef.csv, metrics.json, run_meta.json (versions, extracts used), config_used.json,        │
  │   summary.md, charts/, dashboard.html                                                                      │
  │ dashboard.build ──▶ Dashboard.html (a copy of the latest run's page, offline; readiness from               │
- │   dashboard.readiness)                                                                                     │
+ │   domain.readiness, which tl plan adapt also reads)                                                        │
  │ 03_Training plan/<date> plan/ ──▶ plan.projection (pure) ──▶ plan_schedule.csv ──▶ read by the dashboard   │
  │ tl status: manifest + connector run logs + latest run ──▶ freshness, readiness, health, next step          │
  │ tl prune: old runs (keeps recent ones, one a month, any with notes or a plan)                              │

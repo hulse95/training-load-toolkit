@@ -25,6 +25,8 @@ Races and events
 Analysis and plans
   tl analyse [--as-of DATE]  a new analysis run, then the dashboard
   tl plan <folder> [--json]  build a training plan, then refresh the dashboard
+  tl plan adapt [<folder>] [--apply] [--json]
+                             what you did against the plan, and changes it proposes (written with --apply)
   tl prune [--delete]        list (or delete) old analysis runs: keeps recent ones, one per month, and any a
                              plan uses or you added notes to
 
@@ -42,9 +44,9 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli import analyse as analyse_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.host import TerminalHost, open_file
 from trainingload.dashboard import build as dashboard
-from trainingload.dashboard.readiness import assess
+from trainingload.domain.readiness import assess
 from trainingload.ingestion import service
-from trainingload.plan import build as plan_build
+from trainingload.plan import build as plan_build, revise as plan_revise
 from trainingload.platform import config, events, files, paths as paths_mod
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state, extracts, master
@@ -321,6 +323,11 @@ def cmd_analyse(p, a, host):
 
 
 def cmd_plan(p, a, host):
+    if a.args[0] == 'adapt':
+        return cmd_plan_adapt(p, a, host)
+    if len(a.args) != 1 or a.apply:
+        raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply]')
+    a.folder = a.args[0]
     if not a.json:
         plan_cli.main([a.folder])
     else:   # one JSON object on stdout; the dashboard's progress goes to stderr
@@ -335,6 +342,26 @@ def cmd_plan(p, a, host):
     if a.json:
         emit_json(dict(ok=True, folder=os.path.abspath(a.folder), **dict(s, start_ctl=round(s['start_ctl'], 1))
                        if 'start_ctl' in s else s))
+
+
+def cmd_plan_adapt(p, a, host):
+    """Propose changes to the plan in force from what was done and today's readiness; write them with --apply."""
+    if len(a.args) > 2:
+        raise DataError('Usage: tl plan adapt [<folder>] [--apply]')
+    try:
+        r = plan_revise.propose(p, a.args[1] if len(a.args) == 2 else None, apply=a.apply)
+    except ToolkitError as e:
+        if a.json:
+            emit_json(dict(ok=False, error=str(e), details=getattr(e, 'details', None)))
+        raise
+    if r['applied']:   # the plan changed: the dashboard shows the new version
+        run = latest_run(p)
+        dashboard.build(p, run)
+        finish_with_dashboard(p, run, host, not a.no_open)
+    if a.json:
+        emit_json(dict(ok=True, **r))
+    else:
+        plan_cli.print_adapt(r)
 
 
 def cmd_open(p, a, host):
@@ -822,8 +849,11 @@ def parser():
     ev.add_argument('--note', help='for link: a note kept with the links')
     ev.set_defaults(f=cmd_events)
 
-    pn = sp.add_parser('plan', parents=[no_open, as_json], help='build a training plan folder')
-    pn.add_argument('folder')
+    pn = sp.add_parser('plan', parents=[no_open, as_json], help='build a training plan folder; adapt it to what you did')
+    pn.add_argument('args', nargs='+', metavar='folder',
+                    help='<folder>: build it. adapt [<folder>]: propose changes from what was done and readiness '
+                         '(default: the plan in force)')
+    pn.add_argument('--apply', action='store_true', help='with adapt: write the changes (the old version is kept)')
     pn.set_defaults(f=cmd_plan)
     return ap
 

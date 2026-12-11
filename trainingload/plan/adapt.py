@@ -1,0 +1,290 @@
+"""Pure: a plan, what was done and how recovered you are -> proposed changes (ADR 0026).
+
+Inputs are plain values: the plan's sessions (dated), the latest run's activities, today's readiness level and TSB,
+events (illness, injury, medical), availability and thresholds. Nothing here writes; plan/revise.py shows the
+proposal and applies it only when asked (--apply), keeping the previous version.
+
+Policy (reports/Adaptive training plan design.md, "Adaptation"; vendor practice: TrainAsONE's no catch-up, Runna's
+structured return, AI Endurance's propose-then-apply):
+- A session is matched to an activity of the same sport on its day, else a day either side. Done (at least 85% of
+  the planned hours and TSS), partial, missed, or pending (today, not yet done). plan_matches.csv corrects a match.
+- Missed load is never redistributed or stacked. A missed easy session is dropped. A missed key session moves to
+  the next day this week that keeps a day between hard sessions, replacing an easy session there; otherwise it is
+  dropped.
+- Unplanned activities count. If you did extra in the last 7 days and today's form (TSB) is below -30 or readiness
+  isn't green, the next key session becomes endurance.
+- Readiness only subtracts: "Train, cap intensity" turns today's key session into endurance of the same length;
+  "Recovery first" turns today's sessions into at most an hour of Z1.
+- Seven days without training, or an illness that ended in the last week, start a return ramp: 7 days at Z1-Z2,
+  half the planned time for 3 days, three quarters for 4 (BJSM's graded return, simplified; practice, not evidence).
+  During an illness, nothing is planned. Injury and medical limits (events.csv) apply to the coming weeks.
+- Progression is derived, never stored state to drift: each key family starts at the approach's level, rises a step
+  for each one done, holds for a miss, drops a step for a second miss in a row, and drops a step for each full week
+  without training.
+"""
+from datetime import date, timedelta
+
+from trainingload.plan import demand, library, periodise
+
+DONE = 0.85                  # of planned hours and TSS: done as planned
+HORIZON_DAYS = 14            # changes reach this far ahead
+OVERREACHING_TSB = -30       # domain.readiness: below this, "Overreaching risk"
+GAP_DAYS = 7
+RAMP = [0.5, 0.5, 0.5, 0.75, 0.75, 0.75, 0.75]   # of the planned hours, day by day after a gap or an illness
+HARD_FAMILIES = ('long', 'race')
+
+
+def is_key(s):
+    return bool(s.get('key'))
+
+
+def is_hard(s):
+    return is_key(s) or s.get('family') in HARD_FAMILIES or s.get('template', '').startswith(('bike_long', 'run_long'))
+
+
+def match(sessions, activities, today, overrides=()):
+    """Sessions dated up to today, each with an activity or none: [dict(session, activity, status)], plus activities
+    no session claimed (extras). overrides: [dict(date, slot, uid)] from plan_matches.csv (uid '' = missed)."""
+    past = sorted((s for s in sessions if s['date'] <= today), key=lambda s: (s['date'], s['slot']))
+    if not past:
+        return [], []
+    first = past[0]['date'] - timedelta(days=1)
+    acts = [a for a in activities if first <= a['date'] <= today]
+    by_uid = {a['uid']: a for a in acts}
+    claimed, found = set(), {}
+    forced = {(str(o['date']), int(o.get('slot') or 1)): (o.get('uid') or '').strip() for o in overrides}
+    for s in past:
+        uid = forced.get((str(s['date']), s['slot']))
+        if uid is not None:
+            found[id(s)] = by_uid.get(uid) if uid else None
+            if uid:
+                claimed.add(uid)
+    for spread in (0, 1):   # same day first, then a day either side; the closest durations pair up first
+        pairs = sorted(((_ratio(a['hours'], s['hours']), i, j) for i, s in enumerate(past) for j, a in enumerate(acts)
+                        if id(s) not in found and a['uid'] not in claimed and a['sport'] == s['sport']
+                        and abs((a['date'] - s['date']).days) == spread))
+        for _, i, j in pairs:
+            s, a = past[i], acts[j]
+            if id(s) not in found and a['uid'] not in claimed:
+                found[id(s)] = a
+                claimed.add(a['uid'])
+    out = []
+    for s in past:
+        a = found.get(id(s))
+        if a is None:
+            status = 'pending' if s['date'] == today else 'missed'
+        elif a['hours'] >= DONE * s['hours'] and (not s['planned_tss'] or (a['tss'] or 0) >= DONE * s['planned_tss']):
+            status = 'done'
+        else:
+            status = 'partial'
+        out.append(dict(session=s, activity=a, status=status))
+    extras = [a for a in acts if a['uid'] not in claimed]
+    return out, extras
+
+
+def _ratio(a, b):
+    """How far apart two durations are, as a ratio (1 = the same)."""
+    return max(a, b) / max(min(a, b), 1e-6)
+
+
+def propose(sessions, matched, extras, activities, today, readiness, tsb, events, availability, th):
+    """Changes to the plan from today on: [dict(action, date, slot, before, after, to_date, rule, reason)]. action:
+    drop, move, replace. `after` is the new session (replace, move) or None. Never adds load."""
+    plan = {(s['date'], s['slot']): s for s in sessions}
+    changes = []
+    status = {(m['session']['date'], m['session']['slot']): m['status'] for m in matched}
+    horizon = today + timedelta(days=HORIZON_DAYS)
+    ahead = lambda: sorted((s for k, s in plan.items() if today <= s['date'] < horizon
+                            and status.get(k) not in ('done', 'partial')), key=lambda s: (s['date'], s['slot']))
+    fresh = lambda: [s for s in ahead() if not s.get('adapted')]   # an adapted session isn't adapted again
+
+    def replace(s, new, rule, reason):
+        done = library.finish(s['sport'], new, th)
+        new = dict(s)
+        new.update(done, key=False, session=done['name'], pinned=1, adapted=True)
+        if new['hours'] > s['hours'] + 1e-9 or new['planned_tss'] > (s['planned_tss'] or 0) + 0.5:
+            return   # never adds load
+        if new['session'] == s['session'] and abs(new['hours'] - s['hours']) < 1e-9:
+            return   # already so
+        plan[(s['date'], s['slot'])] = new
+        changes.append(dict(action='replace', date=s['date'], slot=s['slot'], before=s, after=new, to_date=None,
+                            rule=rule, reason=reason))
+
+    def drop(s, rule, reason):
+        plan.pop((s['date'], s['slot']), None)
+        changes.append(dict(action='drop', date=s['date'], slot=s['slot'], before=s, after=None, to_date=None,
+                            rule=rule, reason=reason))
+
+    # 1. illness: nothing while it lasts; a return ramp after it, or after a gap of a week without training
+    ramp_from, why_ramp = None, None
+    for e in events:
+        if e.get('type') != 'illness':
+            continue
+        start, end = _d(e['start']), _d(e.get('end') or e['start'])
+        if start <= today + timedelta(days=HORIZON_DAYS) and end >= today - timedelta(days=GAP_DAYS):
+            for s in ahead():
+                if start <= s['date'] <= end and s['family'] != 'race':
+                    drop(s, 'illness', f"{e['name']}: no training while ill.")
+            begin = max(today, end + timedelta(days=1))   # ended in the last week, or still going
+            if ramp_from is None or begin > ramp_from:
+                ramp_from, why_ramp = begin, f"Back after {e['name']}"
+    last = max((a['date'] for a in activities if a['date'] < today), default=None)
+    if ramp_from is None and last is not None and (today - last).days > GAP_DAYS:
+        ramp_from, why_ramp = today, f'{(today - last).days - 1} days without training'
+    if ramp_from is not None:
+        for s in fresh():
+            i = (s['date'] - ramp_from).days
+            if 0 <= i < len(RAMP) and s['family'] != 'race':
+                h = round(s['hours'] * RAMP[i] * 4) / 4
+                if h < 0.25:
+                    drop(s, 'return_ramp', f'{why_ramp}: day {i + 1} of a gradual return, rest.')
+                else:
+                    replace(s, library.easy(s['sport'], h), 'return_ramp',
+                            f'{why_ramp}: day {i + 1} of 7 of a gradual return; easy, {int(RAMP[i] * 100)}% of the time.')
+
+    # 2. injury and medical limits from events.csv
+    for s in fresh():
+        lim, names = periodise.limits_in(s['date'] - timedelta(days=s['date'].weekday()), events)
+        if not names or s['family'] == 'race':
+            continue
+        if s['sport'] in lim.get('no', ()):
+            drop(s, 'limit', f"{', '.join(names)}: no {s['sport']}.")
+            continue
+        top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s['sport'])) if c] or ['z6'])
+        zones = s.get('zones') or ({'z4': 1} if is_key(s) else {})
+        if any(zones.get(z) for z in demand.ZONES[demand.ZONES.index(top) + 1:]):
+            replace(s, library.easy(s['sport'], min(s['hours'], lim.get('max_h') or 99)), 'limit',
+                    f"{', '.join(names)}: nothing above {top.upper()}.")
+
+    # 3. missed key sessions this week move, once, if a day keeps the spacing; missed load is never made up
+    monday = today - timedelta(days=today.weekday())
+    for m in matched:
+        s = m['session']
+        if m['status'] != 'missed' or not is_key(s) or s['family'] == 'race' or s['date'] < monday:
+            continue
+        target = _free_day(plan, s, today, monday + timedelta(days=6), availability, status, ramp_from)
+        if target is None:
+            changes.append(dict(action='missed', date=s['date'], slot=s['slot'], before=s, after=None, to_date=None,
+                                rule='missed_key', reason='Missed; no day left this week keeps a day between hard '
+                                                          'sessions, so it is dropped (missed load is not made up).'))
+            continue
+        day, replaced = target
+        for r in replaced:
+            drop(r, 'missed_key', f"Makes room for {s['session']}, moved from {s['date']:%a}.")
+        moved = dict(s, date=day, slot=1, pinned=1)
+        plan[(day, 1)] = moved
+        changes.append(dict(action='move', date=s['date'], slot=s['slot'], before=s, after=moved, to_date=day,
+                            rule='missed_key', reason=f"Missed on {s['date']:%a %d %b}; moved to {day:%a}, the next day "
+                                                      'that keeps a day between hard sessions.'))
+    for m in matched:
+        s = m['session']
+        if m['status'] == 'missed' and not is_key(s) and s['date'] >= monday:
+            changes.append(dict(action='missed', date=s['date'], slot=s['slot'], before=s, after=None, to_date=None,
+                                rule='missed_easy', reason='Missed; dropped (missed load is not made up).'))
+
+    # 4. extra load: the next key session becomes endurance if form or readiness says so
+    recent_extra = [a for a in extras if a['date'] > today - timedelta(days=7)]
+    if recent_extra and (tsb is not None and tsb < OVERREACHING_TSB or readiness in ('warning', 'serious')):
+        nxt = next((s for s in fresh() if is_key(s) and s['family'] != 'race' and s['date'] > today), None)
+        if nxt:
+            tss = sum(a['tss'] or 0 for a in recent_extra)
+            replace(nxt, library.easy(nxt['sport'], nxt['hours']), 'extra_load',
+                    f"{len(recent_extra)} unplanned session(s) this week ({tss:.0f} TSS) and "
+                    f"{'form ' + format(tsb, '.0f') if tsb is not None and tsb < OVERREACHING_TSB else 'readiness'} "
+                    'say ease off: endurance instead.')
+
+    # 5. readiness: today only, and only ever less
+    for s in [x for x in ahead() if x['date'] == today and x['family'] != 'race']:
+        if readiness == 'warning' and is_key(s):
+            replace(s, library.easy(s['sport'], s['hours']), 'readiness',
+                    'Readiness says train but cap intensity: the same time, at endurance.')
+        elif readiness == 'serious':
+            h = min(s['hours'], 1.0)
+            replace(s, library.easy(s['sport'], h, 'z1'), 'readiness',
+                    'Readiness says recovery first: at most an hour of Z1, or rest.')
+    return changes
+
+
+def _free_day(plan, s, first, last, availability, status, ramp_from):
+    """The first day from `first` to `last` with no hard session on it or either side (a missed one didn't happen),
+    whose sessions are easy ones of the same sport (replaced) or none, within the day's hours. (day, [sessions
+    replaced]) or None."""
+    d = first
+    while d <= last:
+        on = [x for (dd, _), x in plan.items() if dd == d and status.get((dd, x['slot'])) not in ('done', 'partial')]
+        done = [x for (dd, _), x in plan.items() if dd == d and status.get((dd, x['slot'])) in ('done', 'partial')]
+        near = [x for (dd, sl), x in plan.items() if abs((dd - d).days) == 1 and status.get((dd, sl)) != 'missed']
+        cap = (availability.get(str(d)) or availability.get(periodise.DAYS[d.weekday()]) or {}).get('max_h')
+        in_ramp = ramp_from is not None and 0 <= (d - ramp_from).days < len(RAMP)
+        ok = (not done and not in_ramp and not any(is_hard(x) for x in on + near)
+              and all(x['sport'] == s['sport'] for x in on)
+              and (cap is None or cap >= s['hours']) and cap != 0)
+        if ok:
+            return d, on
+        d += timedelta(days=1)
+    return None
+
+
+def apply(sessions, changes):
+    """The plan after the changes: a new list of sessions."""
+    plan = {(s['date'], s['slot']): s for s in sessions}
+    for c in changes:
+        key = (c['date'], c['slot'])
+        if c['action'] == 'drop':
+            plan.pop(key, None)
+        elif c['action'] == 'replace':
+            plan[key] = c['after']
+        elif c['action'] == 'move':
+            plan.pop(key, None)
+            plan[(c['to_date'], c['after']['slot'])] = c['after']
+    return sorted(plan.values(), key=lambda s: (s['date'], s['slot']))
+
+
+def progression(matched, activities, start_level, today):
+    """Each key family's level from what was done: {family: level}, and the steps that set it."""
+    levels, misses, steps = {}, {}, []
+    acts = sorted(a['date'] for a in activities)
+    for m in sorted(matched, key=lambda m: m['session']['date']):
+        s = m['session']
+        fam = library.KEYS.get(s.get('template'), {}).get('family')
+        if not fam or m['status'] == 'pending':
+            continue
+        lvl = levels.get(fam, start_level)
+        if m['status'] == 'done':
+            lvl, misses[fam], why = min(10, lvl + 1), 0, 'done'
+        elif m['status'] == 'missed':
+            misses[fam] = misses.get(fam, 0) + 1
+            why = 'missed'
+            if misses[fam] >= 2:
+                lvl, misses[fam], why = max(1, lvl - 1), 0, 'missed twice in a row'
+        else:
+            why = 'partly done'
+        levels[fam] = lvl
+        steps.append(dict(date=str(s['date']), family=fam, level=lvl, why=why))
+    # a full week or more without training: every family down a step per week
+    for a, b in zip(acts, acts[1:] + [today]):
+        weeks = ((b - a).days - 1) // 7
+        if weeks > 0 and b <= today:
+            for fam in levels:
+                levels[fam] = max(1, levels[fam] - weeks)
+            steps.append(dict(date=str(b), family='all', level=None, why=f'{weeks} week(s) without training'))
+    return levels, steps
+
+
+def summary(matched, extras, sessions, today):
+    """This week so far: planned, done and extra hours and TSS."""
+    monday = today - timedelta(days=today.weekday())
+    wk = [m for m in matched if m['session']['date'] >= monday]
+    planned = [s for s in sessions if monday <= s['date'] <= monday + timedelta(days=6)]
+    done = [m['activity'] for m in wk if m['activity']]
+    extra = [a for a in extras if a['date'] >= monday]
+    r = lambda v: round(v, 2)
+    return dict(week_start=str(monday), planned_hours=r(sum(s['hours'] for s in planned)),
+                planned_tss=round(sum(s['planned_tss'] or 0 for s in planned)),
+                done_hours=r(sum(a['hours'] for a in done)), done_tss=round(sum(a['tss'] or 0 for a in done)),
+                extra_hours=r(sum(a['hours'] for a in extra)), extra_tss=round(sum(a['tss'] or 0 for a in extra)),
+                sessions={k: sum(1 for m in wk if m['status'] == k) for k in ('done', 'partial', 'missed', 'pending')})
+
+
+def _d(text):
+    return date.fromisoformat(text)

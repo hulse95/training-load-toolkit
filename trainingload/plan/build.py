@@ -19,7 +19,7 @@ from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, periodise, place, projection
 
-PLAN_VERSION = '1.4'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.5'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -28,16 +28,27 @@ SESSION_COLUMNS = ['week', 'phase', 'day', 'slot', 'date', 'sport', 'session', '
 
 
 def build(paths, folder):
-    """Returns (rows, summary dict): schedule rows (manual) or target rows (generate)."""
+    """Returns (rows, summary dict): schedule rows (manual) or session rows (generate)."""
     folder = os.path.abspath(folder)
     meta = read_plan_json(folder)
     start = datetime.strptime(meta['start'], '%Y-%m-%d').date()
+    run_dir, hist, goal, last, gap_days, ctl0, atl0 = starting_state(paths, meta, start)
+    if meta['mode'] == 'manual' and not os.path.exists(os.path.join(folder, 'sessions.csv')):
+        raise DataError(f'No sessions.csv in {folder} (start from examples/plan/, or set "mode": "generate").')
+    if meta['mode'] == 'generate':
+        return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal)
+    rows, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    return rows, dict(meta_out, mode='manual', start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
+                      out=os.path.join(folder, 'plan_schedule.csv'))
+
+
+def starting_state(paths, meta, start):
+    """The run the plan starts from and its fitness the day before start: (run_dir, daily history, goal CTL, the
+    run's last day, rest days between it and start, CTL, ATL)."""
     run_dir = os.path.join(paths.runs, meta['analysis_run']) if meta.get('analysis_run') else latest_run(paths)
     if not os.path.isdir(run_dir):
         raise DataError(f'plan.json analysis_run: no analysis run {os.path.basename(run_dir)!r} in {paths.runs}')
     runs.check(run_dir)   # a run in a format this toolkit can't read is a clear error, not a KeyError
-    if meta['mode'] == 'manual' and not os.path.exists(os.path.join(folder, 'sessions.csv')):
-        raise DataError(f'No sessions.csv in {folder} (start from examples/plan/, or set "mode": "generate").')
     hist = files.read_csv(os.path.join(run_dir, 'daily_load.csv'))
     goal = (files.read_json(os.path.join(run_dir, 'config_used.json')) or {}).get('goal', {}).get('ctl')
     prev = [h for h in hist if h['date'] < str(start)]   # the last day of history before the plan
@@ -47,20 +58,23 @@ def build(paths, folder):
     last = datetime.strptime(prev[-1]['date'], '%Y-%m-%d').date()
     gap_days = (start - last).days - 1
     ctl0, atl0 = projection.rest(float(prev[-1]['ctl_fitness']), float(prev[-1]['atl_fatigue']), gap_days)
-    if meta['mode'] == 'generate':
-        return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal)
+    return run_dir, hist, goal, last, gap_days, ctl0, atl0
+
+
+def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal):
+    """sessions.csv -> plan_schedule.csv, plan_meta.json and projected_ctl.png. Returns (rows, plan_meta)."""
     sessions = projection.parse_sessions(files.read_csv(os.path.join(folder, 'sessions.csv')), meta.get('sport'))
     rows = projection.project(sessions, start, ctl0, atl0)
     files.write_csv(os.path.join(folder, 'plan_schedule.csv'), projection.COLUMNS, rows)
     goal_date = projection.goal_date(rows, goal)
     # what the schedule was built from, stamped with the builder's version (no clock: the same inputs give the same file)
-    meta_out = dict(plan_version=PLAN_VERSION, run=os.path.basename(run_dir), start=str(start), end=str(rows[-1][2]),
+    meta_out = dict(plan_version=PLAN_VERSION, **({'mode': 'generate'} if meta['mode'] == 'generate' else {}),
+                    run=os.path.basename(run_dir), start=str(start), end=str(rows[-1][2]),
                     gap_days=gap_days, start_ctl=round(ctl0, 1), start_atl=round(atl0, 1), goal_ctl=goal,
                     goal_date=str(goal_date) if goal_date else None, weeks=projection.weeks(rows))
     files.write_json(os.path.join(folder, 'plan_meta.json'), meta_out)
     chart(folder, start, hist, [(r[2], r[7]) for r in rows], goal)
-    return rows, dict(meta_out, mode='manual', start_ctl=ctl0, goal=goal, goal_date=goal_date,
-                      out=os.path.join(folder, 'plan_schedule.csv'))
+    return rows, meta_out
 
 
 def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, atl0, goal):
@@ -105,25 +119,18 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
               s['hours'], s['planned_tss'], int(bool(s.get('key'))), s.get('template', ''), s.get('structure', ''),
               int(bool(s.get('pinned'))), s.get('why', '')] for s in sessions]
     files.write_csv(os.path.join(folder, 'sessions.csv'), SESSION_COLUMNS, srows)
-    parsed = projection.parse_sessions(files.read_csv(os.path.join(folder, 'sessions.csv')))
-    sched = projection.project(parsed, start, ctl0, atl0)
-    files.write_csv(os.path.join(folder, 'plan_schedule.csv'), projection.COLUMNS, sched)
-    weeks_out = projection.weeks(sched)
+    sched, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    weeks_out = meta_out['weeks']
     checks = []
     guard.ramp(weeks_out, periodise.APPROACHES[meta['approach']][0], ctl0, checks,
                {s['week'] for s in sessions if s['template'] == 'race'})
     goal_date = projection.goal_date(sched, goal)
-    meta_out = dict(plan_version=PLAN_VERSION, mode='generate', run=os.path.basename(run_dir), start=str(start),
-                    end=str(sched[-1][2]), gap_days=gap_days, start_ctl=round(ctl0, 1), start_atl=round(atl0, 1),
-                    goal_ctl=goal, goal_date=str(goal_date) if goal_date else None, weeks=weeks_out)
-    files.write_json(os.path.join(folder, 'plan_meta.json'), meta_out)
     decisions['decisions'] = periodise.merged(
         [dict(d, week=w) for d in plan['decisions'] for w in (d['weeks'] or [None])] + placing + guarding + checks)
     decisions['summary'] = dict(plan['summary'], sessions=len(sessions), ctl_at_event=_ctl_on(sched, event['start']),
                                 key_sessions=sum(1 for s in sessions if s.get('key') and s['template'] != 'race'),
                                 pinned=len(pinned))
     files.write_json(os.path.join(folder, 'plan_decisions.json'), decisions)
-    chart(folder, start, hist, [(r[2], r[7]) for r in sched], goal)
     return srows, dict(decisions, goal=goal, goal_date=goal_date, start_ctl=ctl0, sessions=[_brief(s) for s in sessions],
                        plan_weeks=weeks_out,
                        out=os.path.join(folder, 'sessions.csv'))
