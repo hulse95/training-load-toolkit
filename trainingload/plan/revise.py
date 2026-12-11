@@ -1,0 +1,185 @@
+"""tl plan adapt: compare a plan with what was done and how recovered you are, propose changes, and apply them only
+when asked (ADR 0026). Reads the plan folder, the latest analysis run and events.csv; adapt.py decides.
+
+On --apply: the previous sessions.csv, plan_schedule.csv and plan_meta.json are copied to
+revisions/<as-of date>_<n>/ with changes.json, then sessions.csv is rewritten (changed rows are pinned, with why),
+the schedule re-projected, and progression.json written. Without --apply nothing is written.
+"""
+import os
+import re
+import shutil
+from datetime import date, timedelta
+
+from trainingload.analysis import runs
+from trainingload.analysis.runs import latest_run
+from trainingload.domain import readiness as readiness_mod
+from trainingload.platform import events as events_mod, files
+from trainingload.platform.errors import DataError
+from trainingload.plan import adapt, build, library, periodise, place
+
+MATCH_COLUMNS = ['date', 'slot', 'uid', 'note']
+
+
+def find_plan(paths, as_of):
+    """The newest plan folder dated on or before as_of that has a schedule (as the dashboard picks it)."""
+    if not os.path.isdir(paths.plans):
+        return None
+    cands = []
+    for name in os.listdir(paths.plans):
+        m = re.match(r'(\d{4})_(\d{2})_(\d{2}) ', name)
+        if m and os.path.exists(os.path.join(paths.plans, name, 'plan_schedule.csv')) and date(*map(int, m.groups())) <= as_of:
+            cands.append(name)
+    return os.path.join(paths.plans, max(cands)) if cands else None
+
+
+def propose(paths, folder=None, apply=False):
+    run = latest_run(paths)
+    runs.check(run)
+    m = files.read_json(os.path.join(run, 'metrics.json'))
+    cfg = files.read_json(os.path.join(run, 'config_used.json'))
+    today = date.fromisoformat(m['as_of'])
+    folder = os.path.abspath(folder) if folder else find_plan(paths, today)
+    if not folder:
+        raise DataError('No plan to adapt: build one with tl plan <folder> (README → training plan).')
+    meta = build.read_plan_json(folder)
+    start = date.fromisoformat(meta['start'])
+    path = os.path.join(folder, 'sessions.csv')
+    if not os.path.exists(path):
+        raise DataError(f'No sessions.csv in {folder}: run tl plan on it first.')
+    records = files.read_csv(path)
+    sessions = [normalise(r, start, meta) for r in records]
+    rhr = [[r['date'], _num(r.get('resting_hr'))] for r in _rows(run, 'rhr.csv')]
+    signals, level, verdict, advice, zone = readiness_mod.assess(m, cfg, rhr)
+    tsb = (m.get('now') or {}).get('tsb')
+    acts = [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'], hours=_num(a['hours']) or 0.0,
+                 tss=_num(a['tss']), name=a.get('name') or '') for a in _rows(run, 'activities.csv')]
+    overrides = read_matches(folder)
+    evs, problems = events_mod.read(paths)
+    if problems:
+        raise DataError(f'events.csv has {len(problems)} problem(s):', problems)
+    avail = build.read_availability(folder)
+    th = {**(m.get('thresholds') or {}), **meta['working_values']}
+    matched, extras = adapt.match(sessions, acts, today, overrides)
+    changes = adapt.propose(sessions, matched, extras, acts, today, level, tsb, evs, avail, th)
+    start_level = place.START_LEVEL.get(meta.get('approach') or 'balanced', 3)
+    levels, steps = adapt.progression(matched, acts, start_level, today)
+    out = dict(folder=folder, run=os.path.basename(run), today=str(today),
+               readiness=dict(level=level, verdict=verdict, advice=advice), tsb=tsb,
+               week=adapt.summary(matched, extras, sessions, today),
+               matched=[_brief_match(x) for x in matched if x['session']['date'] >= today - timedelta(days=13)],
+               extras=[_brief_act(a) for a in extras if a['date'] >= today - timedelta(days=13)],
+               changes=[_brief_change(c) for c in changes], progression=levels, applied=None)
+    if apply and any(c['action'] in ('drop', 'move', 'replace') for c in changes):
+        out['applied'] = write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, out)
+    return out
+
+
+def normalise(r, start, meta):
+    """A sessions.csv row as adapt.py reads it: dated, typed, with a family. Manual plans have no date or key column:
+    the date comes from week and day, and a session of 75 TSS an hour or more counts as a key session."""
+    try:
+        week, slot = int(r['week']), int(r.get('slot') or 1)
+        d = date.fromisoformat(r['date']) if r.get('date') else \
+            start + timedelta(days=(week - 1) * 7 + periodise.DAYS.index(r['day']))
+        hours, tss = float(r.get('hours') or 0), float(r.get('planned_tss') or 0)
+    except (KeyError, ValueError):
+        raise DataError('sessions.csv: a row without a valid week, day, hours or planned_tss; tl plan reports which.')
+    template = r.get('template') or ''
+    key = (r.get('key') or '') in ('1', 'yes', 'true') if 'key' in r else bool(hours and tss / hours >= 75)
+    family = ('race' if template == 'race' else library.KEYS[template]['family'] if template in library.KEYS
+              else 'long' if '_long' in template or (not template and r.get('session', '').lower().startswith('long'))
+              else 'easy')
+    return dict(date=d, slot=slot, week=week, day=periodise.DAYS[d.weekday()], sport=r.get('sport') or meta.get('sport') or 'bike',
+                session=r.get('session') or '', name=r.get('session') or '', hours=hours, planned_tss=tss, key=key,
+                template=template, family=family, structure=r.get('structure') or '', zones={},
+                pinned=(r.get('pinned') or '') in ('1', 'yes', 'true'), why=r.get('why') or '', row=r,
+                adapted=(r.get('why') or '').startswith('Adapted '))
+
+
+def read_matches(folder):
+    """plan_matches.csv, if any: date, slot, uid (an activity id; blank = the session was missed), note."""
+    path = os.path.join(folder, 'plan_matches.csv')
+    if not os.path.exists(path):
+        return []
+    out = []
+    for n, r in enumerate(files.read_csv(path), start=2):
+        try:
+            date.fromisoformat(r.get('date') or '')
+            int(r.get('slot') or 1)
+        except ValueError:
+            raise DataError(f'plan_matches.csv line {n}: date is YYYY-MM-DD and slot 1 or 2.')
+        out.append(dict(date=r['date'], slot=int(r.get('slot') or 1), uid=r.get('uid') or ''))
+    return out
+
+
+def write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, proposal):
+    """Keep the previous version, then write the adapted plan. Returns the revision folder."""
+    rev_root = os.path.join(folder, 'revisions')
+    n = 1
+    while os.path.exists(os.path.join(rev_root, f'{today}_{n}')):
+        n += 1
+    rev = os.path.join(rev_root, f'{today}_{n}')
+    os.makedirs(rev)
+    for f in ('sessions.csv', 'plan_schedule.csv', 'plan_meta.json', 'progression.json'):
+        if os.path.exists(os.path.join(folder, f)):
+            shutil.copy2(os.path.join(folder, f), os.path.join(rev, f))
+    files.write_json(os.path.join(rev, 'changes.json'), dict(today=str(today), readiness=proposal['readiness'],
+                                                             changes=proposal['changes']))
+    new = adapt.apply(sessions, changes)
+    why = {(c['to_date'] or c['date'], (c['after'] or {}).get('slot', c['slot'])): c['reason']
+           for c in changes if c['after'] is not None}
+    header = list(records[0])
+    for col in ('slot', 'pinned', 'why'):
+        if col not in header:
+            header.append(col)
+    rows = []
+    for s in new:
+        r = dict(s['row'])
+        reason = why.get((s['date'], s['slot']))
+        if reason:
+            r.update(week=(s['date'] - start).days // 7 + 1, day=periodise.DAYS[s['date'].weekday()], slot=s['slot'],
+                     session=s['session'], hours=s['hours'], planned_tss=s['planned_tss'], pinned=1,
+                     why=f'Adapted {today}: {reason}')
+            if 'date' in header:
+                r['date'] = str(s['date'])
+            for col in ('key', 'template', 'structure'):
+                if col in header:
+                    r[col] = int(bool(s['key'])) if col == 'key' else s.get(col, '')
+        rows.append([r.get(c, '') for c in header])
+    files.write_csv(os.path.join(folder, 'sessions.csv'), header, rows)
+    run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
+    build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    files.write_json(os.path.join(folder, 'progression.json'), dict(as_of=str(today), levels=levels, steps=steps))
+    return rev
+
+
+def _rows(run, name):
+    path = os.path.join(run, name)
+    return files.read_csv(path) if os.path.exists(path) else []
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _brief_session(s):
+    return None if s is None else dict(date=str(s['date']), slot=s['slot'], sport=s['sport'], session=s['session'],
+                                       hours=round(s['hours'], 2), planned_tss=round(s['planned_tss'] or 0), key=bool(s['key']))
+
+
+def _brief_act(a):
+    return dict(uid=a['uid'], date=str(a['date']), sport=a['sport'], name=a['name'], hours=round(a['hours'], 2),
+                tss=None if a['tss'] is None else round(a['tss']))
+
+
+def _brief_match(x):
+    return dict(status=x['status'], session=_brief_session(x['session']),
+                activity=_brief_act(x['activity']) if x['activity'] else None)
+
+
+def _brief_change(c):
+    return dict(action=c['action'], rule=c['rule'], date=str(c['date']), to_date=str(c['to_date']) if c['to_date'] else None,
+                before=_brief_session(c['before']), after=_brief_session(c['after']), reason=c['reason'])

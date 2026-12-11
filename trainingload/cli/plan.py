@@ -85,6 +85,41 @@ def print_targets(s):
           'sessions.csv) to keep it when you build again.')
 
 
+STATUS = {'done': 'done', 'partial': 'part', 'missed': 'MISSED', 'pending': 'today'}
+
+
+def print_adapt(r):
+    """tl plan adapt: this week against the plan, then the proposed changes."""
+    w = r['week']
+    print(f"Plan {r['folder']}, as of {r['today']}. Readiness: {r['readiness']['verdict']}"
+          + (f", form (TSB) {r['tsb']:.0f}" if r['tsb'] is not None else '') + '.')
+    print(f"This week (from {w['week_start']}): planned {w['planned_hours']:.1f} h / {w['planned_tss']} TSS; done "
+          f"{w['done_hours']:.1f} h / {w['done_tss']} TSS" + (f"; unplanned {w['extra_hours']:.1f} h / {w['extra_tss']} TSS"
+                                                            if w['extra_hours'] else '') + '.')
+    for x in r['matched']:
+        s, a = x['session'], x['activity']
+        did = f" <- {a['name'] or a['uid']} {a['hours']:.2f} h" + (f", {a['tss']} TSS" if a['tss'] is not None else '') if a else ''
+        print(f"  {s['date']} {STATUS[x['status']]:<6} {s['session']} ({s['hours']:.2f} h, {s['planned_tss']} TSS){did}")
+    for a in r['extras']:
+        print(f"  {a['date']} extra  {a['name'] or a['uid']} ({a['sport']}, {a['hours']:.2f} h"
+              + (f", {a['tss']} TSS" if a['tss'] is not None else '') + ')')
+    acts = [c for c in r['changes'] if c['action'] in ('drop', 'move', 'replace')]
+    print('Proposed changes:' if acts else 'No changes: the plan stands.')
+    for c in r['changes']:
+        b, a = c['before'], c['after']
+        what = {'drop': f"drop {b['session']}",
+                'move': f"move {b['session']} to {c['to_date']}",
+                'replace': f"{b['session']} -> {a['session'] if a else ''}",
+                'missed': f"{b['session']} (missed)"}[c['action']]
+        print(f"  {c['date']} {what}. {c['reason']}")
+    if r['progression']:
+        print('Progression levels (1-10): ' + ', '.join(f'{k} {v}' for k, v in sorted(r['progression'].items())))
+    if r['applied']:
+        print(f"Applied. The previous version is in {r['applied']}.")
+    elif acts:
+        print(f'Nothing written. To apply: tl plan adapt "{r["folder"]}" --apply')
+
+
 if __name__ == "__main__":
     from trainingload.cli import run
     run(main)

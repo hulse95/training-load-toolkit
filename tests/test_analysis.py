@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from tests.helpers import CONFIG, activity, bundle
 from trainingload.analysis import compute
-from trainingload.dashboard import readiness
+from trainingload.domain import readiness
 from trainingload.domain import load
 from trainingload.plan import projection
 from trainingload.platform import config

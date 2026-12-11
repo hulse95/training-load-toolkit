@@ -155,7 +155,8 @@ if __name__ == '__main__':
 
 
 # ---------------------------------------------------------------- step 2: outputs per sport
-from trainingload.dashboard import build as dash_build, readiness
+from trainingload.dashboard import build as dash_build
+from trainingload.domain import readiness
 from trainingload.platform import files
 
 

@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
-from trainingload.dashboard.readiness import assess, label
+from trainingload.domain.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
