@@ -28,12 +28,15 @@ def build(paths, folder):
     prev = [h for h in hist if h['date'] < str(start)]   # the last day of history before the plan
     if not prev:
         raise DataError(f'The analysis run {os.path.basename(run_dir)} has no history before {start}.')
-    ctl0, atl0 = float(prev[-1]['ctl_fitness']), float(prev[-1]['atl_fatigue'])
+    # the run ends at its as-of date; days between it and the plan's start have no recorded training, so they are rest
+    last = datetime.strptime(prev[-1]['date'], '%Y-%m-%d').date()
+    gap_days = (start - last).days - 1
+    ctl0, atl0 = projection.rest(float(prev[-1]['ctl_fitness']), float(prev[-1]['atl_fatigue']), gap_days)
     rows = projection.project(sessions, start, ctl0, atl0)
     files.write_csv(os.path.join(folder, 'plan_schedule.csv'), projection.COLUMNS, rows)
     chart(folder, start, hist, rows, goal)
-    return rows, dict(run=os.path.basename(run_dir), start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
-                      out=os.path.join(folder, 'plan_schedule.csv'))
+    return rows, dict(run=os.path.basename(run_dir), start_ctl=ctl0, gap_days=gap_days, goal=goal,
+                      goal_date=projection.goal_date(rows, goal), out=os.path.join(folder, 'plan_schedule.csv'))
 
 
 def read_plan_json(folder):

@@ -33,7 +33,8 @@ def main(argv=None):
     for wk in range(1, rows[-1][0] + 1):
         r = [x for x in rows if x[0] == wk]
         print(f"Wk{wk:>2} {r[0][2]} {r[0][1]:<24} {sum(x[5] for x in r):>5.1f} h {sum(x[6] for x in r):>5} TSS  CTL -> {r[-1][7]}")
-    print(f"Start CTL {s['start_ctl']:.1f} (run {s['run']}); goal {s['goal']}: "
+    gap = f", after {s['gap_days']} rest day{'s' if s['gap_days'] != 1 else ''} since the run" if s['gap_days'] else ''
+    print(f"Start CTL {s['start_ctl']:.1f} (run {s['run']}{gap}); goal {s['goal']}: "
           f"{'reached ' + str(s['goal_date']) if s['goal_date'] else 'not reached in this plan'}")
     print(f"Wrote {s['out']}")
 
