@@ -484,6 +484,13 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
     gap = sorted({r['date'] for r in rows})
     longest_gap = max(((b - a).days - 1, str(a), str(b)) for a, b in zip(gap, gap[1:])) if len(gap) > 1 else None
     goal = cfg['goal']
+    # recovery rows per source up to as_of: counts, and each source's first and last date (a card can mix devices)
+    recovery = {name: [r for r in daily_rows(master, cfg, name) if d(r['date']) <= as_of] for name in ('hrv', 'rhr', 'sleep')}
+    spans = {name: {} for name in recovery}
+    for name, rs in recovery.items():
+        for r in rs:
+            sp = spans[name].setdefault(r.get('source'), [r['date'], r['date']])
+            sp[0], sp[1] = min(sp[0], r['date']), max(sp[1], r['date'])
     wk = as_of - timedelta(days=6)
     return dict(
         as_of=str(as_of), thresholds=dict(
@@ -543,8 +550,9 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         yearly_peak_ctl=yearly, last_session=str(max(r['date'] for r in rows)), longest_gap_days=longest_gap,
         sources=dict(activities={s: sum(1 for a in res.acts if a['source'] == s) for s in sorted({a['source'] for a in res.acts})},
                      cross_source_duplicates_merged=sum(len(a.get('merged_from', [])) for a in res.acts),
-                     **{name: dict(sorted(collections.Counter(r.get('source') for r in daily_rows(master, cfg, name)
-                                                              if d(r['date']) <= as_of).items()))
-                        for name in ('hrv', 'rhr', 'sleep')}),
+                     **{name: dict(sorted(collections.Counter(r.get('source') for r in rs).items()))
+                        for name, rs in recovery.items()},
+                     spans={name: {k: [str(a), str(b)] for k, (a, b) in sorted(sp.items(), key=lambda kv: str(kv[1][0]))}
+                            for name, sp in spans.items()}),
         tss_method_counts={mm: sum(1 for r in rows if r['method'] == mm) for mm in load.TSS_METHODS},
     )

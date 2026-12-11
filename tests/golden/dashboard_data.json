@@ -213,6 +213,7 @@
   "sleep_need": true,
   "sleep_score": true,
   "sleep_source": "Garmin",
+  "sleep_sources": "Garmin",
   "sleep_stages": true
  },
  "coverage": {

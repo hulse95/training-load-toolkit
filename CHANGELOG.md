@@ -19,6 +19,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.18, dashboard 1.16.3 · recovery sources by date
+- **Added (analysis):** `metrics.json → sources.spans`: for HRV, resting HR and sleep, each source's first and last date up to the as-of date.
+- **Fixed (dashboard):** a recovery card that mixes devices was credited to whichever source had the most days (an old Whoop history showed as "Overnight HRV (Whoop)" though recent nights are Garmin's). The footer now names each source with its months, and the HRV card says when devices changed, as their values aren't directly comparable. Runs before Analysis 3.18 keep the old label.
+
+### Dashboard 1.16.2 · plan line from today
+- **Fixed (dashboard):** once a plan had started, its dashed CTL line was drawn from the Today marker back to the plan's first day and then along the projection made when the plan was built, so it looked detached from today's fitness. The plan is now two segments: grey, as written, up to today, and blue from today's actual CTL/ATL with the plan's remaining sessions (same model). Planned TSB, projected form for upcoming events, the what-if chart and "plan hits goal" use the continued projection; the fitness chart's tooltip shows the as-written plan CTL beside the actual on past plan days. An event tomorrow shows today's actual CTL / TSB going in.
+
 ### Pipeline · faster rebuilds
 - **Changed (pipeline):** cached conversions are versioned per adapter (`sources.code_version(adapter)`: the adapter, the toolkit modules it imports, the registry, schema and stream metrics). Changing one adapter re-reads only its own extracts, not a Strava export's thousands of files. The first `tl data rebuild` after upgrading converts every extract once more.
 - **Changed (pipeline):** reading per-second samples is quicker (a cold `tl data rebuild` about 20% faster): mean-max power compares window sums in C, averages use `math.fsum`, the FIT checksum takes two bytes a step, and the stream check in `schema.validate` tests sample types as a set. Results are unchanged: equivalence tests in `tests/test_pipeline_speed.py`.

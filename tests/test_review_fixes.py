@@ -240,3 +240,22 @@ class DashboardWithoutGoalFtp(unittest.TestCase):
             html = f.read()
         self.assertIn("T.ftp_goal ? ' · goal '", html)
         self.assertNotIn('goal ${T.ftp_goal} W', html)
+
+
+class RecoverySourceLabels(unittest.TestCase):
+    """A recovery card that mixes devices names each one with its months, not just the one with the most days."""
+
+    def caps(self, spans, counts):
+        from trainingload.dashboard import build
+        m = {'sources': {'hrv': counts, 'rhr': {}, 'sleep': {}, 'spans': {'hrv': spans}}}
+        s = {'hrv': [], 'rhr': [], 'sleep': [], 'pc': [], 'ef': []}
+        return build.capabilities(m, s)
+
+    def test_mixed_devices_listed_by_date(self):
+        c = self.caps({'whoop': ['2019-01-05', '2021-02-04'], 'garmin': ['2024-03-01', '2026-12-11']},
+                      {'whoop': 526, 'garmin': 354})
+        self.assertEqual(c['hrv_source'], 'Whoop Jan 2019 – Feb 2021, Garmin Mar 2024 – Dec 2026')
+
+    def test_one_device_or_old_run(self):
+        self.assertEqual(self.caps({'garmin': ['2024-03-01', '2026-12-11']}, {'garmin': 354})['hrv_source'], 'Garmin')
+        self.assertEqual(self.caps({}, {'whoop': 526, 'garmin': 354})['hrv_source'], 'Whoop')   # before Analysis 3.18
