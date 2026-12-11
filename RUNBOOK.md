@@ -71,7 +71,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 ├── 02_Fitness analysis/
 │   └── <YYYY_MM_DD> analysis/  one self-contained folder per run (see "What a run contains")
 ├── 03_Training plan/
-│   └── <YYYY_MM_DD> plan/      plan.json + sessions.csv → plan_schedule.csv, pinned to an analysis run
+│   └── <YYYY_MM_DD> plan/      plan.json + sessions.csv → plan_schedule.csv + plan_meta.json, pinned to a run
 ├── scripts/                    entry points (thin wrappers: same commands as always)
 │   ├── tl.py                   everything in one command: refresh, status, pull, ingest, analyse, plan, open
 │   ├── ingest.py               status | window | ingest | rebuild | verify, for every source (garmin.py = alias)
@@ -166,11 +166,11 @@ These are what `tl refresh` does for Garmin, for debugging or when you can't use
 
 5. **Commentary (optional).** Add a narrative `.md` to the run folder, e.g. `Fitness assessment.md`, covering what changed since the last run and what it means for the plan. `summary.md` is auto-generated, so don't edit it.
 
-6. **Plan (when needed).** Copy `examples/plan/` (or your latest plan) to `03_Training plan/<YYYY_MM_DD> plan/`, dated the day you write it (on or before the analysis run you build it from). In `plan.json`, set `start` (a Monday on or after the run's as-of date; days in between count as rest), `analysis_run` (the run folder, to pin the projection), `sport` (`bike`, `run`, `swim`, ...) and `working`: the thresholds your sessions are written against, e.g. `{"ftp_w": 250}` or `{"run_threshold_pace": "4:15", "run_lthr": 172}` (any threshold field; the older `working_ftp` still works). The dashboard shows them as working estimates next to your sources' values. Write your weeks in `sessions.csv` (`week,phase,day,session,hours,planned_tss`, plus an optional `sport` column for a multisport plan; days left out are rest), then run:
+6. **Plan (when needed).** Copy `examples/plan/` (or your latest plan) to `03_Training plan/<YYYY_MM_DD> plan/`, dated the day you write it (on or before the analysis run you build it from). In `plan.json`, set `start` (a Monday on or after the run's as-of date; days in between count as rest), `analysis_run` (the run folder, to pin the projection), `sport` (`bike`, `run`, `swim`, ...) and `working`: the thresholds your sessions are written against, e.g. `{"ftp_w": 250}` or `{"run_threshold_pace": "4:15", "run_lthr": 172}` (any threshold field; the older `working_ftp` still works). The dashboard shows them as working estimates next to your sources' values. Write your weeks in `sessions.csv` (`week,phase,day,session,hours,planned_tss`, plus an optional `sport` column for a multisport plan; one row per day, days left out are rest), then run:
    ```
    python3 scripts/plan.py "03_Training plan/<YYYY_MM_DD> plan"
    ```
-   → `plan_schedule.csv` and `projected_ctl.png`. The dashboard picks up the newest plan dated on or before the run. Sessions with "test" in the name appear as test days.
+   → `plan_schedule.csv`, `projected_ctl.png` and `plan_meta.json` (the run, start CTL/ATL, rest days assumed before the start, goal date and a summary per week, stamped with the plan builder's version; `tl plan <folder> --json` prints the same). The dashboard picks up the newest plan dated on or before the run. Sessions with "test" in the name appear as test days.
    A hand-written plan works too, as long as it writes a `plan_schedule.csv` with the same columns plus `projected_ctl` and `projected_tsb`.
 
 ## Other sources

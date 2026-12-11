@@ -10,6 +10,8 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import projection
 
+PLAN_VERSION = '1.2'   # bump when plan_schedule.csv or plan_meta.json change (and add a CHANGELOG.md entry)
+
 
 def build(paths, folder):
     """Returns (rows, summary dict)."""
@@ -34,9 +36,14 @@ def build(paths, folder):
     ctl0, atl0 = projection.rest(float(prev[-1]['ctl_fitness']), float(prev[-1]['atl_fatigue']), gap_days)
     rows = projection.project(sessions, start, ctl0, atl0)
     files.write_csv(os.path.join(folder, 'plan_schedule.csv'), projection.COLUMNS, rows)
+    goal_date = projection.goal_date(rows, goal)
+    # what the schedule was built from, stamped with the builder's version (no clock: the same inputs give the same file)
+    meta_out = dict(plan_version=PLAN_VERSION, run=os.path.basename(run_dir), start=str(start), end=str(rows[-1][2]),
+                    gap_days=gap_days, start_ctl=round(ctl0, 1), start_atl=round(atl0, 1), goal_ctl=goal,
+                    goal_date=str(goal_date) if goal_date else None, weeks=projection.weeks(rows))
+    files.write_json(os.path.join(folder, 'plan_meta.json'), meta_out)
     chart(folder, start, hist, rows, goal)
-    return rows, dict(run=os.path.basename(run_dir), start_ctl=ctl0, gap_days=gap_days, goal=goal,
-                      goal_date=projection.goal_date(rows, goal), out=os.path.join(folder, 'plan_schedule.csv'))
+    return rows, dict(meta_out, start_ctl=ctl0, goal=goal, goal_date=goal_date, out=os.path.join(folder, 'plan_schedule.csv'))
 
 
 def read_plan_json(folder):
