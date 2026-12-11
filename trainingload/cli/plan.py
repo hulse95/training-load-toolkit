@@ -56,13 +56,24 @@ def print_targets(s):
     print(f"Plan for {e['name']} ({p['discipline']}, {e['start']}; {p['chosen_by']}): {sm['weeks']} weeks from {s['start']}, "
           f"{s['approach']} (CTL ramp at most {sm['ramp_cap']:g}/week, {sm['cadence']} load:recovery)")
     print('Phases: ' + ', '.join(f"{ph['phase']} wk {ph['weeks'][0]}-{ph['weeks'][1]}" for ph in s['phases']))
-    print(f"{'Wk':>3} {'starts':<10} {'phase':<10} {'h':>5} {'long':>5}  minutes Z1/Z2/Z3/Z4/Z5/Z6{'':>4} {'TSS':>4} {'CTL':>5}")
-    print('(R: recovery week. Hours and long session per sport; zone minutes add up to the hours.)')
+    by_week = {}
+    for x in s['sessions']:
+        by_week.setdefault(x['week'], []).append(x)
+    print(f"{'Wk':>3} {'starts':<10} {'phase':<10} {'h':>5} {'TSS':>4} {'CTL':>5}  key and long sessions")
+    ctl = {w['week']: w['ctl_end'] for w in s['plan_weeks']}
     for w in s['weeks']:
-        for sport, sp in w['sports'].items():
-            z = '/'.join(str(sp['zones'].get(k, 0)) for k in ('z1', 'z2', 'z3', 'z4', 'z5', 'z6'))
-            print(f"{w['week']:>3} {w['start']:<10} {w['phase'] + (' R' if w['recovery'] else ''):<10} "
-                  f"{sp['hours']:>5.1f} {sp['long_h'] or '':>5} {sport:<5} {z:<27} {sp['tss']:>4} {w['ctl_end']:>5}")
+        ss = by_week.get(w['week'], [])
+        hours = sum(x['hours'] for x in ss if not x['name'].startswith('RACE'))
+        tss = sum(x['planned_tss'] for x in ss)
+        main = [x['name'] for x in ss if x['key'] or x['name'].startswith(('Long', 'Back-to-back', 'Overnight', 'Durability'))]
+        print(f"{w['week']:>3} {w['start']:<10} {w['phase'] + (' R' if w['recovery'] else ''):<10} {hours:>5.1f} {tss:>4} "
+              f"{ctl.get(w['week'], ''):>5}  {'; '.join(main)}")
+    print('(R: recovery week. Hours exclude races. Every session, with its structure: sessions.csv; zone minutes per '
+          'week: plan_targets.csv.)')
+    for wk in sorted(by_week)[:2]:
+        print(f'Week {wk}:')
+        for x in by_week[wk]:
+            print(f"  {x['date']} {x['sport']:<5} {x['name']}" + (f"\n{'':>19}{x['structure']}" if x['key'] and x['structure'] else ''))
     for sport, zt in s['zones'].items():
         unit = next((u for u in ('watts', 'pace_s_per_km', 'hr') if u in zt['z1']), None)
         if unit:
@@ -70,7 +81,8 @@ def print_targets(s):
     for d in s['decisions']:
         wks = f" (weeks {', '.join(map(str, d['weeks']))})" if d['weeks'] else ''
         print(f"{'!' if d['severity'] == 'warn' else '·'} {d['message']}{wks}")
-    print(f"Wrote {s['out']} and plan_decisions.json")
+    print(f"Wrote {s['out']}, plan_schedule.csv, plan_targets.csv and plan_decisions.json; pin a session (pinned=1 in "
+          'sessions.csv) to keep it when you build again.')
 
 
 if __name__ == "__main__":

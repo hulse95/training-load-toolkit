@@ -3,11 +3,12 @@
 mode "manual" (the default): plan.json + sessions.csv you write -> plan_schedule.csv, plan_meta.json and
 projected_ctl.png. The projection continues the run's own CTL/ATL with the same model.
 
-mode "generate": plan.json names a goal event in events.csv (or the next A race), weekly hours and an approach; an
-optional availability.csv says how long each day can be -> plan_targets.csv (per week and sport: hours, long
-session, minutes in each zone, estimated TSS, projected CTL), plan_decisions.json (the event's profile, your zones
-in watts / pace / heart rate, phases, and every guardrail decision) and projected_ctl.png. Sessions come in a later
-version; until then the dashboard doesn't show a generated plan."""
+mode "generate" (ADR 0024, 0025): plan.json names a goal event in events.csv (or the next A race), weekly hours and an
+approach; an optional availability.csv says how long each day can be. The builder writes plan_targets.csv (per week
+and sport: hours, long session, minutes in each zone), sessions.csv (each session placed on a day, with its
+structure in your units, planned TSS computed from it, and why it is there; pinned=1 rows are kept when you build
+again), then plan_schedule.csv, plan_meta.json and projected_ctl.png as for a manual plan, and plan_decisions.json
+(the event's profile, your zones, phases and every guardrail decision)."""
 import os
 from datetime import date, datetime, timedelta
 
@@ -16,12 +17,14 @@ from trainingload.analysis.runs import latest_run
 from trainingload.domain import schema, thresholds as thr
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import demand, periodise, projection
+from trainingload.plan import demand, guard, periodise, place, projection
 
-PLAN_VERSION = '1.3'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.4'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
+SESSION_COLUMNS = ['week', 'phase', 'day', 'slot', 'date', 'sport', 'session', 'hours', 'planned_tss', 'key', 'template',
+                   'structure', 'pinned', 'why']
 
 
 def build(paths, folder):
@@ -93,10 +96,74 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         state=dict(state, ctl=round(ctl0, 1), atl=round(atl0, 1)),
         zones={s: demand.zone_table(s, th) for s in sports if s in ('bike', 'run')},
         phases=phases, summary=plan['summary'], decisions=plan['decisions'], weeks=plan['weeks'])
+    # sessions: placed on days, checked, then projected as any plan is
+    pinned = read_pinned(folder, start)
+    sessions, placing = place.plan_weeks(plan, prof, event, evs, avail, th, meta['approach'], meta['max_key_sessions'],
+                                         meta['long_day'], pinned, state)
+    sessions, guarding = guard.check(sessions, plan, state, meta['weekly_hours'], evs, th)
+    srows = [[s['week'], s['phase'], periodise.DAYS[s['date'].weekday()], s['slot'], str(s['date']), s['sport'], s['name'],
+              s['hours'], s['planned_tss'], int(bool(s.get('key'))), s.get('template', ''), s.get('structure', ''),
+              int(bool(s.get('pinned'))), s.get('why', '')] for s in sessions]
+    files.write_csv(os.path.join(folder, 'sessions.csv'), SESSION_COLUMNS, srows)
+    parsed = projection.parse_sessions(files.read_csv(os.path.join(folder, 'sessions.csv')))
+    sched = projection.project(parsed, start, ctl0, atl0)
+    files.write_csv(os.path.join(folder, 'plan_schedule.csv'), projection.COLUMNS, sched)
+    weeks_out = projection.weeks(sched)
+    checks = []
+    guard.ramp(weeks_out, periodise.APPROACHES[meta['approach']][0], ctl0, checks,
+               {s['week'] for s in sessions if s['template'] == 'race'})
+    goal_date = projection.goal_date(sched, goal)
+    meta_out = dict(plan_version=PLAN_VERSION, mode='generate', run=os.path.basename(run_dir), start=str(start),
+                    end=str(sched[-1][2]), gap_days=gap_days, start_ctl=round(ctl0, 1), start_atl=round(atl0, 1),
+                    goal_ctl=goal, goal_date=str(goal_date) if goal_date else None, weeks=weeks_out)
+    files.write_json(os.path.join(folder, 'plan_meta.json'), meta_out)
+    decisions['decisions'] = periodise.merged(
+        [dict(d, week=w) for d in plan['decisions'] for w in (d['weeks'] or [None])] + placing + guarding + checks)
+    decisions['summary'] = dict(plan['summary'], sessions=len(sessions), ctl_at_event=_ctl_on(sched, event['start']),
+                                key_sessions=sum(1 for s in sessions if s.get('key') and s['template'] != 'race'),
+                                pinned=len(pinned))
     files.write_json(os.path.join(folder, 'plan_decisions.json'), decisions)
-    points = [(date.fromisoformat(w['start']) + timedelta(days=6), w['ctl_end']) for w in plan['weeks']]
-    chart(folder, start, hist, [(start - timedelta(days=1), ctl0)] + points, goal)
-    return rows, dict(decisions, goal=goal, out=os.path.join(folder, 'plan_targets.csv'))
+    chart(folder, start, hist, [(r[2], r[7]) for r in sched], goal)
+    return srows, dict(decisions, goal=goal, goal_date=goal_date, start_ctl=ctl0, sessions=[_brief(s) for s in sessions],
+                       plan_weeks=weeks_out,
+                       out=os.path.join(folder, 'sessions.csv'))
+
+
+def _ctl_on(sched, day):
+    return next((r[7] for r in sched if str(r[2]) == day), sched[-1][7])
+
+
+def _brief(s):
+    return dict(date=str(s['date']), week=s['week'], slot=s['slot'], sport=s['sport'], name=s['name'], hours=s['hours'],
+                planned_tss=s['planned_tss'], key=bool(s.get('key')), structure=s.get('structure', ''), why=s.get('why', ''))
+
+
+def read_pinned(folder, start):
+    """The pinned rows of a generated sessions.csv, to keep on regenerating. A hand-written sessions.csv (no template
+    column) is refused rather than replaced."""
+    path = os.path.join(folder, 'sessions.csv')
+    if not os.path.exists(path):
+        return []
+    rows = files.read_csv(path)
+    if rows and 'template' not in rows[0]:
+        raise DataError(f'{path} was written by hand (no template column); "mode": "generate" would replace it. Move it '
+                        'out of the folder, or start a new plan folder.')
+    out = []
+    for n, r in enumerate(rows, start=2):
+        if (r.get('pinned') or '').strip() not in ('1', 'yes', 'true'):
+            continue
+        try:
+            d = date.fromisoformat(r['date'])
+            hours, tss = float(r['hours'] or 0), float(r['planned_tss'] or 0)
+        except (KeyError, ValueError):
+            raise DataError(f'sessions.csv line {n}: a pinned row needs date (YYYY-MM-DD), hours and planned_tss.')
+        if d < start:
+            continue
+        out.append(dict(date=d, slot=int(r.get('slot') or 1), sport=r.get('sport') or 'bike', name=r['session'],
+                        hours=hours, planned_tss=round(tss), key=(r.get('key') or '') in ('1', 'yes', 'true'),
+                        template=r.get('template') or 'pinned', family='pinned', structure=r.get('structure') or '',
+                        zones={}, steps=[], why=r.get('why') or ''))
+    return out
 
 
 def pick_event(evs, event_id, start):
@@ -182,6 +249,11 @@ def check_generate_keys(meta):
     meta['approach'] = meta.get('approach') or 'balanced'
     if meta['approach'] not in periodise.APPROACHES:
         problems.append(f"approach: one of {', '.join(periodise.APPROACHES)}, got {meta['approach']!r}")
+    meta['max_key_sessions'] = meta.get('max_key_sessions', 2 if meta['approach'] == 'conservative' else 3)
+    if not isinstance(meta['max_key_sessions'], int) or isinstance(meta['max_key_sessions'], bool) \
+            or not 0 <= meta['max_key_sessions'] <= 4:
+        problems.append(f"max_key_sessions: a whole number 0-4 (hard sessions a week), got {meta['max_key_sessions']!r}")
+        meta['max_key_sessions'] = 3
     meta['long_day'] = meta.get('long_day') or 'Sat'
     if meta['long_day'] not in periodise.DAYS:
         problems.append(f"long_day: one of {', '.join(periodise.DAYS)}, got {meta['long_day']!r}")

@@ -10,8 +10,10 @@ intensity. Zones are the same six buckets for every sport; each sport anchors th
 ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
 ZONE_NAMES = {'z1': 'Recovery', 'z2': 'Endurance', 'z3': 'Tempo / sweet spot', 'z4': 'Threshold', 'z5': 'VO2max',
               'z6': 'Anaerobic / sprint'}
-# intensity factor at each zone's typical effort, to estimate TSS (100 x IF^2 per hour) from zone minutes
-ZONE_IF = {'z1': 0.50, 'z2': 0.68, 'z3': 0.83, 'z4': 0.98, 'z5': 1.12, 'z6': 1.30}
+# intensity factor at a typical effort in each zone, to estimate TSS (100 x IF^2 per hour): cycling and other sports
+# by power (IF = NP / FTP), running by speed (IF = speed / threshold speed, as rTSS scores it)
+ZONE_IF = {'z1': 0.50, 'z2': 0.65, 'z3': 0.83, 'z4': 0.97, 'z5': 1.12, 'z6': 1.35}
+ZONE_IF_RUN = {'z1': 0.72, 'z2': 0.83, 'z3': 0.915, 'z4': 0.985, 'z5': 1.06, 'z6': 1.15}
 # zone bounds as fractions of the anchor, each zone starting where the one below ends: power (% FTP; Coggan), running speed (% threshold speed; close to Daniels'
 # E/M/T/I/R) and heart rate (% LTHR; Friel). A bound of None is open.
 BOUNDS = {
@@ -115,6 +117,7 @@ def zone_table(sport, th):
     return out
 
 
-def tss_per_hour(dist):
-    """Estimated TSS per hour of a zone distribution."""
-    return sum(f * 100 * ZONE_IF[z] ** 2 for z, f in dist.items())
+def tss_per_hour(dist, sport='bike'):
+    """Estimated TSS per hour of a zone distribution, scored as the analysis scores the sport."""
+    table = ZONE_IF_RUN if sport == 'run' else ZONE_IF
+    return sum(f * 100 * table[z] ** 2 for z, f in dist.items())

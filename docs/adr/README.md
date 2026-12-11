@@ -30,3 +30,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0022](0022-run-ftp-critical-power-and-hr-check.md) | Run FTP from a 20-minute equivalent or critical power, cross-checked against heart rate | Accepted |
 | [0023](0023-parallel-conversion.md) | Conversions run in worker processes; caches are versioned per adapter | Accepted |
 | [0024](0024-event-anchored-plan-generation.md) | The plan builder can generate weekly targets for a goal event: hours, a long session and time in each zone | Accepted |
+| [0025](0025-session-library-and-computed-load.md) | A generated plan's sessions come from a library, are placed on days, and their load is computed from their structure | Accepted |
