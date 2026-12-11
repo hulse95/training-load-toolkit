@@ -277,6 +277,25 @@ class Plans(unittest.TestCase):
             self.assertEqual((info['working_ftp'], info['sport']), (250, 'bike'))
             self.assertTrue(os.path.exists(dash_build.build(t.paths, out)))
 
+    def test_the_days_between_the_run_and_the_plan_are_rest(self):
+        """A plan starting days after the run's as-of date starts from CTL/ATL decayed through the days between
+        (no training recorded), not from the as-of values."""
+        with TempRoot(CONFIG) as t:
+            service.ingest(t.paths, t.write('a.json', bundle([activity(avg_hr=150)])))
+            out, _ = analyse.run_analysis(t.paths, date(2026, 1, 28))   # a Wednesday
+            last = files.read_csv(os.path.join(out, 'daily_load.csv'))[-1]
+            self.assertEqual(last['date'], '2026-01-28')
+            folder = self.plan_folder(t, {'start': '2026-02-02', 'analysis_run': os.path.basename(out)},
+                                      [dict(week='1', phase='Base', day='Mon', session='Z2', hours='1', planned_tss='50')])
+            rows, info = plan_build.build(t.paths, folder)
+            ctl, atl = float(last['ctl_fitness']), float(last['atl_fatigue'])
+            for _ in range(4):   # Thu 29 Jan - Sun 1 Feb
+                ctl, atl, _ = load.step(ctl, atl, 0)
+            self.assertAlmostEqual(info['start_ctl'], ctl, places=6)
+            self.assertEqual(info['gap_days'], 4)
+            ctl1, _, tsb1 = load.step(ctl, atl, 50)
+            self.assertEqual((rows[0][7], rows[0][8]), (round(ctl1, 1), round(tsb1, 1)))
+
     def test_bad_sports_and_working_values_are_reported(self):
         with TempRoot(CONFIG) as t:
             service.ingest(t.paths, t.write('a.json', bundle([activity(avg_hr=150)])))

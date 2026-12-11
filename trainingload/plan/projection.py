@@ -32,6 +32,13 @@ def parse_sessions(records, plan_sport=None):
     return sessions
 
 
+def rest(ctl, atl, days):
+    """CTL/ATL after `days` days with no training."""
+    for _ in range(max(0, days)):
+        ctl, atl, _ = load.step(ctl, atl, 0)
+    return ctl, atl
+
+
 def project(sessions, start, ctl, atl):
     """Returns schedule rows (COLUMNS order), one per day from start (a Monday) to the end of the last week."""
     if start.weekday() != 0:

@@ -19,6 +19,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder · days before the plan
+- **Fixed (plan builder):** a plan starting days after its analysis run's as-of date started from the run's last CTL/ATL, as if the days between hadn't happened. They are now stepped as rest days (no training is recorded for them), so the projection's starting fitness and form are right; with a Monday start after a mid-week run, ATL was up to about 60% too high and form too negative. `tl plan` says how many rest days it assumed. Rebuild a plan (`tl plan <folder>`) to correct its `plan_schedule.csv` and chart.
+
 ### Analysis 3.18, dashboard 1.16.3 · recovery sources by date
 - **Added (analysis):** `metrics.json → sources.spans`: for HRV, resting HR and sleep, each source's first and last date up to the as-of date.
 - **Fixed (dashboard):** a recovery card that mixes devices was credited to whichever source had the most days (an old Whoop history showed as "Overnight HRV (Whoop)" though recent nights are Garmin's). The footer now names each source with its months, and the HRV card says when devices changed, as their values aren't directly comparable. Runs before Analysis 3.18 keep the old label.
