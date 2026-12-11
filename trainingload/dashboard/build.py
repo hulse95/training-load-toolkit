@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.16.1'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.16.3'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -140,12 +140,21 @@ def capabilities(m, s):
     """Which cards have data and where it came from (the template hides cards without data)."""
     src = m.get('sources') or {}
     top = lambda d: label(max(d, key=d.get)) if d else None
+    spans = src.get('spans') or {}   # Analysis 3.18+: each source's first and last date
+
+    def by_source(name):
+        """'Garmin', or for a card that mixes devices 'Whoop Jan 2019 – Feb 2021, Garmin Mar 2024 – Dec 2026'."""
+        sp = {k: v for k, v in (spans.get(name) or {}).items() if k}
+        if len(sp) < 2:
+            return top(src.get(name))
+        mon = lambda s: datetime.strptime(s[:7], '%Y-%m').strftime('%b %Y')
+        return ', '.join(f'{label(k)} {mon(a)} – {mon(b)}' for k, (a, b) in sp.items())
     hrv, sleep = s['hrv'], s['sleep']
     return dict(
         hrv=bool(hrv), hrv_band=any(r[3] is not None and r[4] is not None for r in hrv),
-        hrv_band_source=label((m.get('hrv_latest') or {}).get('baseline_source')), hrv_source=top(src.get('hrv')),
-        rhr=bool(s['rhr']), rhr_source=top(src.get('rhr')),
-        sleep=bool(sleep), sleep_source=top(src.get('sleep')), sleep_stages=any(r[3] is not None for r in sleep),
+        hrv_band_source=label((m.get('hrv_latest') or {}).get('baseline_source')), hrv_source=by_source('hrv'),
+        rhr=bool(s['rhr']), rhr_source=by_source('rhr'),
+        sleep=bool(sleep), sleep_source=top(src.get('sleep')), sleep_sources=by_source('sleep'), sleep_stages=any(r[3] is not None for r in sleep),
         sleep_score=any(r[1] is not None for r in sleep), sleep_need=any(r[7] for r in sleep),
         power=any(v for p in s['pc'] for v in p['values']), ef=bool(s['ef']),
         power_sports=[g for g in schema.GROUPS if any(v for p in s['pc'] if p['sport'] == g for v in p['values'])],

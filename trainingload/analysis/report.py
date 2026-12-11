@@ -11,7 +11,7 @@ from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS,
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import files
 
-ANALYSIS_VERSION = '3.17'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.18'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('Per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
               '(bike, run, swim); NP x FTP (bike: ftp_w; run: run_ftp_w); pace vs threshold pace (flat runs: '

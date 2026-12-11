@@ -268,7 +268,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 
   <section class="card section anchor" id="sec-pmc" data-nav="Fitness &amp; form">
     <h2>Performance management</h2>
-    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan projection; the dotted line is the goal. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
+    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan: grey as written up to today, then blue from today’s fitness with the plan’s remaining sessions; the dotted line is the goal. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
       Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
     <div class="legend" id="pmc-legend"></div>
     <div id="pmc"></div>
@@ -655,6 +655,22 @@ const daily = DATA.daily.map((r) => ({ t: t(r[0]), tss: r[1], ctl: r[2], atl: r[
 const dIdx = new Map(daily.map((d) => [d.t, d]));
 const plan = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));
 const pIdx = new Map(plan.map((p) => [p.t, p]));
+// plan_schedule.csv projects CTL/TSB from the run the plan was built on. Days up to today keep those values (the plan as
+// written, to compare with what happened); after today the projection is continued from today's actual CTL/ATL with
+// the plan's TSS (same model; days the plan omits are rest), so the dashed line starts at the Today marker.
+(() => {
+  const d0 = dIdx.get(AS_OF); if (!d0 || !plan.length) return;
+  let ctl = d0.ctl, atl = d0.atl;
+  for (let ms = AS_OF + DAY; ms <= plan[plan.length - 1].t; ms += DAY) {
+    const p = pIdx.get(ms), tsb = ctl - atl, tss = p ? p.planned_tss : 0;
+    ctl += (tss - ctl) * MODEL.k_ctl; atl += (tss - atl) * MODEL.k_atl;
+    if (p) { p.projected_ctl = Math.round(ctl * 10) / 10; p.projected_tsb = Math.round(tsb * 10) / 10; }
+  }
+})();
+// two dashed segments, never joined: the plan as written up to today, and the plan from the Today marker on
+const planSegs = (pts, key) => [pts.filter((p) => p.t <= AS_OF).map((p) => [p.t, p[key]]),
+  [...(key === 'projected_ctl' && dIdx.get(AS_OF) ? [[AS_OF, dIdx.get(AS_OF).ctl]] : []), ...pts.filter((p) => p.t > AS_OF).map((p) => [p.t, p[key]])]];
+const planGoalHit = plan.find((p) => p.t > AS_OF && p.projected_ctl >= DATA.goal.ctl)?.t ?? null;
 // ---------------- races and events (events.csv): cal = every event, races = the races; raceUids marks their sessions
 const cal = (DATA.calendar || []).map((e) => ({ ...e, t: t(e.start), t1: t(e.end || e.start) }));
 const races = cal.filter((e) => e.type === 'race');
@@ -735,7 +751,7 @@ function renderStatic() {
     if (meter != null) { const m = h('div', { className: 'meter' }); const s = h('span'); s.style.width = Math.min(100, Math.max(0, meter)) + '%'; m.append(s); c.append(m); }
     c.append(h('div', { className: 'd', textContent: d })); return c; };
   $('#tiles').replaceChildren(
-    tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && P.goal_ctl_date ? ' · plan hits it ' + fmtD(t(P.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl, chg(d0?.ctl, d7?.ctl, { tone: 1 })),
+    tile('Fitness (CTL)', fmtN(T.ctl), '', `${Math.round(100 * T.ctl / T.goal_ctl)}% of goal ${T.goal_ctl}${P && planGoalHit ? ' · plan hits it ' + fmtD(planGoalHit, { day: 'numeric', month: 'short' }) : ''}`, 100 * T.ctl / T.goal_ctl, chg(d0?.ctl, d7?.ctl, { tone: 1 })),
     tile('Fatigue (ATL)', fmtN(T.atl), '', 'Load over about the last week', null, chg(d0?.atl, d7?.atl)),
     tile('Form (TSB)', (T.tsb > 0 ? '+' : '') + fmtN(T.tsb), '', T.tsb_zone, null, chg(d0?.tsb, d7?.tsb)),
     ...raceTile(),
@@ -790,12 +806,12 @@ function renderPMCMain() {
         { type: 'hline', y: DATA.goal.ctl, color: css('--ink2'), dash: '2 3', label: `Goal ${DATA.goal.ctl}`, key: 'goal' },
         { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5, key: 'atl' },
         { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5, key: 'ctl' },
-        { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...planIn.map((p) => [p.t, p.projected_ctl])], color: C, width: 2, dash: true, key: 'plan' },
+        ...planSegs(planIn, 'projected_ctl').map((values, i) => ({ type: 'line', values, color: i ? C : css('--ink2'), width: i ? 2 : 1.2, dash: true, key: 'plan' })),
         { type: 'marker', values: markers, color: C, key: 'ctl' },
         { type: 'flags', values: races.map((e) => [e.t, e.priority, e.t1 > e.t]), color: css('--ink'), key: 'race' } ] },
       { height: 80, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10 + 0, 0, Math.round(tmax / 10) * 10].filter((v, i, a) => a.indexOf(v) === i), layers: [
         { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7, key: 'form' },
-        { type: 'line', values: planIn.map((p) => [p.t, p.projected_tsb]), color: css('--ink2'), width: 1.2, dash: true, key: 'plan' } ] },
+        ...planSegs(planIn, 'projected_tsb').map((values) => ({ type: 'line', values, color: css('--ink2'), width: 1.2, dash: true, key: 'plan' })) ] },
       { height: 70, y: [0, tssCap], label: 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
         { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap, trim: true, key: 'tss' },
         { type: 'bars', values: planIn.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap, trim: true, key: 'tss' } ] },
@@ -813,7 +829,8 @@ function renderPMCMain() {
   function pmcTip(ms, d, p) {
       if (d) return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
         { value: fmtN(d.ctl, 1), label: 'Fitness (CTL)', color: C, k: 'ctl' }, { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A, k: 'atl' },
-        { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)', k: 'form' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h`, k: 'tss' }] };
+        { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)', k: 'form' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h`, k: 'tss' },
+        ...(p ? [{ value: fmtN(p.projected_ctl, 1), label: `Plan as written · ${fmtN(p.planned_tss)} TSS planned`, color: css('--ink2'), dash: true, k: 'plan' }] : [])] };
       if (p) return { title: `${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short' })} · plan wk ${p.week}`, rows: [
         { value: fmtN(p.projected_ctl, 1), label: 'Planned CTL', color: C, dash: true }, { value: fmtN(p.projected_tsb, 1), label: 'Planned TSB' },
         { value: fmtN(p.planned_tss), label: `TSS · ${p.session}` }] };
@@ -867,7 +884,7 @@ function renderPMCNav() {
   const vmax = Math.max(DATA.goal.ctl, ...daily.map((d) => d.ctl), ...plan.map((p) => p.projected_ctl)) * 1.1;
   const y = lin(0, vmax, TH - 3, 4);
   drawLayer(svg, { type: 'line', values: daily.map((d) => [d.t, d.ctl]), color: C, width: 1.25 }, x, y, 0, TH, f0, f1);
-  drawLayer(svg, { type: 'line', values: [[AS_OF, dIdx.get(AS_OF)?.ctl], ...plan.map((p) => [p.t, p.projected_ctl])], color: C, width: 1.25, dash: true }, x, y, 0, TH, f0, f1);
+  for (const values of planSegs(plan, 'projected_ctl')) drawLayer(svg, { type: 'line', values, color: C, width: 1.25, dash: true }, x, y, 0, TH, f0, f1);
   for (const [ms, lab] of timeTicks(f0, f1, W)) el('text', { x: x(ms), y: TH + 13, 'text-anchor': 'middle' }, svg).textContent = lab;
   // the window: everything outside it is faded; handles mark both edges
   const fade = () => el('rect', { y: 0, height: TH, fill: css('--surface'), opacity: 0.72, 'pointer-events': 'none' }, svg);
@@ -1013,7 +1030,7 @@ function renderWhatIf() {
   const S = simulate(wi), weeklyTss = Math.round(wi.tss * wi.n), ceiling = weeklyTss / 7;
   const days = S.hit ? Math.round((S.hit - AS_OF) / DAY) : null;
   const rules = DATA.readiness_rules || {}, tsbMin = rules.tsb_min ?? -30;
-  const P = DATA.plan_info, planHit = P && P.goal_ctl_date && wi.target === DATA.goal.ctl ? t(P.goal_ctl_date) : null;
+  const P = DATA.plan_info, planHit = P && planGoalHit && wi.target === DATA.goal.ctl ? planGoalHit : null;
   const box = (k, v, d, level) => h('div', { className: 'sig' }, h('div', { className: 'k', textContent: k }), h('div', { className: 'v', textContent: v }),
     level ? statusBadge(level[0], level[1]) : null, h('div', { className: 'd', textContent: d }));
   const firstTsb = Math.min(...S.out.slice(0, 28).map((d) => d.tsb));
@@ -1048,7 +1065,7 @@ function renderWhatIf() {
     panels: [
       { height: 200, y: [0, yMax], layers: [
         { type: 'hline', y: wi.target, color: css('--ink2'), dash: '2 3' },
-        ...(plan.length ? [{ type: 'line', values: plan.map((p) => [p.t, p.projected_ctl]), color: css('--neutral'), width: 1.5, dash: true }] : []),
+        ...(plan.length ? planSegs(plan, 'projected_ctl').map((values) => ({ type: 'line', values, color: css('--neutral'), width: 1.5, dash: true })) : []),
         { type: 'line', values: hist.map((d) => [d.t, d.atl]), color: A, width: 1.2 },
         { type: 'line', values: [[AS_OF, today0().atl], ...sim.map((d) => [d.t, d.atl])], color: A, width: 1.2, dash: true },
         { type: 'line', values: hist.map((d) => [d.t, d.ctl]), color: C, width: 2.5 },
@@ -1305,6 +1322,8 @@ function renderPC() {
 // form going into an event: the data for past ones, the plan's projection for future ones it covers
 function formIn(e) {
   if (e.t <= AS_OF) return e.ctl_before != null ? { ctl: e.ctl_before, tsb: e.tsb_before, plan: false } : null;
+  const d = dIdx.get(AS_OF);   // tomorrow's event: today's actual numbers (the plan's row for today is as written)
+  if (e.t === AS_OF + DAY && d) return { ctl: d.ctl, tsb: d.ctl - d.atl, plan: false };
   const b = pIdx.get(e.t - DAY), o = pIdx.get(e.t);
   return b ? { ctl: b.projected_ctl, tsb: o ? o.projected_tsb : null, plan: true } : null;
 }
@@ -1514,7 +1533,7 @@ function renderFoot() {
         + (CAPS.merged ? `. ${CAPS.merged} session${CAPS.merged > 1 ? 's' : ''} recorded by more than one source ${CAPS.merged > 1 ? 'were' : 'was'} counted once (config.json → source_priority).` : '.')),
       li(c.hrv ? `Overnight HRV (${CAPS.hrv_source}) and baseline band (${CAPS.hrv_band ? CAPS.hrv_band_source : 'none yet'}): ${fmtD(t(c.hrv[0]))} – ${fmtD(t(c.hrv[1]))}.` : 'Overnight HRV: no source provides it, so the card is hidden.'),
       li(c.rhr ? `Daily resting HR (${CAPS.rhr_source}): ${fmtD(t(c.rhr[0]))} – ${fmtD(t(c.rhr[1]))}.` : 'Daily resting HR: no source provides it, so the card is hidden.'),
-      li(c.sleep ? `Nightly sleep (${CAPS.sleep_source}, summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Nights before config.json → dashboard_sleep_start are kept in the data but not shown.` : 'Nightly sleep: no source provides it, so the section is hidden.'),
+      li(c.sleep ? `Nightly sleep (${CAPS.sleep_sources || CAPS.sleep_source}, summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Nights before config.json → dashboard_sleep_start are kept in the data but not shown.` : 'Nightly sleep: no source provides it, so the section is hidden.'),
       ...(CAPS.garmin ? [li('Not pulled from Garmin: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second activity files. See RUNBOOK.md → Foreword.')] : []),
       li('Other sources and formats: see SCHEMA.md and RUNBOOK.md → Other sources.')),
     h('h3', { textContent: 'Provenance' }),
@@ -1595,7 +1614,8 @@ function applyCaps() {
   }
   if (CAPS.hrv) $('#hrv-desc').textContent = 'Nightly HRV and its 7-day average' + (CAPS.hrv_band
     ? `, with your personal baseline band (${CAPS.hrv_band_source === 'computed' ? 'computed: mean ± 1 SD of the previous 60 days' : 'from ' + CAPS.hrv_band_source}).` : '.')
-    + ' Higher is better recovered.';
+    + ' Higher is better recovered.'
+    + ((CAPS.hrv_source || '').includes(',') ? ` Recorded by different devices over time (${CAPS.hrv_source}), which measure HRV differently: compare values within one device’s period.` : '');
   if (CAPS.sleep_source) $('#ss-desc').textContent = $('#ss-desc').textContent.replace('The nightly sleep score', `${CAPS.sleep_source}'s nightly sleep score`);
   if (!CAPS.sleep_stages) $('#card-sl-stages h2').textContent = 'Sleep duration';
 }
