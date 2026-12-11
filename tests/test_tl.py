@@ -13,6 +13,11 @@ from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
 
 
+def files_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
 class FakeHost:
     """Records what a connector asks for; wait_for_file hands back `arrives` (or None, as on a timeout)."""
 
@@ -290,6 +295,32 @@ class Refresh(unittest.TestCase):
             self.assertIn(d['today']['readiness']['level'], ('good', 'warning', 'serious'))
             self.assertIn('ctl', d['today'])
             self.assertIn('Readiness:', host.text())   # the human lines still went to the host
+
+    def test_plan_json_is_the_only_stdout_and_describes_the_plan(self):
+        from datetime import date, timedelta
+        from trainingload.plan import build as plan_build
+        with TempRoot(CFG) as r:
+            self.drop(r, 'a.json', bundle([activity('strava:1', '2026-02-01 07:00:00')], source='strava'))
+            self.json_of(r, ['refresh', '--source', 'inbox', '--no-open', '--json'])   # a run to plan from
+            monday = date.today() + timedelta(days=7 - date.today().weekday())   # next Monday
+            folder = os.path.join(r.paths.plans, f'{date.today():%Y_%m_%d} plan')
+            os.makedirs(folder)
+            r.write(os.path.relpath(os.path.join(folder, 'plan.json'), r.dir), {'start': str(monday), 'sport': 'bike'})
+            rows = 'week,phase,day,session,hours,planned_tss\n1,Base,Tue,Z2,1.5,75\n2,Base,Sat,Long,3,150\n'
+            with open(os.path.join(folder, 'sessions.csv'), 'w') as f:
+                f.write(rows)
+            d, host = self.json_of(r, ['plan', folder, '--no-open', '--json'])
+            self.assertTrue(d['ok'])
+            self.assertEqual(d['plan_version'], plan_build.PLAN_VERSION)
+            self.assertEqual((d['start'], d['gap_days']), (str(monday), (monday - date.today()).days - 1))
+            self.assertEqual([(w['week'], w['tss']) for w in d['weeks']], [(1, 75), (2, 150)])
+            self.assertEqual(files_json(os.path.join(folder, 'plan_meta.json'))['weeks'], d['weeks'])
+            self.assertIn('Readiness:', host.text())   # the dashboard's lines went to the host, not stdout
+            with open(os.path.join(folder, 'sessions.csv'), 'a') as f:
+                f.write('2,Base,Sat,Strength,0.5,20\n')   # a second row for the same day
+            d, _ = self.json_of(r, ['plan', folder, '--no-open', '--json'])
+            self.assertFalse(d['ok'])
+            self.assertIn('line 4: week 2 Sat already has a session (line 3)', d['error'])
 
     def test_refresh_json_reports_a_failed_connector(self):
         with TempRoot() as r:

@@ -1,0 +1,37 @@
+{
+ "plan_version": "<version>",
+ "run": "2026_03_31 analysis",
+ "start": "2026-04-06",
+ "end": "2026-04-26",
+ "gap_days": 5,
+ "start_ctl": 44.4,
+ "start_atl": 23.9,
+ "goal_ctl": 80,
+ "goal_date": null,
+ "weeks": [
+  {
+   "week": 1,
+   "phase": "Build",
+   "start": "2026-04-06",
+   "hours": 6.25,
+   "tss": 335,
+   "ctl_end": 45.0
+  },
+  {
+   "week": 2,
+   "phase": "Build",
+   "start": "2026-04-13",
+   "hours": 2.75,
+   "tss": 185,
+   "ctl_end": 42.2
+  },
+  {
+   "week": 3,
+   "phase": "Taper",
+   "start": "2026-04-20",
+   "hours": 1.0,
+   "tss": 50,
+   "ctl_end": 36.8
+  }
+ ]
+}

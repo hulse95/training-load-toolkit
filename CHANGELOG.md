@@ -11,13 +11,19 @@ The rules for keeping this file are in `RUNBOOK.md → Change management`.
 | **Analysis** | `trainingload/analysis`, `trainingload/domain` | `ANALYSIS_VERSION` in `analysis/report.py` | `run_meta.json`, `summary.md` |
 | **Dashboard** | `trainingload/dashboard` (incl. `template.html`) | `DASHBOARD_VERSION` in `dashboard/build.py` | dashboard footer → Provenance |
 | **Config** | `config.json` | listed here when keys are added or change meaning | `config_used.json` in each run |
-| **Plan builder** | `trainingload/plan` | entries below | `plan_schedule.csv` |
+| **Plan builder** | `trainingload/plan` | `PLAN_VERSION` in `plan/build.py` (from 1.2) | `plan_meta.json` (from 1.2) |
 
 Entry types: **Added** (new capability), **Changed** (existing behaviour refined), **Fixed** (bug), **Removed**. Your own data changes (pulls, backfills) are recorded in `manifest.json`, not here.
 
 ---
 
 ## [Unreleased]
+
+### Plan builder 1.2 · plan_meta.json, tl plan --json, one row per day
+- **Added (plan builder):** `PLAN_VERSION` (1.2), stamped into a new `plan_meta.json` next to `plan_schedule.csv`: the run, start and end, rest days assumed before the start, start CTL/ATL, goal CTL and the date the projection reaches it, and a summary per week. No timestamp, so the same inputs give the same file.
+- **Added (CLI):** `tl plan <folder> --json` prints that summary as one JSON object on stdout (the dashboard's progress goes to stderr); on an error, `{"ok": false, "error": ...}`.
+- **Fixed (plan builder):** a second `sessions.csv` row for the same week and day replaced the first without a word. It is now an error naming both lines; put both sessions in one row.
+- **Tests:** the golden test now builds a plan from the synthetic run (`tests/golden/plan_schedule.csv`, `plan_meta.json`, and the plan in `dashboard_data.json`), including the rest days before its start.
 
 ### Plan builder · days before the plan
 - **Fixed (plan builder):** a plan starting days after its analysis run's as-of date started from the run's last CTL/ATL, as if the days between hadn't happened. They are now stepped as rest days (no training is recorded for them), so the projection's starting fitness and form are right; with a Monday start after a mid-week run, ATL was up to about 60% too high and form too negative. `tl plan` says how many rest days it assumed. Rebuild a plan (`tl plan <folder>`) to correct its `plan_schedule.csv` and chart.

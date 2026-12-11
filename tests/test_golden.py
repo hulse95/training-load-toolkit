@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from tests.helpers import CONFIG, activity, bundle
 from trainingload.analysis import charts, compute, report
 from trainingload.dashboard import build as dashboard
+from trainingload.plan import build as plan_build
 from trainingload.platform import config, events, files
 from trainingload.platform.paths import Paths
 from trainingload.store import master
@@ -71,6 +72,20 @@ EVENTS, _problems = events.check([
 assert not _problems, _problems
 
 
+def write_plan(paths):
+    """A 3-week block to the A race, starting the Monday after the run (6 Apr; 31 Mar is a Tuesday, so 5 rest days
+    between), with a run session in a bike plan and a test day."""
+    folder = os.path.join(paths.plans, '2026_03_31 plan')
+    os.makedirs(folder)
+    files.write_json(os.path.join(folder, 'plan.json'), {'start': '2026-04-06', 'analysis_run': '2026_03_31 analysis',
+                                                         'sport': 'bike', 'working': {'ftp_w': 255}})
+    rows = [['1', 'Build', 'Tue', 'Sweet spot 3x12', '1.5', '95', ''], ['1', 'Build', 'Thu', 'Easy run 45 min', '0.75', '40', 'run'],
+            ['1', 'Build', 'Sat', 'Long ride 4 h', '4', '200', ''], ['2', 'Build', 'Tue', 'Threshold 3x10', '1.5', '100', ''],
+            ['2', 'Build', 'Sun', 'FTP test', '1.25', '85', ''], ['3', 'Taper', 'Wed', 'Openers', '1', '50', '']]
+    files.write_csv(os.path.join(folder, 'sessions.csv'), ['week', 'phase', 'day', 'session', 'hours', 'planned_tss', 'sport'], rows)
+    return folder
+
+
 class Golden(unittest.TestCase):
     maxDiff = None
 
@@ -101,12 +116,16 @@ class Golden(unittest.TestCase):
             report.write_provenance(res, cfg, out, dict(config_sha256='-', master_activities_sha256='-' * 12,
                                                          extracts_in_master=['e1', 'e2']))
             files.write_json(os.path.join(out, 'config_used.json'), cfg)
+            plan = write_plan(paths)
+            plan_build.build(paths, plan)
             page = dashboard.build(paths, out)
             payload = json.loads(re.search(r'const DATA = (\{.*?\});\n', files.read_text(page)).group(1).replace('<\\/', '</'))
             for k in VOLATILE:
                 payload.pop(k, None)
             produced = {f: files.read_text(os.path.join(out, f)) for f in sorted(os.listdir(out))
                         if f.endswith(('.csv', '.json', '.md')) and f not in ('run_meta.json', 'config_used.json')}
+            for f in ('plan_schedule.csv', 'plan_meta.json'):   # the plan built from this run
+                produced[f] = files.read_text(os.path.join(plan, f)).replace(f'"{plan_build.PLAN_VERSION}"', '"<version>"')
             produced['summary.md'] = produced['summary.md'].replace(f'v{report.ANALYSIS_VERSION}', 'v<version>')
             produced['dashboard_data.json'] = json.dumps(payload, indent=1, sort_keys=True) + '\n'
             if os.environ.get('UPDATE_GOLDEN'):

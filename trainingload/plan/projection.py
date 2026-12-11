@@ -12,7 +12,7 @@ COLUMNS = ['week', 'phase', 'date', 'day', 'session', 'hours', 'planned_tss', 'p
 def parse_sessions(records, plan_sport=None):
     """sessions.csv rows -> {(week, day): row}. Omitted days are rest. An optional sport column (a sport group, e.g.
     for a multisport plan) overrides plan.json's sport for that session."""
-    sessions = {}
+    sessions, line = {}, {}
     for n, r in enumerate(records, start=2):   # line numbers as a spreadsheet shows them (header is line 1)
         r = dict(r, sport=(r.get('sport') or '').strip() or plan_sport or '')
         if r['sport'] and r['sport'] not in schema.GROUPS:
@@ -26,7 +26,10 @@ def parse_sessions(records, plan_sport=None):
             raise DataError(f'sessions.csv line {n}: week must be a whole number, hours and planned_tss numbers')
         if week < 1:
             raise DataError(f'sessions.csv line {n}: week starts at 1')
-        sessions[(week, r['day'])] = r
+        if (week, r['day']) in line:   # one row per day: a second one used to replace the first without a word
+            raise DataError(f"sessions.csv line {n}: week {week} {r['day']} already has a session (line {line[(week, r['day'])]}). "
+                            'One row per day: put both sessions in one row, adding up hours and planned_tss.')
+        sessions[(week, r['day'])], line[(week, r['day'])] = r, n
     if not sessions:
         raise DataError('sessions.csv has no sessions.')
     return sessions
@@ -59,3 +62,14 @@ def project(sessions, start, ctl, atl):
 
 def goal_date(rows, goal_ctl):
     return next((r[2] for r in rows if goal_ctl and r[7] >= goal_ctl), None)
+
+
+def weeks(rows):
+    """Schedule rows -> one summary per week: week, phase, start date, hours, planned TSS, CTL at the week's end."""
+    out = []
+    for r in rows:
+        if not out or out[-1]['week'] != r[0]:
+            out.append(dict(week=r[0], phase=r[1], start=str(r[2]), hours=0.0, tss=0, ctl_end=None))
+        w = out[-1]
+        w['hours'] = round(w['hours'] + r[5], 2); w['tss'] += r[6]; w['ctl_end'] = r[7]
+    return out
