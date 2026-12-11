@@ -10,8 +10,9 @@ COLUMNS = ['week', 'phase', 'date', 'day', 'session', 'hours', 'planned_tss', 'p
 
 
 def parse_sessions(records, plan_sport=None):
-    """sessions.csv rows -> {(week, day): row}. Omitted days are rest. An optional sport column (a sport group, e.g.
-    for a multisport plan) overrides plan.json's sport for that session."""
+    """sessions.csv rows -> {(week, day, slot): row}. Omitted days are rest. An optional sport column (a sport group,
+    e.g. for a multisport plan) overrides plan.json's sport for that session; an optional slot column (1, 2) allows a
+    second session on a day. Other columns (key, template, structure, pinned, why...) are kept."""
     sessions, line = {}, {}
     for n, r in enumerate(records, start=2):   # line numbers as a spreadsheet shows them (header is line 1)
         r = dict(r, sport=(r.get('sport') or '').strip() or plan_sport or '')
@@ -21,15 +22,17 @@ def parse_sessions(records, plan_sport=None):
             raise DataError(f"sessions.csv line {n}: day must be one of {DAYS}, got {r.get('day')!r}")
         try:
             week = int(r.get('week') or '')
+            slot = int(r.get('slot') or 1)
             float(r.get('hours') or 0); float(r.get('planned_tss') or 0)
         except ValueError:
-            raise DataError(f'sessions.csv line {n}: week must be a whole number, hours and planned_tss numbers')
-        if week < 1:
-            raise DataError(f'sessions.csv line {n}: week starts at 1')
-        if (week, r['day']) in line:   # one row per day: a second one used to replace the first without a word
-            raise DataError(f"sessions.csv line {n}: week {week} {r['day']} already has a session (line {line[(week, r['day'])]}). "
-                            'One row per day: put both sessions in one row, adding up hours and planned_tss.')
-        sessions[(week, r['day'])], line[(week, r['day'])] = r, n
+            raise DataError(f'sessions.csv line {n}: week and slot must be whole numbers, hours and planned_tss numbers')
+        if week < 1 or slot < 1:
+            raise DataError(f'sessions.csv line {n}: week and slot start at 1')
+        key = (week, r['day'], slot)
+        if key in line:   # a second row for the same slot used to replace the first without a word
+            raise DataError(f"sessions.csv line {n}: week {week} {r['day']} already has a session (line {line[key]}). "
+                            'Put both in one row, adding up hours and planned_tss, or give the second one slot 2.')
+        sessions[key], line[key] = dict(r, slot=slot), n
     if not sessions:
         raise DataError('sessions.csv has no sessions.')
     return sessions
@@ -43,19 +46,26 @@ def rest(ctl, atl, days):
 
 
 def project(sessions, start, ctl, atl):
-    """Returns schedule rows (COLUMNS order), one per day from start (a Monday) to the end of the last week."""
+    """Returns schedule rows (COLUMNS order), one per day from start (a Monday) to the end of the last week. A day
+    with two sessions is one row: names joined with ' + ', hours and TSS added, sport kept if both share it."""
     if start.weekday() != 0:
         raise DataError(f'plan.json start {start} is a {DAYS[start.weekday()]}; use a Monday.')
-    weeks = max(w for w, _ in sessions)
+    weeks = max(k[0] for k in sessions)
     phases = {int(r['week']): r.get('phase') or '' for r in sessions.values()}   # phase is optional
+    by_day = {}
+    for (wk, day, slot), r in sorted(sessions.items(), key=lambda kv: kv[0][2]):
+        by_day.setdefault((wk, day), []).append(r)
     rows, d = [], start
     for wk in range(1, weeks + 1):
         for day in DAYS:
-            s = sessions.get((wk, day))
-            name, hours, tss = (s['session'], float(s['hours'] or 0), float(s['planned_tss'] or 0)) if s else ('Rest', 0.0, 0.0)
+            ss = by_day.get((wk, day), [])
+            name = ' + '.join(s['session'] for s in ss) or 'Rest'
+            hours = sum((float(s['hours'] or 0) for s in ss), 0.0)
+            tss = sum((float(s['planned_tss'] or 0) for s in ss), 0.0)
+            sports = {s['sport'] for s in ss}
             ctl, atl, tsb = load.step(ctl, atl, tss)
-            rows.append([wk, phases.get(wk, ''), d, day, name, hours, round(tss), round(ctl, 1), round(tsb, 1),
-                         s['sport'] if s else ''])
+            rows.append([wk, phases.get(wk, ''), d, day, name, round(hours, 2), round(tss), round(ctl, 1), round(tsb, 1),
+                         sports.pop() if len(sports) == 1 else ''])
             d += timedelta(days=1)
     return rows
 

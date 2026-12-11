@@ -1,6 +1,6 @@
 # 0024 · The plan builder can generate weekly targets for a goal event: hours, a long session and time in each zone
 
-**Status:** Accepted (2026-12-11). Supersedes the clause of [0014](0014-events-csv.md) that the plan builder doesn't
+**Status:** Accepted (2026-12-11). Sessions: [0025](0025-session-library-and-computed-load.md). Supersedes the clause of [0014](0014-events-csv.md) that the plan builder doesn't
 plan to a race date; the rest of 0014 stands. Builds on [0004](0004-single-training-load-model.md) (the same CTL/ATL
 model projects the plan).
 

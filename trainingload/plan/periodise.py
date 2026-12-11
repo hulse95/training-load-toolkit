@@ -38,8 +38,10 @@ DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 
 def parse_availability(records):
-    """availability.csv rows -> {Mon..Sun or YYYY-MM-DD: max hours}. Columns: day_or_date, max_h (0 = no training
-    that day), and optional sport, slots, indoor, notes (kept for a later version). A later row for the same day wins."""
+    """availability.csv rows -> {Mon..Sun or YYYY-MM-DD: dict(max_h, sport, slots, indoor)}. Columns: day_or_date,
+    max_h (0 = no training that day), and optional sport (any, or the one sport allowed that day), slots (sessions
+    a day, 1 or 2; default 2: an easy cross-training session may join another), indoor and notes (kept, not used
+    yet). A later row for the same day wins."""
     out = {}
     for n, r in enumerate(records, start=2):
         key = (r.get('day_or_date') or '').strip()
@@ -58,8 +60,16 @@ def parse_availability(records):
         sport = (r.get('sport') or 'any').strip().lower()
         if sport != 'any' and sport not in schema.GROUPS:
             raise DataError(f"availability.csv line {n}: sport is any or one of {', '.join(schema.GROUPS)}, got {sport!r}")
-        out[key] = h
+        slots = (r.get('slots') or '2').strip()
+        if slots not in ('1', '2'):
+            raise DataError(f'availability.csv line {n}: slots is 1 or 2, got {slots!r}')
+        out[key] = dict(max_h=h, sport=sport, slots=int(slots), indoor=(r.get('indoor') or '').strip().lower() in ('1', 'yes', 'true'))
     return out
+
+
+def hours_of(v):
+    """An availability value's hours: a dict from parse_availability, or a plain number."""
+    return v.get('max_h') if isinstance(v, dict) else v
 
 
 def layout(start, event_day, taper_weeks, cadence):
@@ -84,11 +94,11 @@ def layout(start, event_day, taper_weeks, cadence):
 
 def day_caps(monday, availability):
     """Hours available on each day of the week starting monday: {date: hours or None (no limit)}. availability maps
-    'Mon'..'Sun' and 'YYYY-MM-DD' to max hours; a date overrides its weekday."""
+    'Mon'..'Sun' and 'YYYY-MM-DD' to max hours (or parse_availability's dicts); a date overrides its weekday."""
     out = {}
     for i in range(7):
         d = monday + timedelta(days=i)
-        out[d] = availability.get(str(d), availability.get(DAYS[i]))
+        out[d] = hours_of(availability.get(str(d), availability.get(DAYS[i])))
     return out
 
 
@@ -239,13 +249,13 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             lng = 0.0
         lng = round(lng, 2)
         sports_out[main]['long_h'] = lng
-        if kind == 'load':
+        if kind == 'load' and lng > 0:   # a week without the sport (a limit) doesn't reset the progression
             last_long = lng
         longs.append(lng)
 
         # 4. the ramp cap: scale the week down until CTL rises by no more than the tier allows
-        tss = sum(sp['hours'] * demand.tss_per_hour({z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()})
-                  for sp in sports_out.values())
+        tss = sum(sp['hours'] * demand.tss_per_hour({z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}, s)
+                  for s, sp in sports_out.items())
         ctl_end = _week(ctl, atl, tss)[0]
         if kind == 'load' and ctl_end - ctl > cap_ramp + 1e-9 and tss > 0:
             f = _ramp_fraction(ctl, cap_ramp, tss)
@@ -263,7 +273,7 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             taper_i += 1
         for s, sp in sports_out.items():
             sp['tss'] = round(sp['hours'] * demand.tss_per_hour(
-                {z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}))
+                {z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}, s))
         out.append(dict(week=wk, start=str(w['start']), phase=w['phase'], recovery=w['recovery'], sports=sports_out,
                         hours=round(hours, 2), tss=round(tss), ctl_end=round(ctl, 1), atl_end=round(atl, 1),
                         limits=lim_names))

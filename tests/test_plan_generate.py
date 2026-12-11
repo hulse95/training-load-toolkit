@@ -141,8 +141,8 @@ class Inputs(unittest.TestCase):
         self.assertTrue(any('discipline: one of' in p for p in problems))
 
     def test_availability_csv(self):
-        self.assertEqual(periodise.parse_availability([dict(day_or_date='sat', max_h='6'), dict(day_or_date='2027-01-09', max_h='0')]),
-                         {'Sat': 6.0, '2027-01-09': 0.0})
+        a = periodise.parse_availability([dict(day_or_date='sat', max_h='6'), dict(day_or_date='2027-01-09', max_h='0', slots='1')])
+        self.assertEqual((a['Sat']['max_h'], a['Sat']['slots'], a['2027-01-09']['max_h'], a['2027-01-09']['slots']), (6.0, 2, 0.0, 1))
         with self.assertRaisesRegex(DataError, 'line 2: day_or_date'):
             periodise.parse_availability([dict(day_or_date='weekend', max_h='6')])
         with self.assertRaisesRegex(DataError, 'line 2: max_h'):
@@ -209,4 +209,4 @@ class Example(unittest.TestCase):
         meta = plan_build.read_plan_json(here)
         self.assertEqual((meta['mode'], meta['approach']), ('generate', 'balanced'))
         avail = plan_build.read_availability(here)
-        self.assertEqual((avail['Mon'], avail['Sat'], avail['2027-02-14']), (0.0, 6.0, 0.0))
+        self.assertEqual([avail[k]['max_h'] for k in ('Mon', 'Sat', '2027-02-14')], [0.0, 6.0, 0.0])
