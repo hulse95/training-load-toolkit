@@ -41,6 +41,9 @@ class Thresholds:
     values: dict = field(default_factory=dict)   # every field's value on as_of (None when unknown)
     checks: dict = field(default_factory=dict)   # field -> a cross-check of its estimate (run_ftp_w: heart rate)
     efforts: dict = field(default_factory=dict)  # field -> [(date, NP, seconds)] for its likely_low check
+    breaks: list = field(default_factory=list)   # [{start, end, name}]: breaks that restart FTP estimates (ADR 0027)
+    high: dict = field(default_factory=dict)     # field -> the FTP in force, likely too high (thresholds.likely_high)
+    all_out: dict = field(default_factory=dict)  # field -> dates of all-out efforts (thresholds.all_out)
 
 
 @dataclass
@@ -73,9 +76,9 @@ class Result:
 
 
 # ---------------------------------------------------------------- inputs
-def thresholds(snapshots, cfg, as_of, rides=(), daily_rhr=(), runs=()):
+def thresholds(snapshots, cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()):
     """Dated threshold series (domain.thresholds), and the values in force on as_of."""
-    series = thr.build(snapshots, cfg['thresholds'], as_of, rides, daily_rhr, runs)
+    series = thr.build(snapshots, cfg['thresholds'], as_of, rides, daily_rhr, runs, breaks)
     now = {f: series[f].on(as_of) for f in thr.FIELDS}
     missing = [thr.CONFIG_FIXED[f] for f in thr.REQUIRED if not now[f][0]]
     if missing:
@@ -87,11 +90,12 @@ def thresholds(snapshots, cfg, as_of, rides=(), daily_rhr=(), runs=()):
                       {f: origin(now[f]) for f in thr.FIELDS if now[f][0]}, series, {f: now[f][0] for f in thr.FIELDS})
 
 
-def compared(series, day, check=None, efforts=()):
+def compared(series, day, check=None, efforts=(), breaks=(), window=None, all_out=()):
     """{estimate, estimate_rule, source_value, source} on day for one threshold: what the estimate says and what
     the latest source snapshot says, whichever is in use. check: a heart-rate check (thresholds.hr_check), added
     with `uncertain` when it and the estimate differ by more than thresholds.DISAGREE. efforts: [(date, NP, seconds)]
-    of the sport, for `likely_low` (thresholds.likely_low). in_use: the estimate scores sessions (thresholds.estimate),
+    of the sport, for `likely_low` (thresholds.likely_low). breaks, window, all_out (dates of all-out efforts): for
+    `held`, an estimate from before a break (ADR 0027). in_use: the estimate scores sessions (thresholds.estimate),
     rather than being shown for comparison (thresholds.compare)."""
     e, s = series.latest('estimate', day), series.latest('source', day)
     out = dict(estimate=e.value if e else None, estimate_rule=e.ref if e else None,
@@ -99,6 +103,10 @@ def compared(series, day, check=None, efforts=()):
                in_use=series.latest('estimate', day) is not None and not series.shadow)
     if e and series.field in ('ftp_w', 'run_ftp_w'):
         out['likely_low'] = thr.likely_low(e.value, efforts, day, thr.LOW_WINDOW_DAYS)
+        b = thr.last_break(breaks, day, window or thr.WINDOW_DAYS[series.field])
+        if b and e.start <= b['end']:   # the estimate from before the break is held until an all-out effort since
+            since = [x for x in all_out if b['end'] < x <= day]
+            out['held'] = dict(name=b['name'], ended=str(b['end']), **({'effort': str(max(since))} if since else {}))
     if check is not None:
         out['hr_check'] = check
         out['uncertain'] = bool(e and check.get('value') and abs(e.value - check['value']) > thr.DISAGREE * check['value'])
@@ -106,8 +114,21 @@ def compared(series, day, check=None, efforts=()):
 
 
 def curves(acts, group, g):
-    """[(date, power curve {seconds: watts})] for one sport group."""
-    return [(d(a['start_local']), a.get('mean_max_power')) for a in acts if group(a['sport']) == g and a.get('mean_max_power')]
+    """[(date, power curve {seconds: watts}, seconds, closing 10-minute HR, NP)] for one sport group."""
+    return [(d(a['start_local']), a.get('mean_max_power'), a.get('moving_s') or a.get('duration_s'),
+             a.get('hr_close_10min'), a.get('np_w'))
+            for a in acts if group(a['sport']) == g and a.get('mean_max_power')]
+
+
+def breaks(cal):
+    """Illness, injury and medical events of thresholds.BREAK_MIN_DAYS or more: [{start, end, name}] (ADR 0027)."""
+    out = []
+    for e in cal:
+        if e.get('type') in events_mod.LIMIT_TYPES and e.get('start'):
+            s, t = d(e['start']), d(e.get('end') or e['start'])
+            if (t - s).days + 1 >= thr.BREAK_MIN_DAYS:
+                out.append(dict(start=s, end=t, name=e.get('name') or e['type']))
+    return out
 
 
 def hard_efforts(acts, group, g):
@@ -140,11 +161,23 @@ def analyse(master, cfg, as_of):
         raise DataError(f'No activities on or before {as_of}; nothing to analyse.')
     rhr = [(d(r['date']), float(r['resting_hr'])) for r in daily_rows(master, cfg, 'rhr')
            if r['resting_hr'] and d(r['date']) <= as_of]
-    th = thresholds(master.thresholds, cfg, as_of,
-                    rides=curves(acts, group, 'bike'), daily_rhr=rhr, runs=curves(acts, group, 'run'))
+    cal = cfg['calendar'] if 'calendar' in cfg else events_mod.merged([], events_mod.from_config(cfg))
+    gaps = breaks(cal)
+    rides, runs_ = curves(acts, group, 'bike'), curves(acts, group, 'run')
+    th = thresholds(master.thresholds, cfg, as_of, rides=rides, daily_rhr=rhr, runs=runs_, breaks=gaps)
     run_lthr = th.series['run_lthr'].on(as_of)[0] or th.lthr
     th.checks['run_ftp_w'] = thr.hr_check(steady_runs(acts, group), run_lthr, as_of)
     th.efforts = {'ftp_w': hard_efforts(acts, group, 'bike'), 'run_ftp_w': hard_efforts(acts, group, 'run')}
+    th.breaks = gaps
+    th.all_out = {f: [e[0] for e in es if thr.all_out(e[2], e[3], on(e[0]))]
+                  for f, es, on in (('ftp_w', rides, lambda x: th.series['lthr'].on(x)[0]),
+                                    ('run_ftp_w', runs_, lambda x: th.series['run_lthr'].on(x)[0] or th.series['lthr'].on(x)[0]))}
+    how = dict(thr.DEFAULT_METHOD, **(cfg['thresholds'].get('estimate_method') or {}))
+    lthr_on = lambda day: th.series['lthr'].on(day)[0]
+    run_lthr_on = lambda day: th.series['run_lthr'].on(day)[0] or lthr_on(day)   # run LTHR, else the general one
+    th.high = {f: h for f, h in (('ftp_w', thr.likely_high(th.series['ftp_w'], rides, lthr_on, as_of, how['ftp_w'])),
+                                 ('run_ftp_w', thr.likely_high(th.series['run_ftp_w'], runs_, run_lthr_on, as_of,
+                                                               how['run_ftp_w']))) if h}
 
     rows = activity_rows(acts, th, group, cfg.get('tss_from_np', True))
     pmc = pmc_series(rows, as_of)
@@ -163,7 +196,6 @@ def analyse(master, cfg, as_of):
     ef_base = {g: [v for x, v in e if blo <= x <= bhi] for g, e in ef.items()}
     ef_recent = {g: [(str(x), round(v, 2)) for x, v in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
-    cal = cfg['calendar'] if 'calendar' in cfg else events_mod.merged([], events_mod.from_config(cfg))
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th)
@@ -500,10 +532,15 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
             history={f: th.series[f].entries() for f in thr.FIELDS},
             # each field estimated (thresholds.estimate, used) or compared (thresholds.compare, shown only): the
             # estimate and the source's own value, side by side, with any check on the estimate
-            compared={f: compared(th.series[f], as_of, th.checks.get(f), th.efforts.get(f, ())) for f in thr.ESTIMATED
+            compared={f: compared(th.series[f], as_of, th.checks.get(f), th.efforts.get(f, ()), th.breaks,
+                                  dict(thr.WINDOW_DAYS, **(cfg['thresholds'].get('estimate_window_days') or {})).get(f),
+                                  th.all_out.get(f, ()))
+                      for f in thr.ESTIMATED
                       if f in (cfg['thresholds'].get('estimate') or []) + (cfg['thresholds'].get('compare') or [])},
             scored_with={f: dict(sorted(collections.Counter(r['basis'][f] for r in rows if f in r['basis']).items()))
                          for f in thr.FIELDS},
+            # the FTP in force, likely too high: an all-out effort implies a lower one (ADR 0027)
+            likely_high=th.high,
             # runs scored from heart rate with the general (cycling) LTHR, for want of a run-specific threshold
             runs_on_general_lthr=sum(1 for r in rows if r['group'] == 'run' and 'lthr' in r['basis'])),
         now=dict(ctl=round(P[as_of]['ctl'], 1), atl=round(P[as_of]['atl'], 1), tsb=round(P[as_of]['tsb'], 1)),

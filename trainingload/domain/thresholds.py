@@ -20,6 +20,11 @@ Each field's value on a day comes from, in order:
   5. backfill before the first dated value of any kind, the earliest one known (marked, so runs can say how much
               of the history rests on it)
 thresholds.estimate_window_days ({"run_ftp_w": 120}) changes an FTP estimate's look-back.
+
+After a break (an illness, injury or medical event of BREAK_MIN_DAYS or more, ADR 0027) an FTP estimate restarts:
+once an all-out effort (ALL_OUT_*) follows the break, only efforts since it count; until then the estimate from
+before it is held, and compared() says so. Separately, likely_high() flags the FTP in force, whatever its basis,
+when a recent all-out effort of 15 to 60 minutes implies a lower one.
 Pure: no I/O.
 """
 import re
@@ -60,6 +65,11 @@ DISAGREE = 0.08                            # estimate and check further apart th
 # ordinary training isn't, so the efforts it was estimated from weren't all-out
 LOW_MIN_S, LOW_IF, LOW_WINDOW_DAYS = 1800, 1.05, 42   # ...in the last 42 days
 RHR_WINDOW_DAYS, RHR_MIN_DAYS = 28, 7
+# an all-out effort: 15 to 60 minutes, closing 10-minute heart rate at 98% of the sport's LTHR or more (ADR 0027)
+ALL_OUT_S, ALL_OUT_HR = (900, 3600), 0.98
+# the FTP in force is likely too high when an all-out effort in the last 42 days implies one more than 3% lower
+HIGH_MARGIN, HIGH_WINDOW_DAYS = 0.03, 42
+BREAK_MIN_DAYS = 14    # an illness, injury or medical event this long restarts FTP estimates
 
 
 def _d(s):
@@ -229,29 +239,59 @@ def fit_cp(curve):
     return cp, wp
 
 
-def estimate_ftp(efforts, as_of, window=WINDOW_DAYS['ftp_w'], method='20min'):
-    """efforts: [(date, power curve {seconds: watts}, or a best 20-minute power)] from one sport. Weekly entries
-    (Mondays) from the previous `window` days' bests, by method (METHODS; 'cp' falls back to 'riegel' when the bests
-    don't fit). A week with no effort in its window has no entry, so the last estimate stays in force."""
-    efforts = sorted(((d, c) for d, c in ((d, _curve(v)) for d, v in efforts) if c), key=lambda e: e[0])
+def all_out(secs, hr_close, lthr):
+    """An effort of 15 to 60 minutes that closed at ALL_OUT_HR of LTHR or more: as hard as it could be held."""
+    try:
+        return ALL_OUT_S[0] <= float(secs) <= ALL_OUT_S[1] and float(hr_close) >= ALL_OUT_HR * float(lthr)
+    except (TypeError, ValueError):
+        return False
+
+
+def implied_ftp(curve, method):
+    """The FTP one effort's power curve implies, by method, as estimate_ftp reads its bests (None if it can't)."""
+    c = _curve(curve)
+    eq = equiv_20min(c) if method in ('riegel', 'cp') else c.get(1200)
+    return round(eq * FTP_FROM_20MIN) if eq else None
+
+
+def last_break(breaks, day, window):
+    """The latest break (dict with start, end dates and name) that ended before day and within window of it."""
+    return max((b for b in breaks if b['end'] < day and b['end'] >= day - timedelta(days=window)),
+               key=lambda b: b['end'], default=None)
+
+
+def estimate_ftp(efforts, as_of, window=WINDOW_DAYS['ftp_w'], method='20min', breaks=()):
+    """efforts: [(date, power curve {seconds: watts}, or a best 20-minute power[, all-out])] from one sport. Weekly
+    entries (Mondays) from the previous `window` days' bests, by method (METHODS; 'cp' falls back to 'riegel' when
+    the bests don't fit). A week with no effort in its window has no entry, so the last estimate stays in force.
+    breaks: [{start, end, name}]. After one, once an all-out effort follows it, only efforts since count; before
+    that, the week has no entry, so the estimate from before the break is held."""
+    efforts = sorted(((e[0], c, bool(e[2]) if len(e) > 2 else False) for e in efforts if (c := _curve(e[1]))),
+                     key=lambda e: e[0])
     if not efforts:
         return []
     out, day = [], efforts[0][0] - timedelta(days=efforts[0][0].weekday())
     while day <= as_of:
-        best = {}
-        for d, c in efforts:
-            if day - timedelta(days=window) <= d < day:
+        best, since = {}, ''
+        b = last_break(breaks, day, window)
+        if b and not any(b['end'] < d < day and hard for d, _, hard in efforts):
+            day += timedelta(days=7)
+            continue
+        if b:
+            since = f", since {b['name']} ended {b['end']}"
+        for d, c, _ in efforts:
+            if day - timedelta(days=window) <= d < day and (not b or d > b['end']):
                 for t, w in c.items():
                     best[t] = max(best.get(t, 0), w)
         fit = fit_cp(best) if method == 'cp' else None
         eq = equiv_20min(best) if method in ('riegel', 'cp') else best.get(1200)
         if fit:
-            out.append(Entry(day, round(fit[0]), 'estimate', f'critical power from 2-15 min bests, {window} days'))
+            out.append(Entry(day, round(fit[0]), 'estimate', f'critical power from 2-15 min bests, {window} days{since}'))
         elif eq:
             rule = (f'95% of best 20 min, {window} days' if method == '20min' else
                     f'95% of best 20-min equivalent (15-60 min efforts, Riegel), {window} days'
                     + (' (too few all-out efforts for critical power)' if method == 'cp' else ''))
-            out.append(Entry(day, round(eq * FTP_FROM_20MIN), 'estimate', rule))
+            out.append(Entry(day, round(eq * FTP_FROM_20MIN), 'estimate', rule + since))
         day += timedelta(days=7)
     return out
 
@@ -310,6 +350,9 @@ def check_text(c):
     low = c.get('likely_low')
     low = (f"likely too low: {low['sessions']} session{'' if low['sessions'] == 1 else 's'} of 30 min or more "
            f"scored up to IF {low['highest_if']} against it, so recent efforts weren't all-out") if low else ''
+    held = c.get('held')
+    if held:
+        low = '; '.join(x for x in (low, held_text(held)) if x)
     ck = c.get('hr_check')
     if not ck:
         return low
@@ -322,11 +365,25 @@ def check_text(c):
     return '; '.join(x for x in (low, out) if x)
 
 
+def held_text(h):
+    if h.get('effort'):
+        return (f"held from before {h['name']} (ended {h['ended']}); the all-out effort on {h['effort']} restarts it "
+                "from the next Monday")
+    return (f"held from before {h['name']} (ended {h['ended']}): no all-out effort of 15 to 60 minutes since, so it "
+            "may be high; a test would update it")
+
+
+def high_text(field, h):
+    scored = f" scored IF {h['if']} against it and" if h.get('if') else ''
+    return (f"{LABELS[field]} {h['value']:g} W is likely too high: an all-out {h['minutes']}-minute effort on "
+            f"{h['date']}{scored} implies about {h['suggest']} W")
+
+
 # ---------------------------------------------------------------- building the series
-def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=()):
+def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()):
     """{field: Series} from master threshold snapshots (observed on/before as_of), config.json -> thresholds, and
     the data the estimates need (used only for fields named in thresholds.estimate). rides, runs: [(date, power
-    curve or best 20-minute power)]."""
+    curve or best 20-minute power[, seconds, closing 10-minute HR])]; breaks: [{start, end, name}] (ADR 0027)."""
     th_cfg = th_cfg or {}
     hist = {f: [] for f in FIELDS}
     for e in th_cfg.get('ftp_history') or []:
@@ -352,8 +409,13 @@ def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=()):
     win = dict(WINDOW_DAYS, **(th_cfg.get('estimate_window_days') or {}))
     how = dict(DEFAULT_METHOD, **(th_cfg.get('estimate_method') or {}))
     on = want | shown
-    est = {'ftp_w': estimate_ftp(rides, as_of, win['ftp_w'], how['ftp_w']) if 'ftp_w' in on else [],
-           'run_ftp_w': estimate_ftp(runs, as_of, win['run_ftp_w'], how['run_ftp_w']) if 'run_ftp_w' in on else [],
+    # LTHR is never estimated, so its series is known before the estimates that need it (an all-out effort)
+    hr = {f: Series(f, hist[f], value(f, th_cfg.get(CONFIG_FIXED[f])), src[f]) for f in ('lthr', 'run_lthr')}
+    lthr_on = lambda f, d: hr[f].on(d)[0] or hr['lthr'].on(d)[0]
+    flag = lambda efforts, f: [(e[0], e[1], len(e) > 3 and all_out(e[2], e[3], lthr_on(f, e[0]))) for e in efforts]
+    est = {'ftp_w': estimate_ftp(flag(rides, 'lthr'), as_of, win['ftp_w'], how['ftp_w'], breaks) if 'ftp_w' in on else [],
+           'run_ftp_w': estimate_ftp(flag(runs, 'run_lthr'), as_of, win['run_ftp_w'], how['run_ftp_w'], breaks)
+           if 'run_ftp_w' in on else [],
            'resting_hr': estimate_resting_hr(daily_rhr, as_of) if 'resting_hr' in on else []}
     return {f: Series(f, hist[f], value(f, th_cfg.get(CONFIG_FIXED[f])), src[f],
                       est.get(f, []) if f in want else (), est.get(f, []) if f in shown else ())
@@ -375,3 +437,23 @@ def likely_low(estimate, efforts, as_of, window):
     if not hits:
         return None
     return dict(sessions=len(hits), highest_if=round(max(i for _, i in hits), 2), latest=str(max(d for d, _ in hits)))
+
+
+def likely_high(series, efforts, lthr_on, as_of, method, window=HIGH_WINDOW_DAYS):
+    """The FTP in force (whatever its basis) against all-out efforts of 15 to 60 minutes in the window: when the
+    lowest FTP one implies is more than HIGH_MARGIN below the FTP in force on its day, dict(value, date, minutes,
+    if, suggest) for that effort; else None. efforts: [(date, power curve, seconds, closing HR, NP)]; lthr_on(day):
+    the sport's LTHR on a day. A flag, never applied: a dated thresholds.history entry applies it (ADR 0027)."""
+    best = None
+    for d, curve, secs, hr_close, np_ in efforts:
+        if not (as_of - timedelta(days=window) < d <= as_of) or not all_out(secs, hr_close, lthr_on(d)):
+            continue
+        ftp, imp = series.on(d)[0], implied_ftp(curve, method)
+        if ftp and imp and imp < (1 - HIGH_MARGIN) * ftp and (best is None or imp < best['suggest']):
+            try:
+                np_ = float(np_)
+            except (TypeError, ValueError):
+                np_ = None
+            best = dict(value=ftp, date=str(d), minutes=round(float(secs) / 60),
+                        **{'if': round(np_ / ftp, 2) if np_ else None}, suggest=imp)
+    return best

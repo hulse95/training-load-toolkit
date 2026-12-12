@@ -5956,6 +5956,7 @@
    "run_threshold_pace": [],
    "swim_css": []
   },
+  "likely_high": {},
   "lthr": 170,
   "resting_hr": 45,
   "run_ftp_w": null,
