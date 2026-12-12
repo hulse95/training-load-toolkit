@@ -8,7 +8,7 @@ from trainingload.analysis import compute, runs
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import service
-from trainingload.platform import config, files
+from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.store import master
 
@@ -208,6 +208,55 @@ class ScoringUsesTheDay(unittest.TestCase):
         self.assertIsNone(thr.likely_low(380, [(D(2026, 12, 4), 392, 1860)], D(2026, 12, 8), thr.LOW_WINDOW_DAYS))
         text = thr.check_text(dict(likely_low=low))
         self.assertIn('likely too low: 1 session of 30 min or more scored up to IF 1.06', text)
+
+
+class AfterABreak(unittest.TestCase):
+    """ADR 0027: an FTP estimate restarts after a long illness, injury or medical event, and the FTP in force is
+    flagged when an all-out effort implies a lower one."""
+    BREAK = [dict(start=D(2026, 10, 5), end=D(2026, 11, 6), name='Illness')]
+
+    def test_the_estimate_from_before_a_break_is_held_until_an_all_out_effort_restarts_it(self):
+        before = (D(2026, 9, 22), {'1200': 300}, True)
+        easy = (D(2026, 11, 10), {'1200': 230}, False)          # a ride after the break, not all-out
+        held = thr.estimate_ftp([before, easy], D(2026, 11, 16), 90, '20min', self.BREAK)
+        self.assertEqual(held[-1].value, 285)                  # 95% of 300, from before the break
+        self.assertLess(held[-1].start, D(2026, 11, 7))
+        test = (D(2026, 11, 12), {'1200': 260}, True)          # an all-out effort after it
+        e = thr.estimate_ftp([before, easy, test], D(2026, 11, 16), 90, '20min', self.BREAK)
+        self.assertEqual((e[-1].start, e[-1].value), (D(2026, 11, 16), 247))   # only efforts since the break
+        self.assertIn('since Illness ended 2026-11-06', e[-1].ref)
+        self.assertEqual([x.value for x in thr.estimate_ftp([before, easy], D(2026, 11, 16), 90)][-1], 285)  # no break
+
+    def _run(self, hr_close, events=(), as_of=D(2026, 11, 16)):
+        cfg = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': None, 'compare': ['run_ftp_w']},
+                   calendar=list(events))
+        acts = [activity('garmin:1', '2026-08-01 07:00:00', sport='run', np_w=410, hours=0.35, hr_close_10min=178,
+                         mean_max_power={'900': 440, '1200': 432}),
+                activity('garmin:2', '2026-11-14 08:00:00', sport='run', np_w=388, hours=0.35, hr_close_10min=hr_close,
+                         mean_max_power={'900': 390, '1200': 385})]
+        b = bundle(acts, thresholds=dict(lthr=170, resting_hr=45, run_ftp_w=400, run_lthr=175))
+        m, _ = master.merge(master.Master(), b, 'e1', '2026-08-02T08:00:00Z')
+        return compute.analyse(m, cfg, as_of).metrics['thresholds']
+
+    def test_an_all_out_effort_flags_the_ftp_in_force_as_likely_too_high(self):
+        th = self._run(176.5)
+        self.assertEqual(th['likely_high'], {'run_ftp_w': dict(value=400, date='2026-11-14', minutes=21,
+                                                               **{'if': 0.97}, suggest=366)})
+        self.assertIn('run FTP 400 W is likely too high', thr.high_text('run_ftp_w', th['likely_high']['run_ftp_w']))
+        self.assertEqual(self._run(165)['likely_high'], {})   # closed below LTHR: not all-out, nothing flagged
+
+    def test_a_break_in_the_calendar_restarts_the_compared_estimate(self):
+        illness = dict({c: '' for c in events_mod.COLUMNS}, id='ev-1', name='Illness', start='2026-10-05', end='2026-11-06', type='illness')
+        self.assertEqual(self._run(176.5)['compared']['run_ftp_w']['estimate'], 411)    # August's best still counts
+        c = self._run(176.5, [illness])['compared']['run_ftp_w']
+        self.assertEqual(c['estimate'], 366)                                          # only the hard run
+        self.assertNotIn('held', c)
+        c = self._run(176.5, [illness], D(2026, 11, 14))['compared']['run_ftp_w']   # the Saturday itself
+        self.assertEqual(c['held']['effort'], '2026-11-14')                          # restarts on Monday
+        self.assertIn('restarts it from the next Monday', thr.check_text(c))
+        c = self._run(160, [illness])['compared']['run_ftp_w']
+        self.assertEqual((c['estimate'], c['held']), (411, dict(name='Illness', ended='2026-11-06')))
+        self.assertIn('held from before Illness', thr.check_text(c))
 
 
 class RunFormat(unittest.TestCase):

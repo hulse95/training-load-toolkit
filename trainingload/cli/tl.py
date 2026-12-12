@@ -44,6 +44,7 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli import analyse as analyse_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.host import TerminalHost, open_file
 from trainingload.dashboard import build as dashboard
+from trainingload.domain import thresholds as thr
 from trainingload.domain.readiness import assess
 from trainingload.ingestion import service
 from trainingload.plan import build as plan_build, revise as plan_revise
@@ -709,6 +710,14 @@ def health(p, src, latest, cfg=None):
         if sugg:
             add('info', 'events', f"{len(sugg)} session(s) tagged as a race at the source aren't in events.csv "
                 f"(latest {sugg[-1]['date']} {sugg[-1]['name']})".rstrip(), 'tl events lists them; add a row to events.csv for each race')
+        for f, h in ((m.get('thresholds') or {}).get('likely_high') or {}).items():
+            add('warn', 'analysis', thr.high_text(f, h),
+                f'after checking it, add {{"from": "{h["date"]}", "{f}": {h["suggest"]}}} to thresholds.history in '
+                'scripts/config.json, then tl analyse (sessions from that date are rescored)')
+        for f, c in ((m.get('thresholds') or {}).get('compared') or {}).items():
+            if c.get('held') and c.get('in_use'):
+                add('info', 'analysis', f"{thr.LABELS[f]} estimate {c['estimate']:g} W is {thr.held_text(c['held'])}",
+                    f'a test, or add a dated {f} to thresholds.history in scripts/config.json')
         n_runs = (m.get('thresholds') or {}).get('runs_on_general_lthr') or 0
         if n_runs:
             add('info', 'analysis', f"{n_runs} run{'s' if n_runs > 1 else ''} scored from heart rate with your general "
