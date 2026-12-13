@@ -6,11 +6,14 @@ applied: called without apply=True it validates and says what it would do, writi
 
   op         the operation, e.g. "events.add"
   summary    one line saying what it does (or did)
-  changes    what changes: before and after, per item
+  changes    what changes: before and after, per item (objects)
   warnings   things to know before applying (a key session next to another, a session in a trip's limits)
-  applied    whether it was written
+  applied    falsy until written; once written true, or what was written to (plan.adapt: the revision folder)
   written    the files written (a plan revision folder among them)
   follow_up  what the front-end runs next: "analyse" (the analysis reads events and thresholds) or "dashboard"
+and anything particular to the operation beside them. Result (a TypedDict) types it, RESULT_SCHEMA publishes it as
+JSON Schema (an assistant's output schema), and problems(r) checks a result against it: commands.call checks every
+result it returns, so an operation that breaks the contract fails in its tests, not in a front-end (ADR 0034).
 
 Problems that stop an operation raise DataError or ConfigError with every problem listed (platform/errors).
 
@@ -20,6 +23,7 @@ written, it is recorded in change_log.jsonl (platform/changelog.py; tl changes s
 """
 import functools
 import inspect
+from typing import Any, TypedDict, cast
 
 from trainingload.platform import changelog, lock
 
@@ -43,6 +47,55 @@ def changes(fn):
 
 
 
-def result(op, summary, changes=(), warnings=(), applied=False, written=(), follow_up=(), **extra):
-    return dict(op=op, summary=summary, changes=list(changes), warnings=list(warnings), applied=applied,
-                written=list(written), follow_up=list(follow_up) if applied else [], **extra)
+class Result(TypedDict):
+    op: str
+    summary: str
+    changes: list[dict[str, Any]]
+    warnings: list[str]
+    applied: Any            # bool, or what was written to
+    written: list[str]
+    follow_up: list[str]
+
+
+FOLLOW_UPS = ('analyse', 'dashboard')
+RESULT_SCHEMA: dict[str, Any] = {
+    'type': 'object',
+    'properties': {
+        'op': {'type': 'string'},
+        'summary': {'type': 'string'},
+        'changes': {'type': 'array', 'items': {'type': 'object'}},
+        'warnings': {'type': 'array', 'items': {'type': 'string'}},
+        'applied': {'type': ['boolean', 'string', 'null']},
+        'written': {'type': 'array', 'items': {'type': 'string'}},
+        'follow_up': {'type': 'array', 'items': {'type': 'string', 'enum': list(FOLLOW_UPS)}},
+    },
+    'required': list(Result.__annotations__),
+}
+_TYPES = {'string': str, 'boolean': bool, 'null': type(None), 'array': list, 'object': dict}
+
+
+def problems(r):
+    """What in r breaks the result contract ([] if nothing)."""
+    if not isinstance(r, dict):
+        return ['not an object']
+    out = [f'{k}: missing' for k in RESULT_SCHEMA['required'] if k not in r]
+    for k, spec in RESULT_SCHEMA['properties'].items():
+        if k not in r:
+            continue
+        types = spec['type'] if isinstance(spec['type'], list) else [spec['type']]
+        if not any(isinstance(r[k], _TYPES[t]) for t in types):
+            out.append(f'{k}: expected {" or ".join(types)}, got {type(r[k]).__name__}')
+            continue
+        item = spec.get('items')
+        if item:
+            bad = [x for x in r[k] if not isinstance(x, _TYPES[item['type']]) or x not in item.get('enum', [x])]
+            if bad:
+                out.append(f'{k}: unexpected items {bad[:3]!r}')
+    if not r.get('applied') and r.get('follow_up'):
+        out.append('follow_up: only once applied')
+    return out
+
+
+def result(op, summary, changes=(), warnings=(), applied=False, written=(), follow_up=(), **extra) -> Result:
+    return cast(Result, dict(op=op, summary=summary, changes=list(changes), warnings=list(warnings), applied=applied,
+                             written=[str(w) for w in written], follow_up=list(follow_up) if applied else [], **extra))

@@ -1,5 +1,6 @@
 """Pure: sessions + starting CTL/ATL -> dated schedule rows with projected CTL and TSB."""
 from datetime import timedelta
+from typing import Any
 
 from trainingload.domain import load, schema
 from trainingload.platform.errors import DataError
@@ -13,7 +14,8 @@ def parse_sessions(records, plan_sport=None):
     """sessions.csv rows -> {(week, day, slot): row}. Omitted days are rest. An optional sport column (a sport group,
     e.g. for a multisport plan) overrides plan.json's sport for that session; an optional slot column (1, 2) allows a
     second session on a day. Other columns (key, template, structure, pinned, why...) are kept."""
-    sessions, line = {}, {}
+    sessions: dict[Any, Any] = {}
+    line: dict[Any, Any] = {}
     for n, r in enumerate(records, start=2):   # line numbers as a spreadsheet shows them (header is line 1)
         r = dict(r, sport=(r.get('sport') or '').strip() or plan_sport or '')
         if r['sport'] and r['sport'] not in schema.GROUPS:
@@ -52,7 +54,7 @@ def project(sessions, start, ctl, atl):
         raise DataError(f'plan.json start {start} is a {DAYS[start.weekday()]}; use a Monday.')
     weeks = max(k[0] for k in sessions)
     phases = {int(r['week']): r.get('phase') or '' for r in sessions.values()}   # phase is optional
-    by_day = {}
+    by_day: dict[Any, Any] = {}
     for (wk, day, _slot), r in sorted(sessions.items(), key=lambda kv: kv[0][2]):
         by_day.setdefault((wk, day), []).append(r)
     rows, d = [], start
@@ -76,7 +78,7 @@ def goal_date(rows, goal_ctl):
 
 def weeks(rows):
     """Schedule rows -> one summary per week: week, phase, start date, hours, planned TSS, CTL at the week's end."""
-    out = []
+    out: list[Any] = []
     for r in rows:
         if not out or out[-1]['week'] != r[0]:
             out.append(dict(week=r[0], phase=r[1], start=str(r[2]), hours=0.0, tss=0, ctl_end=None))

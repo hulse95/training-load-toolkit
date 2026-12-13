@@ -50,6 +50,19 @@ jobs:
           python scripts/tl.py --help > /dev/null
           for c in refresh status data analyse plan events thresholds changes; do python scripts/tl.py $c --help > /dev/null || exit 1; done
 
+  # matplotlib is optional (ADR 0034): the whole suite with only the standard library installed, so nothing outside
+  # analysis/charts.py and the plan's projection image comes to need it.
+  no-charts:
+    runs-on: ubuntu-latest
+    container: python:3.15-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: "! python -c 'import matplotlib'"
+      - run: python -W error::ResourceWarning -m unittest discover -s tests -t .
+      - run: python scripts/tl.py --help > /dev/null
+
   # Static checks: lint (bugs, not style), types, a security scan of the code, known vulnerabilities in the
   # dependencies. Settings in pyproject.toml, versions in requirements-dev.txt.
   static:

@@ -25,6 +25,7 @@ structured return, AI Endurance's propose-then-apply):
   without training.
 """
 from datetime import date, timedelta
+from typing import Any
 
 from trainingload.plan import demand, library, periodise
 
@@ -139,7 +140,7 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         return True
 
     swap_keys = set()   # weeks (Mondays) that already have a swapped key session
-    longest = {}        # (Monday, sport) -> the week's longest session: the long one, in a plan that doesn't say
+    longest: dict[Any, Any] = {}        # (Monday, sport) -> the week's longest session: the long one, in a plan that doesn't say
     for x in sessions:
         k = (x['date'] - timedelta(days=x['date'].weekday()), x['sport'])
         if x['hours'] >= 2 and x['hours'] > longest.get(k, 0):
@@ -322,7 +323,9 @@ def progression(matched, activities, start_level, today, since=None):
     """Each key family's level from what was done: {family: level}, and the steps that set it. Gaps without
     training count only from `since` (the plan's start; default its first session): the start level already
     reflects what came before."""
-    levels, misses, steps = {}, {}, []
+    levels: dict[Any, Any] = {}
+    misses: dict[Any, Any] = {}
+    steps: list[Any] = []
     since = since or min((m['session']['date'] for m in matched), default=today)
     acts = [since - timedelta(days=1)] + sorted(a['date'] for a in activities if since <= a['date'] <= today)
     for m in sorted(matched, key=lambda m: m['session']['date']):

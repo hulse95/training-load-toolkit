@@ -8,7 +8,7 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
 from trainingload.assist import catalogue
 from trainingload.cli import tl
-from trainingload.ingestion import service
+from trainingload.ingestion import lifecycle, service
 from trainingload.ops import commands, events as op_events, thresholds as op_thresholds
 from trainingload.platform import changelog
 
@@ -46,8 +46,8 @@ class Log(unittest.TestCase):
 
     def test_data_commands_are_recorded(self):
         service.ingest(self.t.paths, self.t.write('a.json', bundle([activity('garmin:1'), activity('garmin:2', '2026-01-06 07:00:00')])))
-        service.forget(self.t.paths, ['garmin:2'], reason='a bad recording')
-        service.unforget(self.t.paths, ['garmin:2'])
+        lifecycle.forget(self.t.paths, ['garmin:2'], reason='a bad recording')
+        lifecycle.unforget(self.t.paths, ['garmin:2'])
         self.assertEqual([op for op, _ in self.ops()], ['data.forget', 'data.unforget'])
         self.assertIn('a bad recording', changelog.read(self.t.paths)[0]['summary'])
 

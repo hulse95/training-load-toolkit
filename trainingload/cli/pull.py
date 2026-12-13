@@ -2,13 +2,14 @@
 import os, time
 
 from trainingload import connectors
+from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import ingest as ingest_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.ingest import merge_summary
 from trainingload.cli.term import emit_json
 from trainingload.ingestion import service
-from trainingload.platform import clock, config, files
+from trainingload.platform import clock, config
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state
 
@@ -82,7 +83,7 @@ def _ingest_pulled(p, con, ctx, host, ingest_options, run):
 
 def latest_as_of(p):
     try:
-        return files.read_json(os.path.join(latest_run(p), 'metrics.json'))['as_of']
+        return runs.latest(p).as_of
     except DataError:
         return None
 

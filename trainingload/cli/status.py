@@ -3,16 +3,18 @@ import os
 from datetime import datetime
 
 from trainingload import connectors, sources
-from trainingload.analysis import runs
+from trainingload.analysis import charts, runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import term
 from trainingload.cli.analyse import LEVEL_MARK, finish_with_dashboard, today_facts
+from trainingload.cli.change import follow_up
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
-from trainingload.ingestion import service
+from trainingload.ingestion import lifecycle, service
+from trainingload.ops import pending
 from trainingload.ops.queries import run_summary
-from trainingload.platform import changelog, clock, config, events, files
+from trainingload.platform import changelog, clock, config, event_links, events, files
 from trainingload.platform.errors import DataError
 from trainingload.store import connector_state, extracts, layout
 
@@ -24,14 +26,17 @@ def cmd_open(p, a, host):
     run = latest_run(p)
     if a.run:   # a run folder name (as `tl status` shows it) or a path
         run = a.run if os.path.isdir(a.run) else os.path.join(p.runs, a.run)
-        if not os.path.isfile(os.path.join(run, 'run_meta.json')):
+        if not runs.is_run(run):
             raise DataError(f'No analysis run {a.run!r} in {p.runs}.')
     dashboard.build(p, run)
     finish_with_dashboard(p, run, host, not a.no_open)
 
 
 def cmd_changes(p, a, host):
-    """tl changes: what was changed in your files, when, and from where (the CLI, tl serve or an assistant)."""
+    """tl changes: what was changed in your files, when, and from where (the CLI, tl serve or an assistant).
+    tl changes pending | apply <id> | discard <id>: the changes proposed and waiting for a yes (ops/pending.py)."""
+    if a.action:
+        return cmd_pending(p, a, host)
     rows = changelog.read(p, a.last)
     if a.json:
         emit_json(dict(changes=rows))
@@ -41,6 +46,35 @@ def cmd_changes(p, a, host):
         return
     for r in rows:
         host.say(f"{r.get('at', '?')}  {r.get('via', '?'):<9} {r.get('op', '?'):<16} {r.get('summary', '')}")
+
+
+def cmd_pending(p, a, host):
+    store = pending.Pending(p)
+    if a.action == 'pending':
+        rows = store.list()
+        if a.json:
+            return emit_json(dict(pending=rows))
+        if not rows:
+            return host.say('Nothing waiting for your yes.')
+        for r in rows:
+            host.say(f"{r['id']}  {r['op']:<14} {r['summary']}  (proposed {r['proposed']} via {r['via']}, "
+                     f"until {r['until']})")
+            for w in r['warnings']:
+                host.say(f'    ! {w}')
+        return host.say('Apply one with tl changes apply <id>, or drop it with tl changes discard <id>.')
+    if not a.id:
+        raise DataError(f'tl changes {a.action} needs a change id (tl changes pending lists them).')
+    if a.action == 'discard':
+        store.discard(a.id)
+        return emit_json(dict(discarded=a.id)) if a.json else host.say(f'Discarded {a.id}.')
+    r = store.apply(a.id, clock.today(p))
+    if r.get('applied') and r['follow_up']:
+        follow_up(p, host)(r)
+    if a.json:
+        return emit_json(r)
+    host.say(r['summary'] if r.get('applied') else r.get('note') or 'Nothing written.')
+    if r.get('change_id'):
+        host.say(f"New preview: {r['change_id']}. Apply it with tl changes apply {r['change_id']}.")
 
 
 def cmd_sources(p, a, host):
@@ -75,6 +109,9 @@ def health(p, src, latest, cfg=None):
     if files.exposed(p.root):
         add('warn', 'privacy', 'other accounts on this computer can open your project folder and its health data',
             'tl data private')
+    if not charts.available():
+        add('info', 'charts', 'matplotlib is not installed, so runs have no chart images (the dashboard has its own)',
+            charts.INSTALL)
     for key, con in connectors.CONNECTORS.items():
         note = con.attention() if hasattr(con, 'attention') else None   # e.g. an API key about to expire
         if note:
@@ -106,7 +143,7 @@ def health(p, src, latest, cfg=None):
         add('warn', 'events', f'events.csv has {len(ev_problems)} problem(s), e.g. {ev_problems[0]}; the analysis '
             "won't run until they're fixed", 'fix events.csv (tl events lists every problem)')
     else:
-        _, lp = events.load_links(p, events.read(p)[0])
+        _, lp = event_links.load_links(p, events.read(p)[0])
         if lp:
             add('warn', 'events', f'event_activities.csv: {len(lp)} link(s) left out, e.g. {lp[0]}',
                 'fix or remove those rows (tl events unlink <event id> <uid>)')
@@ -118,10 +155,10 @@ def health(p, src, latest, cfg=None):
         add('info', 'events', "config.json's events and markers are all in events.csv now",
             'delete "events" and "markers" from config.json')
     man = extracts.load_manifest(p)
-    for x in service.superseded_exports(man):
+    for x in lifecycle.superseded_exports(man):
         add('info', 'data', f"Strava export {x['id']} ({x['mb']:.0f} MB) is superseded by the newer full export "
             f"{x['by']}, which holds all its history", f"tl data retire {x['id']}")
-    garmin = service.with_locations(man)
+    garmin = lifecycle.with_locations(man)
     if garmin:
         add('info', 'data', f"{len(garmin)} Garmin extract{'s' if len(garmin) > 1 else ''} from before v0.10.2 may hold "
             'where each activity started and ended (coordinates and place names the toolkit never reads); trimming '
@@ -139,7 +176,7 @@ def health(p, src, latest, cfg=None):
             n = len(e.get('failed_windows') or [])
             add('warn', s, f"latest extract {e['id']} is incomplete" + (f' ({n} date windows failed)' if n else ' (partial pull)'),
                 f'tl pull {s}' + (' --full' if e.get('mode') == 'full' else ''))
-    gone = len(service.deleted_at_source(p)) if src else 0
+    gone = len(lifecycle.deleted_at_source(p)) if src else 0
     if gone:
         add('info', 'data', f'{gone} activities are no longer at their source (probably deleted there)',
             'tl data deleted, then tl data forget --deleted if they should not count')
@@ -147,6 +184,10 @@ def health(p, src, latest, cfg=None):
     if retired or forgotten:
         add('info', 'data', f'{retired} retired extract(s), {forgotten} forgotten activit{"y" if forgotten == 1 else "ies"} '
             'are left out of the analysis', 'tl data status lists them')
+    waiting = pending.Pending(p).list()
+    if waiting:
+        add('info', 'changes', f'{len(waiting)} proposed change(s) waiting for your yes (e.g. {waiting[0]["summary"]})',
+            'tl changes pending')
     if latest:
         run = os.path.join(p.runs, latest['run'])
         try:
@@ -154,8 +195,9 @@ def health(p, src, latest, cfg=None):
         except DataError as e:
             add('warn', 'analysis', str(e), 'tl analyse')
             return out
-        m = files.read_json(os.path.join(run, 'metrics.json'))
-        used = set((files.read_json(os.path.join(run, 'run_meta.json')) or {}).get('extracts_in_master') or [])
+        r = runs.Run(run)
+        m = r.metrics
+        used = set(r.meta.get('extracts_in_master') or [])
         new = [e['id'] for e in extracts.active(man) if e['id'] not in used]
         if new or used - {e['id'] for e in extracts.active(man)}:
             add('warn', 'analysis', f"the latest analysis ({latest['run']}) doesn't reflect the current data"
@@ -214,7 +256,7 @@ def status_data(p, host):
     except DataError:
         latest = None
     plan = dashboard.find_plan(p, today)
-    gone = len(service.deleted_at_source(p)) if src else 0
+    gone = len(lifecycle.deleted_at_source(p)) if src else 0
     stale = [k for k, v in src.items() if v['days_since_pull'] is not None and v['days_since_pull'] >= STALE_DAYS]
     nxt = None
     if not src:

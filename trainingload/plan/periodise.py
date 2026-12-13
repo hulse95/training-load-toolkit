@@ -17,6 +17,7 @@ Rules and where they come from (reports/Adaptive training plan design.md):
 """
 import math
 from datetime import date, timedelta
+from typing import Any
 
 from trainingload.domain import load, schema
 from trainingload.platform.errors import DataError
@@ -121,7 +122,8 @@ def limits_in(week_start, events, days=7):
     (illness, injury and medical limits count from one day): its other days are left to tl plan adapt, which reads
     limits day by day (days=1)."""
     week_end = week_start + timedelta(days=days - 1)
-    merged, names = {}, []
+    merged: dict[Any, Any] = {}
+    names: list[Any] = []
     for e in events:
         lim = e.get('_limits') or {}
         if not lim:
@@ -207,7 +209,8 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
                 note(wk, 'c_race', 'info', f"{e['name']} (C race): train through it; it counts as that week's hard session.")
 
     ctl, atl = state['ctl'], state['atl']
-    last_load_h, last_long, longs = h_start, None, []
+    last_load_h, last_long = h_start, None
+    longs: list[Any] = []
     l0 = state['longest_30d'].get(main) or 0
     if not l0:
         l0 = LONG_START_H.get(main, LONG_START_DEFAULT_H)
@@ -357,7 +360,7 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
 
 def merged(decisions):
     """One decision per (rule, severity, message), with the weeks it applies to: weeks [3, 5, 6] (empty: the whole plan)."""
-    out = {}
+    out: dict[Any, Any] = {}
     for d in decisions:
         key = (d['rule'], d['severity'], d['message'])
         e = out.setdefault(key, dict(rule=d['rule'], severity=d['severity'], message=d['message'], weeks=[]))

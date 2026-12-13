@@ -123,6 +123,23 @@ class Cli(unittest.TestCase):
             tl.main(['tools', 'call', 'get_activities', '--args', '{"start": "not a date"}'], host=FakeHost())
         self.assertFalse(json.loads(out.getvalue())['ok'])
 
+    def test_a_proposal_from_an_assistant_is_settled_in_the_terminal(self):
+        prop = lambda name: json.loads(self.tl('tools', 'call', 'propose_add_event', '--args', json.dumps(
+            {'name': name, 'start': str(TODAY + timedelta(days=60)), 'type': 'race'}))[0])['result']['change_id']
+        a, b = prop('Fondo'), prop('Gravel')
+        waiting = self.tl_json('changes', 'pending')['pending']
+        self.assertEqual([(w['id'], w['via']) for w in waiting], [(a, 'assistant'), (b, 'assistant')])
+        self.assertIn('2 proposed change(s) waiting for your yes', self.tl('status')[1])
+        r = self.tl_json('changes', 'apply', a, '--no-open')
+        self.assertTrue(r['applied'])
+        self.assertEqual([e['name'] for e in events_mod.read(self.root.paths)[0]], ['Fondo'])
+        self.assertEqual(changelog.read(self.root.paths, 1)[0]['via'], 'cli')   # approved here, so recorded as the CLI's
+        self.assertEqual(self.tl_json('changes', 'discard', b)['discarded'], b)
+        self.assertEqual(self.tl_json('changes', 'pending')['pending'], [])
+        with self.assertRaises(DataError) as e:
+            self.tl('changes', 'apply', a)   # already applied
+        self.assertEqual(e.exception.code, 'not_found')
+
     def test_status_and_sources(self):
         s = self.tl_json('status')
         self.assertTrue({'sources', 'health'} <= set(s))

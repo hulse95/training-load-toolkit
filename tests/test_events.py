@@ -9,7 +9,7 @@ from trainingload.analysis import compute
 from trainingload.cli import analyse, tl
 from trainingload.dashboard import build as dashboard
 from trainingload.ingestion import service
-from trainingload.platform import config, events, files
+from trainingload.platform import config, event_links, events, files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.sources import garmin, strava_api
 from trainingload.store import master
@@ -331,12 +331,12 @@ class Links(unittest.TestCase):
 
     def test_link_and_unlink_keep_one_row_per_pair(self):
         with TempRoot() as r:
-            self.assertEqual(events.link(r.paths, 'tcr', ['garmin:1', 'garmin:2', 'garmin:1']), ['garmin:1', 'garmin:2'])
-            self.assertEqual(events.link(r.paths, 'tcr', ['garmin:2', 'garmin:3']), ['garmin:3'])
-            self.assertEqual(events.unlink(r.paths, 'TCR', ['garmin:2']), ['garmin:2'])
-            self.assertEqual([ln['uid'] for ln in events.read_links(r.paths)[0]], ['garmin:1', 'garmin:3'])
-            self.assertEqual(events.unlink(r.paths, 'tcr'), ['garmin:1', 'garmin:3'])
-            self.assertEqual(events.read_links(r.paths), ([], []))
+            self.assertEqual(event_links.link(r.paths, 'tcr', ['garmin:1', 'garmin:2', 'garmin:1']), ['garmin:1', 'garmin:2'])
+            self.assertEqual(event_links.link(r.paths, 'tcr', ['garmin:2', 'garmin:3']), ['garmin:3'])
+            self.assertEqual(event_links.unlink(r.paths, 'TCR', ['garmin:2']), ['garmin:2'])
+            self.assertEqual([ln['uid'] for ln in event_links.read_links(r.paths)[0]], ['garmin:1', 'garmin:3'])
+            self.assertEqual(event_links.unlink(r.paths, 'tcr'), ['garmin:1', 'garmin:3'])
+            self.assertEqual(event_links.read_links(r.paths), ([], []))
 
 
 class SourceRaceTags(unittest.TestCase):

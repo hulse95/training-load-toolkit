@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 from tests.helpers import CONFIG, TempRoot, activity, bundle, fit_file
 from trainingload.cli import analyse
 from trainingload.dashboard.build import activity_links
-from trainingload.ingestion import service
+from trainingload.ingestion import lifecycle, service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
@@ -215,7 +215,7 @@ class StoredExports(unittest.TestCase):
             e = extracts.find(man, r['extract_id'])
             self.assertIn('messaging.json', self.stored(t, e).namelist())
             before = master.load(t.paths).activities
-            out = service.trim(t.paths, r['extract_id'])
+            out = lifecycle.trim(t.paths, r['extract_id'])
             self.assertLess(out['bytes_after'], out['bytes_before'])
             e = extracts.find(extracts.load_manifest(t.paths), r['extract_id'])
             self.assertEqual(self.stored(t, e).namelist(), ['activities.csv', 'activities/9002.fit.gz'])
@@ -224,7 +224,7 @@ class StoredExports(unittest.TestCase):
             service.rebuild(t.paths)
             self.assertEqual(master.load(t.paths).activities, before)
             with self.assertRaisesRegex(DataError, 'already trimmed'):
-                service.trim(t.paths, r['extract_id'])
+                lifecycle.trim(t.paths, r['extract_id'])
             with self.assertRaises(service.AlreadyIngested):
                 service.ingest(t.paths, z)
             newer = self.make(t, 'export_2.zip', rows=[
@@ -232,7 +232,7 @@ class StoredExports(unittest.TestCase):
                 row('9010', 'Feb 1, 2026, 7:00:00 AM', 'Later ride', 'Ride', 3600, 30000)])
             os.utime(newer, (os.path.getmtime(z) + 86400,) * 2)
             r2 = service.ingest(t.paths, newer)
-            self.assertEqual([x['by'] for x in service.superseded_exports(extracts.load_manifest(t.paths))], [r2['extract_id']])
+            self.assertEqual([x['by'] for x in lifecycle.superseded_exports(extracts.load_manifest(t.paths))], [r2['extract_id']])
 
 
 class ReviewFixes(unittest.TestCase):
@@ -267,13 +267,13 @@ class ReviewFixes(unittest.TestCase):
                 bad = service.ingest(t.paths, self.damaged(t))['extract_id']
                 good = service.ingest(t.paths, self.make(t))['extract_id']
             with self.assertRaisesRegex(DataError, 'damaged'):
-                service.trim(t.paths, bad)
+                lifecycle.trim(t.paths, bad)
             with mock.patch.object(service.extracts, 'save_manifest', side_effect=KeyboardInterrupt):
                 with self.assertRaises(KeyboardInterrupt):
-                    service.trim(t.paths, good)
+                    lifecycle.trim(t.paths, good)
             self.assertFalse(extracts.find(extracts.load_manifest(t.paths), good).get('trimmed'))
             self.assertTrue(all(ok for _, ok in extracts.verify(t.paths)))   # file and manifest still agree
-            service.trim(t.paths, good)   # and it works afterwards
+            lifecycle.trim(t.paths, good)   # and it works afterwards
 
     def test_an_export_is_recognised_by_its_contents_whatever_compressed_it(self):
         from unittest import mock
@@ -299,7 +299,7 @@ class ReviewFixes(unittest.TestCase):
         with TempRoot() as t:
             z = self.make(t)
             eid = service.ingest(t.paths, z)['extract_id']
-            service.retire(t.paths, eid)
+            lifecycle.retire(t.paths, eid)
             os.makedirs(os.path.join(t.paths.inbox, 'processed'))
             shutil.copy(z, t.paths.inbox)
             said = []
@@ -318,7 +318,7 @@ class ReviewFixes(unittest.TestCase):
                 row('9010', 'Feb 1, 2026, 7:00:00 AM', 'Later ride', 'Ride', 3600, 30000)])
             os.utime(newer, (os.path.getmtime(z) + 86400,) * 2)
             service.ingest(t.paths, newer, None, {'files': 'no'})
-            self.assertEqual(service.superseded_exports(extracts.load_manifest(t.paths)), [])
+            self.assertEqual(lifecycle.superseded_exports(extracts.load_manifest(t.paths)), [])
 
     def test_ingest_reports_daily_data_too(self):
         from trainingload.cli import ingest as ingest_cli

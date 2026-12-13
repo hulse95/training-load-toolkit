@@ -22,10 +22,10 @@ Garmin doesn't offer at all is listed in the bundle (meta.unavailable), not trea
 
 Garmin documents no rate limits: calls are paced, and 429 and 5xx are retried with back-off.
 """
-import gzip, io, json, os, re, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
-from datetime import datetime, timedelta, timezone
+import gzip, json, os, re, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
+from datetime import datetime, timedelta
 
-from trainingload.connectors import net
+from trainingload.connectors import garmin_parse as parse, net
 from trainingload.platform import clock, files, fit, secrets
 from trainingload.platform.errors import DataError
 
@@ -53,10 +53,6 @@ MAX_PACE_S = 5.0          # the pause between calls grows (doubling) after Garmi
 RATE_WAIT_S = 900         # how long to wait after a 429 that persists and gives no Retry-After
 KEEP_FIT_IDS = 20000      # how many activity ids state.samples_done remembers
 DONE_KEY = 'samples_done'   # state key; 'fit_done' (power and HR only, before all channels) is not honoured
-# FIT record field -> stream name (Strava's names), and how to round it to keep the extract compact
-CHANNELS = (('power', 'watts', 0), ('heart_rate', 'heartrate', 0), ('cadence', 'cadence', 1),
-            ('speed', 'velocity_smooth', 3), ('distance', 'distance', 1), ('altitude', 'altitude', 1),
-            ('temperature', 'temp', 0))
 
 
 NETWORK = 0   # http()'s status for a timeout or dropped connection: retried like a 5xx
@@ -241,158 +237,6 @@ def _wait(headers, attempt):
     return min(MAX_WAIT_S, ra) if ra else min(MAX_WAIT_S, 2.0 * 2 ** (attempt - 1))
 
 
-# ---------------------------------------------------------------- reading responses
-def _dicts(j):
-    """Every dict anywhere in a response, outermost first."""
-    stack, out = [j], []
-    while stack:
-        x = stack.pop(0)
-        if isinstance(x, dict):
-            out.append(x)
-            stack.extend(x.values())
-        elif isinstance(x, list):
-            stack.extend(x)
-    return out
-
-
-def _has_items(j):
-    return any(isinstance(x, list) and x for x in [j] + [v for d in _dicts(j) for v in d.values()])
-
-
-def _num(*vals):
-    for v in vals:
-        if isinstance(v, dict):   # e.g. {"value": 78, "qualifierKey": "GOOD"}
-            v = v.get('value')
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
-            return v
-    return None
-
-
-def _blank(v):
-    return '' if v is None else v
-
-
-def _mins(v):
-    v = _num(v)
-    return '' if v is None else round(v / 60)
-
-
-def _hhmm(v):
-    """Local clock time from a timestamp in ms (the watch's local time as Garmin stores it) or an ISO string."""
-    if isinstance(v, (int, float)) and v:
-        return datetime.fromtimestamp(v / 1000, timezone.utc).strftime('%H:%M')
-    if isinstance(v, str) and len(v) >= 16 and v[10] in 'T ':
-        return v[11:16]
-    return ''
-
-
-def parse_hrv(j):
-    return [dict(date=x['calendarDate'], last_night_avg=_blank(x.get('lastNightAvg')), weekly_avg=_blank(x.get('weeklyAvg')),
-                 baseline_low=_blank((x.get('baseline') or {}).get('balancedLow')),
-                 baseline_high=_blank((x.get('baseline') or {}).get('balancedUpper')), status=_blank(x.get('status')))
-            for x in (j or {}).get('hrvSummaries') or [] if x.get('calendarDate')]
-
-
-def parse_rhr_wellness(j):
-    rows = (((j or {}).get('allMetrics') or {}).get('metricsMap') or {}).get('WELLNESS_RESTING_HEART_RATE') or []
-    return [dict(date=x['calendarDate'], resting_hr=x['value']) for x in rows if x.get('value') and x.get('calendarDate')]
-
-
-RHR_FIELDS = ('restingHeartRate', 'restingHeartRateValue', 'restingHR', 'currentDayRestingHeartRate')
-
-
-def parse_rhr_summaries(j):
-    """Daily summaries ({"data": [{calendarDate, heartRate: {restingValue}}]}): any record with a calendarDate and a
-    resting HR, at its top level, in heartRate.restingValue, or one level down."""
-    out = {}
-    for d in _dicts(j):
-        day = d.get('calendarDate')
-        if not isinstance(day, str):
-            continue
-        inner = [v for v in d.values() if isinstance(v, dict)]
-        hr = d.get('heartRate') if isinstance(d.get('heartRate'), dict) else {}
-        v = _num(hr.get('restingValue'), *(d.get(f) for f in RHR_FIELDS), *(i.get(f) for i in inner for f in RHR_FIELDS))
-        if v and day[:10] not in out:
-            out[day[:10]] = v
-    return [dict(date=k, resting_hr=v) for k, v in sorted(out.items())]
-
-
-def parse_sleep(j):
-    """Nightly sleep summaries, from the web app's stats ({"individualStats": [{calendarDate, values}]}) or the
-    Personal API's list of daily sleep records (sleepTimeSeconds, deepSleepSeconds, sleepScores.overall,
-    sleepNeed.actual in minutes, ...; also inside dailySleepDTO). Summary values only."""
-    out = {}
-    for d in _dicts(j):
-        day = d.get('calendarDate')
-        if not isinstance(day, str) or day[:10] in out:
-            continue
-        v = {**d, **(d.get('values') if isinstance(d.get('values'), dict) else {}),
-             **(d.get('dailySleepDTO') if isinstance(d.get('dailySleepDTO'), dict) else {})}
-        total = _num(v.get('totalSleepTimeInSeconds'), v.get('sleepTimeSeconds'))
-        if not total:
-            continue
-        scores = v.get('sleepScores') if isinstance(v.get('sleepScores'), dict) else {}
-        overall = scores.get('overall') if isinstance(scores.get('overall'), dict) else {}
-        out[day[:10]] = dict(
-            date=day[:10], sleep_score=_blank(_num(v.get('sleepScore'), overall.get('value'))),
-            quality=_blank(v.get('sleepScoreQuality') or overall.get('qualifierKey')),
-            total_min=_mins(total), deep_min=_mins(_num(v.get('deepTime'), v.get('deepSleepSeconds'))),
-            light_min=_mins(_num(v.get('lightTime'), v.get('lightSleepSeconds'))),
-            rem_min=_mins(_num(v.get('remTime'), v.get('remSleepSeconds'))),
-            awake_min=_mins(_num(v.get('awakeTime'), v.get('awakeSleepSeconds'))),
-            need_min=_blank(_num(v.get('sleepNeed')) if not isinstance(v.get('sleepNeed'), dict)
-                            else _num(v['sleepNeed'].get('actual'))),
-            bedtime=_hhmm(v.get('localSleepStartTimeInMillis') or v.get('sleepStartTimestampLocal')),
-            wake_time=_hhmm(v.get('localSleepEndTimeInMillis') or v.get('sleepEndTimestampLocal')),
-            avg_hr=_blank(_num(v.get('avgHeartRate'), v.get('averageHeartRate'))),
-            respiration=_blank(_num(v.get('respiration'), v.get('averageRespirationValue'))),
-            body_battery_change=_blank(_num(v.get('bodyBatteryChange'))))
-    for r in out.values():
-        if r['quality'] and not isinstance(r['quality'], str):
-            r['quality'] = ''
-    return [out[k] for k in sorted(out)]
-
-
-# ---------------------------------------------------------------- FIT samples
-def needs_samples(a):
-    """Every activity with a recording (not one entered by hand)."""
-    return not a.get('manualActivity') and (a.get('duration') or 0) > 0
-
-
-def _channel(r, field):
-    """A record's value, with the enhanced (wider) field preferred and fractional cadence added."""
-    if field == 'speed':
-        return r.get('enhanced_speed', r.get('speed'))
-    if field == 'altitude':
-        return r.get('enhanced_altitude', r.get('altitude'))
-    if field == 'cadence' and r.get('cadence') is not None:
-        return r['cadence'] + (r.get('fractional_cadence') or 0)
-    return r.get(field)
-
-
-def fit_samples(blob):
-    """The original file (a zip holding a .fit, or the .fit itself) -> {"time": [s from start], "watts", "heartrate",
-    "cadence", "velocity_smooth", "distance", "altitude", "temp"} (Strava's stream names; a channel the file lacks
-    is left out; a missing sample is null), or None if it holds no samples. Position is never read."""
-    data = blob
-    if blob[:2] == b'PK':
-        with zipfile.ZipFile(io.BytesIO(blob)) as z:
-            names = [n for n in z.namelist() if n.lower().endswith('.fit')]
-            if not names:
-                return None
-            data = z.read(names[0])
-    recs = [r for r in fit.read(data)['record'] if 'timestamp' in r]
-    if not recs:
-        return None
-    t0 = recs[0]['timestamp']
-    out = dict(time=[r['timestamp'] - t0 for r in recs])
-    for field, name, digits in CHANNELS:
-        vals = [_channel(r, field) for r in recs]
-        if any(v is not None for v in vals):
-            out[name] = [None if v is None else (round(v) if digits == 0 else round(v, digits)) for v in vals]
-    return out if len(out) > 1 else None
-
-
 # ---------------------------------------------------------------- datasets
 def _d(x):
     return x.isoformat()
@@ -405,17 +249,17 @@ class Variant:
 
 
 DATASETS = {
-    'hrv': [Variant('hrv_daily', 89, lambda s, e, n: f'/hrv-service/hrv/daily/{_d(s)}/{_d(e)}', None, parse_hrv)],
+    'hrv': [Variant('hrv_daily', 89, lambda s, e, n: f'/hrv-service/hrv/daily/{_d(s)}/{_d(e)}', None, parse.parse_hrv)],
     'rhr': [
         Variant('wellness_daily', 365, lambda s, e, n: f'/userstats-service/wellness/daily/{urllib.parse.quote(n)}',
-                lambda s, e: dict(fromDate=_d(s), untilDate=_d(e), metricId=60), parse_rhr_wellness, needs_name=True),
+                lambda s, e: dict(fromDate=_d(s), untilDate=_d(e), metricId=60), parse.parse_rhr_wellness, needs_name=True),
         Variant('dailysummaries_v2', 28, lambda s, e, n: '/usersummary-service/v2/dailysummaries',
-                lambda s, e: dict(startDate=_d(s), endDate=_d(e)), parse_rhr_summaries),
+                lambda s, e: dict(startDate=_d(s), endDate=_d(e)), parse.parse_rhr_summaries),
     ],
     'sleep': [
-        Variant('sleep_stats', 28, lambda s, e, n: f'/sleep-service/stats/sleep/daily/{_d(s)}/{_d(e)}', None, parse_sleep),
+        Variant('sleep_stats', 28, lambda s, e, n: f'/sleep-service/stats/sleep/daily/{_d(s)}/{_d(e)}', None, parse.parse_sleep),
         Variant('sleep_summaries', 28, lambda s, e, n: '/sleep-service/sleep/dailySleepSummariesByDate',
-                lambda s, e: dict(startDate=_d(s), endDate=_d(e)), parse_sleep),
+                lambda s, e: dict(startDate=_d(s), endDate=_d(e)), parse.parse_sleep),
     ],
 }
 PROFILE = {   # thresholds snapshot: the first path that answers, per item
@@ -492,7 +336,7 @@ class Pull:
                     self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}', error=str(err)))
                     continue
                 got = v.parse(j)
-                if not got and _has_items(j):
+                if not got and parse.has_items(j):
                     self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}',
                                             error='response not recognised (tl connect garmin --check)'))
                 rows += got
@@ -518,7 +362,7 @@ class Pull:
                 break
             for a in page:
                 aid = str(a.get('activityId'))
-                if aid not in have and aid not in done and needs_samples(a):
+                if aid not in have and aid not in done and parse.needs_samples(a):
                     out.append(without_personal(a))
         return out
 
@@ -529,7 +373,7 @@ class Pull:
         self.state.pop('fit_done', None)   # power-only downloads (before all channels): fetched again
         done = self.state.setdefault(DONE_KEY, [])
         seen = set(done)
-        todo = sorted((a for a in acts if needs_samples(a) and str(a['activityId']) not in seen),
+        todo = sorted((a for a in acts if parse.needs_samples(a) and str(a['activityId']) not in seen),
                       key=lambda a: a.get('startTimeLocal') or '', reverse=True)
         self.left = len(todo)
         for a in todo[:cap]:
@@ -548,7 +392,7 @@ class Pull:
                 self.failed.append(dict(path=f'fit/{aid}', error=str(err)))
                 continue
             try:
-                st = fit_samples(blob)
+                st = parse.fit_samples(blob)
             except (zipfile.BadZipFile, fit.FitError, ValueError) as err:
                 self.failed.append(dict(path=f'fit/{aid}', error=f'unreadable FIT file: {err}'))
                 st = None   # it will be just as unreadable next time: counted as done, not fetched again
@@ -585,7 +429,7 @@ class Pull:
         days = [d for d in (j or {}).get('dailyWeightSummaries') or [] if isinstance(d.get('latestWeight'), dict)]
         if not days:
             return None
-        w = _num(max(days, key=lambda d: d.get('summaryDate') or '')['latestWeight'].get('weight'))
+        w = parse.num(max(days, key=lambda d: d.get('summaryDate') or '')['latestWeight'].get('weight'))
         return w * 1000 if w and w < 1000 else w   # Garmin stores grams; take a kg value as kg
 
     def profile(self):
@@ -595,22 +439,22 @@ class Pull:
         us = us.get('userData') if isinstance(us.get('userData'), dict) else us
         ftp = got['ftp_cycling'] if isinstance(got['ftp_cycling'], dict) else {}
         rftp = got['ftp_running'] if isinstance(got['ftp_running'], dict) else {}
-        zones = [d for d in _dicts(got['zones']) if 'sport' in d]
+        zones = [d for d in parse.dicts(got['zones']) if 'sport' in d]
         cyc = next((z for z in zones if z.get('sport') == 'CYCLING'), None) or \
             next((z for z in zones if z.get('sport') == 'DEFAULT'), {})
         run = next((z for z in zones if z.get('sport') == 'RUNNING'), {})
-        weight = _num(us.get('weight')) or self.latest_weight()
+        weight = parse.num(us.get('weight')) or self.latest_weight()
         return dict(
-            ftp_w=_num(ftp.get('functionalThresholdPower')), ftp_date=(ftp.get('calendarDate') or '')[:10] or None,
+            ftp_w=parse.num(ftp.get('functionalThresholdPower')), ftp_date=(ftp.get('calendarDate') or '')[:10] or None,
             weight_kg=weight / 1000 if weight else None,
-            lthr_cycling=_num(cyc.get('lactateThresholdHeartRateUsed'), us.get('lactateThresholdHeartRate')),
-            resting_hr=_num(cyc.get('restingHeartRateUsed')), max_hr=_num(cyc.get('maxHeartRateUsed')),
-            vo2max_cycling=_num(us.get('vo2MaxCycling')), vo2max_running=_num(us.get('vo2MaxRunning')),
+            lthr_cycling=parse.num(cyc.get('lactateThresholdHeartRateUsed'), us.get('lactateThresholdHeartRate')),
+            resting_hr=parse.num(cyc.get('restingHeartRateUsed')), max_hr=parse.num(cyc.get('maxHeartRateUsed')),
+            vo2max_cycling=parse.num(us.get('vo2MaxCycling')), vo2max_running=parse.num(us.get('vo2MaxRunning')),
             hr_zone_floors_cycling={f'z{i}': cyc.get(f'zone{i}Floor') for i in range(1, 6)},
-            lthr_running=_num(run.get('lactateThresholdHeartRateUsed')),
-            run_ftp_w=_num(rftp.get('functionalThresholdPower')),
+            lthr_running=parse.num(run.get('lactateThresholdHeartRateUsed')),
+            run_ftp_w=parse.num(rftp.get('functionalThresholdPower')),
             run_ftp_date=(rftp.get('calendarDate') or '')[:10] or None,
-            lactate_threshold_speed=_num(us.get('lactateThresholdSpeed')))
+            lactate_threshold_speed=parse.num(us.get('lactateThresholdSpeed')))
 
 
 def pull(window, state, today=None, tranche=TRANCHE, backfill=False):

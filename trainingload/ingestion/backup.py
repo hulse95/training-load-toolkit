@@ -10,7 +10,7 @@ after writing, and made readable only by you: it holds health data.
 """
 import hashlib, os, zipfile
 
-from trainingload.platform import clock, config, events
+from trainingload.platform import clock, config, event_links, events
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock
 
@@ -42,7 +42,7 @@ def members(paths, with_runs=False):
     """[(absolute path, name in the zip)], names relative to the toolkit root."""
     raw = extracts.raw_folder_name(paths)
     out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)]
-    for f in (config.file_path(paths), events.file_path(paths), events.links_path(paths)):   # both are yours alone: nothing regenerates them
+    for f in (config.file_path(paths), events.file_path(paths), event_links.links_path(paths)):   # both are yours alone: nothing regenerates them
         if os.path.isfile(f):
             out.append((f, os.path.relpath(f, paths.root)))
     notes = os.path.join(paths.root, 'LOCAL_NOTES.md')

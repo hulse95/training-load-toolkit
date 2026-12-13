@@ -11,6 +11,7 @@ the day before a race is short with openers; nothing after the goal race.
 """
 from datetime import date, timedelta
 from itertools import combinations
+from typing import Any
 
 from trainingload.plan import demand, library, periodise
 
@@ -37,7 +38,7 @@ def extras(weeks, discipline, sport):
     """{week: [extra]}: the one-off sessions an event calls for. test: first load week of Build; durability: the
     middle load week of Specific; overnight: Specific's second-to-last load week; kit: its last; b2b: every Specific
     load week."""
-    out = {}
+    out: dict[Any, Any] = {}
     add = lambda wk, x: out.setdefault(wk, []).append(x)
     load_wk = lambda phase: [w['week'] for w in weeks if w['phase'] == phase and not w['recovery']]
     build, spec = load_wk('Build'), load_wk('Specific')
@@ -72,7 +73,7 @@ def plan_weeks(targets, prof, event, events, availability, th, approach, max_key
     """All weeks: (sessions [dict(date, slot, week, phase, sport, ...session)], decisions)."""
     main = prof['sport']
     xs = extras(targets['weeks'], prof['discipline'], main)
-    levels = {}
+    levels: dict[Any, Any] = {}
     start_level = START_LEVEL.get(approach, 3)
     event_start = date.fromisoformat(event['start'])
     event_end = date.fromisoformat(event.get('end') or event['start'])
@@ -144,7 +145,9 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
     zones = dict(tgt['zones'])
     top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + main)) if c] or ['z6'])
     allowed = lambda z: demand.ZONES.index(z) <= demand.ZONES.index(top)
-    placed, hard, used = [], set(), {}           # used: {day index: [slots]}
+    placed: list[Any] = []
+    hard: set[Any] = set()
+    used: dict[Any, Any] = {}   # {day index: [slots]}
     is_race_week = any(f['template'] == 'race' for f in fixed)
 
     def put(day, s, why, slot=1):
@@ -224,7 +227,7 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
     if 'durability' in xs and long_i is not None:
         k -= 1
     k = min(k, int(hours_left / KEY_MIN_H.get(main, 0.8)))   # keys must fit the hours left
-    picks = []
+    picks: list[Any] = []
     while len(picks) < k:
         cands = [z for z in ('z6', 'z5', 'z4', 'z3') if allowed(z) and zones.get(z, 0) >= MIN_WORK[z]
                  and library.key_template(main, z, prof['discipline'])]
@@ -321,7 +324,7 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
             continue
         h_left, n = t['hours'], t.get('sessions')
         size = t['hours'] / n if n else 1.0
-        mine = []
+        mine: list[Any] = []
         for spread in ((True, False) if n else (False,)):
             for d in sorted(days, key=lambda d: (d['i'] in used, d['i'] in hard, d['i'])):
                 if h_left < 0.25 or not allows(d, sport) or d['i'] in hard or d['i'] in mine:

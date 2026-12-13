@@ -15,6 +15,7 @@ A fallback source's workouts count only where no other source recorded anything 
 another source's activity at all is dropped, and lends it nothing: wrist heart rate is worse than a strap's.
 """
 from datetime import datetime, timedelta
+from typing import Any
 
 from trainingload.domain import schema
 
@@ -48,11 +49,12 @@ def drop_fallback(acts, cfg):
     weak = [a for a in acts if a['source'] in fb]
     if not weak:
         return acts, {}
-    by_day = {}
+    by_day: dict[Any, Any] = {}
     for a in acts:
         if a['source'] not in fb:
             by_day.setdefault(a['start_local'][:10], []).append(a)
-    keep, onto = [], {}
+    keep: list[Any] = []
+    onto: dict[Any, Any] = {}
     for w in weak:
         d = _t(w['start_local'])
         near = [b for k in (-1, 0, 1) for b in by_day.get((d + timedelta(days=k)).strftime('%Y-%m-%d'), [])]
@@ -125,7 +127,7 @@ def dedupe(acts, cfg=None, group=None):
                 break
             if same_session(a, acts[j], group):
                 parent[find(j)] = find(i)
-    clusters = {}
+    clusters: dict[Any, Any] = {}
     for i in range(len(acts)):
         clusters.setdefault(find(i), []).append(acts[i])
     kept, merges = [], []
@@ -176,7 +178,7 @@ def pick_daily(rows, cfg, dataset):
     cols = schema.DAILY[dataset][1:]
     rank = priority(cfg, dataset)
     key = lambda x: (rank(x.get('source', '')), x.get('source', ''))
-    best = {}
+    best: dict[Any, Any] = {}
     for r in rows:
         if all(r.get(c) in (None, '') for c in cols):
             continue

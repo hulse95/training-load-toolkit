@@ -1,6 +1,6 @@
-"""Conventions checked on every run (tools/check_architecture.py rules 9 to 13): the network boundary, reasons for
-opt-outs, one clock, the data folder chosen only by the entry points, and writes only through platform/files. And the
-living docs' references to files."""
+"""Conventions checked on every run (tools/check_architecture.py rules 9 to 14): the network boundary, reasons for
+opt-outs, one clock, the data folder chosen only by the entry points, writes only through platform/files, and run files
+read only through analysis.runs. And the living docs' references to files."""
 import glob, importlib.util, os, re, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -99,6 +99,21 @@ class Rules(unittest.TestCase):
             problems, _ = checker(d).check()
         w = [p for p in problems if p.startswith('writes')]
         self.assertEqual([re.search(r'line (\d+)', p).group(1) for p in w], ['4', '5', '6', '7'], problems)
+
+
+    def test_only_analysis_names_a_runs_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            plant(d, {'trainingload/__init__.py': '',
+                      'trainingload/analysis/__init__.py': '',
+                      'trainingload/analysis/runs.py': 'import os\nos.path.join("r", "metrics.json")\n',
+                      'trainingload/platform/__init__.py': '',
+                      'trainingload/platform/paths.py': 'import os\nos.path.join("root", "events.csv")\n',
+                      'trainingload/ops/__init__.py': '',
+                      'trainingload/ops/a.py': ('import os\nos.path.join("run", "metrics.json")\n'
+                                                'os.path.join("run", "daily_load.csv")\nos.path.join("plan", "sessions.csv")\n')})
+            problems, _ = checker(d).check()
+        r = [p for p in problems if p.startswith('runs')]
+        self.assertEqual([re.search(r'line (\d+)', p).group(1) for p in r], ['2', '3'], problems)
 
 
 class Docs(unittest.TestCase):

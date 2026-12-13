@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · Sessions as steps, one run reader, pending changes for every front-end, a result contract (ADR 0034)
+- **Added:** `sessions.csv` has a `steps` column: each generated session's workout as data (minutes, a zone or a band of threshold, repeats), beside the `structure` text, kept by every move, skip and adapt (plan 1.10). Ready for exporting a workout to a bike computer or Zwift.
+- **Added:** `tl changes pending` lists the changes an assistant (or `tl serve`) proposed and you haven't said yes to; `tl changes apply <id>` writes one (only if a fresh preview still matches), `tl changes discard <id>` drops it. Proposals now last 36 hours instead of 30 minutes, so last night's can be approved this morning; `tl status` mentions any waiting; `tl serve` has `/api/pending` endpoints for the same.
+- **Changed:** matplotlib is optional. Without it, analysis runs have no PNG charts (the dashboard draws its own) and plans no `projected_ctl.png`; `summary.md` and `tl status` say how to add them.
+- **Internal:** one reader for analysis runs (`analysis.runs.Run`) and architecture rule 14 so it stays the only one; every operation's result is checked against a typed contract, published to assistants as the change tools' output schema; stricter mypy for `domain`, `plan` and `ops`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py` and `platform/event_links.py` split out of larger modules. CI runs the suite without matplotlib too. Nothing in the analysis output changes, and no adapter code changed, so `tl data rebuild` reuses its cache.
+
 ### Toolkit · Private writes, error codes, a data-folder version, one command (ADR 0033)
 - **Changed (privacy):** everything the toolkit writes is readable by you only: files and folders it creates (master, runs, dashboard, events, config, charts) were readable by every account on the computer. **Run `tl data private` once** for what is already there; `tl status` reminds you until you do.
 - **Changed:** every file is written all-or-nothing (a unique temporary file, flushed to disk, swapped in), through one helper; architecture rule 13 keeps it so.

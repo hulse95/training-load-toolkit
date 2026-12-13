@@ -9,7 +9,7 @@ from trainingload.cli import analyse, tl
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
-from trainingload.plan import adapt, build, library
+from trainingload.plan import adapt, build, library, workout
 
 TH = {'ftp_w': 250, 'run_threshold_pace': 260}
 MON = date(2027, 1, 4)
@@ -259,6 +259,48 @@ class EndToEnd(unittest.TestCase):
         again = self.tl('--apply')
         self.assertFalse([c for c in again['changes'] if c['action'] in ('move', 'drop', 'replace')])
         self.assertIsNone(again['applied'])
+
+    def test_sessions_keep_their_steps_through_a_change(self):
+        rows = files.read_csv(os.path.join(self.folder, 'sessions.csv'))
+        for r in rows:   # every generated session is stored as steps, which add up to its hours
+            steps = workout.decode(r['steps'])
+            self.assertTrue(steps, r)
+            self.assertAlmostEqual(library.minutes(steps) / 60, float(r['hours']), delta=0.02)
+        self.tl(self.folder, '--apply')
+        after = files.read_csv(os.path.join(self.folder, 'sessions.csv'))
+        moved = [r for r in after if r['why'].startswith('Adapted')]
+        self.assertTrue(moved)
+        for r in after:   # a moved session is fitted to its new day: its steps change with its hours
+            self.assertAlmostEqual(library.minutes(workout.decode(r['steps'])) / 60, float(r['hours']), delta=0.02, msg=r)
+
+    def test_a_replaced_session_stores_its_new_steps(self):
+        key = next(r for r in self.sessions if r['key'] == '1' and r['date'] > '2026-12-12')
+        head = files.read_csv_header(self.t.paths.events_file)   # ill that day: the sessions after it ease back in
+        row = dict(name='Cold', start=key['date'], end=key['date'], type='illness')
+        with open(self.t.paths.events_file, 'a') as f:
+            f.write(','.join(row.get(c, '') for c in head) + '\n')
+        rep = next(c for c in self.tl(self.folder)['changes'] if c['action'] == 'replace')
+        before = next(r for r in self.sessions if r['date'] == rep['date'] and r['session'] == rep['before']['session'])
+        self.tl(self.folder, '--apply')
+        r = next(r for r in files.read_csv(os.path.join(self.folder, 'sessions.csv'))
+                 if r['date'] == rep['date'] and r['why'].startswith('Adapted'))
+        self.assertNotEqual(r['steps'], before['steps'])
+        steps = workout.decode(r['steps'])
+        self.assertAlmostEqual(library.minutes(steps) / 60, float(r['hours']), delta=0.02)
+        self.assertTrue(r['structure'].startswith(library.render(r['sport'], steps, {})))   # the text is these steps
+
+    def test_without_matplotlib_runs_and_plans_have_no_images_and_say_so(self):
+        from trainingload.analysis import charts
+        with mock.patch.object(charts, 'available', return_value=False):
+            out, _ = analyse.run_analysis(self.t.paths, self.today)
+            png = os.path.join(self.folder, 'projected_ctl.png')
+            if os.path.exists(png):
+                os.remove(png)
+            build.build(self.t.paths, self.folder)
+        self.assertEqual(os.listdir(os.path.join(out, 'charts')), [])
+        self.assertIn('matplotlib is not installed', files.read_text(os.path.join(out, 'summary.md')))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, 'projected_ctl.png')))
+        self.assertTrue(os.path.exists(os.path.join(self.folder, 'plan_schedule.csv')))
 
     def test_plan_matches_corrects_a_match(self):
         sat = next(r for r in self.sessions if r['date'] == '2026-12-05')

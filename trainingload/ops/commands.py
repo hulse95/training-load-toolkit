@@ -3,9 +3,10 @@ app and the assistant tools share (ADR 0028). Input is coerced and checked here 
 the operations decide everything else. call(paths, "plan.move", {"date": "thu", "to_date": "sat", "apply": false})."""
 import math
 
+from trainingload import ops
 from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds
 from trainingload.platform import clock, config, events as events_mod
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import DataError, ToolkitError
 
 THRESHOLDS = config.THRESHOLD_FIELDS
 
@@ -112,4 +113,8 @@ def call(paths, name, q, today=None):
         raise DataError(f'No operation {name!r}.', code='not_found')
     if not isinstance(q, dict):
         raise DataError('Expected a JSON object.')
-    return OPS[name](paths, q, bool(q.get('apply')), today or clock.today(paths))
+    r = OPS[name](paths, q, bool(q.get('apply')), today or clock.today(paths))
+    bad = ops.problems(r)
+    if bad:   # a bug in the operation, not the athlete's request
+        raise ToolkitError(f'{name} returned a result that breaks the contract: {"; ".join(bad)}.')
+    return r

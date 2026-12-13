@@ -11,20 +11,21 @@ again), then plan_schedule.csv, plan_meta.json and projected_ctl.png as for a ma
 (the event's profile, your zones, phases and every guardrail decision)."""
 import os
 from datetime import date, datetime, timedelta
+from typing import Any
 
-from trainingload.analysis import runs
+from trainingload.analysis import charts, runs
 from trainingload.analysis.runs import latest_run
 from trainingload.domain import schema, thresholds as thr
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import demand, guard, periodise, place, projection
+from trainingload.plan import demand, guard, periodise, place, projection, workout
 
-PLAN_VERSION = '1.9'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.10'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
 SESSION_COLUMNS = ['week', 'phase', 'day', 'slot', 'date', 'sport', 'session', 'hours', 'planned_tss', 'key', 'template',
-                   'structure', 'pinned', 'why']
+                   'structure', 'steps', 'pinned', 'why']
 
 
 def build(paths, folder):
@@ -49,8 +50,9 @@ def starting_state(paths, meta, start):
     if not os.path.isdir(run_dir):
         raise DataError(f'plan.json analysis_run: no analysis run {os.path.basename(run_dir)!r} in {paths.runs}')
     runs.check(run_dir)   # a run in a format this toolkit can't read is a clear error, not a KeyError
-    hist = files.read_csv(os.path.join(run_dir, 'daily_load.csv'))
-    goal = (files.read_json(os.path.join(run_dir, 'config_used.json')) or {}).get('goal', {}).get('ctl')
+    run = runs.Run(run_dir)
+    hist = run.rows('daily')
+    goal = run.config.get('goal', {}).get('ctl')
     prev = [h for h in hist if h['date'] < str(start)]   # the last day of history before the plan
     if not prev:
         raise DataError(f'The analysis run {os.path.basename(run_dir)} has no history before {start}.')
@@ -86,9 +88,10 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     sports = meta.get('sports') or [prof['sport']]
     if prof['sport'] not in sports:
         sports = [prof['sport']] + sports
-    acts = files.read_csv(os.path.join(run_dir, 'activities.csv'))
+    run = runs.Run(run_dir)
+    acts = run.rows('activities')
     state = dict(ctl=ctl0, atl=atl0, **recent(acts, as_of))
-    th = {**(files.read_json(os.path.join(run_dir, 'metrics.json')) or {}).get('thresholds', {}), **meta['working_values']}
+    th = {**run.metrics.get('thresholds', {}), **meta['working_values']}
     avail = read_availability(folder)
     plan = periodise.targets(start, event, prof, meta['approach'], meta['weekly_hours'], sports, state, avail,
                              meta['long_day'], evs, run_minimum=meta['run_minimum'])
@@ -96,7 +99,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
             + [sp['zones'].get(z, 0) for z in demand.ZONES] + [sp['tss'], w['ctl_end'], '; '.join(w['limits'])]
             for w in plan['weeks'] for s, sp in w['sports'].items()]
     files.write_csv(os.path.join(folder, 'plan_targets.csv'), TARGET_COLUMNS, rows)
-    phases = []
+    phases: list[Any] = []
     for w in plan['weeks']:
         if not phases or phases[-1]['phase'] != w['phase']:
             phases.append(dict(phase=w['phase'], start=w['start'], weeks=[w['week'], w['week']]))
@@ -118,11 +121,11 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     sessions, guarding = guard.check(sessions, plan, state, meta['weekly_hours'], evs, th)
     srows = [[s['week'], s['phase'], periodise.DAYS[s['date'].weekday()], s['slot'], str(s['date']), s['sport'], s['name'],
               s['hours'], s['planned_tss'], int(bool(s.get('key'))), s.get('template', ''), s.get('structure', ''),
-              int(bool(s.get('pinned'))), s.get('why', '')] for s in sessions]
+              workout.encode(s.get('steps')), int(bool(s.get('pinned'))), s.get('why', '')] for s in sessions]
     files.write_csv(os.path.join(folder, 'sessions.csv'), SESSION_COLUMNS, srows)
     sched, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     weeks_out = meta_out['weeks']
-    checks = []
+    checks: list[Any] = []
     guard.ramp(weeks_out, periodise.APPROACHES[meta['approach']][0], ctl0, checks,
                {s['week'] for s in sessions if s['template'] == 'race'})
     goal_date = projection.goal_date(sched, goal)
@@ -170,7 +173,7 @@ def read_pinned(folder, start):
         out.append(dict(date=d, slot=int(r.get('slot') or 1), sport=r.get('sport') or 'bike', name=r['session'],
                         hours=hours, planned_tss=round(tss), key=(r.get('key') or '') in ('1', 'yes', 'true'),
                         template=r.get('template') or 'pinned', family='pinned', structure=r.get('structure') or '',
-                        zones={}, steps=[], why=r.get('why') or ''))
+                        zones={}, steps=workout.decode(r.get('steps'), f'sessions.csv line {n}'), why=r.get('why') or ''))
     return out
 
 
@@ -194,7 +197,8 @@ def pick_event(evs, event_id, start):
 def recent(acts, as_of):
     """From activities.csv: average weekly hours per sport group over the 28 days to as_of, and each group's longest
     session in the 30 days to as_of (hours)."""
-    hours, longest = {}, {}
+    hours: dict[Any, Any] = {}
+    longest: dict[Any, Any] = {}
     for a in acts:
         d = datetime.strptime(a['start'][:10], '%Y-%m-%d').date()
         h = float(a['hours'] or 0)
@@ -284,7 +288,10 @@ def check_generate_keys(meta):
 
 
 def chart(folder, start, hist, points, goal):
-    """projected_ctl.png: the run's CTL for 120 days before start, then the plan's points [(date, ctl)]."""
+    """projected_ctl.png: the run's CTL for 120 days before start, then the plan's points [(date, ctl)]. Nothing
+    without matplotlib (optional): the dashboard draws the projection itself."""
+    if not charts.available():
+        return
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt

@@ -6,10 +6,15 @@ views of it.
   openai     OpenAI-style function tools ({"type": "function", "function": {...}}), which most other APIs and
              local runtimes (Gemini's OpenAI-compatible endpoint, Ollama, vLLM, ...) and agent frameworks accept
 """
+from trainingload import ops
 from trainingload.assist.catalogue import TOOLS
 
 FORMATS = ('mcp', 'anthropic', 'openai')
 
+
+ERROR_SCHEMA = {'type': 'object', 'properties': {'error': {'type': 'string'}, 'code': {'type': 'string'},
+                                                'details': {'type': 'array'}}, 'required': ['error']}
+OUTPUT_SCHEMA = {'type': 'object', 'anyOf': [ops.RESULT_SCHEMA, ERROR_SCHEMA]}
 
 def annotations(t):
     return {'title': t.title, 'readOnlyHint': t.kind != 'apply', 'destructiveHint': False,
@@ -17,8 +22,11 @@ def annotations(t):
 
 
 def mcp(t):
-    return {'name': t.name, 'title': t.title, 'description': t.description, 'inputSchema': t.input_schema,
-            'annotations': annotations(t)}
+    out = {'name': t.name, 'title': t.title, 'description': t.description, 'inputSchema': t.input_schema,
+           'annotations': annotations(t)}
+    if t.kind != 'read':   # a change's preview or result: the operations' result contract, or an error
+        out['outputSchema'] = OUTPUT_SCHEMA
+    return out
 
 
 def anthropic(t):

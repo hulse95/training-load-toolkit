@@ -1,0 +1,58 @@
+"""Reading an analysis run (analysis/runs.Run, ADR 0034): every table a reader may ask for is there, with the columns
+the run format promises, and a folder this toolkit can't read is a clear error."""
+import os, unittest
+from datetime import date, timedelta
+
+from tests.helpers import CONFIG, TempRoot, activity, bundle
+from trainingload.analysis import runs
+from trainingload.cli import analyse
+from trainingload.ingestion import service
+from trainingload.platform.errors import DataError
+
+AS_OF = date(2026, 2, 20)
+
+
+class Reader(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.t = TempRoot(CONFIG).__enter__()
+        acts = [activity(f'garmin:{i}', f'{AS_OF - timedelta(days=i)} 07:00:00', hours=1.2, np_w=200, avg_hr=140)
+                for i in range(1, 40, 2)]
+        service.ingest(cls.t.paths, cls.t.write('a.json', bundle(acts)))
+        cls.out, _ = analyse.run_analysis(cls.t.paths, AS_OF)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.t.__exit__(None, None, None)
+
+    def test_the_latest_run_and_its_documents(self):
+        run = runs.latest(self.t.paths, check_format=True)
+        self.assertEqual(run.folder, os.path.abspath(self.out))
+        self.assertEqual(run.as_of, str(AS_OF))
+        self.assertIn('ctl', run.metrics['now'])
+        self.assertEqual(run.config['goal']['ctl'], CONFIG['goal']['ctl'])
+        self.assertEqual(run.meta['as_of'], str(AS_OF))
+
+    def test_every_table_has_the_promised_columns(self):
+        run = runs.Run(self.out)
+        for name, f in runs.TABLES.items():
+            self.assertTrue(run.has(name), name)
+            cols = runs.COLUMNS.get(f) or {'events.csv': runs.EVENT_COLUMNS, 'activities.csv': runs.ACTIVITY_COLUMNS,
+                                            'event_activities.csv': runs.EVENT_LINK_COLUMNS}.get(f)
+            rows = run.rows(name)
+            if cols and rows:
+                self.assertTrue(set(cols) <= set(rows[0]), (name, set(cols) - set(rows[0])))
+        self.assertEqual(len(run.rows('activities')), 20)
+        with self.assertRaises(KeyError):
+            run.rows('no_such_table')
+
+    def test_a_folder_this_toolkit_cannot_read(self):
+        bad = os.path.join(self.t.dir, 'not a run')
+        os.makedirs(bad)
+        with self.assertRaisesRegex(DataError, 'not a complete analysis run'):
+            runs.Run(bad, check_format=True)
+        self.assertEqual(runs.Run(bad).rows('daily'), [])   # unchecked: an older run without a table reads as empty
+
+
+if __name__ == '__main__':
+    unittest.main()
