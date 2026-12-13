@@ -22,9 +22,10 @@ Garmin doesn't offer at all is listed in the bundle (meta.unavailable), not trea
 
 Garmin documents no rate limits: calls are paced, and 429 and 5xx are retried with back-off.
 """
-import gzip, io, json, os, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
+import gzip, io, json, os, re, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
 from datetime import date, datetime, timedelta, timezone
 
+from trainingload.connectors import net
 from trainingload.platform import fit, secrets
 from trainingload.platform.errors import DataError
 
@@ -42,6 +43,8 @@ MAX_WAIT_S = 60           # longest back-off, whatever Retry-After says
 PAGE = 100                # activities per page
 PII_FIELDS = ('ownerDisplayName', 'ownerFullName', 'ownerProfileImageUrlSmall', 'ownerProfileImageUrlMedium',
               'ownerProfileImageUrlLarge', 'userRoles', 'ownerId')
+LOCATION = re.compile(r'latitude|longitude|polyline|^locationname$', re.I)   # where: never kept (a run from home is
+#                                                                                   a home address)
 NOT_OFFERED = (403, 404, 405)   # Garmin doesn't offer this path to a personal key
 FIT_PATH = '/download-service/files/activity/{id}'   # the original file, zipped
 TRANCHE = 50              # FIT downloads in an everyday pull (settings: tranche): new activities, then older ones
@@ -64,7 +67,7 @@ def http(method, url, headers, timeout=60):
     status NETWORK. Tests replace this function."""
     req = urllib.request.Request(url, method=method, headers=headers, data=b'' if method == 'POST' else None)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with net.open(req, timeout=timeout) as r:
             return r.status, r.read(), dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, e.read() or b'', dict(e.headers or {})
@@ -212,6 +215,13 @@ class Api:
         if throttled is not None or last.startswith('429'):
             raise RateLimited(throttled or RATE_WAIT_S)
         raise CallFailed(last)
+
+
+def private(a):
+    """An activity summary without who (owner fields) or where (coordinates, place, map): in place, and returned."""
+    for k in [k for k in a if k in PII_FIELDS or LOCATION.search(k)]:
+        del a[k]
+    return a
 
 
 def _dur(seconds):
@@ -459,8 +469,7 @@ class Pull:
                 raise DataError('Garmin returned the activity list in a form this toolkit does not know; '
                                 'run `tl connect garmin --check` and report what it shows.')
             for a in page:
-                for k in PII_FIELDS:
-                    a.pop(k, None)
+                private(a)
             acts += page
         raise DataError('Garmin kept returning pages of activities; stopped (runaway paging).')
 
@@ -510,9 +519,7 @@ class Pull:
             for a in page:
                 aid = str(a.get('activityId'))
                 if aid not in have and aid not in done and needs_samples(a):
-                    for k in PII_FIELDS:
-                        a.pop(k, None)
-                    out.append(a)
+                    out.append(private(a))
         return out
 
     def samples(self, acts, cap):

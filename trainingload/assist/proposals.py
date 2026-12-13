@@ -11,6 +11,8 @@ import os
 import secrets
 import time
 
+from trainingload.platform import lock
+
 TTL_MIN = 30
 KEEP = 50
 
@@ -33,7 +35,14 @@ class Proposals:
             json.dump(data, f, indent=1, default=str)
         os.replace(tmp, self.path)
 
+    def _held(self):   # two processes (an MCP server, tl tools call) adding or taking at once take turns
+        return lock.held(self.path + '.lock', busy='The proposals are busy ({who}); try again.')
+
     def add(self, op, args, preview):
+        with self._held():
+            return self._add(op, args, preview)
+
+    def _add(self, op, args, preview):
         now = self.clock()
         data = {k: v for k, v in self._load().items() if now - v['at'] < TTL_MIN * 60}
         cid = 'ch-' + secrets.token_hex(4)
@@ -45,9 +54,10 @@ class Proposals:
 
     def take(self, cid):
         """The proposal, removed from the store; None if unknown or expired."""
-        data = self._load()
-        p = data.pop(cid, None)
-        self._save(data)
+        with self._held():
+            data = self._load()
+            p = data.pop(cid, None)
+            self._save(data)
         if p and self.clock() - p['at'] >= TTL_MIN * 60:
             return None
         return p

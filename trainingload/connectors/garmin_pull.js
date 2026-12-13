@@ -67,7 +67,9 @@ const __prog = (step) => { window.__garminPull.step = step; };
   }
   const drop = ['ownerDisplayName','ownerFullName','ownerProfileImageUrlSmall','ownerProfileImageUrlMedium',
                 'ownerProfileImageUrlLarge','userRoles','ownerId'];
-  acts.forEach(a => drop.forEach(k => delete a[k]));
+  // and where: start/end coordinates, place names and map tracks (a run from home is a home address)
+  const where = (k) => /latitude|longitude|polyline|^locationname$/i.test(k);
+  acts.forEach(a => { drop.forEach(k => delete a[k]); Object.keys(a).filter(where).forEach(k => delete a[k]); });
 
   // HRV in <=89-day windows
   const hs = new Date((HRV_SINCE && !HRV_SINCE.startsWith('__')) ? HRV_SINCE : today);

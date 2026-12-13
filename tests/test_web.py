@@ -37,13 +37,25 @@ class Serve(unittest.TestCase):
         return r.status, data
 
     def test_the_page_carries_the_token(self):
-        code, html = self.req('GET', '/')
+        code, html = self.req('GET', '/?t=' + self.app.token)
         self.assertEqual(code, 200)
         self.assertIn(self.app.token, html)
         self.assertLess(html.index('window.TL'), html.index('</head>'))
 
     def test_guards(self):
         self.assertEqual(self.req('GET', '/', host='evil.example:80')[0], 421)          # DNS rebinding
+        code, text = self.req('GET', '/')                                                # no key: no page, no token
+        self.assertEqual(code, 403)
+        self.assertNotIn(self.app.token, text)
+        self.assertEqual(self.req('GET', '/?t=nope')[0], 403)
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)              # a bad Content-Length
+        c.putrequest('POST', '/api/events.add', skip_host=True)
+        for k, v in (('Host', f'127.0.0.1:{self.port}'), ('X-TL-Token', self.app.token),
+                     ('Content-Type', 'application/json'), ('Content-Length', '-5')):
+            c.putheader(k, v)
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 400)
+        c.close()
         self.assertEqual(self.req('POST', '/api/events.add', {}, token=False)[0], 403)   # no token
         self.assertEqual(self.req('POST', '/api/events.add', {}, token='nope')[0], 403)
         self.assertEqual(self.req('POST', '/api/events.add', {}, ctype='text/plain')[0], 415)

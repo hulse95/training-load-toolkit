@@ -1,6 +1,7 @@
 """Every change operation by name, with JSON-style arguments (strings, numbers, lists): the one entry point the web
 app and the assistant tools share (ADR 0028). Input is coerced and checked here (dates as words, numbers as text);
 the operations decide everything else. call(paths, "plan.move", {"date": "thu", "to_date": "sat", "apply": false})."""
+import math
 from datetime import date
 
 from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds
@@ -22,12 +23,27 @@ def _num(v, what):
     try:
         x = float(v)
     except (TypeError, ValueError):
+        x = None
+    if x is None or isinstance(v, bool) or not math.isfinite(x):   # nan, inf: not a number anyone means
         raise DataError(f'{what}: expected a number, got {v!r}')
     return int(x) if x == int(x) else x
 
 
 def _slot(v):
-    return None if v in (None, '') else int(v)
+    if v in (None, ''):
+        return None
+    x = _num(v, 'slot')
+    if not (isinstance(x, int) and x >= 1):
+        raise DataError(f'slot: expected 1, 2, ... (the session\'s place in its day), got {v!r}')
+    return x
+
+
+def _object(v, what):
+    if v in (None, ''):
+        return {}
+    if not isinstance(v, dict):
+        raise DataError(f'{what}: expected an object such as {{"ftp_w": 250}}, got {v!r}')
+    return v
 
 
 def events_add(paths, q, apply, today):
@@ -60,9 +76,12 @@ def plan_new(paths, q, apply, today):
     hmax = _num(q.get('hours_max'), 'hours a week, most')
     if not hmax:
         raise DataError('Hours a week, most: required')
-    sports = [s for s in (q.get('sports') or []) if s] or None
+    sports = q.get('sports') or []
+    if not isinstance(sports, list):
+        sports = [sports]
+    sports = [str(s) for s in sports if s] or None
     working = {k: (str(v) if k in config.PACE_FIELDS else _num(v, k))
-               for k, v in (q.get('working') or {}).items() if k in THRESHOLDS and v not in (None, '')}
+               for k, v in _object(q.get('working'), 'working').items() if k in THRESHOLDS and v not in (None, '')}
     return op_plan.new(paths, hmax, event_id=q.get('event_id') or None,
                        start=dates.parse(q['start'], today) if q.get('start') else None,
                        hours_min=_num(q.get('hours_min'), 'hours a week, least'), approach=q.get('approach') or 'balanced',

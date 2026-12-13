@@ -1,0 +1,71 @@
+"""An OS file lock: one process at a time, re-entrant within a process.
+
+The OS releases the lock if the process dies, so a crash never leaves a stale lock (deleting the file is never
+needed). store/lock.py holds one on the data store; ops holds one on the athlete's own files while a change is
+written (events.csv, config.json, a plan), so a change from tl, tl serve and tl mcp at once can't overwrite another.
+"""
+import contextlib, os, time
+
+from trainingload.platform.errors import DataError
+
+try:
+    import fcntl
+except ImportError:          # Windows
+    fcntl = None
+    import msvcrt
+
+WAIT_S = 60          # how long to wait for another process before giving up
+_depth = {}          # lock path -> nesting depth held by this process
+
+
+def _try(f):
+    try:
+        if fcntl:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        return True
+    except OSError:
+        return False
+
+
+def _release(f):
+    try:
+        if fcntl:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        else:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
+@contextlib.contextmanager
+def held(path, wait=WAIT_S, busy='The data folder is busy ({who}); wait for it to finish and try again.'):
+    """Hold the lock on `path` (created if missing; its folder must exist) for the block. `busy` is the message when
+    another process keeps it past `wait` seconds; {who} is filled in."""
+    if _depth.get(path):
+        _depth[path] += 1
+        try:
+            yield
+        finally:
+            _depth[path] -= 1
+        return
+    f = open(path, 'a+')
+    try:
+        deadline = time.monotonic() + wait
+        while not _try(f):
+            if time.monotonic() >= deadline:
+                f.seek(0)
+                raise DataError(busy.format(who=f.read().strip() or 'another process'))
+            time.sleep(0.2)
+        f.seek(0); f.truncate(); f.write(f'pid {os.getpid()}'); f.flush()
+        _depth[path] = 1
+        try:
+            yield
+        finally:
+            _depth.pop(path, None)
+            _release(f)
+    finally:
+        f.close()

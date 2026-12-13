@@ -582,8 +582,9 @@ def cmd_serve(p, a, host):
 
     app = web_server.App(p, follow_up(p, host), log=host.say)
     srv, port = web_server.make_server(app, a.port)
-    url = f'http://127.0.0.1:{port}/'
-    host.say(f'Serving the dashboard at {url} (this computer only). Ctrl-C stops it.')
+    url = app.url(port)
+    host.say(f'Serving the dashboard at {url} (this computer only; the link carries a key for this session). '
+             'Ctrl-C stops it.')
     if not a.no_open:
         host.open_url(url)
     try:

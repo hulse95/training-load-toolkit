@@ -20,6 +20,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · Assistant tools 1.0.2 · fixes from a standard code review (reports/, not tracked)
+- **Fixed (privacy):** Garmin pulls (the API connector and the browser script) no longer keep each activity's start and end coordinates, place name or map track in the extract, as Strava's never did; a run from home is a home address. Extracts already stored are unchanged (they are immutable).
+- **Fixed (security):** a redirect no longer carries the Garmin or Strava credentials to another host or over plain http (`connectors/net.py`).
+- **Fixed (security):** `tl serve` serves the page only for the link it opens, which carries a key for the session, so another account on the same computer can't read the dashboard or make changes. A bad `Content-Length` is refused.
+- **Fixed:** a date that doesn't exist (2026-02-31) in config.json is reported as a problem, not a crash during the analysis.
+- **Fixed:** a bad value from the dashboard or an assistant (a slot of "abc", an FTP of NaN or infinity, `working` that isn't an object, a long day that isn't a day) is a message, not a crash.
+- **Fixed:** plan and run CSV files are written whole (to a temporary file, then replaced), so a crash can't leave a half-written `sessions.csv`.
+- **Fixed:** a change from `tl`, `tl serve` and `tl mcp` at the same moment takes its turn (a lock on the project folder, `platform/lock.py`) instead of overwriting another; the assistant's proposals likewise.
+- **Changed:** believable threshold-pace ranges are one table (config); a Garmin threshold pace slower than 12:00/km is now dropped as implausible (was 15:00/km).
+
 ## 2026-12-13 · v0.10.1 (pre-release)
 
 > **Upgrading:** nothing to do. If you used `tl plan adapt` on a trip, run it again: swapped key runs that were too long for their cap are shortened.
