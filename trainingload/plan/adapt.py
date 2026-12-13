@@ -243,11 +243,11 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
                                 rule='missed_key', reason='Missed; no day left this week keeps a day between hard '
                                                           'sessions, so it is dropped (missed load is not made up).'))
             continue
-        day, replaced = target
+        day, replaced, slot = target
         for r in replaced:
             drop(r, 'missed_key', f"Makes room for {s['session']}, moved from {s['date']:%a}.")
-        moved = dict(s, date=day, slot=1, pinned=1)
-        plan[(day, 1)] = moved
+        moved = dict(s, date=day, slot=slot, pinned=1)
+        plan[(day, slot)] = moved
         changes.append(dict(action='move', date=s['date'], slot=s['slot'], before=s, after=moved, to_date=day,
                             rule='missed_key', reason=f"Missed on {s['date']:%a %d %b}; moved to {day:%a}, the next day "
                                                       'that keeps a day between hard sessions.'))
@@ -282,8 +282,9 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
 
 def _free_day(plan, s, first, last, availability, status, ramp_from):
     """The first day from `first` to `last` with no hard session on it or either side (a missed one didn't happen),
-    whose sessions are easy ones of the same sport (replaced) or none, within the day's hours. (day, [sessions
-    replaced]) or None."""
+    whose sessions are easy ones of the same sport (replaced) or none, within the day's hours. An easy session of
+    another sport (a short run, ADR 0031) stays: the moved one takes the other slot, if the day has time for both.
+    (day, [sessions replaced], slot) or None."""
     d = first
     while d <= last:
         on = [x for (dd, _), x in plan.items() if dd == d and status.get((dd, x['slot'])) not in ('done', 'partial')]
@@ -291,11 +292,13 @@ def _free_day(plan, s, first, last, availability, status, ramp_from):
         near = [x for (dd, sl), x in plan.items() if abs((dd - d).days) == 1 and status.get((dd, sl)) != 'missed']
         cap = (availability.get(str(d)) or availability.get(periodise.DAYS[d.weekday()]) or {}).get('max_h')
         in_ramp = ramp_from is not None and 0 <= (d - ramp_from).days < len(RAMP)
-        ok = (not done and not in_ramp and not any(is_hard(x) for x in on + near)
-              and all(x['sport'] == s['sport'] for x in on)
-              and (cap is None or cap >= s['hours']) and cap != 0)
+        same = [x for x in on if x['sport'] == s['sport']]
+        kept = [x for x in on if x['sport'] != s['sport']]
+        slot = next((n for n in (1, 2) if all(x['slot'] != n for x in kept)), None)
+        ok = (not done and not in_ramp and not any(is_hard(x) for x in on + near) and slot is not None
+              and (cap is None or cap >= s['hours'] + sum(x['hours'] for x in kept)) and cap != 0)
         if ok:
-            return d, on
+            return d, same, slot
         d += timedelta(days=1)
     return None
 

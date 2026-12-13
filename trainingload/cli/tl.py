@@ -873,6 +873,8 @@ def parser():
     pn.add_argument('--approach', default='balanced', choices=op_plan.APPROACHES, help='new: how fast load may rise')
     pn.add_argument('--sports', help='new: e.g. bike or bike,run (default: the race\'s sport)')
     pn.add_argument('--long-day', default='Sat', choices=('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'))
+    pn.add_argument('--no-run-minimum', action='store_true',
+                    help='new: no minimum of easy running when the race is not a run (ADR 0031)')
     pn.add_argument('--working', action='append', metavar='FIELD=VALUE',
                     help='new: a threshold the sessions are written for, e.g. ftp_w=245 (default: your current ones)')
     pn.set_defaults(f=cmd_plan)

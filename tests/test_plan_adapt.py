@@ -220,7 +220,8 @@ class EndToEnd(unittest.TestCase):
         build.build(self.t.paths, self.folder)
         self.sessions = files.read_csv(os.path.join(self.folder, 'sessions.csv'))
         self.today = date(2026, 12, 10)
-        done = [activity(f'garmin:{100 + i}', f"{r['date']} 07:00:00", hours=float(r['hours']), np_w=210, avg_hr=140)
+        done = [activity(f'garmin:{100 + i}', f"{r['date']} 07:00:00", hours=float(r['hours']), np_w=210, avg_hr=140,
+                         sport='ride' if r['sport'] == 'bike' else r['sport'])
                 for i, r in enumerate(self.sessions)
                 if date.fromisoformat(r['date']) < self.today and not (r['key'] == '1' and r['date'] >= '2026-12-07')]
         service.ingest(self.t.paths, self.t.write('b.json', bundle(done)))

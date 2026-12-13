@@ -12,6 +12,8 @@ Rules and where they come from (reports/Adaptive training plan design.md):
 - CTL ramp capped per approach tier (practice only: 3-8 CTL/week; no evidence-based limit exists for cycling).
 - A run's long session never exceeds 110% of the longest run in the 30 days before it (Frandsen 2025, moderate-strong).
 - Limits from illness/injury/medical events are never exceeded; until a cleared date only Z1-Z2 is planned.
+- A plan for any sport but running keeps a minimum of short easy runs (ADR 0031): cycling and swimming load the
+  skeleton too little to keep bone density, and impact does (practice and observational evidence on cyclists' bones).
 """
 import math
 from datetime import date, timedelta
@@ -35,6 +37,11 @@ LONG_START_H = {'run': 0.5}    # no long session in the last 30 days: start here
 LONG_START_DEFAULT_H = 0.75
 RUN_LONG_SPIKE = 1.10          # Frandsen 2025
 DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+# the minimum running dose (ADR 0031): easy runs a week by phase, none in the race week; each run's minutes
+RUN_MINIMUM = {'Base': 2, 'Build': 1, 'Specific': 1, 'recovery': 1, 'Taper': 1}
+RUN_MINIMUM_MIN = (20, 30)   # minutes: start, most (start at the most after a 30 min run this month); load weeks
+                              # add 10%, rounded down, so the 110% rule for runs (Frandsen 2025) never has to cut it
+RUN_MINIMUM_DIST = {'z2': 1.0}
 
 
 def parse_availability(records):
@@ -160,9 +167,11 @@ def _capped(minutes, cap):
 
 
 def targets(start, event, profile, approach, weekly_hours, sports, state, availability=None, long_day='Sat',
-            events=()):
+            events=(), run_minimum=True):
     """The plan: dict(weeks=[{week, start, phase, recovery, sports: {sport: {hours, long_h, zones, tss}}, hours, tss,
-    ctl_end, atl_end, notes}], decisions=[{week, rule, severity, message}], summary)."""
+    ctl_end, atl_end, notes}], decisions=[{week, rule, severity, message}], summary). run_minimum: keep the minimum
+    running dose (ADR 0031) when the event isn't a run; the run's targets then carry sessions (how many) and
+    minimum=True."""
     if approach not in APPROACHES:
         raise DataError(f"plan.json approach: one of {', '.join(APPROACHES)}, got {approach!r}")
     cap_ramp, cadence = APPROACHES[approach]
@@ -205,6 +214,15 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
         note(None, 'long_start', 'info', f'No {main} session in the last 30 days: the long session starts at {l0:g} h.')
     long_share = 0.65 if profile['duration_h'] >= 5 else 0.5
     taper_i = 0
+    dose = run_minimum and main != 'run'
+    lo, hi = RUN_MINIMUM_MIN
+    run_m = hi if (state['longest_30d'].get('run') or 0) >= hi / 60 else lo
+    if dose:
+        note(None, 'run_minimum', 'info', 'A minimum of easy running (2 short runs a week in Base, 1 in Build, recovery and '
+                                          'taper weeks, none in race week; 20-30 min each): cycling and swimming load '
+                                          'bones too little to keep them strong, and running does (ADR 0031). Its time '
+                                          'comes out of the main sport\'s hours. "run_minimum": false in plan.json turns '
+                                          'it off.')
     out = []
     for w in weeks:
         wk, kind = w['week'], ('taper' if w['phase'] == 'Taper' else 'recovery' if w['recovery'] else 'load')
@@ -233,6 +251,17 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
         dist = profile['dist']['base' if kind == 'recovery' else 'specific' if kind == 'taper' else w['phase'].lower()]
         split = {main: (hours - SUPPORT_SHARE * hours * len(others), dist)}   # the event's sport first
         split.update({s: (SUPPORT_SHARE * hours, SUPPORT_DIST) for s in others})
+        runs = 0
+        if dose:
+            race_week = w is weeks[-1]
+            runs = 0 if race_week else RUN_MINIMUM['recovery' if kind == 'recovery' else w['phase']]
+            if kind == 'load' and wk != weeks[0]['week']:
+                run_m = min(hi, math.floor(run_m * RUN_LONG_SPIKE))
+            need = runs * run_m / 60
+            have = split['run'][0] if 'run' in split else 0.0
+            if need > have:
+                split[main] = (max(0.0, split[main][0] - (need - have)), split[main][1])
+                split['run'] = (need, split['run'][1] if 'run' in split else RUN_MINIMUM_DIST)
         sports_out = {}
         for s, (h, dd) in split.items():
             if s in lim.get('no', ()):
@@ -244,6 +273,8 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
                 zones = _capped(zones, cap)
                 note(wk, 'limit', 'warn', f"{', '.join(lim_names)}: {s} kept to {cap.upper()} and below.")
             sports_out[s] = dict(hours=round(h, 2), zones=zones, long_h=0.0)
+            if s == 'run' and runs and h:
+                sports_out[s].update(sessions=runs, minimum=True)
 
         # 3. the long session (main sport)
         if kind == 'load':
@@ -280,13 +311,17 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
                   for s, sp in sports_out.items())
         ctl_end = _week(ctl, atl, tss)[0]
         if kind == 'load' and ctl_end - ctl > cap_ramp + 1e-9 and tss > 0:
-            f = _ramp_fraction(ctl, cap_ramp, tss)
+            allowed = _ramp_fraction(ctl, cap_ramp, tss) * tss
+            fixed = sum(sp['hours'] * demand.tss_per_hour({z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}, s)
+                        for s, sp in sports_out.items() if sp.get('minimum'))   # a minimum is never cut
+            f = max(0.0, (allowed - fixed) / (tss - fixed)) if tss > fixed else 1.0
             note(wk, 'ramp_cap', 'warn', f'{tss:.0f} TSS would raise CTL by {ctl_end - ctl:.1f}; the {approach} cap is '
-                                         f'{cap_ramp:g}/week, so the week is cut to {f * 100:.0f}% ({tss * f:.0f} TSS).')
+                                         f'{cap_ramp:g}/week, so the week is cut to {allowed / tss * 100:.0f}% ({allowed:.0f} TSS).')
             for sp in sports_out.values():
-                sp['hours'] = round(sp['hours'] * f, 2)
-                sp['zones'] = {z: round(m * f) for z, m in sp['zones'].items()}
-            tss *= f
+                if not sp.get('minimum'):
+                    sp['hours'] = round(sp['hours'] * f, 2)
+                    sp['zones'] = {z: round(m * f) for z, m in sp['zones'].items()}
+            tss = fixed + (tss - fixed) * f
         ctl, atl = _week(ctl, atl, tss)
         hours = sum(sp['hours'] for sp in sports_out.values())
         if kind == 'load':

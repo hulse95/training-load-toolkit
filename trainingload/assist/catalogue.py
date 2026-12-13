@@ -143,7 +143,9 @@ TOOLS = [
                      'hours_min': {'type': 'number', 'minimum': 0}, 'event_id': {'type': 'string'}, 'start': DATE,
                      'approach': {'type': 'string', 'enum': ['conservative', 'moderate', 'balanced', 'demanding', 'aggressive']},
                      'sports': {'type': 'array', 'items': {'type': 'string', 'enum': ['bike', 'run', 'swim']}},
-                     'long_day': {'type': 'string', 'enum': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}},
+                     'long_day': {'type': 'string', 'enum': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']},
+                     'run_minimum': {'type': 'boolean', 'description': 'Keep a minimum of short easy runs for bone '
+                                     'health when the race is not a run (default true)'}},
          ('hours_max',), run=_propose('plan.new')),
     # ---------------------------------------------------------------- apply (writes)
     Tool('apply_change', 'Apply a proposed change',

@@ -14,10 +14,11 @@
     "bike"
   ],
   "long_day": "Sat",
+  "run_minimum": true,
   "max_key_sessions": 3,
   "working": {
     "ftp_w": 250,
     "lthr": 165
   },
-  "notes": "Generates sessions for your goal event, from weekly targets (hours, long session, minutes in each zone). goal.event_id: an id from `tl events`, or null for the first A race on or after start. approach: conservative, moderate, balanced, demanding or aggressive (how fast load may rise). sports: add \"run\" etc. for easy cross-training. max_key_sessions: hard sessions a week at most. Copy this folder to '03_Training plan/<YYYY_MM_DD> plan/', set start to a Monday, then run `tl plan` on it: it writes sessions.csv (set pinned to 1 on a row to keep it when you build again)."
+  "notes": "Generates sessions for your goal event, from weekly targets (hours, long session, minutes in each zone). goal.event_id: an id from `tl events`, or null for the first A race on or after start. approach: conservative, moderate, balanced, demanding or aggressive (how fast load may rise). sports: add \"run\" etc. for easy cross-training. run_minimum: short easy runs every week for bone health, unless the race is a run (false turns it off). max_key_sessions: hard sessions a week at most. Copy this folder to '03_Training plan/<YYYY_MM_DD> plan/', set start to a Monday, then run `tl plan` on it: it writes sessions.csv (set pinned to 1 on a row to keep it when you build again)."
 }

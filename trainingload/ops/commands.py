@@ -85,7 +85,8 @@ def plan_new(paths, q, apply, today):
     return op_plan.new(paths, hmax, event_id=q.get('event_id') or None,
                        start=dates.parse(q['start'], today) if q.get('start') else None,
                        hours_min=_num(q.get('hours_min'), 'hours a week, least'), approach=q.get('approach') or 'balanced',
-                       sports=sports, long_day=q.get('long_day') or 'Sat', working=working, apply=apply, today=today)
+                       sports=sports, long_day=q.get('long_day') or 'Sat', working=working, apply=apply, today=today,
+                       run_minimum=q.get('run_minimum') is not False)
 
 
 def plan_move(paths, q, apply, today):
