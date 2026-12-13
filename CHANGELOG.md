@@ -19,6 +19,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.6 · trips and holidays in the plan
+- **Added (events.csv):** a `holiday` type, and `limits` on `travel`, `holiday`, `camp` and `block` rows as well as illness, injury and medical ones. A new limit, `only:<bike|run|swim>`, says which endurance sport is possible (repeat it for two); strength and other sessions are unaffected.
+- **Changed (tl plan adapt):** limits now apply day by day, from an event's first day to its last, and to the whole plan ahead rather than two weeks. A session in a sport that `only:` rules out becomes a session of the allowed sport instead of being dropped: a ride becomes a run of about 60% of the time (easy and key runs at most 1 h, the long run 1.5 h; in the trip's first week 30 min, 45 min and 1 h 15, to get used to running every day), the week's long ride becomes the long run, and one key session a week keeps its kind (sweet spot as a tempo run, threshold as threshold, VO2 as intervals, at your run threshold pace); the rest are easy. It still never adds time or load. Changed sessions are written with their new sport and structure.
+- **Changed (generated plans):** a trip, holiday, camp or block limits a week only if it covers 4 or more of its days; illness, injury and medical limits still count from one day.
+- **Changed (internal):** thresholds after a break (ADR 0027) read only illness, injury and medical events, not trips.
+
 ### Analysis 3.19 · thresholds after a break (ADR 0027)
 - **Added:** an FTP or run FTP in force that a recent all-out effort says is too high is flagged. An all-out effort is 15 to 60 minutes that closed at 98% of LTHR or more, such as a parkrun or a 20-minute test. If it implies an FTP more than 3% lower, `metrics.json → thresholds.likely_high` gives the effort and a suggested value, `summary.md` says so, and `tl status` warns with the `thresholds.history` entry that would apply it. Nothing changes until you add it.
 - **Changed:** FTP estimates restart after a break: an illness, injury or medical event of 14 days or more in `events.csv`. Once an all-out effort follows it, only efforts since the break count. Until then the estimate from before is held rather than re-estimated from easy rides, and `summary.md` and `tl status` say it's held and may be high (`thresholds.compared[f].held`).

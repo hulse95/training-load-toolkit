@@ -11,7 +11,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import adapt, build, library
 
-TH = {'ftp_w': 250}
+TH = {'ftp_w': 250, 'run_threshold_pace': 260}
 MON = date(2027, 1, 4)
 
 
@@ -153,6 +153,38 @@ class Policy(unittest.TestCase):
         self.assertIn(('drop', 'run'), [(c['action'], c['before']['sport']) for c in changes])
         tue = next(c for c in changes if c['date'] == MON + timedelta(days=1))
         self.assertEqual(tue['after']['template'], 'bike_endurance')
+
+    def test_a_run_only_trip_swaps_rides_for_shorter_runs_from_its_first_day(self):
+        plan = week() + week(MON + timedelta(days=7)) + [session(MON + timedelta(days=9), 'easy', 0.75, sport='other')]
+        trip = dict(type='holiday', name='USA', start=str(MON + timedelta(days=2)), end=str(MON + timedelta(days=12)),
+                    sport='', _limits={'only': ['run']})
+        _, _, changes = run(plan, [], MON, events=[trip])
+        by = {c['date']: c for c in changes}
+        self.assertNotIn(MON + timedelta(days=1), by)                      # before the trip: untouched
+        self.assertNotIn(MON + timedelta(days=13), by)                     # after it: untouched
+        self.assertNotIn(MON + timedelta(days=9), [c['date'] for c in changes if c['before']['sport'] == 'other'])
+        wed = by[MON + timedelta(days=2)]['after']                         # 1 h ride -> 30 min run (first week)
+        self.assertEqual((wed['sport'], wed['template'], round(wed['hours'] * 60)), ('run', 'run_endurance', 30))
+        sat = by[MON + timedelta(days=5)]['after']                         # the long ride -> long run, capped
+        self.assertEqual((sat['sport'], sat['family'], sat['hours']), ('run', 'long', 1.25))
+        sat2 = by[MON + timedelta(days=12)]['after']                       # second week: the full cap
+        self.assertEqual((sat2['sport'], sat2['family'], sat2['hours']), ('run', 'long', 1.5))
+        thu = by[MON + timedelta(days=10)]['after']                        # 1 h ride -> 35 min run
+        self.assertEqual(round(thu['hours'] * 60), 35)
+        tue = by[MON + timedelta(days=8)]['after']                         # next week's key: a run key session
+        self.assertEqual((tue['sport'], tue['template'], tue['key']), ('run', 'run_threshold', True))
+        self.assertIn('/km', tue['structure'])
+        for c in changes:                                                  # never more time or load
+            self.assertLessEqual(c['after']['hours'], c['before']['hours'])
+            self.assertLessEqual(c['after']['planned_tss'], c['before']['planned_tss'] + 0.5)
+        # run again on the adapted plan: nothing more
+        adapted = adapt.apply(plan, changes)
+        self.assertEqual(run(adapted, [], MON, events=[trip])[2], [])
+
+    def test_a_hand_written_key_session_is_read_by_its_name(self):
+        s = dict(session('x', 'easy', 1.25), key=True, template='', family='easy', session='FTP test: 20 min all-out')
+        self.assertEqual(adapt.family_of(s), 'test')
+        self.assertEqual(adapt.family_of(dict(s, session='Sweet spot 3x10 min')), 'sweet_spot')
 
 
 class Progression(unittest.TestCase):

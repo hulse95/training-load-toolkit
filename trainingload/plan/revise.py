@@ -129,7 +129,8 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
     why = {(c['to_date'] or c['date'], (c['after'] or {}).get('slot', c['slot'])): c['reason']
            for c in changes if c['after'] is not None}
     header = list(records[0])
-    for col in ('slot', 'pinned', 'why'):
+    swapped = any(c['after'] is not None and c['after']['sport'] != c['before']['sport'] for c in changes)
+    for col in ('slot', 'pinned', 'why') + (('sport', 'structure') if swapped else ()):
         if col not in header:
             header.append(col)
     rows = []
@@ -142,9 +143,9 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
                      why=f'Adapted {today}: {reason}')
             if 'date' in header:
                 r['date'] = str(s['date'])
-            for col in ('key', 'template', 'structure'):
+            for col in ('sport', 'key', 'template', 'structure'):
                 if col in header:
-                    r[col] = int(bool(s['key'])) if col == 'key' else s.get(col, '')
+                    r[col] = int(bool(s['key'])) if col == 'key' else s.get(col, '') or ''
         rows.append([r.get(c, '') for c in header])
     files.write_csv(os.path.join(folder, 'sessions.csv'), header, rows)
     run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)

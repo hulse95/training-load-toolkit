@@ -102,9 +102,18 @@ def day_caps(monday, availability):
     return out
 
 
-def limits_in(week_start, events):
-    """The limits that hold on any day of the week: (limits dict merged, [event names]). Most restrictive wins."""
-    week_end = week_start + timedelta(days=6)
+ENDURANCE = ('bike', 'run', 'swim')         # events.ENDURANCE: the sports an only: limit chooses between
+MEDICAL = ('illness', 'injury', 'medical')   # events.MEDICAL_TYPES
+PARTIAL_WEEK_DAYS = 4                        # a trip or block covering fewer days of a week doesn't limit the week
+
+
+def limits_in(week_start, events, days=7):
+    """The limits that hold on any of `days` days from week_start: (limits dict merged, [event names]). Most
+    restrictive wins. only:<sport> also puts the other endurance sports in 'no', and is kept as 'only' (the sports
+    left). Over a week, a trip, holiday, camp or block counts only if it covers PARTIAL_WEEK_DAYS of its days or more
+    (illness, injury and medical limits count from one day): its other days are left to tl plan adapt, which reads
+    limits day by day (days=1)."""
+    week_end = week_start + timedelta(days=days - 1)
     merged, names = {}, []
     for e in events:
         lim = e.get('_limits') or {}
@@ -116,10 +125,17 @@ def limits_in(week_start, events):
             last = max(last, date.fromisoformat(lim['cleared']) - timedelta(days=1))
         if first > week_end or last < week_start:
             continue
+        covered = (min(last, week_end) - max(first, week_start)).days + 1
+        if e.get('type') not in MEDICAL and covered < min(days, PARTIAL_WEEK_DAYS):
+            continue
         names.append(e['name'])
         sport = e.get('sport') if e.get('sport') in schema.GROUPS else None
         for s in lim.get('no', []):
             merged.setdefault('no', set()).add(s)
+        if lim.get('only'):
+            only = set(lim['only']) & merged.get('only', set(ENDURANCE))
+            merged['only'] = only
+            merged.setdefault('no', set()).update(set(ENDURANCE) - only)
         cap = lim.get('cap') or ('z2' if lim.get('cleared') else None)   # not cleared yet: easy only
         if cap:
             key = 'cap_' + (sport or 'all')
@@ -127,6 +143,11 @@ def limits_in(week_start, events):
         if lim.get('max_h'):
             merged['max_h'] = min(merged.get('max_h', 99), lim['max_h'])
     return merged, names
+
+
+def limits_on(day, events):
+    """The limits that hold on one day (limits_in over that day)."""
+    return limits_in(day, events, days=1)
 
 
 def _capped(minutes, cap):

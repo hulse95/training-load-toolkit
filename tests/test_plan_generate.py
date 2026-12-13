@@ -137,8 +137,22 @@ class Inputs(unittest.TestCase):
         self.assertEqual((evs[1]['discipline'], evs[1]['duration_h']), ('ultra_bike', 30.0))
         self.assertEqual(len(problems), 3, problems)
         self.assertIn("'no:kayak' is not a limit", problems[0])
-        self.assertTrue(any('only on illness, injury, medical rows' in p for p in problems))
+        self.assertTrue(any('only on illness, injury, medical, travel, holiday, camp, block rows' in p for p in problems))
         self.assertTrue(any('discipline: one of' in p for p in problems))
+
+    def test_a_trip_can_say_what_is_possible_while_away(self):
+        evs, problems = events.check([dict(name='USA', start='2026-12-20', end='2027-01-04', type='holiday',
+                                           limits='only:run max_h:1.5')])
+        self.assertEqual((problems, evs[0]['_limits']), ([], {'only': ['run'], 'max_h': 1.5}))
+        _, bad = events.check([dict(name='X', start='2026-12-20', type='travel', limits='only:kayak')])
+        self.assertIn("'only:kayak' is not a limit", bad[0])
+        # by day: from the trip's first day; by week: only weeks it covers on 4 days or more
+        self.assertEqual(periodise.limits_on(date(2026, 12, 19), evs), ({}, []))
+        lim, names = periodise.limits_on(date(2026, 12, 20), evs)
+        self.assertEqual((lim['only'], lim['no'], lim['max_h'], names), ({'run'}, {'bike', 'swim'}, 1.5, ['USA']))
+        self.assertEqual(periodise.limits_in(date(2026, 12, 14), evs), ({}, []))      # Sunday only
+        self.assertEqual(periodise.limits_in(date(2026, 12, 21), evs)[0]['no'], {'bike', 'swim'})
+        self.assertEqual(periodise.limits_in(date(2027, 1, 4), evs), ({}, []))        # Monday only
 
     def test_availability_csv(self):
         a = periodise.parse_availability([dict(day_or_date='sat', max_h='6'), dict(day_or_date='2027-01-09', max_h='0', slots='1')])
