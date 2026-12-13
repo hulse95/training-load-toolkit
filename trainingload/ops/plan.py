@@ -132,7 +132,7 @@ def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
 # ---------------------------------------------------------------- a new plan
 @changes
 def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='balanced', sports=None, long_day='Sat',
-        working=None, apply=False, today=None):
+        working=None, apply=False, today=None, run_minimum=True):
     """A generated plan for a race (ADR 0024, 0025): plan.json in a new folder "<start> plan", then built. Without
     apply it is built in a temporary folder to show what it would be, and nothing is kept."""
     today = today or date.today()
@@ -165,7 +165,7 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
         raise DataError(f'{folder} already exists: start on another Monday, or move that folder away first.')
     meta = dict(mode='generate', start=str(start), analysis_run=None, sport=(sports or [None])[0],
                 goal=dict(event_id=goal['id']), weekly_hours=dict(min=hours_min, max=hours_max), approach=approach,
-                sports=sports or [], long_day=long_day, working=working or {},
+                sports=sports or [], long_day=long_day, run_minimum=bool(run_minimum), working=working or {},
                 notes=f"Made by tl plan new on {today} for {goal['name']}.")
     meta = {k: v for k, v in meta.items() if v not in (None, [], {})}
     meta['weekly_hours'] = {k: v for k, v in meta['weekly_hours'].items() if v is not None}

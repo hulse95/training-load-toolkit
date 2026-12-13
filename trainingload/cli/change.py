@@ -134,7 +134,7 @@ def cmd_plan_change(p, a, host):
         sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
         return run_change(p, a, host, lambda apply: op_plan.new(
             p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach, sports=sports,
-            long_day=a.long_day, working=working, apply=apply, today=today))
+            long_day=a.long_day, working=working, apply=apply, today=today, run_minimum=not a.no_run_minimum))
     if act == 'move':
         if len(rest) != 2:
             raise DataError('Usage: tl plan move <day> <to day> [--slot N], e.g. tl plan move thu sat')

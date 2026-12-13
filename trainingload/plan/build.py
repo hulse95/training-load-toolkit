@@ -19,7 +19,7 @@ from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, periodise, place, projection
 
-PLAN_VERSION = '1.8'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.9'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -91,7 +91,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     th = {**(files.read_json(os.path.join(run_dir, 'metrics.json')) or {}).get('thresholds', {}), **meta['working_values']}
     avail = read_availability(folder)
     plan = periodise.targets(start, event, prof, meta['approach'], meta['weekly_hours'], sports, state, avail,
-                             meta['long_day'], evs)
+                             meta['long_day'], evs, run_minimum=meta['run_minimum'])
     rows = [[w['week'], w['start'], w['phase'], int(w['recovery']), s, sp['hours'], sp['long_h']]
             + [sp['zones'].get(z, 0) for z in demand.ZONES] + [sp['tss'], w['ctl_end'], '; '.join(w['limits'])]
             for w in plan['weeks'] for s, sp in w['sports'].items()]
@@ -107,6 +107,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
                                          'duration_h', 'target')},
         profile={k: v for k, v in prof.items() if k != 'dist'}, distribution=prof['dist'],
         approach=meta['approach'], weekly_hours=meta['weekly_hours'], sports=sports, long_day=meta['long_day'],
+        run_minimum=meta['run_minimum'] and prof['sport'] != 'run',
         state=dict(state, ctl=round(ctl0, 1), atl=round(atl0, 1)),
         zones={s: demand.zone_table(s, th) for s in sports if s in ('bike', 'run')},
         phases=phases, summary=plan['summary'], decisions=plan['decisions'], weeks=plan['weeks'])
@@ -241,7 +242,7 @@ def read_plan_json(folder):
 
 
 def check_generate_keys(meta):
-    """mode, and for "generate": goal {event_id, ctl}, approach, weekly_hours {min, max}, sports, long_day. Fills in
+    """mode, and for "generate": goal {event_id, ctl}, approach, weekly_hours {min, max}, sports, long_day, run_minimum. Fills in
     the defaults. Returns problems."""
     problems = []
     meta['mode'] = meta.get('mode') or 'manual'
@@ -264,6 +265,10 @@ def check_generate_keys(meta):
     meta['long_day'] = meta.get('long_day') or 'Sat'
     if meta['long_day'] not in periodise.DAYS:
         problems.append(f"long_day: one of {', '.join(periodise.DAYS)}, got {meta['long_day']!r}")
+    meta['run_minimum'] = meta.get('run_minimum', True)
+    if not isinstance(meta['run_minimum'], bool):
+        problems.append(f"run_minimum: true (a minimum of easy running, ADR 0031) or false, got {meta['run_minimum']!r}")
+        meta['run_minimum'] = True
     sports = meta.get('sports') or []
     if not isinstance(sports, list) or any(x not in schema.GROUPS for x in sports):
         problems.append(f"sports: a list of {', '.join(schema.GROUPS)}, got {meta.get('sports')!r}")

@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.9 · A minimum running dose (ADR 0031)
+- **Added:** a generated plan for any race but a run keeps a minimum of short easy runs for bone health, which cycling and swimming don't load: 2 a week in Base, 1 in Build, Specific, recovery and taper weeks, none in race week; 20 minutes each (30 after a 30-minute run this month), growing 10% a load week to 30. All Z2, on days without a hard session, spread out. Their time comes out of the main sport's hours, and the ramp cap never cuts them; a `no:run` limit still does. `"run_minimum": false` in `plan.json`, or `tl plan new --no-run-minimum`, turns it off. Assistant tools 1.0.3: `run_minimum` on `propose_new_plan`.
+- **Changed:** `tl plan adapt` can move a missed key session onto a day holding an easy session of another sport (a short run); the run stays, and the moved session takes the other slot if the day has time for both.
+
 ## 2026-12-13 · v0.11.1 (pre-release)
 
 > **Upgrading:** nothing to do. Extracts stored from now on are readable by you alone; older ones keep their permissions (inside your home folder, usually private already).

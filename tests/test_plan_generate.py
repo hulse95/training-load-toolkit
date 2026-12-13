@@ -18,9 +18,9 @@ STATE = dict(ctl=53.0, atl=60.0, hours_4wk={'bike': 6.0, 'run': 0.5}, longest_30
 
 
 def plan(event=ULTRA, start=date(2026, 12, 14), approach='balanced', hours=None, sports=('bike',), state=STATE,
-         availability=None, long_day='Sat', evs=None):
+         availability=None, long_day='Sat', evs=None, run_minimum=True):
     return periodise.targets(start, event, demand.profile(event), approach, hours or {'max': 12, 'min': 6}, list(sports),
-                             state, availability, long_day, evs if evs is not None else [event])
+                             state, availability, long_day, evs if evs is not None else [event], run_minimum=run_minimum)
 
 
 def rules(p):
@@ -52,7 +52,7 @@ class Targets(unittest.TestCase):
     def test_zone_minutes_long_session_and_taper(self):
         p = plan()
         w1, taper = p['weeks'][0], p['weeks'][-2:]
-        self.assertEqual(sum(w1['sports']['bike']['zones'].values()), round(w1['hours'] * 60))   # zones add up to the hours
+        self.assertEqual(sum(w1['sports']['bike']['zones'].values()), round(w1['sports']['bike']['hours'] * 60))   # zones add up
         self.assertGreater(w1['sports']['bike']['long_h'], STATE['longest_30d']['bike'])         # the long ride grows
         peak = max(w['hours'] for w in p['weeks'])
         self.assertTrue(0.4 * peak <= taper[-1]['hours'] <= 0.6 * peak)   # Bosquet: volume cut 41-60%...

@@ -36,3 +36,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0028](0028-operations-layer.md) | One operations layer for every change; the CLI, a local web app and an MCP server are thin front-ends | Accepted |
 | [0029](0029-assistant-tools.md) | Tools for AI assistants: one provider-neutral catalogue, served over MCP; changes are proposed, then applied by id | Accepted |
 | [0030](0030-garmin-extracts-without-locations.md) | Garmin extracts are stored without locations; `tl data trim` removes them from older ones | Accepted |
+| [0031](0031-minimum-running-dose.md) | A plan for any sport but running keeps a minimum of short easy runs, for bone health | Accepted |

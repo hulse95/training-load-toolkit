@@ -313,23 +313,33 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
         note(wk, 'unplaced', 'warn', f'{hours_left:.1f} h of {main} could not be placed: not enough days free '
                                      '(availability.csv) after the long and key sessions.')
 
-    # 4. other sports: easy, on a free day or as a second session on an easy day
+    # 4. other sports: easy, on a free day or as a second session on an easy day. The minimum running dose (ADR
+    # 0031) is its number of short runs, spread out: never on a hard day, and not on the day next to another if
+    # the week allows it
     for sport, t in w['sports'].items():
         if sport == main or t['hours'] < 0.25:
             continue
-        h_left = t['hours']
-        for d in sorted(days, key=lambda d: (d['i'] in used, d['i'] in hard, d['i'])):
-            if h_left < 0.25 or not allows(d, sport) or d['i'] in hard:
-                continue
-            slots = used.get(d['i'], [])
-            if len(slots) >= d['slots'] or (slots and d['slots'] < 2):
-                continue
-            room = (d['cap'] if d['cap'] is not None else 99) - sum(p['hours'] for p in placed if p['date'] == d['date'])
-            h = round(min(h_left, 1.0, room) * 4) / 4
-            if h < 0.25:
-                continue
-            put(d, library.finish(sport, library.easy(sport, h), th), f'Cross-training: easy {sport}.', slot=len(slots) + 1)
-            h_left -= h
+        h_left, n = t['hours'], t.get('sessions')
+        size = t['hours'] / n if n else 1.0
+        mine = []
+        for spread in ((True, False) if n else (False,)):
+            for d in sorted(days, key=lambda d: (d['i'] in used, d['i'] in hard, d['i'])):
+                if h_left < 0.25 or not allows(d, sport) or d['i'] in hard or d['i'] in mine:
+                    continue
+                if spread and any(abs(d['i'] - j) == 1 for j in mine):
+                    continue
+                slots = used.get(d['i'], [])
+                if len(slots) >= d['slots'] or (slots and d['slots'] < 2):
+                    continue
+                room = (d['cap'] if d['cap'] is not None else 99) - sum(p['hours'] for p in placed if p['date'] == d['date'])
+                h = round(min(h_left, size, room) * (60 if n else 4)) / (60 if n else 4)   # minimum runs: whole minutes
+                if h < 0.25:
+                    continue
+                why = (f'Minimum running dose: short and easy (heart rate in Z2). Impact keeps bones strong, which '
+                       f'{main} does not (ADR 0031).' if t.get('minimum') else f'Cross-training: easy {sport}.')
+                put(d, library.finish(sport, library.easy(sport, h, step=1 if n else 5), th), why, slot=len(slots) + 1)
+                mine.append(d['i'])
+                h_left -= h
         if h_left >= 0.25:
             note(wk, 'unplaced', 'info', f'{h_left:.1f} h of {sport} not placed: no free day or second session left.')
     return placed, 6 in hard
