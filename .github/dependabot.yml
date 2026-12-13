@@ -1,4 +1,6 @@
-# Opens a pull request when a GitHub Action used by CI has a new release, keeping the commit pin current.
+# Opens a pull request when a GitHub Action used by CI, or a static-check tool in requirements-dev.txt, has a new
+# release, keeping the pins current. requirements.txt only sets lower bounds, so it gets a pull request only when a
+# security fix needs a higher one (increase-if-necessary).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -8,3 +10,11 @@ updates:
     groups:
       actions:
         patterns: ['*']
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    versioning-strategy: increase-if-necessary
+    groups:
+      static-checks:
+        patterns: ['ruff', 'mypy', 'bandit', 'pip-audit']
