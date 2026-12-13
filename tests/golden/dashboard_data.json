@@ -2277,6 +2277,80 @@
   "end": "2026-04-26",
   "folder": "2026_03_31 plan",
   "goal_ctl_date": null,
+  "sessions": {
+   "2026-04-07": [
+    {
+     "hours": 1.5,
+     "key": false,
+     "planned_tss": 95.0,
+     "session": "Sweet spot 3x12",
+     "slot": 1,
+     "sport": "bike",
+     "structure": "",
+     "why": ""
+    }
+   ],
+   "2026-04-09": [
+    {
+     "hours": 0.75,
+     "key": false,
+     "planned_tss": 40.0,
+     "session": "Easy run 45 min",
+     "slot": 1,
+     "sport": "run",
+     "structure": "",
+     "why": ""
+    }
+   ],
+   "2026-04-11": [
+    {
+     "hours": 4.0,
+     "key": false,
+     "planned_tss": 200.0,
+     "session": "Long ride 4 h",
+     "slot": 1,
+     "sport": "bike",
+     "structure": "",
+     "why": ""
+    }
+   ],
+   "2026-04-14": [
+    {
+     "hours": 1.5,
+     "key": false,
+     "planned_tss": 100.0,
+     "session": "Threshold 3x10",
+     "slot": 1,
+     "sport": "bike",
+     "structure": "",
+     "why": ""
+    }
+   ],
+   "2026-04-19": [
+    {
+     "hours": 1.25,
+     "key": false,
+     "planned_tss": 85.0,
+     "session": "FTP test",
+     "slot": 1,
+     "sport": "bike",
+     "structure": "",
+     "why": ""
+    }
+   ],
+   "2026-04-22": [
+    {
+     "hours": 1.0,
+     "key": false,
+     "planned_tss": 50.0,
+     "session": "Openers",
+     "slot": 1,
+     "sport": "bike",
+     "structure": "",
+     "why": ""
+    }
+   ]
+  },
   "sport": "bike",
   "start": "2026-04-06",
   "started": false,
