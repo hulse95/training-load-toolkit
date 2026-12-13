@@ -37,7 +37,9 @@ ALLOWED = {
     'plan': {'analysis', 'domain', 'platform'},
     'ops': {'analysis', 'dashboard', 'plan', 'domain', 'platform'},   # ADR 0028: every change, for any front-end
     'web': {'ops', 'platform'},   # ADR 0028: tl serve, a front-end like cli
-    'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'store', 'sources', 'domain', 'platform'},
+    'assist': {'ops', 'platform'},   # ADR 0029: tools for AI assistants (MCP and others), a front-end like cli
+    'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources', 'domain',
+            'platform'},
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise',

@@ -1,5 +1,6 @@
-"""The web app's operations: JSON in, an ops result out. Input is checked here, as the CLI checks its arguments;
-the operations decide everything else."""
+"""Every change operation by name, with JSON-style arguments (strings, numbers, lists): the one entry point the web
+app and the assistant tools share (ADR 0028). Input is coerced and checked here (dates as words, numbers as text);
+the operations decide everything else. call(paths, "plan.move", {"date": "thu", "to_date": "sat", "apply": false})."""
 from datetime import date
 
 from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds

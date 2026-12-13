@@ -32,8 +32,8 @@ underneath: operations that change the athlete's data safely, which any front-en
 - **Front-ends are thin.** They parse input, call an operation, show the proposal, ask (or take an explicit
   `--apply`), and run the follow-ups. Step 1 is the CLI: `tl events add|edit`, `tl thresholds set`,
   `tl plan new|move|skip`, each with `--json`. Later steps add `tl serve` (a local web app on 127.0.0.1: the
-  dashboard with forms and buttons, standard library only) and `tl mcp` (a local MCP server for AI assistants, an
-  optional extra so the core stays free of dependencies). Both call the same operations.
+  dashboard with forms and buttons, standard library only) and `tl mcp` (a local MCP server for AI assistants; built
+  in step 3 with the standard library, see [0029](0029-assistant-tools.md)). Both call the same operations.
 - **The engine plans; an AI is a client.** An assistant reads through query operations and changes through the same
   propose/apply operations, with the athlete confirming. It doesn't write files or generate plans itself, so results
   stay reproducible and testable, and the safety rules hold whoever asks.
