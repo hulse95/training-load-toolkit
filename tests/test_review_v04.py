@@ -71,7 +71,7 @@ class OpenByRunName(unittest.TestCase):
             service.ingest(t.paths, t.write('a.json', bundle([activity()])))
             out, _ = analyse.run_analysis(t.paths, date(2026, 2, 1))
             host = FakeHost()
-            with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}), mock.patch.object(tl, 'open_file', return_value=True):
+            with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}), mock.patch.object(analyse, 'open_file', return_value=True):
                 tl.main(['open', os.path.basename(out)], host=host)
                 self.assertIn('  opened ', host.text())
                 with self.assertRaisesRegex(DataError, "No analysis run 'nope'"):

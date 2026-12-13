@@ -6,7 +6,7 @@ Everything degrades by itself: colour only on a terminal and without NO_COLOR; u
 NO_UNICODE, NO_COLOR or TERM=dumb; the live line only on a terminal (otherwise progress is a line now and then).
 So an agent or a pipe gets plain, stable text, and --json output (stdout) never carries any of it.
 """
-import math, os, sys, threading, time
+import json, math, os, sys, threading, time
 
 RESET = '\x1b[0m'
 MARK = {'ok': '✓', 'warn': '!', 'fail': '✗', 'step': '▸', 'bullet': '•', 'add': '+', 'same': '=', 'info': '·'}
@@ -349,3 +349,8 @@ def confirm(question, default=False, stream=None, read=input):
         raise RuntimeError('no terminal to ask on')
     raw = read(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
     return default if raw == '' else raw in ('y', 'yes')
+
+
+def emit_json(obj):
+    """The one machine-readable result of a --json command, on stdout."""
+    print(json.dumps(obj, indent=1, default=str))

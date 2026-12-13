@@ -29,6 +29,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Fixed:** plan and run CSV files are written whole (to a temporary file, then replaced), so a crash can't leave a half-written `sessions.csv`.
 - **Fixed:** a change from `tl`, `tl serve` and `tl mcp` at the same moment takes its turn (a lock on the project folder, `platform/lock.py`) instead of overwriting another; the assistant's proposals likewise.
 - **Changed:** believable threshold-pace ranges are one table (config); a Garmin threshold pace slower than 12:00/km is now dropped as implausible (was 15:00/km).
+- **Changed (code only):** `cli/tl.py` is split along its seams: the change commands in `cli/change.py`, connecting a service in `cli/connect.py`, a run's progress and close in `cli/analyse.py`. Behaviour is unchanged.
 
 ## 2026-12-13 · v0.10.1 (pre-release)
 
