@@ -19,6 +19,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.18.0 · plan calendar
+- **Changed:** *Volume & plan* now comes before *What-if*, after the fitness chart, with the plan calendar following *What-if*.
+- **Changed:** *Races & events* lists all events first: its filter reads *All events · Races · Tests* and opens on all events.
+- **Added:** a *Plan calendar* section (in the navigation after *Volume & plan*) shows the plan in force by week or by month (a toggle, remembered), with a vertical lane for each day of the week (weekends shaded, today outlined), ‹ Today › to move through it, and a *Full screen* button. Each day shows its events (a trip, an illness), its planned sessions coloured by sport with a *key* tag, and, for days up to today, a mark from that day's activities of the same sport: ✓ done (85% of the planned time), ◐ partly, ✗ missed. Activities no session explains are listed dashed with a +. The week view adds each session's structure in your watts or paces, why it's there, and the activities with links to Garmin Connect or Strava, plus the week's planned and done hours and TSS and the planned CTL at its end; the month view adds a column of weekly totals on the left, and clicking a day opens its week. The marks compare same-day activities only (`tl plan adapt` also looks a day either side), and use the last 90 days of activities the page holds.
+
 ### Dashboard 1.17.0 · click a day on the fitness chart for its details
 - **Added:** clicking a day on the fitness chart pins a panel under it: the day's activities (time, distance, TSS, and a link to each on Garmin Connect or Strava; "show this week in Activities" filters the table) and its planned sessions with their structure in your watts or paces, whether each is a key session, and why it's there (e.g. why `tl plan adapt` changed it). The picked day is marked on the chart; click it again, Close or Esc to close. Dragging still zooms. Planned sessions come from the plan's `sessions.csv` (`plan_info.sessions` in the page data); a hand-written session shows its name.
 - **Changed:** the pop-up's headings read *Activities done* and *Planned session*.
