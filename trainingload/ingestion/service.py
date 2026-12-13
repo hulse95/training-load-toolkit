@@ -367,11 +367,11 @@ def trim(paths, extract_id):
             cache.put(paths, cache.key(new_sha, key, opts, sources.code_version(key)), (after, key, warns, opts))
             old, before_entry = dict(sha256=e['sha256'], bytes=e.get('bytes')), dict(e)
             orig = os.path.join(work, 'untrimmed')
-            os.chmod(p, 0o644)
+            os.chmod(p, extracts.WRITABLE)
             os.replace(p, orig)   # same disk: renames, so the original is kept until the manifest says otherwise
             try:
                 os.replace(new, p)
-                os.chmod(p, 0o444)
+                os.chmod(p, extracts.READ_ONLY)
                 e.update(sha256=new_sha, bytes=os.path.getsize(p), trimmed=mod.TRIM_NOTE, trimmed_at=_now(),
                          source_sha256=old['sha256'], source_bytes=old['bytes'], source_files_left_out=info['left_out'],
                          content_sha256=info['content_sha256'])
@@ -380,7 +380,7 @@ def trim(paths, extract_id):
                 extracts.save_manifest(paths, man)
             except BaseException:   # Ctrl-C, a full disk: put the original back, so file and manifest still agree
                 os.replace(orig, p)
-                os.chmod(p, 0o444)
+                os.chmod(p, extracts.READ_ONLY)
                 e.clear()
                 e.update(before_entry)
                 raise
