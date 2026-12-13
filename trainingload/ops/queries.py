@@ -1,0 +1,155 @@
+"""Read-only questions about the athlete's data, for any front-end (ADR 0028): today, activities, fitness, weeks,
+the plan, events and thresholds. Each returns a plain dict of the latest analysis run's numbers (and the plan
+folder's), never raw samples or GPS, and a date range is capped at MAX_DAYS so an answer stays a summary.
+
+Dates are date objects (front-ends parse words such as "today" with ops/dates.py first).
+"""
+import os
+from datetime import date, timedelta
+
+from trainingload.analysis.runs import latest_run
+from trainingload.dashboard import build as dashboard
+from trainingload.domain.readiness import assess
+from trainingload.platform import config, events as events_mod, files
+from trainingload.platform.errors import DataError
+from trainingload.plan import build as plan_build, revise
+
+MAX_DAYS = 400
+MAX_ACTIVITIES = 300
+
+
+def _range(start, end, default_days, today):
+    end = end or today
+    start = start or end - timedelta(days=default_days - 1)
+    if end < start:
+        raise DataError(f'The range ends ({end}) before it starts ({start}).')
+    if (end - start).days + 1 > MAX_DAYS:
+        raise DataError(f'Ask for at most {MAX_DAYS} days at a time ({start} to {end} is {(end - start).days + 1}).')
+    return start, end
+
+
+def _num(v, nd=2):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return round(x, nd)
+
+
+def _rows(run, name):
+    path = os.path.join(run, name)
+    return files.read_csv(path) if os.path.exists(path) else []
+
+
+def run_summary(run):
+    """The numbers that matter today, from one run folder (as the dashboard computes them)."""
+    m = files.read_json(os.path.join(run, 'metrics.json'))
+    cfg = files.read_json(os.path.join(run, 'config_used.json'))
+    signals, level, verdict, advice, zone = assess(m, cfg, dashboard.read_run(run)['rhr'])
+    n = m['now']
+    return dict(run=os.path.basename(run), as_of=m['as_of'],
+                readiness=dict(level=level, verdict=verdict, advice=advice, signals=signals),
+                ctl=n['ctl'], atl=n['atl'], tsb=n['tsb'], form_zone=zone,
+                goal_ctl=cfg['goal']['ctl'], gap_to_goal_ctl=m['gap_to_goal_ctl'],
+                next_race=(m.get('races') or {}).get('next'), next_a_race=(m.get('races') or {}).get('next_a'))
+
+
+def today(paths):
+    """Readiness and its signals, fitness (CTL), fatigue (ATL), form (TSB), the goal, the next race, the last
+    session, and the plan's sessions for today and tomorrow."""
+    run = latest_run(paths)
+    s = run_summary(run)
+    m = files.read_json(os.path.join(run, 'metrics.json'))
+    as_of = date.fromisoformat(s['as_of'])
+    s['last_session'] = m.get('last_session')
+    s['last_28_days'] = m.get('last_28d')
+    s['planned'] = plan(paths, as_of, as_of + timedelta(days=1), today=as_of)['sessions']
+    s['note'] = ('Numbers are from the latest analysis, as of ' + s['as_of'] + '. Coaching guidance, not medical advice.')
+    return s
+
+
+def activities(paths, start=None, end=None, sport=None, today=None):
+    """Sessions between two dates (default: the last 28 days), newest first: when, what, how long and hard."""
+    run = latest_run(paths)
+    start, end = _range(start, end, 28, today or date.today())
+    out = []
+    for a in _rows(run, 'activities.csv'):
+        d = a['start'][:10]
+        if not (str(start) <= d <= str(end)) or (sport and a['sport'] != sport):
+            continue
+        out.append(dict(uid=a['uid'], start=a['start'], name=a['name'], sport=a['sport'], type=a['type'],
+                        hours=_num(a['hours']), km=_num(a['km'], 1), elevation_m=_num(a['elev_m'], 0),
+                        tss=_num(a['tss'], 0), np_w=_num(a['np'], 0), avg_hr=_num(a['avg_hr'], 0),
+                        intensity_factor=_num(a['if']), race=bool(a.get('race'))))
+    out.sort(key=lambda a: a['start'], reverse=True)
+    return dict(start=str(start), end=str(end), sport=sport, count=len(out), truncated=len(out) > MAX_ACTIVITIES,
+                activities=out[:MAX_ACTIVITIES])
+
+
+def fitness(paths, start=None, end=None, today=None):
+    """Day by day (default: the last 42 days): TSS, fitness (CTL), fatigue (ATL), form (TSB) and hours."""
+    run = latest_run(paths)
+    start, end = _range(start, end, 42, today or date.today())
+    days = [dict(date=r['date'], tss=_num(r['tss'], 0), ctl=_num(r['ctl_fitness'], 1), atl=_num(r['atl_fatigue'], 1),
+                 tsb=_num(r['tsb_form'], 1), hours=_num(r['hours']))
+            for r in _rows(run, 'daily_load.csv') if str(start) <= r['date'] <= str(end)]
+    return dict(start=str(start), end=str(end), days=days)
+
+
+def weeks(paths, start=None, end=None, today=None):
+    """Monday-weeks (default: the last 12): sessions, hours and distance by sport, TSS, CTL at the week's end."""
+    run = latest_run(paths)
+    start, end = _range(start, end, 84, today or date.today())
+    keep = ('week_start', 'activities', 'hours', 'tss', 'ctl_end_of_week', 'bike_hours', 'bike_km', 'run_hours',
+            'run_km', 'swim_hours', 'swim_km', 'other_hours')
+    out = [{k: (_num(r[k], 1) if k != 'week_start' else r[k]) for k in keep if k in r}
+           for r in _rows(run, 'weekly_summary.csv') if str(start - timedelta(days=6)) <= r['week_start'] <= str(end)]
+    return dict(start=str(start), end=str(end), weeks=out)
+
+
+def plan(paths, start=None, end=None, today=None):
+    """The plan in force between two dates (default: this Monday to the Sunday after next): each session with its
+    structure and why, the projected CTL, and the activities done on past days."""
+    today = today or date.today()
+    folder = revise.find_plan(paths, today)
+    if not folder:
+        return dict(plan=None, sessions=[], note='No plan in force: tl plan new makes one.')
+    monday = today - timedelta(days=today.weekday())
+    start, end = _range(start or monday, end or monday + timedelta(days=13), 14, today)
+    meta = plan_build.read_plan_json(folder)
+    p_start = date.fromisoformat(meta['start'])
+    rows = [revise.normalise(r, p_start, meta) for r in files.read_csv(os.path.join(folder, 'sessions.csv'))]
+    sched = {r['date']: r for r in _rows(folder, 'plan_schedule.csv')}
+    sessions = [dict(date=str(s['date']), day=s['day'], slot=s['slot'], sport=s['sport'], session=s['session'],
+                     hours=round(s['hours'], 2), planned_tss=round(s['planned_tss'] or 0), key=bool(s['key']),
+                     structure=s['structure'] or None, why=s['why'] or None,
+                     phase=(sched.get(str(s['date'])) or {}).get('phase'))
+                for s in rows if start <= s['date'] <= end]
+    sessions.sort(key=lambda s: (s['date'], s['slot']))
+    done = activities(paths, start, min(end, today), today=today)['activities'] if start <= today else []
+    dates_ = sorted(sched)
+    return dict(plan=dict(folder=os.path.basename(folder), start=meta['start'], end=dates_[-1] if dates_ else None,
+                          mode=meta.get('mode'), approach=meta.get('approach'), working=meta.get('working') or {},
+                          goal_event_id=(meta.get('goal') or {}).get('event_id')),
+                start=str(start), end=str(end), sessions=sessions,
+                projected_ctl={d: _num(r.get('projected_ctl'), 1) for d, r in sched.items() if str(start) <= d <= str(end)},
+                done=[dict(start=a['start'], sport=a['sport'], name=a['name'], hours=a['hours'], tss=a['tss']) for a in done])
+
+
+def events(paths):
+    """Every event in events.csv: id, name, dates, type, race details and limits, and any problems in the file."""
+    evs, problems = events_mod.read(paths)
+    keep = ('id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
+            'duration_h', 'target', 'result', 'status', 'limits', 'notes')
+    return dict(events=[{k: e[k] for k in keep if e.get(k) not in (None, '')} for e in evs], problems=problems)
+
+
+def thresholds(paths):
+    """The thresholds in force (and where each came from) and the dated values recorded in config.json."""
+    m = files.read_json(os.path.join(latest_run(paths), 'metrics.json'))
+    th = m.get('thresholds') or {}
+    current = {k: th.get(k) for k in config.THRESHOLD_FIELDS if th.get(k) is not None}
+    hist = (config.raw(paths).get('thresholds') or {}).get('history') or []
+    return dict(as_of=m['as_of'], current=current, sources=th.get('sources') or {}, recorded=hist,
+                units=dict(ftp_w='W', lthr='bpm', resting_hr='bpm', run_ftp_w='W', run_lthr='bpm',
+                           run_threshold_pace='seconds per km', swim_css='seconds per 100 m'))

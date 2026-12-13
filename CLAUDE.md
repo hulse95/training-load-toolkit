@@ -12,6 +12,7 @@ stderr.
 
 | The user asks | Do |
 |---|---|
+| "connect my training to Claude / ChatGPT / my AI assistant" | `python3 scripts/tl.py mcp --print-config` shows the settings for each client; for Claude Code the `claude mcp add` line. Tell them what the tools can read (summaries, sent to that provider) and that changes need their yes. |
 | "I want to change my plan from the dashboard" | Suggest `python3 scripts/tl.py serve` in their own terminal (it runs until Ctrl-C): the dashboard then has a *Change* menu and *Move*/*Skip* on sessions. |
 | "how am I doing / should I train today" | `tl status --json`: freshness per source, readiness verdict and signals, CTL/ATL/TSB, `next`, `health`. If `next` says refresh, offer it. Mention `health` items of level `warn` with their `fix`; `info` items only if relevant. |
 | "refresh my data" / "run a new analysis" | The Garmin refresh below. |

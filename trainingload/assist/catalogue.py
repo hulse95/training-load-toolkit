@@ -1,0 +1,216 @@
+"""The tool catalogue (ADR 0029): every tool an assistant can call, defined once, with no protocol or vendor in it.
+
+A tool is read (answers from the data, writes nothing), propose (previews a change, writes nothing, returns a
+change_id) or apply (writes a proposed change). Front-ends present the same catalogue: mcp.py as an MCP server,
+formats.py as Anthropic or OpenAI tool definitions, tl tools call from a shell.
+"""
+import os
+from dataclasses import dataclass, field
+from datetime import date
+
+from trainingload.assist import proposals as proposals_mod, schema
+from trainingload.ops import commands, dates, queries
+from trainingload.platform.errors import DataError, ToolkitError
+
+DATE = {'type': 'string', 'description': 'YYYY-MM-DD, or today, tomorrow, yesterday, or a weekday (mon..sun: the next one, today included)'}
+EVENT_TYPES = ['race', 'test', 'travel', 'holiday', 'camp', 'block', 'illness', 'injury', 'medical', 'other']
+SPORTS = ['bike', 'run', 'swim', 'low', 'other']
+EVENT_FIELDS = {
+    'name': {'type': 'string', 'description': 'What the event is called'},
+    'start': DATE,
+    'end': dict(DATE, description='Last day, for events over several days (blank: one day)'),
+    'type': {'type': 'string', 'enum': EVENT_TYPES},
+    'priority': {'type': 'string', 'enum': ['A', 'B', 'C', ''], 'description': 'Races: A the goal (peak and taper), B short taper, C train through'},
+    'sport': {'type': 'string', 'enum': SPORTS + ['multi', '']},
+    'discipline': {'type': 'string', 'description': 'Races, for plan generation: crit, road_race, time_trial, hill_climb, gran_fondo, gravel, mtb_xc, ultra_bike, 5k, 10k, half, marathon, trail, ultra_run'},
+    'distance_km': {'type': 'number'},
+    'elevation_m': {'type': 'number'},
+    'duration_h': {'type': 'number', 'description': 'Races: expected hours'},
+    'target': {'type': 'string'},
+    'result': {'type': 'string', 'description': 'e.g. a finish time'},
+    'status': {'type': 'string', 'enum': ['finished', 'dnf', 'dns', '']},
+    'limits': {'type': 'string', 'description': 'Trips, camps, illness, injury: what is possible, e.g. "only:run", "no:bike cap:z2 max_h:1 cleared:2027-02-01". For illness and injury, only what a clinician allowed'},
+    'notes': {'type': 'string'},
+}
+THRESHOLD_FIELDS = {
+    'ftp_w': {'type': 'number', 'description': 'Cycling FTP, watts'},
+    'lthr': {'type': 'number', 'description': 'Cycling threshold heart rate, bpm'},
+    'resting_hr': {'type': 'number', 'description': 'bpm'},
+    'run_ftp_w': {'type': 'number', 'description': 'Running power at threshold, watts'},
+    'run_lthr': {'type': 'number', 'description': 'Running threshold heart rate, bpm'},
+    'run_threshold_pace': {'type': 'string', 'description': 'min:sec per km, e.g. "4:20"'},
+    'swim_css': {'type': 'string', 'description': 'Critical swim speed, min:sec per 100 m'},
+}
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    title: str
+    description: str
+    kind: str                       # read | propose | apply
+    params: dict = field(default_factory=dict)
+    required: tuple = ()
+    run: object = None              # (assistant, args) -> dict
+
+    @property
+    def input_schema(self):
+        return {'type': 'object', 'properties': self.params, 'required': list(self.required), 'additionalProperties': False}
+
+
+def _d(a, k, today):
+    return dates.parse(a[k], today) if a.get(k) else None
+
+
+def _read(fn):
+    return lambda ai, a: fn(ai, a, ai.today())
+
+
+def _propose(op, to_args=lambda a: a):
+    return lambda ai, a: ai.propose(op, to_args(a))
+
+
+TOOLS = [
+    # ---------------------------------------------------------------- read
+    Tool('get_today', "Today's readiness and numbers",
+         "Readiness to train today (verdict, advice and the signals behind it: HRV, resting HR, sleep, form), fitness "
+         "(CTL), fatigue (ATL), form (TSB), the goal, the next race, the last session, and today's and tomorrow's "
+         "planned sessions. Start here for 'how am I doing' or 'what should I do today'.",
+         'read', run=_read(lambda ai, a, t: queries.today(ai.paths))),
+    Tool('get_plan', 'The training plan',
+         'The plan in force between two dates (default: this week and next): each session with its sport, time, '
+         'planned TSS, whether it is a key session, its structure in watts or pace, why it is there (including why it '
+         'was changed), the projected CTL, and the activities done on past days.',
+         'read', {'start': DATE, 'end': DATE},
+         run=_read(lambda ai, a, t: queries.plan(ai.paths, _d(a, 'start', t), _d(a, 'end', t), today=t))),
+    Tool('get_activities', 'Recorded sessions',
+         'Sessions between two dates (default: the last 28 days), newest first: name, sport, start, hours, km, '
+         'elevation, TSS, normalised power, average HR, intensity factor. At most 400 days at a time.',
+         'read', {'start': DATE, 'end': DATE, 'sport': {'type': 'string', 'enum': SPORTS}},
+         run=_read(lambda ai, a, t: queries.activities(ai.paths, _d(a, 'start', t), _d(a, 'end', t), a.get('sport'), today=t))),
+    Tool('get_fitness', 'Fitness, fatigue and form by day',
+         'Day by day between two dates (default: the last 42 days): TSS, fitness (CTL), fatigue (ATL), form (TSB), '
+         'hours. At most 400 days.',
+         'read', {'start': DATE, 'end': DATE},
+         run=_read(lambda ai, a, t: queries.fitness(ai.paths, _d(a, 'start', t), _d(a, 'end', t), today=t))),
+    Tool('get_weeks', 'Weekly totals',
+         'Monday-weeks between two dates (default: the last 12 weeks): sessions, hours and km by sport, TSS and CTL at '
+         'the end of the week.',
+         'read', {'start': DATE, 'end': DATE},
+         run=_read(lambda ai, a, t: queries.weeks(ai.paths, _d(a, 'start', t), _d(a, 'end', t), today=t))),
+    Tool('get_events', 'Races and events',
+         'Every race, test, trip, camp, illness and injury in events.csv, with ids (needed to edit one or to plan for '
+         'a race), dates, priority, limits and results.',
+         'read', run=_read(lambda ai, a, t: queries.events(ai.paths))),
+    Tool('get_thresholds', 'Thresholds',
+         'The thresholds in force (FTP, threshold HR, run threshold pace, ...) with where each came from, and the dated '
+         'values the athlete recorded.',
+         'read', run=_read(lambda ai, a, t: queries.thresholds(ai.paths))),
+    # ---------------------------------------------------------------- propose (writes nothing)
+    Tool('propose_add_event', 'Propose adding an event',
+         'Preview adding a race, test, trip, camp, illness or injury. Writes nothing: returns the preview and a '
+         'change_id for apply_change.',
+         'propose', EVENT_FIELDS, ('name', 'start', 'type'), run=_propose('events.add')),
+    Tool('propose_edit_event', 'Propose changing an event',
+         "Preview changing some fields of an event (by id, from get_events); an empty string clears a field. The id "
+         "never changes. Writes nothing: returns a change_id.",
+         'propose', {'id': {'type': 'string'}, **EVENT_FIELDS}, ('id',), run=_propose('events.edit')),
+    Tool('propose_threshold', 'Propose recording a threshold',
+         'Preview recording new threshold values from a date (default today), e.g. after an FTP test or a race. '
+         'Sessions from that date are rescored when applied. Writes nothing: returns a change_id.',
+         'propose', {'from': DATE, **THRESHOLD_FIELDS}, run=_propose('thresholds.set')),
+    Tool('propose_move_session', 'Propose moving a session',
+         'Preview moving one planned session to another day (today or later). Warns about two hard days together, '
+         "a session a trip's or illness's limits rule out, or a day over its hours. Writes nothing: returns a change_id.",
+         'propose', {'date': DATE, 'to_date': DATE, 'slot': {'type': 'integer', 'minimum': 1, 'description': 'Which session of the day, when it has two'},
+                     'note': {'type': 'string', 'description': 'Why, kept with the change'}}, ('date', 'to_date'),
+         run=_propose('plan.move')),
+    Tool('propose_skip_session', 'Propose skipping a session',
+         'Preview taking one planned session (today or later) out of the plan. Missed load is not made up. Writes '
+         'nothing: returns a change_id.',
+         'propose', {'date': DATE, 'slot': {'type': 'integer', 'minimum': 1}, 'note': {'type': 'string'}}, ('date',),
+         run=_propose('plan.skip')),
+    Tool('propose_adapt_plan', 'Propose adapting the plan',
+         "Compare the plan with what was done and today's readiness and preview the changes the toolkit's rules make "
+         '(a missed key session moved, a hard session eased after poor recovery, a trip or illness respected). It never '
+         'adds load. Writes nothing: returns a change_id when there are changes.',
+         'propose', run=_propose('plan.adapt')),
+    Tool('propose_new_plan', 'Propose a new plan',
+         'Preview a plan generated for a race (default: the next A race; event_id from get_events): phases back from '
+         'the race, weekly hours, sessions. Ask the athlete for their hours a week first. Writes nothing: returns a '
+         'change_id.',
+         'propose', {'hours_max': {'type': 'number', 'minimum': 1, 'description': 'Most hours a week the plan may ask for'},
+                     'hours_min': {'type': 'number', 'minimum': 0}, 'event_id': {'type': 'string'}, 'start': DATE,
+                     'approach': {'type': 'string', 'enum': ['conservative', 'moderate', 'balanced', 'demanding', 'aggressive']},
+                     'sports': {'type': 'array', 'items': {'type': 'string', 'enum': ['bike', 'run', 'swim']}},
+                     'long_day': {'type': 'string', 'enum': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}},
+         ('hours_max',), run=_propose('plan.new')),
+    # ---------------------------------------------------------------- apply (writes)
+    Tool('apply_change', 'Apply a proposed change',
+         "Write a change a propose_* tool previewed, by its change_id. Call it only after showing the athlete the "
+         "preview and getting their explicit yes. If anything changed since the preview, nothing is written and a new "
+         "preview and change_id come back. Afterwards the analysis or dashboard is rebuilt; the previous plan version is "
+         "kept.",
+         'apply', {'change_id': {'type': 'string'}}, ('change_id',), run=lambda ai, a: ai.apply(a['change_id'])),
+]
+BY_NAME = {t.name: t for t in TOOLS}
+
+INSTRUCTIONS = (
+    "Training-load toolkit: the athlete's own training data, analysis and plan, on their computer.\n"
+    "- Read with get_* tools; numbers come from the latest analysis (its as_of date is in each answer). Don't guess "
+    "values a tool can give you.\n"
+    "- Every change is two steps. A propose_* tool previews it and writes nothing. Show the athlete the summary and "
+    "every warning, and call apply_change with its change_id only after they clearly say yes. Never apply on your "
+    "own initiative.\n"
+    "- The toolkit's rules plan the training (load ramps, recovery weeks, limits); suggest changes through these "
+    "tools rather than inventing a plan.\n"
+    "- For illness, injury or surgery, record only limits a clinician gave. This is coaching guidance, not medical "
+    "advice."
+)
+
+
+class Assistant:
+    """The catalogue bound to one project: runs tools, keeps proposals, and runs follow-ups after a change."""
+
+    def __init__(self, paths, on_change=lambda result: None, today=date.today, store=None):
+        self.paths, self.on_change, self.today = paths, on_change, today
+        self.store = store or proposals_mod.Proposals(os.path.join(paths.root, '.tl-proposals.json'))
+
+    def call(self, name, args=None):
+        """Run a tool: (result dict, is_error). A problem the athlete can fix is an error result, not an exception."""
+        tool = BY_NAME.get(name)
+        if tool is None:
+            raise KeyError(name)
+        args = {k: v for k, v in (args or {}).items()}
+        bad = schema.problems(tool.input_schema, args)
+        if bad:
+            return dict(error='The arguments have problems.', details=bad), True
+        try:
+            return tool.run(self, args), False
+        except ToolkitError as e:
+            return dict(error=str(e), details=getattr(e, 'details', None) or []), True
+
+    def propose(self, op, args):
+        r = commands.call(self.paths, op, dict(args, apply=False), self.today())
+        out = dict(r)
+        if r['changes']:
+            out['change_id'] = self.store.add(op, args, r)
+            out['next'] = 'Show the athlete this preview; call apply_change with change_id only after their yes.'
+        return out
+
+    def apply(self, cid):
+        kept = self.store.take(cid)
+        if not kept:
+            raise DataError(f'No proposal {cid!r} (unknown, already applied, or older than '
+                            f'{proposals_mod.TTL_MIN} minutes): propose it again.')
+        now = commands.call(self.paths, kept['op'], dict(kept['args'], apply=False), self.today())
+        if not proposals_mod.same(now, kept):
+            out = dict(now, applied=False, note='The data changed since the preview, so nothing was written. Show the '
+                                                'athlete this new preview.')
+            if now['changes']:
+                out['change_id'] = self.store.add(kept['op'], kept['args'], now)
+            return out
+        r = commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), self.today())
+        if r['applied'] and r['follow_up']:
+            self.on_change(r)
+        return r

@@ -1,0 +1,14 @@
+"""Tools for AI assistants (ADR 0029): the athlete's data and plan as a catalogue of tools any model can call.
+
+Provider-neutral by construction:
+  catalogue.py   each tool once: name, description, JSON Schema input, whether it reads or changes, and its handler
+                 (over ops/queries and ops/commands). Nothing here knows about MCP or any vendor.
+  proposals.py   changes are two steps: a propose_* tool previews and returns a change_id; apply_change(change_id)
+                 writes exactly what was previewed, after the athlete says yes.
+  schema.py      checks a call's arguments against its tool's schema before it runs.
+  formats.py     the catalogue as MCP, Anthropic or OpenAI-style tool definitions (most other APIs and agent
+                 frameworks take one of these).
+  mcp.py         a Model Context Protocol server over stdio (JSON-RPC 2.0, standard library only), for Claude,
+                 ChatGPT desktop, VS Code, Cursor, Gemini CLI and any other MCP client.
+"""
+VERSION = '1.0'

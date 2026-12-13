@@ -12,12 +12,19 @@ The rules for keeping this file are in `RUNBOOK.md → Change management`.
 | **Dashboard** | `trainingload/dashboard` (incl. `template.html`) | `DASHBOARD_VERSION` in `dashboard/build.py` | dashboard footer → Provenance |
 | **Config** | `config.json` | listed here when keys are added or change meaning | `config_used.json` in each run |
 | **Plan builder** | `trainingload/plan` | `PLAN_VERSION` in `plan/build.py` (from 1.2) | `plan_meta.json` (from 1.2) |
+| **Assistant tools** | `trainingload/assist` (tool names, descriptions and schemas included) | `VERSION` in `assist/__init__.py` | MCP `serverInfo.version` |
 
 Entry types: **Added** (new capability), **Changed** (existing behaviour refined), **Fixed** (bug), **Removed**. Your own data changes (pulls, backfills) are recorded in `manifest.json`, not here.
 
 ---
 
 ## [Unreleased]
+
+### Assistant tools 1.0 · ask about your training and change your plan from an AI assistant (ADR 0029, step 3)
+- **Added:** `tl mcp`, a Model Context Protocol server on stdio for Claude Desktop and Code, ChatGPT's desktop app, VS Code, Cursor, Gemini CLI and other MCP clients (`tl mcp --print-config` prints the settings to add). Standard library only: no SDK or new dependency.
+- **Added:** 15 tools, defined once in `trainingload/assist/catalogue.py`: `get_today`, `get_plan`, `get_activities`, `get_fitness`, `get_weeks`, `get_events`, `get_thresholds`; `propose_add_event`, `propose_edit_event`, `propose_threshold`, `propose_move_session`, `propose_skip_session`, `propose_adapt_plan`, `propose_new_plan`; and `apply_change`. A proposal writes nothing and returns a `change_id`; `apply_change` writes it only if a fresh preview is identical (otherwise it returns the new preview), then runs the analysis or rebuilds the dashboard. Only `apply_change` is marked as writing.
+- **Added:** `tl tools [--format mcp|anthropic|openai]` prints the same tools as definitions for any model's API or agent framework, and `tl tools call <tool> --args JSON` runs one from a shell.
+- **Added:** `trainingload/ops/queries.py` (read-only summaries, at most 400 days a call, never raw samples or GPS) and `ops/commands.py` (every change by name, shared by `tl serve` and the tools; it was `web/api.py`).
 
 ### Dashboard 1.19.0 · tl serve: change the plan from the dashboard (ADR 0028, step 2)
 - **Added:** `tl serve` runs the dashboard as a local app at `http://127.0.0.1:8765/` (this computer only; Ctrl-C stops it). A *Change* menu in the header adds an event, records a threshold, adapts the plan to what you did, or makes a new plan for a race; the events table has an *Edit* button on each event; in the plan calendar's week view, and in the fitness chart's day panel, every session from today on has *Move* and *Skip*, and a session can be dragged to another day. Each opens a dialog that previews the change (nothing written) before *Apply*; applying writes it as the matching `tl` command would, runs the analysis again or rebuilds the dashboard, and reloads the page. The `Dashboard.html` file itself stays read-only.

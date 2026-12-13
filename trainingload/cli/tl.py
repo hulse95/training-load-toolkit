@@ -4,6 +4,10 @@ Everyday
   tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
   tl status                  what you have, how fresh it is, today's numbers, and what to do next
   tl open [run]              open the dashboard (default: the latest run)
+  tl mcp                     an MCP server (stdio) for AI assistants: Claude, ChatGPT desktop, VS Code, Cursor, ...
+                             (--print-config: the lines to add to a client's settings)
+  tl tools [--format mcp|anthropic|openai]   the same tools as definitions for any model's API
+  tl tools call <tool> [--args JSON]         run one tool (get_today, propose_move_session, apply_change, ...)
   tl serve                   the dashboard as a local app: add events, record thresholds, make, move, skip and adapt
                              plan sessions from the page (127.0.0.1 only; Ctrl-C stops it)
 
@@ -61,12 +65,13 @@ from trainingload.cli import analyse as analyse_cli, ingest as ingest_cli, plan 
 from trainingload.cli.host import TerminalHost, open_file
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
-from trainingload.domain.readiness import assess
 from trainingload.ingestion import service
 from trainingload.ops import dates as op_dates, events as op_events, plan as op_plan, thresholds as op_thresholds
+from trainingload.ops.queries import run_summary
 from trainingload.plan import build as plan_build, revise as plan_revise
 from trainingload.platform import config, events, files, paths as paths_mod
 from trainingload.web import server as web_server
+from trainingload.assist import catalogue as assist_catalogue, formats as assist_formats, mcp as assist_mcp
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state, extracts, master
 
@@ -148,19 +153,6 @@ def latest_as_of(p):
         return files.read_json(os.path.join(latest_run(p), 'metrics.json'))['as_of']
     except DataError:
         return None
-
-
-def run_summary(run):
-    """The numbers that matter today, from one run folder (as the dashboard computes them)."""
-    m = files.read_json(os.path.join(run, 'metrics.json'))
-    cfg = files.read_json(os.path.join(run, 'config_used.json'))
-    signals, level, verdict, advice, zone = assess(m, cfg, dashboard.read_run(run)['rhr'])
-    n = m['now']
-    return dict(run=os.path.basename(run), as_of=m['as_of'],
-                readiness=dict(level=level, verdict=verdict, advice=advice, signals=signals),
-                ctl=n['ctl'], atl=n['atl'], tsb=n['tsb'], form_zone=zone,
-                goal_ctl=cfg['goal']['ctl'], gap_to_goal_ctl=m['gap_to_goal_ctl'],
-                next_race=(m.get('races') or {}).get('next'), next_a_race=(m.get('races') or {}).get('next_a'))
 
 
 def headline(s):
@@ -522,18 +514,73 @@ def cmd_plan_change(p, a, host):
                                                             apply=apply, today=today))
 
 
+def follow_up(p, host):
+    """What runs after a change is written (ops result -> a new analysis, or the dashboard rebuilt)."""
+    def run(r):
+        if 'analyse' in r['follow_up']:
+            analyse(p, date.today(), host)
+        else:
+            dashboard.build(p, latest_run(p))
+    return run
+
+
+def tl_command():
+    """How a client starts tl: (python, [scripts/tl.py])."""
+    import trainingload
+    return sys.executable, [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(trainingload.__file__))),
+                                         'scripts', 'tl.py')]
+
+
+def cmd_mcp(p, a, host):
+    """An MCP server on stdin/stdout (ADR 0029). stdout carries only protocol messages."""
+    py, args = tl_command()
+    if a.print_config:
+        env = {'TRAININGLOAD_ROOT': os.environ['TRAININGLOAD_ROOT']} if os.environ.get('TRAININGLOAD_ROOT') else {}
+        entry = dict(command=py, args=args + ['mcp'], **({'env': env} if env else {}))
+        print('Claude Desktop, Cursor, Windsurf and most MCP clients (claude_desktop_config.json, .cursor/mcp.json):')
+        print(json.dumps({'mcpServers': {'training-load': entry}}, indent=2))
+        print('\nVS Code (.vscode/mcp.json):')
+        print(json.dumps({'servers': {'training-load': dict(type='stdio', **entry)}}, indent=2))
+        print('\nClaude Code:')
+        print(f"  claude mcp add training-load -- {py} {' '.join(args)} mcp")
+        print('\nChatGPT and other web apps need a remote (HTTPS) server: not offered, so the data stays on this '
+              'computer.')
+        return
+    real, sys.stdout = sys.stdout, sys.stderr   # anything printed by mistake goes to the log, not the protocol
+    err = TerminalHost(out=sys.stderr, open_browser=False, clipboard=False)
+    try:
+        ai = assist_catalogue.Assistant(p, follow_up(p, err))
+        assist_mcp.Server(ai, log=err.say).serve(sys.stdin, real)
+    finally:
+        sys.stdout = real
+
+
+def cmd_tools(p, a, host):
+    """The assistant tools as definitions for a model's API, or one tool run from a shell (ADR 0029)."""
+    if a.action == 'list':
+        return emit_json(assist_formats.tools(a.format))
+    if not a.args:
+        raise DataError(f"Which tool? tl tools call <tool> [--args JSON]; tools: {', '.join(assist_catalogue.BY_NAME)}")
+    name = a.args[0]
+    if name not in assist_catalogue.BY_NAME:
+        raise DataError(f"No tool {name!r}; tools: {', '.join(assist_catalogue.BY_NAME)}")
+    try:
+        args = json.loads(a.call_args or '{}')
+    except ValueError as e:
+        raise DataError(f'--args: not valid JSON ({e})')
+    err = TerminalHost(out=sys.stderr, open_browser=False, clipboard=False)
+    result, is_error = assist_catalogue.Assistant(p, follow_up(p, err)).call(name, args)
+    emit_json(dict(ok=not is_error, tool=name, result=result))
+    if is_error:
+        sys.exit(1)
+
+
 def cmd_serve(p, a, host):
     """The dashboard as a local web app (ADR 0028). Runs until Ctrl-C."""
     run = latest_run(p)
     dashboard.build(p, run)   # the page this toolkit version draws
 
-    def on_change(r):
-        if 'analyse' in r['follow_up']:
-            analyse(p, date.today(), host)
-        else:
-            dashboard.build(p, latest_run(p))
-
-    app = web_server.App(p, on_change, log=host.say)
+    app = web_server.App(p, follow_up(p, host), log=host.say)
     srv, port = web_server.make_server(app, a.port)
     url = f'http://127.0.0.1:{port}/'
     host.say(f'Serving the dashboard at {url} (this computer only). Ctrl-C stops it.')
@@ -995,6 +1042,15 @@ def parser():
 
     sp.add_parser('status', parents=[as_json], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
     o = sp.add_parser('open', help='open the dashboard'); o.add_argument('run', nargs='?'); o.set_defaults(f=cmd_open)
+    mc = sp.add_parser('mcp', help='an MCP server on stdio for AI assistants (Claude, ChatGPT desktop, VS Code, Cursor)')
+    mc.add_argument('--print-config', action='store_true', help="print the settings to add to an MCP client, and stop")
+    mc.set_defaults(f=cmd_mcp)
+    tt = sp.add_parser('tools', help='the assistant tools as definitions for any model API, or run one')
+    tt.add_argument('action', nargs='?', choices=['list', 'call'], default='list')
+    tt.add_argument('args', nargs='*', help='for call: the tool name')
+    tt.add_argument('--format', default='mcp', choices=assist_formats.FORMATS)
+    tt.add_argument('--args', dest='call_args', metavar='JSON', help='for call: the tool\'s arguments as a JSON object')
+    tt.set_defaults(f=cmd_tools)
     sv = sp.add_parser('serve', parents=[no_open], help='the dashboard as a local app you can change the plan from')
     sv.add_argument('--port', type=int, default=8765, help='port on 127.0.0.1 (default 8765; 0 picks a free one)')
     sv.set_defaults(f=cmd_serve)
