@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-13 · v0.10.2 (pre-release)
+
+> **Upgrading:** nothing to do. `tl serve` now prints and opens a link with a key for the session: use that link (a bookmark to the bare address shows "Open the link tl serve printed").
+
 ### Toolkit · Assistant tools 1.0.2 · fixes from a standard code review (reports/, not tracked)
 - **Fixed (privacy):** Garmin pulls (the API connector and the browser script) no longer keep each activity's start and end coordinates, place name or map track in the extract, as Strava's never did; a run from home is a home address. Extracts already stored are unchanged (they are immutable).
 - **Fixed (security):** a redirect no longer carries the Garmin or Strava credentials to another host or over plain http (`connectors/net.py`).
