@@ -95,10 +95,26 @@ def reads_in_parallel(adapter):
 
 def trimmer(path, adapter=None):
     """The adapter module that stores a cut-down copy of this input (trim(src, dest)), or None to store it as is.
-    An unzipped export folder (Strava, WHOOP) counts as that export."""
-    key = adapter or folder_adapter(path) or _file_adapter_for(path)
-    m = FILE_ADAPTERS.get(key)
+    An unzipped export folder (Strava, WHOOP) counts as that export; a JSON bundle, the adapter that reads it (Garmin:
+    locations removed, ADR 0030)."""
+    key = adapter or folder_adapter(path) or _file_adapter_for(path) or _json_adapter_for(path)
+    m = ADAPTERS.get(key)
     return m if m is not None and hasattr(m, 'trim') else None
+
+
+def _json_adapter_for(path):
+    """The JSON adapter whose bundle this file is (read to tell), or None."""
+    if not (os.path.isfile(path) and path.lower().endswith(('.json', '.json.gz'))):
+        return None
+    try:
+        opener = gzip.open if path.lower().endswith('.gz') else open
+        with opener(path, 'rt', encoding='utf-8') as f:
+            raw = json.load(f)
+    except (UnicodeDecodeError, ValueError, OSError, EOFError):
+        return None
+    raw = {'activities': raw} if isinstance(raw, list) else raw
+    key = detect(raw) if isinstance(raw, dict) else None
+    return key if key in JSON_ADAPTERS else None
 
 
 def folder_adapter(path):

@@ -73,7 +73,9 @@ class CacheVersionPerAdapter(unittest.TestCase):
 
     def test_each_adapter_covers_what_it_imports(self):
         common = {'sources/__init__.py', 'domain/schema.py', 'domain/metrics.py'}
-        self.assertEqual(self.files('garmin_api'), common | {'sources/garmin_api.py', 'sources/garmin.py'})
+        self.assertEqual(self.files('garmin_api'), common | {'sources/garmin_api.py', 'sources/garmin.py',
+                                                             'sources/locations.py'})   # its trim (ADR 0030)
+        self.assertNotIn('sources/locations.py', self.files('strava_export'))
         self.assertLessEqual(common | {'sources/strava_export.py', 'sources/activity_files.py', 'platform/fit.py'},
                              self.files('strava_export'))
         self.assertNotIn('sources/garmin.py', self.files('strava_export'))

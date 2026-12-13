@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · Garmin extracts without locations (ADR 0030)
+- **Added:** `tl data trim --garmin` takes activity locations (start and end coordinates, bounds, place name, map track) out of every Garmin extract stored before v0.10.2, and `tl data trim <id>` does one. Each trim must convert to exactly the same data or nothing changes; the original's hash stays in the manifest; an interrupted trim puts the original back. `tl status` says how many extracts still hold locations.
+- **Changed:** ingest trims a Garmin bundle that still holds locations (an old copy of the pull script, a hand-made bundle), as it does Strava and WHOOP exports (ADR 0016).
+
 ## 2026-12-13 · v0.10.2 (pre-release)
 
 > **Upgrading:** nothing to do. `tl serve` now prints and opens a link with a key for the session: use that link (a bookmark to the bare address shows "Open the link tl serve printed").

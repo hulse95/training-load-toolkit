@@ -206,6 +206,8 @@ The first ingest of a large Strava export parses every activity file and can tak
 
 **What's stored from a Strava export** (ADR 0016): `activities.csv`, without its description, private-note and gear columns, and the activity files it names. Nothing else from the account (messages, contacts, logins, photos, routes) reaches `extracts/`. The cut-down copy is built the same way every time, so the same export, zipped or unzipped, is recognised as already ingested before anything is read; in the inbox, a repeat is simply removed. An export stored whole by an older toolkit is cut down with `tl data trim <id>` (`tl status` names it), which first checks the trimmed copy gives exactly the same activities. Each export holds your whole history, so after a newer one `tl status` suggests `tl data retire <older id>`.
 
+**What's stored from a Garmin pull** (ADR 0030): the bundle without where each activity happened (start and end coordinates, bounds, place name, map track), which the toolkit never reads; a run from home is a home address. The connectors leave them out, and ingest trims any bundle that still has them. Extracts pulled before v0.10.2 hold them: `tl status` says how many, and `tl data trim --garmin` takes them out of every one. Each trim first checks the trimmed copy converts to exactly the same data (activities, HRV, resting HR, sleep, thresholds, samples), keeps the original's hash in the manifest so the original is still recognised, and puts the original back if interrupted. Backups made before a trim still hold the locations: make a new one and delete the older ones yourself if you want them gone.
+
 ## Periodic maintenance
 
 | When | Command | Why |

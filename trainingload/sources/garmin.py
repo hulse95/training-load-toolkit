@@ -1,5 +1,6 @@
 """Garmin Connect adapter: bundles from the Garmin pull script (tl pull garmin; schema 1) -> canonical bundle (schema 2)."""
 from trainingload.domain import schema
+from trainingload.sources import locations
 
 KEY = 'garmin'
 METHOD = 'browser'   # how the data was got; part of the extract folder's name
@@ -27,6 +28,12 @@ PROFILE_VENDOR = ('vo2max_cycling', 'vo2max_running', 'hr_zone_floors_cycling', 
 # a converted running threshold pace outside the range a user may enter (config.RANGES; a test keeps them equal) is
 # dropped, not trusted. Not imported: the adapter's conversion cache is keyed by the code it imports.
 THRESHOLD_PACE_S_KM = (120, 720)
+
+# stored without where each activity happened (ADR 0030): ingest stores trim()'s copy, tl data trim cuts older ones
+TRIM_NOTE = locations.NOTE
+TRIM_CHECKS_BUNDLE = True   # a trimmed copy must convert to the very same bundle, daily data included
+trim, stored_digest, stored_name, has_locations = (locations.trim, locations.stored_digest, locations.stored_name,
+                                                   locations.has_locations)
 
 
 def run_threshold_pace(speed):

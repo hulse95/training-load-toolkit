@@ -44,6 +44,7 @@ import argparse, json, os, sys
 from trainingload.cli import term
 from trainingload.ingestion import service
 from trainingload.platform import config, paths as paths_mod
+from trainingload.platform.errors import DataError
 
 
 def merge_summary(m):
@@ -105,9 +106,29 @@ def cmd_relabel(p, a):
 
 
 def cmd_trim(p, a):
+    if a.garmin == bool(a.extract):
+        raise DataError('Name one extract (tl data trim <id>), or --garmin for every Garmin extract with locations.')
+    if a.garmin:
+        rs = service.trim_garmin(p, progress=lambda eid: print(f'  trimming {eid} ...', flush=True))
+        cut = [r for r in rs if not r['unchanged']]
+        if not rs:
+            print('No Garmin extract holds locations: nothing to trim.')
+            return
+        print(f"Took the locations out of {len(cut)} Garmin extract(s); {len(rs) - len(cut)} held none. Every one "
+              'converts to the same data, so the master is unchanged.')
+        if cut:
+            print('Backups made before now still hold them: make a new one (tl data backup <folder>) and delete the '
+                  'older backups yourself if you want them gone too.')
+        return
     r = service.trim(p, a.extract)
-    print(f"Trimmed {r['extract']}: {r['bytes_before'] / 1e6:.0f} MB -> {r['bytes_after'] / 1e6:.0f} MB, "
-          f"{r['files_left_out']} files that weren't activities left out. Same activities; the master is unchanged.")
+    if r['unchanged']:
+        print(f"{r['extract']} holds no locations; nothing changed.")
+    elif r['removed']:
+        print(f"Trimmed {r['extract']}: took out {', '.join(r['removed'])}. Same data; the master is unchanged. Backups "
+              'made before now still hold them.')
+    else:
+        print(f"Trimmed {r['extract']}: {r['bytes_before'] / 1e6:.0f} MB -> {r['bytes_after'] / 1e6:.0f} MB, "
+              f"{r['files_left_out']} files that weren't activities left out. Same activities; the master is unchanged.")
 
 
 def cmd_restore(p, a):
@@ -196,8 +217,11 @@ def main(argv=None):
     r.add_argument('--reason'); r.set_defaults(f=cmd_retire)
     r = sp.add_parser('restore', help='undo retire'); r.add_argument('extract'); r.set_defaults(f=cmd_restore)
     sp.add_parser('relabel', help='rename extracts to YYYY-MM-DD-HH-MM_<source>_<method>[_mode]').set_defaults(f=cmd_relabel)
-    r = sp.add_parser('trim', help='keep only the activities of a Strava export stored whole (ADR 0016)')
-    r.add_argument('extract'); r.set_defaults(f=cmd_trim)
+    r = sp.add_parser('trim', help='keep only the activities of an export stored whole (ADR 0016), or take the '
+                                   'locations out of Garmin extracts (ADR 0030)')
+    r.add_argument('extract', nargs='?')
+    r.add_argument('--garmin', action='store_true', help='every Garmin extract that may hold locations')
+    r.set_defaults(f=cmd_trim)
     b = sp.add_parser('backup', help='zip everything rebuild cannot regenerate'); b.add_argument('folder')
     b.add_argument('--with-runs', action='store_true', help='include analysis runs (re-creatable; larger)')
     b.set_defaults(f=cmd_backup)
