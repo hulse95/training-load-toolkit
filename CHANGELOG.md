@@ -19,6 +19,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.17.0 · click a day on the fitness chart for its details
+- **Added:** clicking a day on the fitness chart pins a panel under it: the day's activities (time, distance, TSS, and a link to each on Garmin Connect or Strava; "show this week in Activities" filters the table) and its planned sessions with their structure in your watts or paces, whether each is a key session, and why it's there (e.g. why `tl plan adapt` changed it). The picked day is marked on the chart; click it again, Close or Esc to close. Dragging still zooms. Planned sessions come from the plan's `sessions.csv` (`plan_info.sessions` in the page data); a hand-written session shows its name.
+- **Changed:** the pop-up's headings read *Activities done* and *Planned session*.
+
 ### Dashboard 1.16.6 · the fitness chart's pop-up lists the day's sessions
 - **Added:** hovering a day on the fitness chart now lists that day's activities under a *Done* heading (name, time and TSS; the last 90 days, up to 6 a day) and its session under *Planned* (time and planned TSS). A planned day shows its session the same way.
 

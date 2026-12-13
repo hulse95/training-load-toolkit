@@ -123,6 +123,20 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .act-bar .btn { font-size: 12px; padding: 3px 9px; }
 .wk-pick { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 18px; }
 .wk-pick a { color: var(--s1); }
+.day-pick { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--ring); border-radius: 10px; font-size: 13px; }
+.day-pick .dp-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.day-pick .dp-head b { font-size: 14px; }
+.day-pick .dp-head .muted { color: var(--ink2); font-size: 12px; }
+.day-pick .dp-head .btn { margin-left: auto; font-size: 12px; padding: 2px 8px; }
+.day-pick h4 { margin: 10px 0 4px; color: var(--ink2); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.day-pick ul { list-style: none; margin: 0; padding: 0; }
+.day-pick li { padding: 4px 0; border-top: 1px solid var(--ring); }
+.day-pick li:first-child { border-top: none; }
+.day-pick .dp-row { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.day-pick .dp-row .tss { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink2); }
+.day-pick .dp-sub { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+.day-pick a { color: var(--s1); }
+.day-pick .key { font-size: 10px; padding: 0 5px; border: 1px solid var(--ring); border-radius: 4px; color: var(--ink2); }
 th button.sort { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 th button.sort:hover { color: var(--ink); }
 th[aria-sort] button.sort { color: var(--ink); }
@@ -270,11 +284,12 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
   <section class="card section anchor" id="sec-pmc" data-nav="Fitness &amp; form">
     <h2>Performance management</h2>
     <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan: grey as written up to today, then blue from today’s fitness with the plan’s remaining sessions; the dotted line is the goal. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
-      Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
+      Click a day for its activities and planned sessions. Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
     <div class="legend" id="pmc-legend"></div>
     <div id="pmc"></div>
     <div id="pmc-nav" class="pmc-nav"></div>
     <div class="zoom-bar"><span id="pmc-zoom-label" aria-live="polite"></span><button type="button" class="btn" id="pmc-reset" hidden>Reset zoom</button></div>
+    <div class="day-pick" id="pmc-day" aria-live="polite" hidden></div>
   </section>
 
   <section class="card section anchor" id="sec-whatif" data-nav="What-if">
@@ -510,7 +525,10 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset,
   hit.addEventListener('pointerleave', () => { if (!drag) { hideTip(); cross.setAttribute('opacity', 0); } });
   if (pick) {   // click a date (e.g. a week's bar) to select it
     hit.style.cursor = 'pointer';
-    hit.addEventListener('click', (ev) => { const r = svg.getBoundingClientRect(); pick(Math.min(Math.max(Math.round(x.inv(ev.clientX - r.left) / DAY) * DAY, x0), x1)); });
+    hit.addEventListener('click', (ev) => {
+      if (Date.now() - (host._dragEnd || 0) < 400) return;   // the click that ends a drag-to-zoom isn't a pick
+      const r = svg.getBoundingClientRect(); pick(Math.min(Math.max(Math.round(x.inv(ev.clientX - r.left) / DAY) * DAY, x0), x1));
+    });
   }
   if (brush) {
     // drag horizontally to select a date span; release to zoom, Esc to cancel. A click without dragging stays a hover.
@@ -523,6 +541,7 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset,
       if (!drag) return;
       const d = drag; drag = null;
       band.setAttribute('opacity', 0); hideTip(); removeEventListener('keydown', esc, true);
+      if (d.on) host._dragEnd = Date.now();
       if (commit && d.on) brush(day(Math.min(d.s, d.c)), day(Math.max(d.s, d.c)));
     };
     hit.addEventListener('pointerdown', (ev) => {
@@ -674,12 +693,58 @@ const clip = (s, n = 44) => (s || '').length > n ? s.slice(0, n - 1) + '…' : (
 const TIP_ACTS = 6;
 function dayRows(ms, p) {
   const acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
-  const rows = acts.length ? [{ head: 'Done', k: 'tss' }] : [];
+  const rows = acts.length ? [{ head: 'Activities done', k: 'tss' }] : [];
   rows.push(...acts.slice(0, TIP_ACTS).map((a) => ({ value: fmtN(Number(a.tss) || 0), label: `${clip(a.name)} · ${durH(a.hours)}`, k: 'tss' })));
   if (acts.length > TIP_ACTS) rows.push({ value: `+${acts.length - TIP_ACTS}`, label: 'more (Activities table)', k: 'tss' });
-  if (p && p.session) rows.push({ head: 'Planned', k: 'tss' },
+  if (p && p.session) rows.push({ head: 'Planned session', k: 'tss' },
     { value: fmtN(p.planned_tss), label: `${clip(p.session)}${p.hours ? ' · ' + durH(p.hours) : ''}`, color: css('--neutral'), dash: true, k: 'tss' });
   return rows;
+}
+
+// ---------------- fitness chart: click a day to pin its details under the chart (Esc or click it again to close)
+let pmcDay = null;
+function setPMCDay(ms) { pmcDay = ms; renderPMCMain(); renderDayPanel(); }
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && pmcDay != null && !e.defaultPrevented) setPMCDay(null); });
+function renderDayPanel() {
+  const box = $('#pmc-day');
+  if (pmcDay == null) { box.hidden = true; box.replaceChildren(); return; }
+  const ms = pmcDay, d = dIdx.get(ms), p = pIdx.get(ms), date = new Date(ms).toISOString().slice(0, 10);
+  const close = h('button', { type: 'button', className: 'btn', textContent: 'Close ✕', title: 'Close (Esc)' });
+  close.addEventListener('click', () => setPMCDay(null));
+  const nums = d ? `CTL ${fmtN(d.ctl, 1)} · ATL ${fmtN(d.atl, 1)} · form ${(d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1)} · ${fmtN(d.tss)} TSS`
+    : p ? `planned CTL ${fmtN(p.projected_ctl, 1)} · form ${fmtN(p.projected_tsb, 1)}` : '';
+  const parts = [h('div', { className: 'dp-head' }, h('b', { textContent: fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }),
+    h('span', { className: 'muted', textContent: (p ? `plan wk ${p.week} · ${p.phase} · ` : '') + nums }), close)];
+  // activities done
+  const acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
+  if (d) {
+    parts.push(h('h4', { textContent: 'Activities done' }));
+    if (acts.length) {
+      parts.push(h('ul', {}, ...acts.map((a) => h('li', {},
+        h('div', { className: 'dp-row' }, h('span', { textContent: a.name }),
+          h('span', { className: 'muted', textContent: [a.start.slice(11, 16), durH(a.hours), Number(a.km) ? `${U.dist(Number(a.km), 1)} ${U.distUnit()}` : ''].filter(Boolean).join(' · ') }),
+          (a.links || []).length ? srcLinks(a.links) : '',
+          h('span', { className: 'tss', textContent: `${fmtN(Number(a.tss) || 0)} TSS` }))))));
+      const go = h('a', { href: '#sec-activities', textContent: 'show this week in Activities ↓' });
+      go.addEventListener('click', (ev) => { ev.preventDefault(); setActWeek(weekOf(ms)); $('#sec-activities').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+      parts.push(h('div', { className: 'dp-sub' }, go));
+    } else {
+      parts.push(h('div', { className: 'dp-sub', textContent: d.tss ? `${fmtN(d.tss)} TSS; the page holds activities for the last 90 days only` : 'None: a rest day.' }));
+    }
+  }
+  // planned session(s)
+  const planned = ((DATA.plan_info || {}).sessions || {})[date] || (p && p.session && !/^rest\b/i.test(p.session) ? [{ session: p.session, hours: p.hours, planned_tss: p.planned_tss }] : []);
+  if (p || planned.length) {
+    parts.push(h('h4', { textContent: planned.length > 1 ? 'Planned sessions' : 'Planned session' }));
+    if (planned.length) parts.push(h('ul', {}, ...planned.map((s) => h('li', {},
+      h('div', { className: 'dp-row' }, h('span', { textContent: s.session }), s.key ? h('span', { className: 'key', textContent: 'key' }) : '',
+        h('span', { className: 'muted', textContent: [s.sport ? sportName(s.sport) : '', s.hours ? durH(s.hours) : ''].filter(Boolean).join(' · ') }),
+        h('span', { className: 'tss', textContent: `${fmtN(s.planned_tss)} TSS` })),
+      s.structure ? h('div', { className: 'dp-sub', textContent: s.structure }) : '',
+      s.why ? h('div', { className: 'dp-sub', textContent: s.why }) : ''))));
+    else parts.push(h('div', { className: 'dp-sub', textContent: 'Rest.' }));
+  }
+  box.replaceChildren(...parts); box.hidden = false;
 }
 // plan_schedule.csv projects CTL/TSB from the run the plan was built on. Days up to today keep those values (the plan as
 // written, to compare with what happened); after today the projection is continued from today's actual CTL/ATL with
@@ -829,6 +894,7 @@ function renderPMCMain() {
     x0, x1,
     panels: [
       { height: 230, y: [0, maxY], layers: [
+        ...dayMark(0, maxY),
         { type: 'hline', y: DATA.goal.ctl, color: css('--ink2'), dash: '2 3', label: `Goal ${DATA.goal.ctl}`, key: 'goal' },
         { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5, key: 'atl' },
         { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5, key: 'ctl' },
@@ -836,9 +902,11 @@ function renderPMCMain() {
         { type: 'marker', values: markers, color: C, key: 'ctl' },
         { type: 'flags', values: races.map((e) => [e.t, e.priority, e.t1 > e.t]), color: css('--ink'), key: 'race' } ] },
       { height: 80, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10 + 0, 0, Math.round(tmax / 10) * 10].filter((v, i, a) => a.indexOf(v) === i), layers: [
+        ...dayMark(tmin, tmax),
         { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7, key: 'form' },
         ...planSegs(planIn, 'projected_tsb').map((values) => ({ type: 'line', values, color: css('--ink2'), width: 1.2, dash: true, key: 'plan' })) ] },
       { height: 70, y: [0, tssCap], label: 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
+        ...dayMark(0, tssCap),
         { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap, trim: true, key: 'tss' },
         { type: 'bars', values: planIn.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap, trim: true, key: 'tss' } ] },
     ],
@@ -851,7 +919,12 @@ function renderPMCMain() {
     },
     brush: (a, b) => setPMCView(a, b),
     reset: () => setPMCView(...pmcDefault()),
+    pick: (ms) => setPMCDay(ms === pmcDay || (!dIdx.has(ms) && !pIdx.has(ms)) ? null : ms),
   });
+  function dayMark(lo, hi) {   // the picked day: a column behind the lines
+    return pmcDay != null && pmcDay >= x0 && pmcDay <= x1
+      ? [{ type: 'bars', values: [[pmcDay, hi]], base: lo, color: css('--s1'), alpha: 0.14, gap: 0 }] : [];
+  }
   function pmcTip(ms, d, p) {
       if (d) return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
         { value: fmtN(d.ctl, 1), label: 'Fitness (CTL)', color: C, k: 'ctl' }, { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A, k: 'atl' },
