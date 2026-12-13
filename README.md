@@ -271,7 +271,7 @@ bandit -q -ll -c pyproject.toml -r trainingload tools scripts     # security sca
 pip-audit -r requirements.txt                                     # known vulnerabilities in the dependencies
 ```
 
-A further CI job scans every commit in the history for secrets with [gitleaks](https://github.com/gitleaks/gitleaks). CI also runs every Monday, so a newly published vulnerability or leak pattern is found even when nothing is pushed, and [CodeQL](https://codeql.github.com/) scans the code on each push to main and weekly (Security → Code scanning). On GitHub, secret scanning with push protection refuses a push that contains a known kind of token, and Dependabot raises alerts for vulnerable dependencies and keeps the Action and tool pins current.
+The tests on the newest Python also measure coverage, shown on each run's summary page, with a floor in `pyproject.toml` that fails only on a real drop. A further CI job scans every commit in the history for secrets with [gitleaks](https://github.com/gitleaks/gitleaks). CI also runs every Monday, so a newly published vulnerability or leak pattern is found even when nothing is pushed, and [CodeQL](https://codeql.github.com/) scans the code on each push to main and weekly (Security → Code scanning). On GitHub, secret scanning with push protection refuses a push that contains a known kind of token, and Dependabot raises alerts for vulnerable dependencies and keeps the Action and tool pins current.
 
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the structure and its rules, and [`docs/adr/`](docs/adr/) records the decisions behind it. `scripts/*.py` are thin entry points, so the commands above work exactly as before.
 

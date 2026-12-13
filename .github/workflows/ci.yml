@@ -29,7 +29,22 @@ jobs:
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
       - name: Tests
+        if: matrix.python != '3.15'
         run: python -W error::ResourceWarning -m unittest discover -s tests -t . -v
+      # The newest Python also measures coverage: one line on the run's summary page, so a slow slide shows, and a
+      # floor (pyproject.toml, fail_under) that fails only on a real drop. Version pinned in requirements-dev.txt.
+      - name: Tests with coverage
+        if: matrix.python == '3.15'
+        run: |
+          pip install "$(grep '^coverage==' requirements-dev.txt)"
+          python -W error::ResourceWarning -m coverage run -m unittest discover -s tests -t . -v
+      - name: Coverage
+        if: matrix.python == '3.15'
+        run: |
+          python -m coverage report --format=total > total.txt || true
+          echo "### Coverage: $(cat total.txt)% of lines and branches in trainingload/" >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --skip-covered --sort=cover | tail -15 >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report > /dev/null   # fails below the floor
       - name: Entry points start
         run: |
           for s in ingest analyse dashboard plan garmin tl; do python scripts/$s.py --help > /dev/null || exit 1; done

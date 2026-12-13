@@ -3,7 +3,7 @@
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repo root, for "trainingload"
-from trainingload.cli import plan, run  # noqa: E402
+from trainingload.cli import plan, run  # noqa: E402 - after the path is set above
 
 if __name__ == '__main__':
     run(plan.main)

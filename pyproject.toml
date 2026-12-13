@@ -30,3 +30,10 @@ warn_unused_ignores = true
 
 [tool.bandit]
 exclude_dirs = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["trainingload"]
+
+[tool.coverage.report]
+fail_under = 80   # 85% when measured (2026-12-13); a floor against a real drop, not a target
