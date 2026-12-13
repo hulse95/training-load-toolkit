@@ -1,5 +1,5 @@
 """Add or change an event in events.csv (ADR 0028). platform/events validates and writes; this says what changes."""
-from trainingload.ops import result
+from trainingload.ops import changes, result
 from trainingload.platform import events as events_mod
 from trainingload.platform.errors import DataError
 
@@ -8,6 +8,7 @@ def _clean(e):
     return None if e is None else {k: v for k, v in e.items() if not k.startswith('_') and v not in (None, '')}
 
 
+@changes
 def add(paths, fields, apply=False):
     """fields: events.csv column -> value (name, start and type required)."""
     e, problems = events_mod.prepare_add(paths, fields)
@@ -24,6 +25,7 @@ def add(paths, fields, apply=False):
                   written=[events_mod.file_path(paths)] if apply else [], follow_up=['analyse'], event=_clean(e))
 
 
+@changes
 def edit(paths, event_id, fields, apply=False):
     """Change some of an event's fields (not its id); a field set to '' or None is cleared."""
     before, after, problems = events_mod.prepare_update(paths, event_id, fields)

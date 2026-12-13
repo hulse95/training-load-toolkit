@@ -35,7 +35,7 @@ from statistics import median
 
 FIELDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
 REQUIRED = ('lthr', 'resting_hr')                   # heart rate scores any sport; the rest are optional
-PACES = {'run_threshold_pace': (120, 900), 'swim_css': (40, 360)}   # seconds per km / per 100 m, plausible range
+PACES = ('run_threshold_pace', 'swim_css')   # held as seconds per km / per 100 m (believable ranges: config.RANGES)
 CONFIG_FIXED = dict({f: f for f in FIELDS}, ftp_w='ftp_override_w')
 DATE_FIELD = {'ftp_w': 'ftp_date', 'run_ftp_w': 'run_ftp_date'}   # snapshot fields with their own effective date
 LABELS = {'ftp_w': 'FTP', 'lthr': 'LTHR', 'resting_hr': 'resting HR', 'run_ftp_w': 'run FTP', 'run_lthr': 'run LTHR',

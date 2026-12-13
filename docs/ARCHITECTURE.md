@@ -246,6 +246,10 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
   rebuilds, and puts the manifest back if the rebuild fails. `built_from` pins the active extracts and tombstones.
 - `store/lock.py`: ingest and rebuild hold an OS file lock on the data folder, and `master.load()` takes it briefly,
   so concurrent `tl` processes take turns and never read a half-finished ingest. Released by the OS on a crash.
+- `platform/lock.py` is that lock's mechanism. The operations layer holds a second one, on `.tl-changes.lock` in the
+  project folder, while a change is written (`ops.changes`), so `tl`, `tl serve` and `tl mcp` take turns too.
+- `connectors/net.py` is how the API connectors make requests: redirects are followed, but credentials go only to
+  the host they were meant for, over https.
 - All file writes in `store` are atomic (write to a temp file, then rename). If an ingest fails after its extract
   is filed, the extract is removed and the master restored, so the manifest never misses a stored file.
 - `store/cache.py` keeps each extract's converted bundle, keyed by the extract hash, adapter, options and

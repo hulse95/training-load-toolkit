@@ -54,6 +54,10 @@ class Paths:
     @property
     def event_links_file(self): return os.path.join(self.root, 'event_activities.csv')
 
+    # ---- held while a change is written to the files above or a plan (ops, platform/lock.py)
+    @property
+    def changes_lock(self): return os.path.join(self.root, '.tl-changes.lock')
+
 
 def default():
     return Paths(os.environ.get('TRAININGLOAD_ROOT') or REPO_ROOT)

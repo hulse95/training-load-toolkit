@@ -13,7 +13,30 @@ applied: called without apply=True it validates and says what it would do, writi
   follow_up  what the front-end runs next: "analyse" (the analysis reads events and thresholds) or "dashboard"
 
 Problems that stop an operation raise DataError or ConfigError with every problem listed (platform/errors).
+
+An operation that writes (@changes, apply=True) holds a lock on the project folder from reading the files to writing
+them, so changes from tl, tl serve and tl mcp at the same moment take turns instead of overwriting each other.
 """
+import functools
+import inspect
+
+from trainingload.platform import lock
+
+BUSY = 'Another change is being written ({who}); try again when it has finished.'
+
+
+def changes(fn):
+    """Hold the change lock while fn runs with apply true (however apply is passed)."""
+    sig = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    def run(paths, *args, **kwargs):
+        if not sig.bind(paths, *args, **kwargs).arguments.get('apply'):
+            return fn(paths, *args, **kwargs)
+        with lock.held(paths.changes_lock, wait=lock.WAIT_S, busy=BUSY):
+            return fn(paths, *args, **kwargs)
+    return run
+
 
 
 def result(op, summary, changes=(), warnings=(), applied=False, written=(), follow_up=(), **extra):

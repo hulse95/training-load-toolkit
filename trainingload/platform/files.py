@@ -39,10 +39,13 @@ def read_csv_header(path):
 
 
 def write_csv(path, header, rows):
-    with open(path, 'w', newline='') as f:
+    """Atomic: a plan or run file is never left half-written."""
+    tmp = path + '.tmp'
+    with open(tmp, 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(header)
         w.writerows(rows)
+    os.replace(tmp, path)
 
 
 def write_dict_csv(path, columns, rows):

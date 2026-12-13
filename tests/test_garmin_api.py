@@ -36,7 +36,9 @@ def act(i, day):
     return {'activityId': i, 'activityName': f'Ride {i}', 'startTimeLocal': f'{day} 07:00:00',
             'startTimeGMT': f'{day} 06:00:00', 'activityType': {'typeKey': 'cycling'}, 'duration': 3600.0,
             'averageHR': 140.0, 'avgPower': 200.0, 'normPower': 210.0, 'trainingStressScore': 70.0,
-            'ownerDisplayName': 'someone', 'ownerFullName': 'Some One', 'ownerId': 42}
+            'ownerDisplayName': 'someone', 'ownerFullName': 'Some One', 'ownerId': 42,
+            'startLatitude': 51.123456, 'startLongitude': -0.654321, 'endLatitude': 51.123457, 'endLongitude': -0.654322,
+            'minLatitude': 51.1, 'maxLongitude': -0.6, 'locationName': 'Hometown', 'hasPolyline': True}
 
 
 class FakeGarmin:
@@ -151,7 +153,8 @@ class GarminApi(unittest.TestCase):
             run_tl(t, ['pull', 'garmin', '--no-open'])
             e, text = extract_text(t)
             self.assertTrue(e['id'].endswith('_garmin_api_full'), e['id'])
-            for gone in ('tok1', 'the-key', 'Some One', 'someone', 'abc-123'):
+            for gone in ('tok1', 'the-key', 'Some One', 'someone', 'abc-123',   # no token, key or identity
+                         '51.12', '-0.65', 'Hometown', 'Latitude', 'Longitude', 'locationName', 'Polyline'):   # or where
                 self.assertNotIn(gone, text)
             m = master.load(t.paths)
             self.assertEqual(sorted(m.activities), ['garmin:1', 'garmin:2'])   # the browser pull's uids
@@ -206,6 +209,12 @@ class GarminApi(unittest.TestCase):
             with self.assertRaisesRegex(DataError, 'tl connect garmin'):
                 run_tl(t, ['pull', 'garmin', '--no-open'])
             self.assertFalse(connector_state.runs(t.paths, 'garmin')[-1]['ok'])
+
+    def test_the_browser_pull_script_drops_where_as_well_as_who(self):
+        from trainingload.connectors import garmin
+        js = garmin.script(dict(since=None, today='2027-01-10'))
+        self.assertIn("/latitude|longitude|polyline|^locationname$/i", js)
+        self.assertRegex(js, r"Object\.keys\(a\)\.filter\(where\)\.forEach\(k => delete a\[k\]\)")
 
     def test_without_a_key_the_browser_pull_runs(self):
         with keychain({}), mock.patch.object(garmin, 'pull_browser', return_value=[]) as browser:

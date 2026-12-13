@@ -1,10 +1,11 @@
 """Record a threshold from a date: an entry in config.json's thresholds.history (ADR 0028). Every session from that
 date is scored with it at the next analysis; the dashboard shows which value each session used."""
-from trainingload.ops import result
+from trainingload.ops import changes, result
 from trainingload.platform import config
 from trainingload.platform.errors import ConfigError
 
 
+@changes
 def set_(paths, start, values, apply=False):
     """start: a date (YYYY-MM-DD); values: {field: value}, e.g. {"ftp_w": 280}; a value of None removes that field
     from the entry dated `start`."""

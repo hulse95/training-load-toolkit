@@ -1,6 +1,7 @@
 """A local HTTP server for the dashboard and its operations (ADR 0028). Standard library only.
 
-  GET  /                the dashboard (Dashboard.html, read on each request), with this server's token in the page
+  GET  /?t=<token>      the dashboard (Dashboard.html, read on each request), with this server's token in the page:
+                        only for the link tl serve opens, so another account on the computer can't read either
   GET  /api/health      {"ok": true}
   POST /api/<operation> JSON in (with "apply": true to write), {"ok": true, "result": ...} or
                         {"ok": false, "error": ..., "details": [...]} out
@@ -15,6 +16,7 @@ import json
 import os
 import secrets
 import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from trainingload.platform.errors import ToolkitError
@@ -28,6 +30,10 @@ class App:
         self.paths, self.on_change, self.log, self.today = paths, on_change, log, today
         self.token = secrets.token_urlsafe(24)
         self.busy = threading.Lock()
+
+    def url(self, port):
+        """The link that opens the dashboard: the token is in it (the page is served to nobody without it)."""
+        return f'http://127.0.0.1:{port}/?t={self.token}'
 
     def page(self):
         path = self.paths.dashboard_copy
@@ -88,7 +94,12 @@ def handler(app, port):
         def do_GET(self):
             if not self._allowed():
                 return
-            if self.path in ('/', '/index.html'):
+            url = urllib.parse.urlsplit(self.path)
+            if url.path in ('/', '/index.html'):
+                given = (urllib.parse.parse_qs(url.query).get('t') or [''])[0]
+                if not secrets.compare_digest(given, app.token):
+                    return self._send(403, 'Open the link tl serve printed (it carries this session\'s key).',
+                                      'text/plain')
                 html = app.page()
                 if html is None:
                     return self._send(404, 'No dashboard yet: run tl analyse first.', 'text/plain')
@@ -106,7 +117,12 @@ def handler(app, port):
                 return self._send(404, dict(ok=False, error='Not found.'))
             if (self.headers.get('Content-Type') or '').split(';')[0].strip() != 'application/json':
                 return self._send(415, dict(ok=False, error='Expected application/json.'))
-            n = int(self.headers.get('Content-Length') or 0)
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+            except ValueError:
+                n = -1
+            if n < 0:
+                return self._send(400, dict(ok=False, error='Bad Content-Length.'))
             if n > MAX_BODY:
                 return self._send(413, dict(ok=False, error='Too large.'))
             try:

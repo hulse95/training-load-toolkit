@@ -9,6 +9,7 @@ keeps working, now fed by events.csv as well. cfg["event_links"] is event_activi
 and cfg["event_link_problems"] what was wrong with it (reported, not fatal).
 """
 import copy, json, os, re, shutil
+from datetime import datetime
 
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import ConfigError
@@ -48,6 +49,15 @@ def _pace(field, v):
     return bool(re.match(r'^\s*\d+:[0-5]\d(?:\.\d+)?\s*(?:/\s*\w+)?\s*$', str(v)))
 
 
+def _real_date(v):
+    """A date that exists (2026-02-31 matches the pattern, but no day has it)."""
+    try:
+        datetime.strptime(v, '%Y-%m-%d')
+        return True
+    except ValueError:
+        return False
+
+
 def pace_seconds(v):
     """A pace config value in seconds ("4:20", "4:20/km" or 260), or None."""
     if _num(v):
@@ -67,7 +77,7 @@ def validate(cfg):
     def date(where, v, optional=False):
         if v in (None, '') and optional:
             return
-        if not (isinstance(v, str) and DATE.match(v)):
+        if not (isinstance(v, str) and DATE.match(v) and _real_date(v)):
             p.append(f'{where}: expected a date "YYYY-MM-DD", got {v!r}')
 
     def obj(where, v):

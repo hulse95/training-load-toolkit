@@ -9,7 +9,7 @@ import shutil
 import tempfile
 from datetime import date, timedelta
 
-from trainingload.ops import result
+from trainingload.ops import changes, result
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build, periodise, revise
@@ -78,6 +78,7 @@ def _warnings(sessions, s, day, events):
 
 
 # ---------------------------------------------------------------- move and skip
+@changes
 def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today=None):
     """Move one session from `day` to `to_day` (today or later)."""
     today = today or date.today()
@@ -106,6 +107,7 @@ def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today
                   follow_up=['dashboard'], folder=folder, revision=rev)
 
 
+@changes
 def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
     """Take one session out of the plan (today or later; a past one simply counts as missed)."""
     today = today or date.today()
@@ -128,6 +130,7 @@ def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
 
 
 # ---------------------------------------------------------------- a new plan
+@changes
 def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='balanced', sports=None, long_day='Sat',
         working=None, apply=False, today=None):
     """A generated plan for a race (ADR 0024, 0025): plan.json in a new folder "<start> plan", then built. Without
@@ -138,6 +141,10 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
         raise DataError(f'A plan starts on a Monday; {start:%a %d %b} is a {start:%A}.')
     if approach not in APPROACHES:
         raise DataError(f"approach: one of {', '.join(APPROACHES)}")
+    day = next((d for d in periodise.DAYS if str(long_day).strip().lower()[:3] == d.lower()), None)
+    if day is None:
+        raise DataError(f"long day: one of {', '.join(periodise.DAYS)}, got {long_day!r}")
+    long_day = day
     evs, problems = events_mod.read(paths)
     if problems:
         raise DataError(f'events.csv has {len(problems)} problem(s); fix them first:', problems)
@@ -200,6 +207,7 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
 ACTIONS = ('drop', 'move', 'replace')
 
 
+@changes
 def adapt(paths, folder=None, apply=False):
     """tl plan adapt as an operation: what was done against the plan and the changes it proposes (written with
     apply, the previous version kept). The full proposal is under "detail"."""

@@ -28,6 +28,7 @@ Settings (config.json -> connectors.strava, optional)
 import json, os, secrets as rnd, tempfile, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
+from trainingload.connectors import net
 from trainingload.connectors.base import Pulled
 from trainingload.platform import secrets
 from trainingload.platform.errors import DataError
@@ -60,7 +61,7 @@ def http_json(method, url, data=None, token=None):
     req = urllib.request.Request(url, data=body, method=method)
     if token:
         req.add_header('Authorization', f'Bearer {token}')
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with net.open(req, timeout=60) as r:
         return json.loads(r.read().decode() or 'null'), dict(r.headers)
 
 
