@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · One clock, a time zone, a change log (ADR 0032)
+- **Added:** `timezone` in `config.json` (e.g. `"Europe/London"`): which day "today" is for the plan, the analysis and every date window, wherever the toolkit runs, and the zone files without one (FIT, TCX, GPX, a Strava export) are read in. Unset, nothing changes: this computer's zone, as before.
+- **Added:** `tl changes` and `change_log.jsonl`: every change written to your plan, events, thresholds, event links and data (`tl data retire/restore/forget/unforget`), with when, a summary, the files, and whether it came from the command line, `tl serve` or an assistant. A preview records nothing.
+- **Added:** `tl sources` says which connectors can pull with nobody there and which need you (a browser pull).
+- **Changed (code):** the clock is read in one place (`platform/clock.py`), and only the CLI chooses the data folder: architecture rules 11 and 12. Credentials go through one swappable store in `platform/secrets.py`. No change to any output.
+
 ## 2026-12-13 · v0.12.1 (pre-release)
 
 > **Upgrading:** nothing to do. No change to how the toolkit behaves or to your data.

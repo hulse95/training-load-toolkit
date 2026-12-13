@@ -13,6 +13,9 @@ KINDS = {
     'api': "calls the service's API directly",
     'mcp': 'calls an MCP server directly',
 }
+# kinds that can run with nobody there (on a schedule, or on a server): a browser pull needs the athlete's own signed-in
+# browser on their own computer (ADR 0032)
+UNATTENDED = {'folder', 'api', 'mcp'}
 
 
 class Host(Protocol):

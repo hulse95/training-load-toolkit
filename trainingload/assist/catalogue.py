@@ -10,6 +10,7 @@ from datetime import date
 
 from trainingload.assist import proposals as proposals_mod, schema
 from trainingload.ops import commands, dates, queries
+from trainingload.platform import changelog
 from trainingload.platform.errors import DataError, ToolkitError
 
 DATE = {'type': 'string', 'description': 'YYYY-MM-DD, or today, tomorrow, yesterday, or a weekday (mon..sun: the next one, today included)'}
@@ -212,7 +213,8 @@ class Assistant:
             if now['changes']:
                 out['change_id'] = self.store.add(kept['op'], kept['args'], now)
             return out
-        r = commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), self.today())
+        with changelog.via('assistant'):
+            r = commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), self.today())
         if r['applied'] and r['follow_up']:
             self.on_change(r)
         return r

@@ -9,9 +9,8 @@ The zip is written under the store lock (so it is one consistent state), checked
 after writing, and made readable only by you: it holds health data.
 """
 import hashlib, os, zipfile
-from datetime import datetime
 
-from trainingload.platform import config, events
+from trainingload.platform import clock, config, events
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock
 
@@ -63,7 +62,7 @@ def backup(paths, dest_dir, with_runs=False, now=None):
     if os.path.commonpath([dest_dir, os.path.abspath(paths.root)]) == os.path.abspath(paths.root):
         raise DataError('Put backups outside the toolkit folder (e.g. an external drive), so one mishap '
                         "can't take both.")
-    now = now or datetime.now()
+    now = now or clock.now()
     target = os.path.join(dest_dir, f"training-load-backup_{now.strftime('%Y-%m-%d_%H%M%S')}.zip")
     tmp = target + '.part'
     with lock.held(paths, create=False):

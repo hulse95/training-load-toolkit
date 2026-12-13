@@ -15,6 +15,8 @@
     "_comment_estimate": "Optional: thresholds estimated from your data, used ahead of the sources' values (config values still come first): \"ftp_w\" (95% of the best 20-min ride power in the previous 90 days), \"run_ftp_w\" (95% of the best 20-min equivalent of a 15-60 min run effort over 150 days, so a 5 km race counts; checked against heart rate) and/or \"resting_hr\" (median of daily resting HR over 28 days). estimate_window_days changes an FTP window, e.g. {\"run_ftp_w\": 120}. Changes past scores; each run reports how many sessions used estimates. \"compare\": the same estimates, shown beside your source's value without being used (an independent check), e.g. [\"run_ftp_w\"].",
     "estimate": []
   },
+  "timezone": null,
+  "_comment_timezone": "Optional: your time zone, e.g. \"Europe/London\". It decides which day today is and how files without a zone (FIT, TCX, GPX, a Strava export) are read. null: this computer's zone.",
   "tss_from_np": true,
   "_comment_tss_from_np": "Rides with normalised power but no source TSS get power TSS from NP and FTP. Set false to use HR-based TSS for them.",
   "_comment_events": "Races, camps, illness, injury and tests go in events.csv in the project folder (start from scripts/events.example.csv), not here. Older configs' \"events\" and \"markers\" still work; tl events import copies them across.",

@@ -4,12 +4,12 @@ Formats are a contract with the dashboard and plan builder (see RUNBOOK.md "Outp
 version bump and a CHANGELOG entry.
 """
 import glob, hashlib, os
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS
 from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT
 from trainingload.domain import load, thresholds as thr
-from trainingload.platform import files
+from trainingload.platform import clock, files
 
 ANALYSIS_VERSION = '3.19'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -224,7 +224,7 @@ def write_summary(res, cfg, out):
 def write_provenance(res, cfg, out, prov):
     """prov: config_sha256, master_activities_sha256, extracts_in_master (from the store and config owners)."""
     files.write_json(os.path.join(out, 'run_meta.json'), dict(
-        run_folder=os.path.basename(out), as_of=str(res.as_of), run_at=datetime.now().isoformat(timespec='seconds'),
+        run_folder=os.path.basename(out), as_of=str(res.as_of), run_at=clock.now().isoformat(timespec='seconds'),
         analysis_version=ANALYSIS_VERSION, run_format=RUN_FORMAT, code_sha256=code_sha256(),
         config_sha256=prov['config_sha256'], config=cfg,
         master_activities_sha256=prov['master_activities_sha256'], extracts_in_master=prov['extracts_in_master'],

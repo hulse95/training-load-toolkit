@@ -26,6 +26,7 @@ stderr.
 | "make me a plan for <race>" | `tl plan new --hours <min-max> [--event <id>] --no-open --json` previews it (weeks, phases, warnings); on the user's yes, `--apply`. Ask for the hours a week if they haven't said. |
 | "my FTP / threshold is now …" (a test or race) | `tl thresholds set --from <date> --ftp-w <W> --no-open --json` (or `--lthr`, `--run-threshold-pace m:ss`, …); on the user's yes, `--apply`, which re-runs the analysis. Remind them to update Zwift or their bike computer. |
 | "add a race" / an illness, injury, camp, trip or test | `tl events add --name … --start YYYY-MM-DD [--end …] --type … [--priority A --limits only:run …] --no-open --json` (README → Races and events), show it, and on the user's yes run it again with `--apply`: that writes `events.csv`, fills in the id and re-runs the analysis. Change one with `tl events edit <id> --field … --apply` (the id never changes; it's the key `event_activities.csv` and runs use); ask before changing or removing rows they wrote. Don't edit `events.csv` by hand. |
+| "what did you / the assistant change?" | `tl changes --json`: every change written (plan, events, thresholds, data), when, and through which front-end (`cli`, `web`, `assistant`). |
 | "that race picked the wrong activities" | `tl events --json` for the event id, find the activity uids (`garmin:<activity number>`), show the user, then `tl events link <id> <uid>...` (or `unlink <id>` to go back to automatic) and `tl analyse --no-open`. Prefer this to `tl data forget`, which hides an activity from everything. |
 
 ### Garmin refresh

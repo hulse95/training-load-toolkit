@@ -23,10 +23,10 @@ Garmin doesn't offer at all is listed in the bundle (meta.unavailable), not trea
 Garmin documents no rate limits: calls are paced, and 429 and 5xx are retried with back-off.
 """
 import gzip, io, json, os, re, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from trainingload.connectors import net
-from trainingload.platform import fit, secrets
+from trainingload.platform import clock, fit, secrets
 from trainingload.platform.errors import DataError
 
 SERVICE = 'garmin'   # keychain service trainingload-garmin
@@ -105,7 +105,7 @@ def connect_key(key, days=None):
     access_token(key)   # raises with what to do if Garmin refuses it
     secrets.put(SERVICE, ACCOUNT, key)
     if days:
-        secrets.put(SERVICE, EXPIRES, str(date.today() + timedelta(days=int(days))))
+        secrets.put(SERVICE, EXPIRES, str(clock.today() + timedelta(days=int(days))))
     else:
         secrets.delete(SERVICE, EXPIRES)
 
@@ -146,7 +146,7 @@ def attention(today=None):
     exp = expires_on()
     if not exp or not has_key():
         return None
-    left = (exp - (today or date.today())).days
+    left = (exp - (today or clock.today())).days
     fix = f'create a new key at {KEY_PAGE}, then run tl connect garmin in your own terminal'
     if left < 0:
         return 'warn', f'the Garmin API key expired on {exp}: pulls will fail', fix
@@ -572,7 +572,7 @@ class Pull:
 
     def latest_weight(self, today=None):
         """Grams, from the newest weigh-in in the last year, or None."""
-        today = today or date.today()
+        today = today or clock.today()
         path = WEIGHT_PATH.format(start=_d(today - timedelta(days=WEIGHT_DAYS)), end=_d(today))
         try:
             j = self.api.get(path, dict(includeAll='true'))
@@ -618,7 +618,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
     stopped): more = activities still need samples; wait_s = Garmin asked to wait this long (rate limit);
     stopped = why the pull ended early (what was fetched is still in the bundle). A backfill tranche skips the daily
     data and profile, which a tranche doesn't change. state (the connector's) is updated in place."""
-    today = today or date.today()
+    today = today or clock.today()
     p = Pull(Api(), state)
     since = window.get('since')
     acts = p.activities(since, today)   # required: nothing to save without it
@@ -645,7 +645,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
     carried = [a for a in older if str(a['activityId']) in p.streams]
     acts += carried   # their current summaries ride along (meta.backfilled: not a since-window mistake)
     more = p.left > 0 or (not state.get('samples_complete') and bool(stopped))
-    meta = dict(source=SOURCE, pulled_at=datetime.now().isoformat(timespec='seconds'),
+    meta = dict(source=SOURCE, pulled_at=clock.now().isoformat(timespec='seconds'),
                 mode='incremental' if since else 'full', since=since, n_activities=len(acts),
                 failed_windows=p.failed, unavailable=p.unavailable, partial=bool(stopped), error=stopped or None,
                 calls=p.api.calls, backfill=backfill, n_streams=len(p.streams), streams_left=p.left,
@@ -683,7 +683,7 @@ def _shape(j, depth=0):
 def check(today=None):
     """Which paths answer the stored key, with the shape of what they return (no values). [dict(name, path,
     status, shape)]."""
-    today = today or date.today()
+    today = today or clock.today()
     api, s = Api(), today - timedelta(days=6)
     probes = [('activities', '/activitylist-service/activities/search/activities', dict(start=0, limit=1))]
     for name, vs in DATASETS.items():

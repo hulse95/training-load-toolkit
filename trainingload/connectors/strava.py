@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 
 from trainingload.connectors import net
 from trainingload.connectors.base import Pulled
-from trainingload.platform import secrets
+from trainingload.platform import clock, secrets
 from trainingload.platform.errors import DataError
 
 KEY = 'strava'
@@ -146,7 +146,7 @@ def _near_limit(headers):
 
 def until_next_window(now=None):
     """Seconds until Strava's 15-minute allowance resets (at :00, :15, :30, :45), plus a margin."""
-    now = now or datetime.now(timezone.utc)
+    now = now or clock.utc_now()
     return (15 - now.minute % 15) * 60 - now.second + 30
 
 
@@ -276,7 +276,7 @@ def pull(ctx):
         stopped = "Strava's daily allowance is used up; the next pull tomorrow continues"
     if not acts:   # nothing to ingest, but say whether history is still to come (tl pull --backfill, tl status)
         return [Pulled('', more=True, wait_s=wait_s, stopped=stopped)] if more and (wait_s or stopped) else []
-    raw = dict(format='strava_api', pulled_at=datetime.now().isoformat(timespec='seconds'),
+    raw = dict(format='strava_api', pulled_at=clock.now().isoformat(timespec='seconds'),
                mode='full' if full else 'incremental', since=since, activities=acts, streams=streams,
                backfilled=[f"strava:{a['id']}" for a in carried],
                athlete={k: ath.get(k) for k in ('ftp', 'weight') if ath.get(k)})

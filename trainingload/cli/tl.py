@@ -56,7 +56,7 @@ with progress messages on stderr.
 Settings: config.json -> connectors (which connectors `refresh` uses, and each one's settings; see RUNBOOK.md).
 """
 import argparse, json, os, sys, time
-from datetime import date, datetime
+from datetime import datetime
 
 from trainingload import connectors, sources
 from trainingload.analysis import runs
@@ -73,7 +73,7 @@ from trainingload.ingestion import service
 from trainingload.ops import plan as op_plan
 from trainingload.ops.queries import run_summary
 from trainingload.plan import build as plan_build, revise as plan_revise
-from trainingload.platform import config, events, files, paths as paths_mod
+from trainingload.platform import changelog, clock, config, events, files, paths as paths_mod
 from trainingload.web import server as web_server
 from trainingload.assist import catalogue as assist_catalogue, formats as assist_formats, mcp as assist_mcp
 from trainingload.platform.errors import DataError, ToolkitError
@@ -91,7 +91,7 @@ def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False, backfill
     ctx = connectors.Context(paths=p, window=service.window(p, key, full=full), host=host,
                              settings=(cfg.get('connectors') or {}).get(key) or {}, state=connector_state.load(p, key),
                              backfill=backfill)
-    run = dict(at=datetime.now().isoformat(timespec='seconds'), ok=False, full=bool(full), files=[], skipped=[], notes=[])
+    run = dict(at=clock.now().isoformat(timespec='seconds'), ok=False, full=bool(full), files=[], skipped=[], notes=[])
     if backfill:
         run['backfill'] = True
     try:
@@ -196,12 +196,12 @@ def cmd_refresh(p, a, host):
             ui.fail(f'Failed: {e}')
             for d in e.details[:5]:
                 ui.detail(f'- {d}', indent=4)
-    today = str(date.today())
+    today = str(clock.today(p))
     analysed = bool(ingested or latest_as_of(p) != today)
     try:
         ui.section('Analysis')
         if analysed:
-            out = analyse(p, date.today(), host)
+            out = analyse(p, clock.today(p), host)
         else:
             out = latest_run(p)
             ui.info(f'No new data, and today is already analysed ({os.path.basename(out)}).')
@@ -264,7 +264,7 @@ def backfill(p, a, host):
     except KeyboardInterrupt:
         ui.warn(f'Stopped. Every finished tranche is kept; tl pull {con.KEY} --backfill continues from there.')
     if got and a.analyse:
-        finish_with_dashboard(p, analyse(p, date.today(), host), host, not a.no_open)
+        finish_with_dashboard(p, analyse(p, clock.today(p), host), host, not a.no_open)
     elif got:
         ui.info('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
 
@@ -282,7 +282,7 @@ def cmd_pull(p, a, host):
     ui.section(con.NAME)
     results = pull_and_ingest(p, config.load_optional(p), a.connector, host, service.parse_options(a.option), a.full)
     if results and a.analyse:
-        finish_with_dashboard(p, analyse(p, date.today(), host), host, not a.no_open)
+        finish_with_dashboard(p, analyse(p, clock.today(p), host), host, not a.no_open)
     elif results:
         ui.info('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
 
@@ -290,11 +290,11 @@ def cmd_pull(p, a, host):
 def cmd_ingest(p, a, host):
     ingest_cli.cmd_ingest(p, a, term.reporter_for(host))
     if a.analyse:
-        finish_with_dashboard(p, analyse(p, date.today(), host), host, not a.no_open)
+        finish_with_dashboard(p, analyse(p, clock.today(p), host), host, not a.no_open)
 
 
 def cmd_analyse(p, a, host):
-    as_of = datetime.strptime(a.as_of, '%Y-%m-%d').date() if a.as_of else date.today()
+    as_of = datetime.strptime(a.as_of, '%Y-%m-%d').date() if a.as_of else clock.today(p)
     finish_with_dashboard(p, analyse(p, as_of, host, a.label), host, not a.no_open)
 
 
@@ -347,7 +347,7 @@ def follow_up(p, host):
     """What runs after a change is written (ops result -> a new analysis, or the dashboard rebuilt)."""
     def run(r):
         if 'analyse' in r['follow_up']:
-            analyse(p, date.today(), host)
+            analyse(p, clock.today(p), host)
         else:
             dashboard.build(p, latest_run(p))
     return run
@@ -449,6 +449,9 @@ def cmd_event_links(p, a, host):
     uids = a.args[1:]
     if a.action == 'unlink':
         gone = events.unlink(p, ev['id'], uids or None)
+        if gone:
+            changelog.record(p, 'events.unlink', f"Unlinked {', '.join(gone)} from {ev['name']} ({ev['id']}).",
+                             [events.links_path(p)])
         host.say(f"Unlinked {len(gone)} activit{'y' if len(gone) == 1 else 'ies'} from {ev['name']}"
                  + ('' if gone else ' (none were linked)') + '.'
                  + (' With no links left, the analysis matches its sessions itself again.' if gone and not uids else ''))
@@ -463,6 +466,9 @@ def cmd_event_links(p, a, host):
         raise DataError(f"Not in your data: {', '.join(missing)}. Activity ids look like garmin:123 (the Garmin "
                         'activity number); tl data deleted lists forgotten ones.')
     new = events.link(p, ev['id'], uids, note=a.note or '')
+    if new:
+        changelog.record(p, 'events.link', f"Linked {', '.join(new)} to {ev['name']} ({ev['id']}).",
+                         [events.links_path(p)])
     host.say(f"Linked {len(new)} activit{'y' if len(new) == 1 else 'ies'} to {ev['name']} ({ev['id']})"
              + (f'; {len(uids) - len(new)} already were' if len(new) < len(uids) else '')
              + '. Its sessions are now exactly the linked ones; run tl analyse to see it.')
@@ -495,7 +501,7 @@ def cmd_events(p, a, host):
     evs, problems = events.read(p)
     links, link_problems = events.load_links(p, evs) if not problems else ([], [])
     legacy = events.not_imported(p, cfg)
-    up = [e for e in events.merged(evs, legacy) if e['start'] > str(date.today())]
+    up = [e for e in events.merged(evs, legacy) if e['start'] > str(clock.today(p))]
     try:
         m = files.read_json(os.path.join(latest_run(p), 'metrics.json')) or {}
     except DataError:
@@ -552,13 +558,27 @@ def cmd_prune(p, a, host):
         ui.info('Nothing deleted. Run `tl prune --delete` to remove the runs listed as "could go".')
 
 
+def cmd_changes(p, a, host):
+    """tl changes: what was changed in your files, when, and from where (the CLI, tl serve or an assistant)."""
+    rows = changelog.read(p, a.last)
+    if a.json:
+        emit_json(dict(changes=rows))
+        return
+    if not rows:
+        host.say('No changes recorded yet. Plan, event, threshold and data changes are recorded from this version on.')
+        return
+    for r in rows:
+        host.say(f"{r.get('at', '?')}  {r.get('via', '?'):<9} {r.get('op', '?'):<16} {r.get('summary', '')}")
+
+
 def cmd_sources(p, a, host):
     host.say('Connectors (tl pull <key>; tl refresh runs ' + ', '.join(
         (config.load_optional(p).get('connectors') or {}).get('refresh') or connectors.DEFAULT_REFRESH) + '):')
     cfg = config.load_optional(p).get('connectors') or {}
     for k, m in connectors.CONNECTORS.items():
-        kind = m.kind(cfg.get(k)) if hasattr(m, 'kind') else m.KIND
-        host.say(f'  {k:<8} {kind:<8} {m.SUMMARY}')
+        kind = connectors.kind(k, cfg.get(k))
+        who = 'unattended' if kind in connectors.UNATTENDED else 'needs you'
+        host.say(f'  {k:<8} {kind:<8} {who:<11} {m.SUMMARY}')
     host.say('File formats ingest reads (tl ingest <file>, or drop the file in the inbox):')
     host.say('  canonical      a bundle in the toolkit\'s own format (SCHEMA.md), from any source or agent')
     for k, m in sources.ADAPTERS.items():
@@ -699,7 +719,7 @@ def health(p, src, latest, cfg=None):
 
 def status_data(p, host):
     """Everything `tl status` reports, as data. Reads only; changes nothing."""
-    cfg, today = config.load_optional(p), date.today()
+    cfg, today = config.load_optional(p), clock.today(p)
     s, pulls = service.status(p, cfg), service.last_pulls(p)
     src = {}
     for k, (n, cov) in s['by_source'].items():
@@ -815,6 +835,9 @@ def parser():
     i.set_defaults(f=cmd_ingest)
 
     sp.add_parser('sources', help='list connectors and readable formats').set_defaults(f=cmd_sources)
+    ch = sp.add_parser('changes', parents=[as_json], help='what was changed in your files, when, and from where')
+    ch.add_argument('--last', type=int, default=20, help='how many, newest last (default 20; 0 for all)')
+    ch.set_defaults(f=cmd_changes)
     cn = sp.add_parser('connect', help='set up an API connector once (asks for its key or app credentials; e.g. garmin, strava)')
     cn.add_argument('connector')
     cn.add_argument('--disconnect', action='store_true', help='remove its credentials from the keychain')

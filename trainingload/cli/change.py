@@ -1,6 +1,5 @@
 """tl events add/edit, tl thresholds, tl plan new/move/skip: a change through the operations layer (ADR 0028),
 previewed, then written with --apply or after a yes at a terminal, then followed by what it needs."""
-from datetime import date
 
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import term
@@ -8,7 +7,7 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import dates as op_dates, events as op_events, plan as op_plan, thresholds as op_thresholds
-from trainingload.platform import config
+from trainingload.platform import clock, config
 from trainingload.platform.errors import DataError, ToolkitError
 
 
@@ -29,7 +28,7 @@ def run_change(p, a, host, op):
         raise
     show_change(host, r, brief=r['applied'] and not a.apply)
     if r['applied']:
-        run = analyse(p, date.today(), host) if 'analyse' in r['follow_up'] else latest_run(p)
+        run = analyse(p, clock.today(p), host) if 'analyse' in r['follow_up'] else latest_run(p)
         if 'analyse' not in r['follow_up']:
             dashboard.build(p, run)
         finish_with_dashboard(p, run, host, not a.no_open)
@@ -68,7 +67,7 @@ def cmd_event_change(p, a, host):
     fields = {k: getattr(a, k) for k in EVENT_FIELDS if getattr(a, k) is not None}
     for k in ('start', 'end'):
         if fields.get(k):
-            fields[k] = str(op_dates.parse(fields[k], date.today()))
+            fields[k] = str(op_dates.parse(fields[k], clock.today(p)))
     if a.action == 'add':
         if a.args:
             raise DataError('tl events add takes options only, e.g. --name "Lake ride" --start 2027-05-01 --type race')
@@ -102,7 +101,7 @@ def cmd_thresholds(p, a, host):
         values[k] = None
     if not values:
         raise DataError('Which value? e.g. tl thresholds set --ftp-w 280 (or --lthr, --run-threshold-pace 4:20, ...)')
-    start = op_dates.parse(a.date or 'today', date.today())
+    start = op_dates.parse(a.date or 'today', clock.today(p))
     return run_change(p, a, host, lambda apply: op_thresholds.set_(p, start, values, apply=apply))
 
 
@@ -115,7 +114,7 @@ def _number(v, name):
 
 
 def cmd_plan_change(p, a, host):
-    today = date.today()
+    today = clock.today(p)
     act, rest = a.args[0], a.args[1:]
     if act == 'new':
         if rest:

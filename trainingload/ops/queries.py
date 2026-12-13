@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from trainingload.analysis.runs import latest_run
 from trainingload.dashboard import build as dashboard
 from trainingload.domain.readiness import assess
-from trainingload.platform import config, events as events_mod, files
+from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build as plan_build, revise
 
@@ -71,7 +71,7 @@ def today(paths):
 def activities(paths, start=None, end=None, sport=None, today=None):
     """Sessions between two dates (default: the last 28 days), newest first: when, what, how long and hard."""
     run = latest_run(paths)
-    start, end = _range(start, end, 28, today or date.today())
+    start, end = _range(start, end, 28, today or clock.today(paths))
     out = []
     for a in _rows(run, 'activities.csv'):
         d = a['start'][:10]
@@ -89,7 +89,7 @@ def activities(paths, start=None, end=None, sport=None, today=None):
 def fitness(paths, start=None, end=None, today=None):
     """Day by day (default: the last 42 days): TSS, fitness (CTL), fatigue (ATL), form (TSB) and hours."""
     run = latest_run(paths)
-    start, end = _range(start, end, 42, today or date.today())
+    start, end = _range(start, end, 42, today or clock.today(paths))
     days = [dict(date=r['date'], tss=_num(r['tss'], 0), ctl=_num(r['ctl_fitness'], 1), atl=_num(r['atl_fatigue'], 1),
                  tsb=_num(r['tsb_form'], 1), hours=_num(r['hours']))
             for r in _rows(run, 'daily_load.csv') if str(start) <= r['date'] <= str(end)]
@@ -99,7 +99,7 @@ def fitness(paths, start=None, end=None, today=None):
 def weeks(paths, start=None, end=None, today=None):
     """Monday-weeks (default: the last 12): sessions, hours and distance by sport, TSS, CTL at the week's end."""
     run = latest_run(paths)
-    start, end = _range(start, end, 84, today or date.today())
+    start, end = _range(start, end, 84, today or clock.today(paths))
     keep = ('week_start', 'activities', 'hours', 'tss', 'ctl_end_of_week', 'bike_hours', 'bike_km', 'run_hours',
             'run_km', 'swim_hours', 'swim_km', 'other_hours')
     out = [{k: (_num(r[k], 1) if k != 'week_start' else r[k]) for k in keep if k in r}
@@ -110,7 +110,7 @@ def weeks(paths, start=None, end=None, today=None):
 def plan(paths, start=None, end=None, today=None):
     """The plan in force between two dates (default: this Monday to the Sunday after next): each session with its
     structure and why, the projected CTL, and the activities done on past days."""
-    today = today or date.today()
+    today = today or clock.today(paths)
     folder = revise.find_plan(paths, today)
     if not folder:
         return dict(plan=None, sessions=[], note='No plan in force: tl plan new makes one.')

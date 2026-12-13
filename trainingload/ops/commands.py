@@ -2,10 +2,9 @@
 app and the assistant tools share (ADR 0028). Input is coerced and checked here (dates as words, numbers as text);
 the operations decide everything else. call(paths, "plan.move", {"date": "thu", "to_date": "sat", "apply": false})."""
 import math
-from datetime import date
 
 from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds
-from trainingload.platform import config, events as events_mod
+from trainingload.platform import clock, config, events as events_mod
 from trainingload.platform.errors import DataError
 
 THRESHOLDS = config.THRESHOLD_FIELDS
@@ -113,4 +112,4 @@ def call(paths, name, q, today=None):
         raise DataError(f'No operation {name!r}.')
     if not isinstance(q, dict):
         raise DataError('Expected a JSON object.')
-    return OPS[name](paths, q, bool(q.get('apply')), today or date.today())
+    return OPS[name](paths, q, bool(q.get('apply')), today or clock.today(paths))
