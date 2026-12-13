@@ -1,0 +1,148 @@
+"""tl events add/edit, tl thresholds, tl plan new/move/skip: a change through the operations layer (ADR 0028),
+previewed, then written with --apply or after a yes at a terminal, then followed by what it needs."""
+from datetime import date
+
+from trainingload.analysis.runs import latest_run
+from trainingload.cli import term
+from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
+from trainingload.cli.term import emit_json
+from trainingload.dashboard import build as dashboard
+from trainingload.ops import dates as op_dates, events as op_events, plan as op_plan, thresholds as op_thresholds
+from trainingload.platform import config
+from trainingload.platform.errors import DataError, ToolkitError
+
+
+def run_change(p, a, host, op):
+    """op(apply) -> an ops result. Show the proposal; write with --apply, or after a yes at a terminal; then run what
+    the change needs (a new analysis, or the dashboard)."""
+    try:
+        r = op(bool(a.apply))
+        if not r['applied'] and r['changes'] and not a.json and term.interactive():
+            show_change(host, r)
+            if not term.confirm('Apply?'):
+                host.say('Nothing written.')
+                return
+            r = op(True)
+    except ToolkitError as e:
+        if a.json:
+            emit_json(dict(ok=False, error=str(e), details=getattr(e, 'details', None)))
+        raise
+    show_change(host, r, brief=r['applied'] and not a.apply)
+    if r['applied']:
+        run = analyse(p, date.today(), host) if 'analyse' in r['follow_up'] else latest_run(p)
+        if 'analyse' not in r['follow_up']:
+            dashboard.build(p, run)
+        finish_with_dashboard(p, run, host, not a.no_open)
+    elif r['changes']:
+        host.say('Nothing written. To apply, run it again with --apply.')
+    if a.json:
+        emit_json(dict(ok=True, **r))
+
+
+def show_change(host, r, brief=False):
+    """A change, as the terminal shows it: what it does, then the details, then anything to know."""
+    host.say(r['summary'])
+    if not brief:
+        for c in r['changes']:
+            b, af = c.get('before'), c.get('after')
+            if r['op'].startswith('plan.') and r['op'] != 'plan.new':
+                host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
+                         + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
+        if r['op'] == 'plan.new':
+            ph = ', '.join(f"{x['phase']} wk {x['weeks'][0]}-{x['weeks'][1]}" for x in r['phases'])
+            host.say(f'  Phases: {ph}' + (f" (CTL ramp at most {r['ramp_cap']:g}/week)" if r.get('ramp_cap') else ''))
+            for w in r['weeks']:
+                host.say(f"  wk {w['week']:>2} {w['start']}  {w['phase'] + (' (recovery)' if w['recovery'] else ''):<20} "
+                         f"{w['hours']:>5.1f} h {w['tss']:>4} TSS")
+    for w in r['warnings']:
+        host.say(f'  ! {w}')
+    for f in r['written']:
+        host.say(f'  wrote {f}')
+
+
+EVENT_FIELDS = ('name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
+                'duration_h', 'target', 'result', 'status', 'notes', 'limits')
+
+
+def cmd_event_change(p, a, host):
+    fields = {k: getattr(a, k) for k in EVENT_FIELDS if getattr(a, k) is not None}
+    for k in ('start', 'end'):
+        if fields.get(k):
+            fields[k] = str(op_dates.parse(fields[k], date.today()))
+    if a.action == 'add':
+        if a.args:
+            raise DataError('tl events add takes options only, e.g. --name "Lake ride" --start 2027-05-01 --type race')
+        return run_change(p, a, host, lambda apply: op_events.add(p, fields, apply=apply))
+    if len(a.args) != 1:
+        raise DataError('Which event? tl events edit <id> --start ... (tl events lists the ids)')
+    if not fields:
+        raise DataError('What to change? e.g. tl events edit <id> --end 2027-01-04 (or --result "4:51:10")')
+    return run_change(p, a, host, lambda apply: op_events.edit(p, a.args[0], fields, apply=apply))
+
+
+THRESHOLD_ARGS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
+
+
+def cmd_thresholds(p, a, host):
+    if a.action == 'list':
+        hist = (config.raw(p).get('thresholds') or {}).get('history') or []
+        if a.json:
+            return emit_json(dict(history=hist))
+        if not hist:
+            host.say('No dated thresholds recorded yet: tl thresholds set --ftp-w 280 records one from today.')
+        for e in hist:
+            host.say(f"  from {e.get('from')}: " + ', '.join(f'{k} {v}' for k, v in e.items() if k != 'from'))
+        return
+    values = {}
+    for k in THRESHOLD_ARGS:
+        v = getattr(a, k)
+        if v is not None:
+            values[k] = v if k in config.PACE_FIELDS else _number(v, k)
+    for k in a.clear or []:
+        values[k] = None
+    if not values:
+        raise DataError('Which value? e.g. tl thresholds set --ftp-w 280 (or --lthr, --run-threshold-pace 4:20, ...)')
+    start = op_dates.parse(a.date or 'today', date.today())
+    return run_change(p, a, host, lambda apply: op_thresholds.set_(p, start, values, apply=apply))
+
+
+def _number(v, name):
+    try:
+        x = float(v)
+    except ValueError:
+        raise DataError(f'--{name.replace("_", "-")}: expected a number, got {v!r}')
+    return int(x) if x == int(x) else x
+
+
+def cmd_plan_change(p, a, host):
+    today = date.today()
+    act, rest = a.args[0], a.args[1:]
+    if act == 'new':
+        if rest:
+            raise DataError('tl plan new takes options only, e.g. tl plan new --hours 6-10')
+        if not a.hours:
+            raise DataError('How many hours a week can you train? e.g. tl plan new --hours 6-10 (min-max) or --hours 8')
+        lo, _, hi = a.hours.partition('-')
+        h_min, h_max = (_number(lo, 'hours'), _number(hi, 'hours')) if hi else (None, _number(lo, 'hours'))
+        working = {}
+        for kv in a.working or []:
+            k, _, v = kv.partition('=')
+            if k not in THRESHOLD_ARGS or not v:
+                raise DataError(f'--working {kv!r}: FIELD=VALUE with FIELD one of {", ".join(THRESHOLD_ARGS)}')
+            working[k] = v if k in config.PACE_FIELDS else _number(v, k)
+        start = op_dates.parse(a.start, today) if a.start else None
+        sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
+        return run_change(p, a, host, lambda apply: op_plan.new(
+            p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach, sports=sports,
+            long_day=a.long_day, working=working, apply=apply, today=today))
+    if act == 'move':
+        if len(rest) != 2:
+            raise DataError('Usage: tl plan move <day> <to day> [--slot N], e.g. tl plan move thu sat')
+        day, to = op_dates.parse(rest[0], today), op_dates.parse(rest[1], today)
+        return run_change(p, a, host, lambda apply: op_plan.move(p, day, to, slot=a.slot, folder=a.plan,
+                                                                note=a.note or '', apply=apply, today=today))
+    if len(rest) != 1:
+        raise DataError('Usage: tl plan skip <day> [--slot N], e.g. tl plan skip tomorrow')
+    day = op_dates.parse(rest[0], today)
+    return run_change(p, a, host, lambda apply: op_plan.skip(p, day, slot=a.slot, folder=a.plan, note=a.note or '',
+                                                            apply=apply, today=today))

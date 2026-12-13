@@ -61,12 +61,16 @@ from datetime import date, datetime
 from trainingload import connectors, sources
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
-from trainingload.cli import analyse as analyse_cli, ingest as ingest_cli, plan as plan_cli, term
-from trainingload.cli.host import TerminalHost, open_file
+from trainingload.cli import ingest as ingest_cli, plan as plan_cli, term
+from trainingload.cli.analyse import LEVEL_MARK, finish_with_dashboard, run_with_progress as analyse, today_facts
+from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, cmd_event_change, cmd_plan_change, cmd_thresholds
+from trainingload.cli.connect import cmd_connect
+from trainingload.cli.host import TerminalHost
+from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import service
-from trainingload.ops import dates as op_dates, events as op_events, plan as op_plan, thresholds as op_thresholds
+from trainingload.ops import plan as op_plan
 from trainingload.ops.queries import run_summary
 from trainingload.plan import build as plan_build, revise as plan_revise
 from trainingload.platform import config, events, files, paths as paths_mod
@@ -159,45 +163,6 @@ def headline(s):
     return [f"Readiness: {s['readiness']['verdict']} ({s['readiness']['level']}). {s['readiness']['advice']}",
             f"Fitness (CTL) {s['ctl']} · fatigue (ATL) {s['atl']} · form (TSB) {s['tsb']:+} ({s['form_zone']}) · "
             f"goal CTL {s['goal_ctl']} (gap {s['gap_to_goal_ctl']})"]
-
-
-LEVEL_MARK = {'good': 'ok', 'warning': 'warn', 'serious': 'fail', 'neutral': 'info'}   # readiness level -> mark
-
-
-def today_facts(s):
-    """[(label, value)]: today's numbers, for a footer or a facts block."""
-    nr = s.get('next_a_race') or s.get('next_race')
-    return [('advice', s['readiness']['advice']),
-            ('fitness', f"CTL {s['ctl']} · fatigue (ATL) {s['atl']} · form (TSB) {s['tsb']:+} ({s['form_zone']})"),
-            ('goal', f"CTL {s['goal_ctl']} (gap {s['gap_to_goal_ctl']})"),
-            ('next race', f"{nr['name']}{' (' + nr['priority'] + ')' if nr.get('priority') else ''}, {nr['date']}, "
-                          f"in {nr['days']} days" if nr else None)]
-
-
-def finish_with_dashboard(p, run, host, open_it):
-    """Close with today's numbers and where the dashboard is (opening it if asked). Returns the run summary."""
-    s = run_summary(run)
-    page = p.dashboard_copy
-    opened = open_it and open_file(page)
-    term.reporter_for(host).footer(f"Readiness: {s['readiness']['verdict']}",
-                                   level=LEVEL_MARK.get(s['readiness']['level'], 'info'),
-                                   facts=today_facts(s) + [('opened' if opened else 'dashboard', page),
-                                                           ('run', os.path.basename(run))])
-    return dict(s, dashboard=page)
-
-
-def emit_json(obj):
-    """The one machine-readable result of a --json command, on stdout."""
-    print(json.dumps(obj, indent=1, default=str))
-
-
-def analyse(p, as_of, host, label='analysis'):
-    """One analysis run, with a live line while it works. Returns the run folder."""
-    ui = term.reporter_for(host)
-    with ui.waiting('analysing'):
-        out, _ = analyse_cli.run_analysis(p, as_of, label)
-    ui.ok(f'Wrote {out}')
-    return out
 
 
 # ---------------------------------------------------------------- commands
@@ -378,142 +343,6 @@ def cmd_plan_adapt(p, a, host):
 
 
 # ---------------------------------------------------------------- changes (ADR 0028): propose, ask or --apply, follow up
-def run_change(p, a, host, op):
-    """op(apply) -> an ops result. Show the proposal; write with --apply, or after a yes at a terminal; then run what
-    the change needs (a new analysis, or the dashboard)."""
-    try:
-        r = op(bool(a.apply))
-        if not r['applied'] and r['changes'] and not a.json and term.interactive():
-            show_change(host, r)
-            if not term.confirm('Apply?'):
-                host.say('Nothing written.')
-                return
-            r = op(True)
-    except ToolkitError as e:
-        if a.json:
-            emit_json(dict(ok=False, error=str(e), details=getattr(e, 'details', None)))
-        raise
-    show_change(host, r, brief=r['applied'] and not a.apply)
-    if r['applied']:
-        run = analyse(p, date.today(), host) if 'analyse' in r['follow_up'] else latest_run(p)
-        if 'analyse' not in r['follow_up']:
-            dashboard.build(p, run)
-        finish_with_dashboard(p, run, host, not a.no_open)
-    elif r['changes']:
-        host.say('Nothing written. To apply, run it again with --apply.')
-    if a.json:
-        emit_json(dict(ok=True, **r))
-
-
-def show_change(host, r, brief=False):
-    """A change, as the terminal shows it: what it does, then the details, then anything to know."""
-    host.say(r['summary'])
-    if not brief:
-        for c in r['changes']:
-            b, af = c.get('before'), c.get('after')
-            if r['op'].startswith('plan.') and r['op'] != 'plan.new':
-                host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
-                         + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
-        if r['op'] == 'plan.new':
-            ph = ', '.join(f"{x['phase']} wk {x['weeks'][0]}-{x['weeks'][1]}" for x in r['phases'])
-            host.say(f'  Phases: {ph}' + (f" (CTL ramp at most {r['ramp_cap']:g}/week)" if r.get('ramp_cap') else ''))
-            for w in r['weeks']:
-                host.say(f"  wk {w['week']:>2} {w['start']}  {w['phase'] + (' (recovery)' if w['recovery'] else ''):<20} "
-                         f"{w['hours']:>5.1f} h {w['tss']:>4} TSS")
-    for w in r['warnings']:
-        host.say(f'  ! {w}')
-    for f in r['written']:
-        host.say(f'  wrote {f}')
-
-
-EVENT_FIELDS = ('name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
-                'duration_h', 'target', 'result', 'status', 'notes', 'limits')
-
-
-def cmd_event_change(p, a, host):
-    fields = {k: getattr(a, k) for k in EVENT_FIELDS if getattr(a, k) is not None}
-    for k in ('start', 'end'):
-        if fields.get(k):
-            fields[k] = str(op_dates.parse(fields[k], date.today()))
-    if a.action == 'add':
-        if a.args:
-            raise DataError('tl events add takes options only, e.g. --name "Lake ride" --start 2027-05-01 --type race')
-        return run_change(p, a, host, lambda apply: op_events.add(p, fields, apply=apply))
-    if len(a.args) != 1:
-        raise DataError('Which event? tl events edit <id> --start ... (tl events lists the ids)')
-    if not fields:
-        raise DataError('What to change? e.g. tl events edit <id> --end 2027-01-04 (or --result "4:51:10")')
-    return run_change(p, a, host, lambda apply: op_events.edit(p, a.args[0], fields, apply=apply))
-
-
-THRESHOLD_ARGS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
-
-
-def cmd_thresholds(p, a, host):
-    if a.action == 'list':
-        hist = (config.raw(p).get('thresholds') or {}).get('history') or []
-        if a.json:
-            return emit_json(dict(history=hist))
-        if not hist:
-            host.say('No dated thresholds recorded yet: tl thresholds set --ftp-w 280 records one from today.')
-        for e in hist:
-            host.say(f"  from {e.get('from')}: " + ', '.join(f'{k} {v}' for k, v in e.items() if k != 'from'))
-        return
-    values = {}
-    for k in THRESHOLD_ARGS:
-        v = getattr(a, k)
-        if v is not None:
-            values[k] = v if k in config.PACE_FIELDS else _number(v, k)
-    for k in a.clear or []:
-        values[k] = None
-    if not values:
-        raise DataError('Which value? e.g. tl thresholds set --ftp-w 280 (or --lthr, --run-threshold-pace 4:20, ...)')
-    start = op_dates.parse(a.date or 'today', date.today())
-    return run_change(p, a, host, lambda apply: op_thresholds.set_(p, start, values, apply=apply))
-
-
-def _number(v, name):
-    try:
-        x = float(v)
-    except ValueError:
-        raise DataError(f'--{name.replace("_", "-")}: expected a number, got {v!r}')
-    return int(x) if x == int(x) else x
-
-
-def cmd_plan_change(p, a, host):
-    today = date.today()
-    act, rest = a.args[0], a.args[1:]
-    if act == 'new':
-        if rest:
-            raise DataError('tl plan new takes options only, e.g. tl plan new --hours 6-10')
-        if not a.hours:
-            raise DataError('How many hours a week can you train? e.g. tl plan new --hours 6-10 (min-max) or --hours 8')
-        lo, _, hi = a.hours.partition('-')
-        h_min, h_max = (_number(lo, 'hours'), _number(hi, 'hours')) if hi else (None, _number(lo, 'hours'))
-        working = {}
-        for kv in a.working or []:
-            k, _, v = kv.partition('=')
-            if k not in THRESHOLD_ARGS or not v:
-                raise DataError(f'--working {kv!r}: FIELD=VALUE with FIELD one of {", ".join(THRESHOLD_ARGS)}')
-            working[k] = v if k in config.PACE_FIELDS else _number(v, k)
-        start = op_dates.parse(a.start, today) if a.start else None
-        sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
-        return run_change(p, a, host, lambda apply: op_plan.new(
-            p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach, sports=sports,
-            long_day=a.long_day, working=working, apply=apply, today=today))
-    if act == 'move':
-        if len(rest) != 2:
-            raise DataError('Usage: tl plan move <day> <to day> [--slot N], e.g. tl plan move thu sat')
-        day, to = op_dates.parse(rest[0], today), op_dates.parse(rest[1], today)
-        return run_change(p, a, host, lambda apply: op_plan.move(p, day, to, slot=a.slot, folder=a.plan,
-                                                                note=a.note or '', apply=apply, today=today))
-    if len(rest) != 1:
-        raise DataError('Usage: tl plan skip <day> [--slot N], e.g. tl plan skip tomorrow')
-    day = op_dates.parse(rest[0], today)
-    return run_change(p, a, host, lambda apply: op_plan.skip(p, day, slot=a.slot, folder=a.plan, note=a.note or '',
-                                                            apply=apply, today=today))
-
-
 def follow_up(p, host):
     """What runs after a change is written (ops result -> a new analysis, or the dashboard rebuilt)."""
     def run(r):
@@ -603,103 +432,6 @@ def cmd_open(p, a, host):
             raise DataError(f'No analysis run {a.run!r} in {p.runs}.')
     dashboard.build(p, run)
     finish_with_dashboard(p, run, host, True)
-
-
-def cmd_connect(p, a, host):
-    """Set up an api connector: ask for its app credentials here, approve access in the browser, keep the tokens in
-    the keychain. Interactive by design: an agent never handles these values."""
-    import getpass
-    from trainingload.cli.oauth import Catcher
-    con = connectors.get(a.connector)
-    ui = term.reporter_for(host)
-    if a.disconnect:
-        if not hasattr(con, 'disconnect'):
-            raise ToolkitError(f'{con.NAME} has nothing to disconnect (its kind is {con.KIND}).')
-        con.disconnect()
-        ui.ok(f'{con.NAME} disconnected: its credentials are removed from the keychain.')
-        if getattr(con, 'KEY_PAGE', None):
-            ui.info(f'The key still exists at Garmin until you delete it there: {con.KEY_PAGE}')
-        return
-    if a.check:
-        return connect_check(con, a, host)
-    if getattr(con, 'CONNECT_KEY', False):
-        return connect_key(con, ui, host)
-    if not hasattr(con, 'connect_url'):
-        raise ToolkitError(f'{con.NAME} needs no connecting (its kind is {con.KIND}).')
-    if not term.interactive():
-        raise ToolkitError(f'tl connect {con.KEY} asks for your {con.NAME} app\'s client ID and secret, so it needs your '
-                           f'own terminal: run `python3 scripts/tl.py connect {con.KEY}` there.')
-    ui.section(f'Connect {con.NAME}')
-    if con.KEY == 'strava':
-        ui.say('   (Strava lets only subscribers create an API app; without a subscription, use a Strava export.)')
-    ui.say(f'1. In the {con.NAME} page that opens ({con.APP_SETTINGS}), create an API application: any name and')
-    ui.say('   website, "Authorization Callback Domain" 127.0.0.1. It then shows a Client ID and Client Secret.')
-    host.open_url(con.APP_SETTINGS)
-    ui.say('2. Paste them here. The secret is not shown as you type, and both go only into your keychain.')
-    client_id = input('   Client ID: ').strip()
-    client_secret = getpass.getpass('   Client Secret: ').strip()
-    if not client_id.isdigit() or not client_secret:
-        raise ToolkitError('That doesn\'t look like a Strava client ID (a number) and secret; nothing saved.')
-    state = con.new_state()
-    with Catcher('/' + con.KEY) as c:
-        url = con.connect_url(client_id, c.redirect_uri, state)
-        ui.say('3. Approve access in the browser tab that opens (leave "private activities" ticked).')
-        if not host.open_url(url):
-            ui.say(f'   Open: {url}')
-        with ui.waiting('waiting for your approval', timeout=300):
-            got = c.wait(300)
-    if not got:
-        raise ToolkitError('No approval arrived within 5 minutes; nothing saved. Run tl connect strava again.')
-    if got.get('state') != state:
-        raise ToolkitError('The approval didn\'t match this request; nothing saved.')
-    if 'code' not in got:
-        raise ToolkitError(f"Strava access wasn't approved ({got.get('error', 'denied')}); nothing saved.")
-    con.finish_connect(client_id, client_secret, got['code'], got.get('scope', ''))
-    ui.footer(f'{con.NAME} connected', facts=[('stored', 'client ID, secret and refresh token, in your keychain')],
-              next=f'tl pull {con.KEY} (or tl refresh, which now includes {con.NAME})')
-
-
-def connect_key(con, ui, host):
-    """tl connect for a connector that takes a personal API key (Garmin): read it without echo, check it with the
-    service, keep it in the keychain."""
-    import getpass
-    if not term.interactive():
-        raise ToolkitError(f'tl connect {con.KEY} asks for your {con.NAME} API key, so it needs your own terminal: '
-                           f'run `python3 scripts/tl.py connect {con.KEY}` there.')
-    ui.section(f'Connect {con.NAME}')
-    ui.say(f'1. In the page that opens ({con.KEY_PAGE}), sign in if asked, choose Create Key, accept the terms and')
-    ui.say('   pick an expiry. Garmin shows the key once: copy it (and keep it in your password manager if you like).')
-    host.open_url(con.KEY_PAGE)
-    ui.say('2. Paste it here. It is not shown as you type, and it goes only into your keychain.')
-    key = getpass.getpass('   API key: ').strip()
-    choices = '/'.join(str(d) for d in con.EXPIRY_CHOICES)
-    days = input(f'3. The expiry you chose, in days ({choices}; Enter to skip): ').strip()
-    if days and (not days.isdigit() or int(days) not in con.EXPIRY_CHOICES):
-        raise ToolkitError(f'Expected one of {choices} (or Enter); nothing saved.')
-    with ui.progress('checking the key with Garmin'):
-        con.connect_key(key, int(days) if days else None)
-    facts = [('stored', 'the API key, in your keychain (access tokens are never stored)')]
-    if days:
-        facts.append(('expires', f'in {days} days; tl status warns before'))
-    ui.footer(f'{con.NAME} connected', facts=facts,
-              next=f'tl pull {con.KEY} (or tl refresh): no browser needed now. tl connect {con.KEY} --check shows '
-                   'what Garmin offers the key.')
-
-
-def connect_check(con, a, host):
-    """tl connect <key> --check: which API paths answer, with the field names they return (never values)."""
-    if not hasattr(con, 'check'):
-        raise ToolkitError(f'{con.NAME} has no --check.')
-    results = con.check()
-    if a.json:
-        emit_json(dict(ok=any(r['status'] == 200 for r in results), connector=con.KEY, paths=results))
-        return
-    ui = term.reporter_for(host)
-    ui.section(f'{con.NAME}: what the key can reach')
-    for r in results:
-        (ui.ok if r['status'] == 200 else ui.info)(f"{r['name']}: {r['status']}  {r['path']}")
-        if r['shape'] is not None:
-            ui.detail(json.dumps(r['shape'])[:400], indent=4)
 
 
 def cmd_event_links(p, a, host):
