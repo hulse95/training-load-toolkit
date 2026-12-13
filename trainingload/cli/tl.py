@@ -620,9 +620,15 @@ def health(p, src, latest, cfg=None):
     for x in service.superseded_exports(man):
         add('info', 'data', f"Strava export {x['id']} ({x['mb']:.0f} MB) is superseded by the newer full export "
             f"{x['by']}, which holds all its history", f"tl data retire {x['id']}")
+    garmin = service.with_locations(man)
+    if garmin:
+        add('info', 'data', f"{len(garmin)} Garmin extract{'s' if len(garmin) > 1 else ''} from before v0.10.2 may hold "
+            'where each activity started and ended (coordinates and place names the toolkit never reads); trimming '
+            'takes them out and changes no data (ADR 0030)', 'tl data trim --garmin')
+    exports = {'strava_export': 'Strava export', 'whoop_export': 'WHOOP export'}   # ADR 0016
     for e in extracts.active(man):
-        if sources.trimmer(extracts.path_of(p, e), e.get('adapter')) and not e.get('trimmed'):
-            add('info', 'data', f"Strava export {e['id']} is stored whole ({(e.get('bytes') or 0) / 1e6:.0f} MB, with "
+        if e.get('adapter') in exports and not e.get('trimmed'):
+            add('info', 'data', f"{exports[e['adapter']]} {e['id']} is stored whole ({(e.get('bytes') or 0) / 1e6:.0f} MB, with "
                 'messages, contacts and photos the toolkit never reads)', f"tl data trim {e['id']}")
     newest = {}
     for e in extracts.active(man):

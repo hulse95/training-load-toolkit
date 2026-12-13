@@ -15,7 +15,7 @@ You can get data into this format in two ways:
 
 | Adapter (`--source`) | Input | Source key | Notes |
 |---|---|---|---|
-| `garmin` | `garmin_bundle_*.json` from `tl pull garmin` (`trainingload/connectors/garmin_pull.js`) | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
+| `garmin` | `garmin_bundle_*.json` from `tl pull garmin` (`trainingload/connectors/garmin_pull.js`); stored without activity locations (ADR 0030) | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
 | `garmin_api` | the same bundle layout, written by `tl pull garmin` with a Personal API key (`trainingload/connectors/garmin_api.py`; `meta.source` = `Garmin Connect Personal API`; `streams`: `{"<activity id>": {"time", "watts", "heartrate", "cadence", "velocity_smooth", "distance", "altitude", "temp"}}` from FIT files; stored as `.json.gz`) | `garmin` | Activities (with per-second samples), HRV, resting HR, sleep, thresholds |
 | `strava` | Strava API JSON (below), e.g. saved from a Strava connector | `strava` | Activities, optional streams, athlete FTP and weight |
 | `strava_export` | The account-export zip from strava.com, or the folder it unzips to | `strava` | `activities.csv` plus each activity's FIT/TCX/GPX file. `--option files=no` reads summaries only. Stored cut down to those (ADR 0016) |

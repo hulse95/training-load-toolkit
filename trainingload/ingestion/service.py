@@ -92,7 +92,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
             dup = extracts.find_by_hash(man, source_sha)   # the very file again: known without trimming it
             if dup:
                 raise AlreadyIngested(dup)
-            stored = os.path.join(work, 'source.zip')
+            stored = os.path.join(work, trim_mod.stored_name(src) if hasattr(trim_mod, 'stored_name') else 'source.zip')
             trimmed = trim_mod.trim(src, stored)
         except ValueError as e:
             raise DataError(f'Rejected {os.path.basename(src)}; nothing written.', [str(e)])
@@ -145,7 +145,12 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
             'failed_windows': meta.get('failed_windows', []), 'partial': bool(meta.get('partial')),
             'warnings': warns, 'notes': meta.get('notes', ''),
         }
-        if trim_mod:
+        if trim_mod and getattr(trim_mod, 'TRIM_CHECKS_BUNDLE', False):   # a Garmin bundle (ADR 0030)
+            entry['location_free'] = True
+            if trimmed['removed']:
+                entry.update(trimmed=trim_mod.TRIM_NOTE, trimmed_keys=trimmed['removed'], source_sha256=source_sha,
+                             source_bytes=os.path.getsize(src), content_sha256=trimmed['content_sha256'])
+        elif trim_mod:
             entry.update(trimmed=trim_mod.TRIM_NOTE, source_sha256=source_sha, content_sha256=trimmed['content_sha256'],
                          source_bytes=os.path.getsize(src) if source_sha else None,
                          source_files_left_out=trimmed['left_out'], source_files_unreadable=trimmed['unreadable'])
@@ -331,8 +336,11 @@ def trim(paths, extract_id):
         p = extracts.path_of(paths, e)
         mod = sources.trimmer(p, e.get('adapter'))
         if mod is None:
-            raise DataError(f"Extract {extract_id} ({e.get('adapter')}) is stored as received; only Strava account "
-                            'exports are trimmed.')
+            raise DataError(f"Extract {extract_id} ({e.get('adapter')}) is stored as received; only Strava and WHOOP "
+                            'exports and Garmin pulls are trimmed.')
+        whole = getattr(mod, 'TRIM_CHECKS_BUNDLE', False)   # Garmin: locations out, everything else the same
+        if whole and e.get('location_free'):
+            raise DataError(f'Extract {extract_id} holds no locations already.')
         if files.sha256(p) != e['sha256']:
             raise DataError(f'Extract {extract_id} hash mismatch; refusing to change it.')
         work = extracts.scratch(paths, '.trim-')   # same disk as the extract: the swap is a rename
@@ -345,10 +353,16 @@ def trim(paths, extract_id):
             if info['unreadable']:
                 raise DataError(f"Extract {extract_id} has {len(info['unreadable'])} damaged activity file(s); left as it "
                                 'is (trimming would drop them).', info['unreadable'][:5])
+            if whole and not info['removed']:   # nothing to take out: say so once, change nothing
+                e['location_free'] = True
+                extracts.save_manifest(paths, man)
+                return dict(extract=extract_id, bytes_before=e.get('bytes'), bytes_after=e.get('bytes'),
+                            files_left_out=0, removed=[], unchanged=True)
             (before, _, _, _), _ = load_cached(paths, p, e['sha256'], e.get('adapter'), e.get('adapter_options'))
             after, key, warns, opts = load_bundle(new, e.get('adapter'), e.get('adapter_options'))
-            if before['activities'] != after['activities']:
-                raise DataError(f'Trimming extract {extract_id} would change its activities; left as it is.')
+            if (before != after) if whole else (before['activities'] != after['activities']):
+                raise DataError(f"Trimming extract {extract_id} would change its "
+                                f"{'data' if whole else 'activities'}; left as it is.")
             new_sha = files.sha256(new)
             cache.put(paths, cache.key(new_sha, key, opts, sources.code_version(key)), (after, key, warns, opts))
             old, before_entry = dict(sha256=e['sha256'], bytes=e.get('bytes')), dict(e)
@@ -361,6 +375,8 @@ def trim(paths, extract_id):
                 e.update(sha256=new_sha, bytes=os.path.getsize(p), trimmed=mod.TRIM_NOTE, trimmed_at=_now(),
                          source_sha256=old['sha256'], source_bytes=old['bytes'], source_files_left_out=info['left_out'],
                          content_sha256=info['content_sha256'])
+                if whole:
+                    e.update(location_free=True, trimmed_keys=info['removed'])
                 extracts.save_manifest(paths, man)
             except BaseException:   # Ctrl-C, a full disk: put the original back, so file and manifest still agree
                 os.replace(orig, p)
@@ -370,7 +386,33 @@ def trim(paths, extract_id):
                 raise
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        return dict(extract=extract_id, bytes_before=old['bytes'], bytes_after=e['bytes'], files_left_out=info['left_out'])
+        return dict(extract=extract_id, bytes_before=old['bytes'], bytes_after=e['bytes'], files_left_out=info['left_out'],
+                    removed=info.get('removed', []), unchanged=False)
+
+
+GARMIN_ADAPTERS = ('garmin', 'garmin_api')
+
+
+def is_garmin(e):
+    """A Garmin pull: by its adapter, or (stored before the manifest recorded one) by its source."""
+    return e.get('adapter') in GARMIN_ADAPTERS or (not e.get('adapter') and source_of(e) == 'garmin')
+
+
+def with_locations(man):
+    """Garmin extracts that may still hold activity locations (ADR 0030): neither trimmed nor known to be free of
+    them. From the manifest alone, so tl status stays quick."""
+    return [e for e in man['extracts'] if is_garmin(e) and not e.get('trimmed') and not e.get('location_free')]
+
+
+def trim_garmin(paths, progress=None):
+    """tl data trim --garmin: take the locations out of every Garmin extract that may hold them, one at a time
+    (each as trim() does it). Returns [trim()'s result per extract]."""
+    out = []
+    for e in with_locations(extracts.load_manifest(paths)):
+        if progress:
+            progress(e['id'])
+        out.append(trim(paths, e['id']))
+    return out
 
 
 def forget(paths, uids, reason=''):
