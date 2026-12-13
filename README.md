@@ -88,13 +88,13 @@ cp scripts/events.example.csv events.csv
 |---|---|
 | `id` | Leave blank: the toolkit fills it in, and it stays the event's key when you rename or re-date it. Or choose one, like `tcr11` |
 | `name`, `start` | Required. Dates as `YYYY-MM-DD` (in a spreadsheet, format the column as text so it isn't changed) |
-| `type` | Required: `race`, `camp`, `block`, `travel`, `illness`, `injury`, `medical`, `test` or `other` |
+| `type` | Required: `race`, `camp`, `block`, `travel`, `holiday`, `illness`, `injury`, `medical`, `test` or `other` |
 | `end` | For events over several days, such as a 100-mile race through the night or a training camp |
 | `priority` | Races, as in TrainingPeaks: **A** the goal you peak and taper for, **B** a short taper, **C** a training race you train through |
 | `sport` | `run`, `bike`, `swim`, `other`, or `multi` for triathlon and adventure racing |
 | `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. `status`: `finished`, `dnf` or `dns` |
 | `discipline`, `duration_h` | Races, for a generated plan: `crit`, `road_race`, `time_trial`, `hill_climb`, `gran_fondo`, `gravel`, `mtb_xc`, `ultra_bike`, `5k`, `10k`, `half`, `marathon`, `trail` or `ultra_run`, and how long you expect it to take. Left blank, the discipline is worked out from the sport and duration |
-| `limits` | Illness, injury and medical rows: what your clinician allows, e.g. `no:run cap:z2 max_h:1.5 cleared:2027-01-04` (no running, nothing above zone 2, at most 1.5 h a day, cleared from that date; until then a generated plan stays in zones 1-2) |
+| `limits` | Travel, holiday, camp and block rows: what you can do while away, e.g. `only:run` (rides become shorter runs) or `max_h:1`. Illness, injury and medical rows: what your clinician allows, e.g. `no:run cap:z2 max_h:1.5 cleared:2027-01-04` (no running, nothing above zone 2, at most 1.5 h a day, cleared from that date; until then a generated plan stays in zones 1-2) |
 
 You don't type the race's numbers: the analysis finds the sessions recorded on its dates and fills in the time,
 distance, TSS, and your fitness and form going in. Races appear as flags on the fitness chart (so a 600-TSS ultra day

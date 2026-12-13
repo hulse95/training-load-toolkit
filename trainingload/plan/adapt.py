@@ -17,7 +17,9 @@ structured return, AI Endurance's propose-then-apply):
   "Recovery first" turns today's sessions into at most an hour of Z1.
 - Seven days without training, or an illness that ended in the last week, start a return ramp: 7 days at Z1-Z2,
   half the planned time for 3 days, three quarters for 4 (BJSM's graded return, simplified; practice, not evidence).
-  During an illness, nothing is planned. Injury and medical limits (events.csv) apply to the coming weeks.
+  During an illness, nothing is planned. Limits in events.csv apply day by day, to the whole plan ahead: a sport
+  a limit rules out is dropped, or, when the limit says what is possible (only:run on a trip), becomes a session of
+  that sport (SWAP: shorter, as running loads more per hour; one key session a week, the rest easy).
 - Progression is derived, never stored state to drift: each key family starts at the approach's level, rises a step
   for each one done, holds for a miss, drops a step for a second miss in a row, and drops a step for each full week
   without training.
@@ -32,6 +34,22 @@ OVERREACHING_TSB = -30       # domain.readiness: below this, "Overreaching risk"
 GAP_DAYS = 7
 RAMP = [0.5, 0.5, 0.5, 0.75, 0.75, 0.75, 0.75]   # of the planned hours, day by day after a gap or an illness
 HARD_FAMILIES = ('long', 'race')
+# a session swapped into another sport (only:<sport> on a trip): its time scales by this, and is capped per kind.
+# Running costs more per hour than riding (impact, and TSS a minute), so an hour's ride becomes about 35 minutes'
+# run; a cyclist running every day also needs short runs. One key session a week; the rest easy.
+SWAP_TIME = {('bike', 'run'): 0.6, ('swim', 'run'): 0.6}
+SWAP_MAX_H = {'run': dict(easy=1.0, key=1.0, long=1.5)}
+# the first week of a swap is shorter still: the body takes longer than the heart to get used to running every day
+SWAP_FIRST_WEEK_MAX_H = {'run': dict(easy=0.5, key=0.75, long=1.25)}
+SWAP_KEY = {'run': {'sweet_spot': 'run_tempo', 'tempo': 'run_tempo', 'threshold': 'run_threshold', 'test': 'run_threshold',
+                    'vo2': 'run_vo2', 'anaerobic': 'run_vo2'},
+            'bike': {'sweet_spot': 'bike_sweet_spot', 'tempo': 'bike_tempo', 'threshold': 'bike_threshold',
+                     'test': 'bike_threshold', 'vo2': 'bike_vo2', 'anaerobic': 'bike_vo2', 'hills': 'bike_vo2',
+                     'marathon_pace': 'bike_sweet_spot'}}
+SWAP_WORK_MIN = 20           # minutes of work in a swapped key session, at level SWAP_LEVEL
+SWAP_LEVEL = 3
+KEY_WORDS = (('vo2', 'vo2'), ('threshold', 'threshold'), ('sweet spot', 'sweet_spot'), ('tempo', 'tempo'),
+             ('ftp', 'test'), ('test', 'test'), ('interval', 'vo2'), ('hill', 'hills'))
 
 
 def is_key(s):
@@ -40,6 +58,14 @@ def is_key(s):
 
 def is_hard(s):
     return is_key(s) or s.get('family') in HARD_FAMILIES or s.get('template', '').startswith(('bike_long', 'run_long'))
+
+
+def family_of(s):
+    """The session's family; for a hand-written key session (no template), read from its name."""
+    if s.get('template') or not is_key(s):
+        return s.get('family') or 'easy'
+    name = (s.get('session') or '').lower()
+    return next((f for word, f in KEY_WORDS if word in name), 'tempo')
 
 
 def match(sessions, activities, today, overrides=()):
@@ -94,21 +120,65 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
     changes = []
     status = {(m['session']['date'], m['session']['slot']): m['status'] for m in matched}
     horizon = today + timedelta(days=HORIZON_DAYS)
-    ahead = lambda: sorted((s for k, s in plan.items() if today <= s['date'] < horizon
-                            and status.get(k) not in ('done', 'partial')), key=lambda s: (s['date'], s['slot']))
-    fresh = lambda: [s for s in ahead() if not s.get('adapted')]   # an adapted session isn't adapted again
+    ahead = lambda until=horizon: sorted((s for k, s in plan.items() if today <= s['date'] < until
+                                          and status.get(k) not in ('done', 'partial')), key=lambda s: (s['date'], s['slot']))
+    fresh = lambda until=horizon: [s for s in ahead(until) if not s.get('adapted')]   # adapted isn't adapted again
 
-    def replace(s, new, rule, reason):
-        done = library.finish(s['sport'], new, th)
+    def replace(s, new, rule, reason, sport=None):
+        """True if made (or already so); False if it would add load."""
+        done = library.finish(sport or s['sport'], new, th)
         new = dict(s)
-        new.update(done, key=False, session=done['name'], pinned=1, adapted=True)
+        new.update(done, key=bool(done.get('key')) and sport is not None, session=done['name'], pinned=1, adapted=True)
         if new['hours'] > s['hours'] + 1e-9 or new['planned_tss'] > (s['planned_tss'] or 0) + 0.5:
-            return   # never adds load
+            return False   # never adds load
         if new['session'] == s['session'] and abs(new['hours'] - s['hours']) < 1e-9:
-            return   # already so
+            return True    # already so
         plan[(s['date'], s['slot'])] = new
         changes.append(dict(action='replace', date=s['date'], slot=s['slot'], before=s, after=new, to_date=None,
                             rule=rule, reason=reason))
+        return True
+
+    swap_keys = set()   # weeks (Mondays) that already have a swapped key session
+    longest = {}        # (Monday, sport) -> the week's longest session: the long one, in a plan that doesn't say
+    for x in sessions:
+        k = (x['date'] - timedelta(days=x['date'].weekday()), x['sport'])
+        if x['hours'] >= 2 and x['hours'] > longest.get(k, 0):
+            longest[k] = x['hours']
+
+    def swap(s, sport, top, lim, names):
+        """s as a session of `sport` (an only: limit): shorter, capped, one key a week. False if it can't be."""
+        began = min((_d(e['start']) for e in events if e['name'] in names and (e.get('_limits') or {}).get('only')),
+                    default=s['date'])
+        first_week = (s['date'] - began).days < 7
+        caps = (SWAP_FIRST_WEEK_MAX_H if first_week else SWAP_MAX_H).get(sport, {})
+        hours = s['hours'] * SWAP_TIME.get((s['sport'], sport), 1.0)
+        fam, monday = family_of(s), s['date'] - timedelta(days=s['date'].weekday())
+        tid = SWAP_KEY.get(sport, {}).get(fam)
+        hard_ok = demand.ZONES.index(top) >= demand.ZONES.index(library.KEYS[tid]['zone']) if tid else False
+        is_long = fam == 'long' or (not is_key(s) and s['hours'] >= longest.get((monday, s['sport']), 99))
+        kind = 'key' if is_key(s) and tid and hard_ok and monday not in swap_keys else 'long' if is_long else 'easy'
+        hours = min(hours, caps.get(kind, 99), lim.get('max_h') or 99)
+        hours = round(max(library.SHORT.get(sport, 0.5), hours) * 12) / 12   # whole 5 minutes
+        if hours > s['hours'] + 1e-9:
+            return False
+        where = ', '.join(names)
+        if kind == 'key':
+            new = library.key_session(tid, SWAP_WORK_MIN, SWAP_LEVEL, pad_to_h=hours)
+            why = f"{where}: {sport} only; {s['session']} becomes a {sport} session of the same kind, shorter."
+        elif kind == 'long':
+            new = library.long_session(sport, hours)
+            why = (f"{where}: {sport} only; the long {s['sport']} session becomes a long {sport}, capped at "
+                   f"{fmt_h(caps.get('long', hours))}" + (' in the first week' if first_week else '') + '.')
+        else:
+            new = library.easy(sport, hours)
+            why = (f"{where}: {sport} only; an easy {sport}" + (' (one key session a week while away)' if is_key(s) else '')
+                   + (f", short in the first week" if first_week else
+                      f", about {round(SWAP_TIME.get((s['sport'], sport), 1.0) * 100)}% of the time") + '.')
+        if not replace(s, new, 'limit', why, sport=sport):
+            return False
+        if kind == 'key':
+            swap_keys.add(monday)
+        return True
 
     def drop(s, rule, reason):
         plan.pop((s['date'], s['slot']), None)
@@ -142,13 +212,16 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
                     replace(s, library.easy(s['sport'], h), 'return_ramp',
                             f'{why_ramp}: day {i + 1} of 7 of a gradual return; easy, {int(RAMP[i] * 100)}% of the time.')
 
-    # 2. injury and medical limits from events.csv
-    for s in fresh():
-        lim, names = periodise.limits_in(s['date'] - timedelta(days=s['date'].weekday()), events)
+    # 2. limits from events.csv, day by day, over the whole plan ahead (they're known in advance)
+    for s in fresh(date.max):
+        lim, names = periodise.limits_on(s['date'], events)
         if not names or s['family'] == 'race':
             continue
         if s['sport'] in lim.get('no', ()):
-            drop(s, 'limit', f"{', '.join(names)}: no {s['sport']}.")
+            alt = next((x for x in ('run', 'bike', 'swim') if x in (lim.get('only') or ())), None)
+            top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + (alt or ''))) if c] or ['z6'])
+            if not (alt and swap(s, alt, top, lim, names)):
+                drop(s, 'limit', f"{', '.join(names)}: no {s['sport']}.")
             continue
         top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s['sport'])) if c] or ['z6'])
         zones = s.get('zones') or ({'z4': 1} if is_key(s) else {})
@@ -288,3 +361,7 @@ def summary(matched, extras, sessions, today):
 
 def _d(text):
     return date.fromisoformat(text)
+
+
+def fmt_h(h):
+    return library.fmt_h(round(h * 60))

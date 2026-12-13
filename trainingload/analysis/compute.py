@@ -124,7 +124,7 @@ def breaks(cal):
     """Illness, injury and medical events of thresholds.BREAK_MIN_DAYS or more: [{start, end, name}] (ADR 0027)."""
     out = []
     for e in cal:
-        if e.get('type') in events_mod.LIMIT_TYPES and e.get('start'):
+        if e.get('type') in events_mod.MEDICAL_TYPES and e.get('start'):
             s, t = d(e['start']), d(e.get('end') or e['start'])
             if (t - s).days + 1 >= thr.BREAK_MIN_DAYS:
                 out.append(dict(start=s, end=t, name=e.get('name') or e['type']))

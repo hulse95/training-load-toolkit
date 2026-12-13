@@ -2,7 +2,8 @@
 
 One row per event, in a spreadsheet-friendly file at the top of the project folder. Only name, start and type are
 required; the race columns (priority, sport, distance, target, result, status, discipline, duration_h) stay empty
-for other types, and limits is only for illness, injury and medical rows. Columns
+for other types, and limits is for illness, injury and medical rows, and for travel, holidays, camps and blocks
+(what you can do while away: only:run, max_h:1). Columns
 the toolkit doesn't know are kept in the file and ignored. Rows are validated once, at load, with every problem
 reported together.
 
@@ -27,8 +28,8 @@ from trainingload.platform.errors import ConfigError
 COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
            'status', 'notes', 'discipline', 'duration_h', 'limits']
 REQUIRED = ('name', 'start', 'type')
-TYPES = ('race', 'camp', 'block', 'travel', 'illness', 'injury', 'medical', 'test', 'other')
-SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'other': 'block',   # shaded on the charts
+TYPES = ('race', 'camp', 'block', 'travel', 'holiday', 'illness', 'injury', 'medical', 'test', 'other')
+SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'holiday': 'block', 'other': 'block',   # shaded on the charts
              'illness': 'medical', 'injury': 'medical', 'medical': 'medical'}
 PRIORITIES = ('A', 'B', 'C')        # TrainingPeaks: A = the goal you peak for, B = short taper, C = train through
 STATUSES = ('finished', 'dnf', 'dns')
@@ -37,10 +38,13 @@ NUMBERS = ('distance_km', 'elevation_m', 'duration_h')
 # discipline: what a race demands, for the plan generator (plan/demand.py holds a profile for each; ADR 0024)
 DISCIPLINES = ('crit', 'road_race', 'time_trial', 'hill_climb', 'gran_fondo', 'gravel', 'mtb_xc', 'ultra_bike',
                '5k', '10k', 'half', 'marathon', 'trail', 'ultra_run')
-# limits, on illness / injury / medical rows: what a clinician (or you) allowed until the event ends or until cleared.
-# Tokens separated by ; or spaces: no:<sport> (none of that sport), cap:z1..z6 (nothing above that zone),
-# max_h:<hours> (per day), cleared:<YYYY-MM-DD> (the limits hold until that date, even past the event's end)
-LIMIT_TYPES = ('illness', 'injury', 'medical')
+# limits: what a clinician (or you) allowed until the event ends or until cleared, or what you can do while away.
+# Tokens separated by ; or spaces: no:<sport> (none of that sport), only:<sport> (of bike, run and swim, only that one;
+# repeat it for two; strength and other sessions are unaffected), cap:z1..z6 (nothing above that zone), max_h:<hours>
+# (per day), cleared:<YYYY-MM-DD> (the limits hold until that date, even past the event's end)
+MEDICAL_TYPES = ('illness', 'injury', 'medical')                      # a break in training (ADR 0027)
+LIMIT_TYPES = MEDICAL_TYPES + ('travel', 'holiday', 'camp', 'block')   # rows that may carry limits
+ENDURANCE = ('bike', 'run', 'swim')                                    # what only: chooses between
 ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
 HEADER_HELP = 'id,name,start,end,type,priority,...'
 ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
@@ -142,8 +146,8 @@ def check(rows, where='events.csv'):
 
 
 def parse_limits(text):
-    """'no:run; cap:z2 cleared:2027-02-01' -> ({'no': ['run'], 'cap': 'z2', 'cleared': '2027-02-01'}, None), or
-    ({}, why) for the first token that doesn't parse."""
+    """'no:run; cap:z2 cleared:2027-02-01' -> ({'no': ['run'], 'cap': 'z2', 'cleared': '2027-02-01'}, None);
+    'only:run' -> ({'only': ['run']}, None); or ({}, why) for the first token that doesn't parse."""
     out = {}
     for tok in re.split(r'[;\s]+', (text or '').strip().lower()):
         if not tok:
@@ -151,6 +155,8 @@ def parse_limits(text):
         key, _, val = tok.partition(':')
         if key == 'no' and val in SPORTS:
             out.setdefault('no', []).append(val)
+        elif key == 'only' and val in ENDURANCE:
+            out.setdefault('only', []).append(val)
         elif key == 'cap' and val in ZONES:
             out['cap'] = val
         elif key == 'max_h' and _number(val) is not None and _number(val) > 0:
@@ -158,8 +164,8 @@ def parse_limits(text):
         elif key == 'cleared' and _date(val):
             out['cleared'] = val
         else:
-            return {}, (f'{tok!r} is not a limit; use no:<sport>, cap:z1..z6, max_h:<hours per day> or '
-                        'cleared:<YYYY-MM-DD>, separated by ; or spaces')
+            return {}, (f'{tok!r} is not a limit; use no:<sport>, only:<bike|run|swim>, cap:z1..z6, '
+                        'max_h:<hours per day> or cleared:<YYYY-MM-DD>, separated by ; or spaces')
     return out, None
 
 
