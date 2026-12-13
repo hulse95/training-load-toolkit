@@ -19,6 +19,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.16.6 · the fitness chart's pop-up lists the day's sessions
+- **Added:** hovering a day on the fitness chart now lists that day's activities under a *Done* heading (name, time and TSS; the last 90 days, up to 6 a day) and its session under *Planned* (time and planned TSS). A planned day shows its session the same way.
+
+### Dashboard 1.16.4 · daily bars centred on their day
+- **Fixed:** daily TSS bars (the fitness chart and the plan simulator) started at their day's point, so each sat half a day to the right of the lines above it. They're now centred on the day, under that day's CTL, ATL and form points, with a gap of about a quarter of a day between bars. Weekly bars are unchanged.
+
 ### Plan builder 1.6 · trips and holidays in the plan
 - **Added (events.csv):** a `holiday` type, and `limits` on `travel`, `holiday`, `camp` and `block` rows as well as illness, injury and medical ones. A new limit, `only:<bike|run|swim>`, says which endurance sport is possible (repeat it for two); strength and other sessions are unaffected.
 - **Changed (tl plan adapt):** limits now apply day by day, from an event's first day to its last, and to the whole plan ahead rather than two weeks. A session in a sport that `only:` rules out becomes a session of the allowed sport instead of being dropped: a ride becomes a run of about 60% of the time (easy and key runs at most 1 h, the long run 1.5 h; in the trip's first week 30 min, 45 min and 1 h 15, to get used to running every day), the week's long ride becomes the long run, and one key session a week keeps its kind (sweet spot as a tempo run, threshold as threshold, VO2 as intervals, at your run threshold pace); the rest are easy. It still never adds time or load. Changed sessions are written with their new sport and structure.
