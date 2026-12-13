@@ -20,10 +20,14 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-13 · v0.11.1 (pre-release)
+
+> **Upgrading:** nothing to do. Extracts stored from now on are readable by you alone; older ones keep their permissions (inside your home folder, usually private already).
+
 ### Toolkit · Static checks in CI
 - **Added:** CI runs a linter (ruff, bug-finding rules only), a type checker (mypy), a security scan of the code (bandit, medium and high) and a check of the dependencies for known vulnerabilities (pip-audit), with settings in `pyproject.toml` and pinned versions in `requirements-dev.txt`; and a gitleaks scan of every commit for secrets. All pass; the history holds no secrets.
-- **Changed:** a TCX or GPX file that declares a document type or entities is refused before parsing (real files never do; a crafted one could make the parser expand entities without end).
 - **Added:** CI also runs every Monday; a CodeQL workflow scans the code on pushes to main, pull requests and weekly; Dependabot also updates the static-check tools in `requirements-dev.txt`. On the repository: secret scanning with push protection, and Dependabot alerts.
+- **Changed:** a TCX or GPX file that declares a document type or entities is refused before parsing (real files never do; a crafted one could make the parser expand entities without end).
 - **Changed:** extracts are stored read-only for their owner alone (was readable by every user of the computer), as backups already were. Found by CodeQL.
 - **Changed:** the lint also checks for catching every exception, unchecked `subprocess.run`, values unpacked and never used, files opened without `with`, shared mutable class attributes and stale `noqa` comments. The deliberate cases say why in a `noqa`; removing a keychain item that isn't there is the only error the keychain delete now ignores.
 - **Fixed:** the error for a FIT file with no date stopped mid-sentence ("…which records when it was"). The entry scripts are executable, so `./scripts/tl.py` runs; the lint checks it stays so.
