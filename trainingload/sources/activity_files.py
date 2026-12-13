@@ -232,7 +232,7 @@ def read(path, options, progress=None):
         return None, [f'no activity found in {os.path.basename(path)}'], []
     if any(not a.get('start_utc') for a in acts):
         return None, [f'{os.path.basename(path)} has no date: its clock counts from when the device was switched on. '
-                      "Ingest it from the app's own export (e.g. a Strava export), which records when it was"], []
+                      "Ingest it from the app's own export (e.g. a Strava export), which records when it was done."], []
     out = [finish(a, src, a['start_utc'].replace('-', '').replace(':', '').replace(' ', 'T') + (f'_{i}' if i else ''))
            for i, a in enumerate(acts)]
     bundle = dict(schema=schema.CANONICAL_SCHEMA,

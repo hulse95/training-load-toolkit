@@ -12,7 +12,8 @@ select = ["F", "B", "E9", "PLE", "PLR0124",
           "RUF059",    # values unpacked and never used
           "SIM115",    # a file opened without with
           "RUF012",    # a mutable class attribute shared by every instance
-          "RUF100"]    # a noqa that no longer suppresses anything
+          "RUF100",    # a noqa that no longer suppresses anything
+          "EXE001"]    # a #! line on a file that isn't executable
 external = ["E402", "S606", "A001"]   # noqa codes kept for readers and other linters
 ignore = [
     "B904",   # raise ... from: the toolkit's errors are worded for the person, the chain adds nothing
