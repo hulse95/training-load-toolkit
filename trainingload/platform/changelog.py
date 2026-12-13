@@ -22,6 +22,11 @@ def via(front_end):
         _via.reset(token)
 
 
+def front_end():
+    """The front-end acting now (cli, web, assistant)."""
+    return _via.get()
+
+
 def record(paths, op, summary, written=()):
     """Append one change. written: the files it wrote (shown relative to the project root)."""
     entry = dict(at=clock.now().isoformat(timespec='seconds'), op=op, via=_via.get(), summary=summary,

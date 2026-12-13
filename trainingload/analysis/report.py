@@ -6,6 +6,7 @@ version bump and a CHANGELOG entry.
 import glob, hashlib, os
 from datetime import timedelta
 
+from trainingload.analysis import charts
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS
 from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT
 from trainingload.domain import load, thresholds as thr
@@ -216,7 +217,10 @@ def write_summary(res, cfg, out):
         lines += [f"## {name} curve (best W)", '', '| Window | ' + ' | '.join(LBL[s] for s in DUR) + ' |',
                   '|---' * (len(DUR) + 1) + '|']
         lines += [f"| {k} | " + ' | '.join(str(pcs[k][s] or '-') for s in DUR) + ' |' for k in pcs] + ['']
-    lines += ['## Charts', ''] + [f'![{c}](charts/{c})' for c in sorted(os.listdir(os.path.join(out, 'charts')))]
+    pngs = sorted(os.listdir(os.path.join(out, 'charts')))
+    lines += ['## Charts', ''] + [f'![{c}](charts/{c})' for c in pngs]
+    if not charts.available():
+        lines += [f'No chart images: matplotlib is not installed (`{charts.INSTALL}`). The dashboard has the charts.']
     files.write_text(os.path.join(out, 'summary.md'), '\n'.join(lines) + '\n')
 
 

@@ -1,5 +1,8 @@
-"""Static PNG charts for a run (matplotlib). Draws what compute.py produced; computes nothing new."""
-import os, statistics
+"""Static PNG charts for a run (matplotlib). Draws what compute.py produced; computes nothing new.
+
+matplotlib is optional (ADR 0034): without it a run has no PNGs (the dashboard draws its own charts in the browser),
+and summary.md and tl status say how to add them."""
+import importlib.util, os, statistics
 from datetime import date, timedelta
 
 from trainingload.analysis.compute import DUR, LBL, d
@@ -12,8 +15,17 @@ EF_TEXT = {   # sport group -> (points label, y-axis label, title)
 }
 
 
+INSTALL = 'python3 -m pip install matplotlib'
+
+
+def available():
+    return importlib.util.find_spec('matplotlib') is not None
+
+
 def draw(res, cfg, ch_dir):
-    """Write every chart for an analysis Result into ch_dir."""
+    """Write every chart for an analysis Result into ch_dir; nothing (False) without matplotlib."""
+    if not available():
+        return False
     CH, AS_OF, pmc, P, weekly, pc, ef, ef_base, hrv, rhr = (ch_dir, res.as_of, res.pmc, res.by_date, res.weekly, res.pc,
                                                             res.ef, res.ef_base, res.hrv, res.rhr)
     import matplotlib

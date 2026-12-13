@@ -16,7 +16,7 @@ Version 1.9 · adapted from the Ultra Router Architecture Principles (v1.7) for 
    the only dependency. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
    lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator.
-   Config validation lives in `platform/config.py`, events (`events.csv`, `event_activities.csv`) in `platform/events.py`, and the folder
+   Config validation lives in `platform/config.py`, events in `platform/events.py` (`events.csv`) and `platform/event_links.py` (`event_activities.csv`), and the folder
    layout in `platform/paths.py`. Docs describe the
    code; if they disagree, the code wins and the docs get fixed.
 4. **Raw data is immutable; everything else is derived.** Extracts are never edited, and the master and every run
@@ -66,7 +66,7 @@ Each context follows the same order, and calls flow only downward:
 | Layer | Here | Does |
 |---|---|---|
 | handler | `cli/*.py` | parse arguments, call one use case, format output |
-| service | `ingestion/service.py`, `analysis/compute.py`, `dashboard/build.py`, `plan/build.py` | orchestrate a use case; return values, raise `ToolkitError` |
+| service | `ingestion/service.py` and `lifecycle.py`, `analysis/compute.py`, `dashboard/build.py`, `plan/build.py` | orchestrate a use case; return values, raise `ToolkitError` |
 | repository | `store/master.py`, `store/extracts.py`, `analysis/report.py` | own one set of files; nothing else reads or writes them |
 | platform | `platform/*` | paths, config, errors, atomic writes |
 
@@ -109,6 +109,7 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 11 | **Clock:** only `platform/clock` reads the date or time (`date.today`, `datetime.now`, ...); everything else takes `today` from its caller | one definition of "today", in the athlete's time zone (ADR 0032), and reproducible runs |
 | 12 | **Data folder:** only `cli` calls `paths.default()`; everything else is given a `Paths` | the same code serves any folder: a test's, or another front-end's or athlete's |
 | 13 | **Writes:** only `platform/files` opens a file to write; everything else uses `atomic_write`, `write_json`, `write_csv`, `write_text` or `append_line` (the adapters' `trim()` into ingest's scratch folder is exempt) | a write is all or nothing, and the file is readable by its owner only (ADR 0033) |
+| 14 | **Analysis runs:** only `analysis` names a run's files (`metrics.json`, `daily_load.csv`, ...); everything else reads a run through `analysis.runs.Run` | the run format has one owner, and its contract test covers every reader (ADR 0034) |
 
 **Waivers.** If a rule must be broken temporarily, add `(rule, module, reason, expiry)` to `WAIVERS`. An expired
 waiver fails the check, so exceptions can't become permanent by accident.
@@ -326,5 +327,6 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.5 | 2026-12-07 | Dated thresholds (`domain/thresholds.py`) and the versioned run format (`analysis/runs.py`); ADR 0009 |
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
+| 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `platform/event_links.py`; ADRs 0032–0034 |
 | 1.9 | 2026-12-13 | `ops` package: the operations layer every front-end calls to change events, thresholds and the plan; `web` package: `tl serve`; `assist` package: tools for AI assistants over MCP; ADRs 0028, 0029 |
 | 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `platform.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |

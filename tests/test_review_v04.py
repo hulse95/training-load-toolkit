@@ -7,7 +7,7 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
 from trainingload.cli import analyse, tl
 from trainingload.domain import thresholds as thr
-from trainingload.ingestion import backup, service
+from trainingload.ingestion import backup, lifecycle, service
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, master
 
@@ -84,8 +84,8 @@ class UnforgetTheSameUidTwice(unittest.TestCase):
     def test_repeats_are_harmless(self):
         with TempRoot(CFG) as t:
             service.ingest(t.paths, t.write('a.json', bundle([activity()])))
-            service.forget(t.paths, ['garmin:1', 'garmin:1'])
-            r = service.unforget(t.paths, ['garmin:1', 'garmin:1'])
+            lifecycle.forget(t.paths, ['garmin:1', 'garmin:1'])
+            r = lifecycle.unforget(t.paths, ['garmin:1', 'garmin:1'])
             self.assertEqual(r['restored'], ['garmin:1'])
             self.assertIn('garmin:1', master.load(t.paths).activities)
 
@@ -125,7 +125,7 @@ class FailedLifecycleRebuildLeavesTheStoreInStep(unittest.TestCase):
                     raise OSError('disk full')
                 return real(*a, **kw)
             with mock.patch.object(cache, 'prune', fail_once), self.assertRaises(OSError):
-                service.retire(t.paths, eid)
+                lifecycle.retire(t.paths, eid)
             self.assertNotIn('retired', extracts.find(extracts.load_manifest(t.paths), eid))
             self.assertEqual(list(master.load(t.paths).activities), ['garmin:1'])   # in step, nothing retired
 
@@ -141,7 +141,7 @@ class RetiredPullsDontCountAsFresh(unittest.TestCase):
             man['extracts'][0]['ingested_at'] = '2026-01-01T08:00:00'
             extracts.save_manifest(t.paths, man)
             service.rebuild(t.paths)
-            service.retire(t.paths, b['extract_id'])
+            lifecycle.retire(t.paths, b['extract_id'])
             self.assertEqual(service.last_pulls(t.paths), {'garmin': '2026-01-01'})
 
 

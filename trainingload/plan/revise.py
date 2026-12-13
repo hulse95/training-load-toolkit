@@ -11,11 +11,10 @@ import shutil
 from datetime import date, timedelta
 
 from trainingload.analysis import runs
-from trainingload.analysis.runs import latest_run
 from trainingload.domain import readiness as readiness_mod
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import adapt, build, library, periodise, place
+from trainingload.plan import adapt, build, library, periodise, place, workout
 
 MATCH_COLUMNS = ['date', 'slot', 'uid', 'note']
 
@@ -33,10 +32,8 @@ def find_plan(paths, as_of):
 
 
 def propose(paths, folder=None, apply=False):
-    run = latest_run(paths)
-    runs.check(run)
-    m = files.read_json(os.path.join(run, 'metrics.json'))
-    cfg = files.read_json(os.path.join(run, 'config_used.json'))
+    run = runs.latest(paths, check_format=True)
+    m, cfg = run.metrics, run.config
     today = date.fromisoformat(m['as_of'])
     folder = os.path.abspath(folder) if folder else find_plan(paths, today)
     if not folder:
@@ -48,11 +45,11 @@ def propose(paths, folder=None, apply=False):
         raise DataError(f'No sessions.csv in {folder}: run tl plan on it first.')
     records = files.read_csv(path)
     sessions = [normalise(r, start, meta) for r in records]
-    rhr = [[r['date'], _num(r.get('resting_hr'))] for r in _rows(run, 'rhr.csv')]
+    rhr = [[r['date'], _num(r.get('resting_hr'))] for r in run.rows('rhr')]
     _signals, level, verdict, advice, _zone = readiness_mod.assess(m, cfg, rhr)
     tsb = (m.get('now') or {}).get('tsb')
     acts = [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'], hours=_num(a['hours']) or 0.0,
-                 tss=_num(a['tss']), name=a.get('name') or '') for a in _rows(run, 'activities.csv')]
+                 tss=_num(a['tss']), name=a.get('name') or '') for a in run.rows('activities')]
     overrides = read_matches(folder)
     evs, problems = events_mod.read(paths)
     if problems:
@@ -63,7 +60,7 @@ def propose(paths, folder=None, apply=False):
     changes = adapt.propose(sessions, matched, extras, acts, today, level, tsb, evs, avail, th)
     start_level = place.START_LEVEL.get(meta.get('approach') or 'balanced', 3)
     levels, steps = adapt.progression(matched, acts, start_level, today, since=start)
-    out = dict(folder=folder, run=os.path.basename(run), today=str(today),
+    out = dict(folder=folder, run=run.name, today=str(today),
                readiness=dict(level=level, verdict=verdict, advice=advice), tsb=tsb,
                week=adapt.summary(matched, extras, sessions, today),
                matched=[_brief_match(x) for x in matched if x['session']['date'] >= today - timedelta(days=13)],
@@ -92,6 +89,7 @@ def normalise(r, start, meta):
     return dict(date=d, slot=slot, week=week, day=periodise.DAYS[d.weekday()], sport=r.get('sport') or meta.get('sport') or 'bike',
                 session=r.get('session') or '', name=r.get('session') or '', hours=hours, planned_tss=tss, key=key,
                 template=template, family=family, structure=r.get('structure') or '', zones={},
+                steps=workout.decode(r.get('steps')),
                 pinned=(r.get('pinned') or '') in ('1', 'yes', 'true'), why=r.get('why') or '', row=r,
                 adapted=(r.get('why') or '').startswith('Adapted '))
 
@@ -131,7 +129,8 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
            for c in changes if c['after'] is not None}
     header = list(records[0])
     swapped = any(c['after'] is not None and c['after']['sport'] != c['before']['sport'] for c in changes)
-    for col in ('slot', 'pinned', 'why') + (('sport', 'structure') if swapped else ()):
+    restructured = any(c['after'] is not None and c['after'].get('steps') for c in changes)
+    for col in ('slot', 'pinned', 'why') + (('sport', 'structure') if swapped else ()) + (('steps',) if restructured else ()):
         if col not in header:
             header.append(col)
     rows = []
@@ -144,9 +143,10 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
                      why=f'{label} {today}: {reason}')
             if 'date' in header:
                 r['date'] = str(s['date'])
-            for col in ('sport', 'key', 'template', 'structure'):
+            for col in ('sport', 'key', 'template', 'structure', 'steps'):
                 if col in header:
-                    r[col] = int(bool(s['key'])) if col == 'key' else s.get(col, '') or ''
+                    r[col] = int(bool(s['key'])) if col == 'key' else workout.encode(s.get('steps')) if col == 'steps' \
+                        else s.get(col, '') or ''
         rows.append([r.get(c, '') for c in header])
     files.write_csv(os.path.join(folder, 'sessions.csv'), header, rows)
     try:
@@ -162,11 +162,6 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
         raise
     files.write_json(os.path.join(folder, 'progression.json'), dict(as_of=str(today), levels=levels, steps=steps))
     return rev
-
-
-def _rows(run, name):
-    path = os.path.join(run, name)
-    return files.read_csv(path) if os.path.exists(path) else []
 
 
 def _num(v):

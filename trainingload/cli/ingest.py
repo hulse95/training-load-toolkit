@@ -42,7 +42,7 @@ Layout (under "01_Raw fitness files/")
 import argparse, json, os, sys
 
 from trainingload.cli import term
-from trainingload.ingestion import service
+from trainingload.ingestion import lifecycle, service
 from trainingload.platform import config, files, paths as paths_mod
 from trainingload.store import layout, lock
 from trainingload.platform.errors import DataError
@@ -91,7 +91,7 @@ def cmd_verify(p, a):
 
 
 def cmd_retire(p, a):
-    r = service.retire(p, a.extract, a.reason or '')
+    r = lifecycle.retire(p, a.extract, a.reason or '')
     print(f"Retired {r['extract']} ({r['source']}). Master rebuilt: {r['activities']} activities from "
           f"{r['extracts_active']} active extracts. Undo: tl data restore {r['extract']}")
 
@@ -110,7 +110,7 @@ def cmd_trim(p, a):
     if a.garmin == bool(a.extract):
         raise DataError('Name one extract (tl data trim <id>), or --garmin for every Garmin extract with locations.')
     if a.garmin:
-        rs = service.trim_garmin(p, progress=lambda eid: print(f'  trimming {eid} ...', flush=True))
+        rs = lifecycle.trim_garmin(p, progress=lambda eid: print(f'  trimming {eid} ...', flush=True))
         cut = [r for r in rs if not r['unchanged']]
         if not rs:
             print('No Garmin extract holds locations: nothing to trim.')
@@ -121,7 +121,7 @@ def cmd_trim(p, a):
             print('Backups made before now still hold them: make a new one (tl data backup <folder>) and delete the '
                   'older backups yourself if you want them gone too.')
         return
-    r = service.trim(p, a.extract)
+    r = lifecycle.trim(p, a.extract)
     if r['unchanged']:
         print(f"{r['extract']} holds no locations; nothing changed.")
     elif r['removed']:
@@ -133,12 +133,12 @@ def cmd_trim(p, a):
 
 
 def cmd_restore(p, a):
-    r = service.restore(p, a.extract)
+    r = lifecycle.restore(p, a.extract)
     print(f"Restored {r['extract']}. Master rebuilt: {r['activities']} activities from {r['extracts_active']} active extracts.")
 
 
 def cmd_deleted(p, a):
-    rows = service.deleted_at_source(p)
+    rows = lifecycle.deleted_at_source(p)
     if not rows:
         print('Nothing: every activity in the master was in its source\'s latest full pull (or there is no full pull yet: '
               'tl pull garmin --full).')
@@ -152,17 +152,17 @@ def cmd_deleted(p, a):
 def cmd_forget(p, a):
     uids = list(a.uid)
     if a.deleted:
-        uids += [r['uid'] for r in service.deleted_at_source(p)]
+        uids += [r['uid'] for r in lifecycle.deleted_at_source(p)]
         if not uids:
             print('Nothing to forget.')
             return
-    r = service.forget(p, uids, a.reason or ('deleted at source' if a.deleted else ''))
+    r = lifecycle.forget(p, uids, a.reason or ('deleted at source' if a.deleted else ''))
     print(f"Forgot {len(r['forgotten'])} activities" + (f" ({len(r['already'])} already forgotten)" if r['already'] else '')
           + f". Master rebuilt: {r['activities']} activities. Undo: tl data unforget <uid>")
 
 
 def cmd_unforget(p, a):
-    r = service.unforget(p, a.uid)
+    r = lifecycle.unforget(p, a.uid)
     print(f"Restored {len(r['restored'])} activities. Master rebuilt: {r['activities']} activities.")
 
 

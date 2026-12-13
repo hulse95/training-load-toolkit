@@ -6,7 +6,7 @@ from unittest import mock
 from tests.helpers import TempRoot
 from trainingload import sources
 from trainingload.connectors import garmin as garmin_con, garmin_api as garmin_api_con
-from trainingload.ingestion import service
+from trainingload.ingestion import lifecycle, service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.sources import locations
@@ -83,11 +83,11 @@ class Trim(unittest.TestCase):
             with TempRoot() as t:
                 eid = untrimmed(t, name, raw(source))
                 man = extracts.load_manifest(t.paths)
-                self.assertEqual([e['id'] for e in service.with_locations(man)], [eid])   # tl status says so
+                self.assertEqual([e['id'] for e in lifecycle.with_locations(man)], [eid])   # tl status says so
                 e0 = copy.deepcopy(extracts.find(man, eid))
                 before = master.load(t.paths)
                 self.assertIn('Hometown', stored_text(t, e0))
-                r = service.trim(t.paths, eid)
+                r = lifecycle.trim(t.paths, eid)
                 self.assertFalse(r['unchanged'])
                 e = extracts.find(extracts.load_manifest(t.paths), eid)
                 self.assertNotIn('Hometown', stored_text(t, e))
@@ -96,20 +96,20 @@ class Trim(unittest.TestCase):
                 service.rebuild(t.paths)
                 self.assertEqual(master.load(t.paths).activities, before.activities)         # the same data
                 self.assertEqual(master.load(t.paths).daily, before.daily)
-                self.assertEqual(service.with_locations(extracts.load_manifest(t.paths)), [])
+                self.assertEqual(lifecycle.with_locations(extracts.load_manifest(t.paths)), [])
                 with self.assertRaisesRegex(DataError, 'already trimmed'):
-                    service.trim(t.paths, eid)
-                self.assertEqual(service.trim_garmin(t.paths), [])
+                    lifecycle.trim(t.paths, eid)
+                self.assertEqual(lifecycle.trim_garmin(t.paths), [])
 
     def test_trim_garmin_takes_every_one_and_marks_those_with_none(self):
         with TempRoot() as t:
             a = untrimmed(t, 'garmin_bundle.json', raw())
             b = untrimmed(t, 'x.json', dict(raw(where=False), meta=dict(raw()['meta'], pulled_at='2026-02-02T08:00:00')))
-            rs = {r['extract']: r for r in service.trim_garmin(t.paths)}
+            rs = {r['extract']: r for r in lifecycle.trim_garmin(t.paths)}
             self.assertEqual((rs[a]['unchanged'], rs[b]['unchanged']), (False, True))
             man = extracts.load_manifest(t.paths)
             self.assertTrue(extracts.find(man, b)['location_free'] and not extracts.find(man, b).get('trimmed'))
-            self.assertEqual(service.with_locations(man), [])
+            self.assertEqual(lifecycle.with_locations(man), [])
 
     def test_a_pull_stored_before_the_manifest_named_its_adapter_is_found_and_trimmed(self):
         with TempRoot() as t:
@@ -118,11 +118,11 @@ class Trim(unittest.TestCase):
             e = extracts.find(man, eid)
             e['adapter'], e['source'] = None, 'Garmin Connect web API via logged-in browser session'
             extracts.save_manifest(t.paths, man)
-            self.assertEqual([x['id'] for x in service.with_locations(extracts.load_manifest(t.paths))], [eid])
-            self.assertEqual([r['extract'] for r in service.trim_garmin(t.paths)], [eid])
+            self.assertEqual([x['id'] for x in lifecycle.with_locations(extracts.load_manifest(t.paths))], [eid])
+            self.assertEqual([r['extract'] for r in lifecycle.trim_garmin(t.paths)], [eid])
             e = extracts.find(extracts.load_manifest(t.paths), eid)
             self.assertNotIn('Hometown', stored_text(t, e))
-            self.assertEqual(service.with_locations(extracts.load_manifest(t.paths)), [])
+            self.assertEqual(lifecycle.with_locations(extracts.load_manifest(t.paths)), [])
 
     def test_an_interrupted_trim_puts_the_original_back(self):
         with TempRoot() as t:
@@ -130,7 +130,7 @@ class Trim(unittest.TestCase):
             e0 = copy.deepcopy(extracts.find(extracts.load_manifest(t.paths), eid))
             with mock.patch.object(extracts, 'save_manifest', side_effect=OSError('disk full')), \
                     self.assertRaises(OSError):
-                service.trim(t.paths, eid)
+                lifecycle.trim(t.paths, eid)
             e = extracts.find(extracts.load_manifest(t.paths), eid)
             self.assertEqual(e, e0)
             self.assertEqual(files.sha256(extracts.path_of(t.paths, e)), e0['sha256'])

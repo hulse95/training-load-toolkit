@@ -32,6 +32,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import median
+from typing import Any
 
 FIELDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
 REQUIRED = ('lthr', 'resting_hr')                   # heart rate scores any sport; the rest are optional
@@ -184,7 +185,7 @@ def _sorted(entries):
     by_day = {}
     for e in entries:
         by_day[e.start] = e
-    out = []
+    out: list[Any] = []
     for day in sorted(by_day):
         if not out or out[-1].value != by_day[day].value:
             out.append(by_day[day])
@@ -272,7 +273,8 @@ def estimate_ftp(efforts, as_of, window=WINDOW_DAYS['ftp_w'], method='20min', br
         return []
     out, day = [], efforts[0][0] - timedelta(days=efforts[0][0].weekday())
     while day <= as_of:
-        best, since = {}, ''
+        best: dict[Any, Any] = {}
+        since = ''
         b = last_break(breaks, day, window)
         if b and not any(b['end'] < d < day and hard for d, _, hard in efforts):
             day += timedelta(days=7)
@@ -385,14 +387,14 @@ def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()):
     the data the estimates need (used only for fields named in thresholds.estimate). rides, runs: [(date, power
     curve or best 20-minute power[, seconds, closing 10-minute HR])]; breaks: [{start, end, name}] (ADR 0027)."""
     th_cfg = th_cfg or {}
-    hist = {f: [] for f in FIELDS}
+    hist: dict[str, list[Any]] = {f: [] for f in FIELDS}
     for e in th_cfg.get('ftp_history') or []:
         hist['ftp_w'].append(Entry(_d(e['from']), e['ftp_w'], 'config', 'config.json'))
     for e in th_cfg.get('history') or []:
         for f in FIELDS:
             if e.get(f):
                 hist[f].append(Entry(_d(e['from']), value(f, e[f]), 'config', 'config.json'))
-    src = {f: [] for f in FIELDS}
+    src: dict[str, list[Any]] = {f: [] for f in FIELDS}
     # the local calendar day it was pulled (observed_at is UTC, which can be a day off from the user's as_of)
     seen_on = lambda p: local_day(p.get('pulled_at') or p.get('observed_at') or as_of)
     # snapshots observed after as_of aren't known yet on that day, unless nothing earlier is (then use them all)

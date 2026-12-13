@@ -1,0 +1,101 @@
+"""Changes proposed and waiting for the athlete's yes, for every front-end (ADR 0034).
+
+propose() runs an operation without writing and, if it would change something, keeps it under an id: the request,
+a fingerprint of the preview, its summary and changes, who proposed it (the CLI, tl serve, an assistant, a scheduled
+run) and until when. apply() runs it again, still without writing, and writes only if the preview is unchanged;
+otherwise it returns the new preview under a new id, so nothing different from what the athlete saw is ever written.
+Any front-end can apply what another proposed: an assistant's proposal from last night, approved from the terminal
+in the morning.
+
+Kept in .tl-pending.json in the project folder for TTL_H hours (a plan change is about specific days, so an old one
+is more likely wrong than useful), at most KEEP at once.
+"""
+import json, os, secrets
+from datetime import datetime
+
+from trainingload.ops import commands
+from trainingload.platform import changelog, clock, files, lock
+from trainingload.platform.errors import DataError
+
+TTL_H = 36
+KEEP = 50
+
+
+class Pending:
+    def __init__(self, paths, now=None):
+        self.paths = paths
+        self.path = os.path.join(paths.root, '.tl-pending.json')
+        self.now = now or (lambda: clock.now().timestamp())
+
+    # ---------------------------------------------------------------- the store
+    def _load(self):
+        data = files.read_json(self.path) if os.path.exists(self.path) else {}
+        now = self.now()
+        return {k: v for k, v in (data or {}).items() if isinstance(v, dict) and v.get('until', 0) > now}
+
+    def _held(self):   # two processes (an MCP server, tl, tl serve) adding or taking at once take turns
+        return lock.held(self.path + '.lock', busy='The pending changes are busy ({who}); try again.')
+
+    def _add(self, op, args, preview):
+        with self._held():
+            data, now = self._load(), self.now()
+            cid = 'ch-' + secrets.token_hex(4)
+            data[cid] = dict(op=op, args=args, preview=fingerprint(preview), summary=preview['summary'],
+                             changes=preview['changes'], warnings=preview.get('warnings') or [],
+                             via=changelog.front_end(), at=now, until=now + TTL_H * 3600)
+            for k in sorted(data, key=lambda k: data[k]['at'])[:-KEEP]:
+                del data[k]
+            files.write_json(self.path, data)
+        return cid
+
+    def _take(self, cid):
+        with self._held():
+            data = self._load()
+            p = data.pop(cid, None)
+            files.write_json(self.path, data)
+        return p
+
+    # ---------------------------------------------------------------- what front-ends call
+    def propose(self, op, args, today):
+        """Preview op(args); keep it if it would change something. The preview, with change_id and until if kept."""
+        r = commands.call(self.paths, op, dict(args, apply=False), today)
+        out = dict(r)
+        if r['changes']:
+            out['change_id'] = self._add(op, args, r)
+            out['until'] = _when(self.now() + TTL_H * 3600)
+        return out
+
+    def apply(self, cid, today):
+        """Write a kept change if its preview still holds; else the new preview (and a new id), writing nothing."""
+        kept = self._take(cid)
+        if not kept:
+            raise DataError(f'No pending change {cid!r} (unknown, already applied or discarded, or older than '
+                            f'{TTL_H} hours): propose it again.', code='not_found')
+        now = commands.call(self.paths, kept['op'], dict(kept['args'], apply=False), today)
+        if fingerprint(now) != kept['preview']:
+            out = dict(now, applied=False, note='The data changed since the preview, so nothing was written. This is '
+                                                'the new preview.')
+            if now['changes']:
+                out['change_id'] = self._add(kept['op'], kept['args'], now)
+            return out
+        return commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), today)
+
+    def discard(self, cid):
+        if not self._take(cid):
+            raise DataError(f'No pending change {cid!r}.', code='not_found')
+
+    def list(self):
+        """What is waiting, oldest first: id, op, summary, changes, warnings, who proposed it, when, until when."""
+        data = self._load()
+        return [dict(id=k, op=v['op'], summary=v['summary'], changes=v.get('changes') or [],
+                     warnings=v.get('warnings') or [], via=v.get('via'), proposed=_when(v['at']), until=_when(v['until']))
+                for k, v in sorted(data.items(), key=lambda kv: kv[1]['at'])]
+
+
+def fingerprint(r):
+    """What makes two previews the same change."""
+    return json.dumps(dict(summary=r['summary'], changes=r['changes']), sort_keys=True, default=str)
+
+
+def _when(ts):
+    return datetime.fromtimestamp(ts).isoformat(timespec='minutes')

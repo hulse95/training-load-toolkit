@@ -8,6 +8,7 @@ Charts are not compared: PNG bytes vary with the matplotlib version.
 """
 import json, os, re, shutil, tempfile, unittest
 from datetime import date, timedelta
+from unittest import mock
 
 from tests.helpers import CONFIG, activity, bundle
 from trainingload.analysis import charts, compute, report
@@ -89,6 +90,7 @@ def write_plan(paths):
 class Golden(unittest.TestCase):
     maxDiff = None
 
+    @unittest.skipUnless(charts.available(), 'matplotlib is optional (CI runs a job without it)')
     def test_charts_draw(self):
         """Every chart renders with the installed matplotlib (CI runs the oldest supported and the newest).
         The images aren't compared; this catches API changes between matplotlib versions."""
@@ -112,7 +114,8 @@ class Golden(unittest.TestCase):
             res = compute.analyse(history(), cfg, AS_OF)
             out = report.new_run_folder(paths.runs, AS_OF, 'analysis')
             report.write_data(res, out)
-            report.write_summary(res, cfg, out)
+            with mock.patch.object(charts, 'available', return_value=True):   # the same text with or without it
+                report.write_summary(res, cfg, out)
             report.write_provenance(res, cfg, out, dict(config_sha256='-', master_activities_sha256='-' * 12,
                                                          extracts_in_master=['e1', 'e2']))
             files.write_json(os.path.join(out, 'config_used.json'), cfg)

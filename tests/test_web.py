@@ -2,7 +2,8 @@
 import http.client, json, os, threading, unittest
 
 from tests.helpers import CONFIG, TempRoot
-from trainingload.platform import events as events_mod
+from trainingload.ops import pending
+from trainingload.platform import changelog, events as events_mod
 from trainingload.web import server
 
 
@@ -35,6 +36,20 @@ class Serve(unittest.TestCase):
         data = r.read().decode()
         c.close()
         return r.status, data
+
+    def test_a_change_proposed_elsewhere_is_listed_and_applied_here(self):
+        with changelog.via('assistant'):
+            cid = pending.Pending(self.t.paths).propose('events.add', {'name': 'Fondo', 'start': '2027-04-17',
+                                                                       'type': 'race'}, None)['change_id']
+        listed = json.loads(self.req('POST', '/api/pending', {})[1])['result']['pending']
+        self.assertEqual([(x['id'], x['via']) for x in listed], [(cid, 'assistant')])
+        r = json.loads(self.req('POST', '/api/pending/apply', {'id': cid})[1])
+        self.assertTrue(r['ok'] and r['result']['applied'], r)
+        self.assertEqual([e['name'] for e in events_mod.read(self.t.paths)[0]], ['Fondo'])
+        self.assertEqual(len(self.changes), 1)   # its follow-up ran
+        self.assertEqual(changelog.read(self.t.paths, 1)[0]['via'], 'web')
+        r = json.loads(self.req('POST', '/api/pending/apply', {'id': cid})[1])
+        self.assertEqual((r['ok'], r['code']), (False, 'not_found'))
 
     def test_the_page_carries_the_token(self):
         code, html = self.req('GET', '/?t=' + self.app.token)

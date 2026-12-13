@@ -7,7 +7,7 @@ Dates are date objects (front-ends parse words such as "today" with ops/dates.py
 import os
 from datetime import date, timedelta
 
-from trainingload.analysis.runs import latest_run
+from trainingload.analysis import runs
 from trainingload.dashboard import build as dashboard
 from trainingload.domain.readiness import assess
 from trainingload.platform import clock, config, events as events_mod, files
@@ -36,18 +36,13 @@ def _num(v, nd=2):
     return round(x, nd)
 
 
-def _rows(run, name):
-    path = os.path.join(run, name)
-    return files.read_csv(path) if os.path.exists(path) else []
-
-
 def run_summary(run):
     """The numbers that matter today, from one run folder (as the dashboard computes them)."""
-    m = files.read_json(os.path.join(run, 'metrics.json'))
-    cfg = files.read_json(os.path.join(run, 'config_used.json'))
+    r = runs.Run(run)
+    m, cfg = r.metrics, r.config
     signals, level, verdict, advice, zone = assess(m, cfg, dashboard.read_run(run)['rhr'])
     n = m['now']
-    return dict(run=os.path.basename(run), as_of=m['as_of'],
+    return dict(run=r.name, as_of=m['as_of'],
                 readiness=dict(level=level, verdict=verdict, advice=advice, signals=signals),
                 ctl=n['ctl'], atl=n['atl'], tsb=n['tsb'], form_zone=zone,
                 goal_ctl=cfg['goal']['ctl'], gap_to_goal_ctl=m['gap_to_goal_ctl'],
@@ -57,9 +52,9 @@ def run_summary(run):
 def today(paths):
     """Readiness and its signals, fitness (CTL), fatigue (ATL), form (TSB), the goal, the next race, the last
     session, and the plan's sessions for today and tomorrow."""
-    run = latest_run(paths)
-    s = run_summary(run)
-    m = files.read_json(os.path.join(run, 'metrics.json'))
+    run = runs.latest(paths)
+    s = run_summary(run.folder)
+    m = run.metrics
     as_of = date.fromisoformat(s['as_of'])
     s['last_session'] = m.get('last_session')
     s['last_28_days'] = m.get('last_28d')
@@ -70,10 +65,10 @@ def today(paths):
 
 def activities(paths, start=None, end=None, sport=None, today=None):
     """Sessions between two dates (default: the last 28 days), newest first: when, what, how long and hard."""
-    run = latest_run(paths)
+    run = runs.latest(paths)
     start, end = _range(start, end, 28, today or clock.today(paths))
     out = []
-    for a in _rows(run, 'activities.csv'):
+    for a in run.rows('activities'):
         d = a['start'][:10]
         if not (str(start) <= d <= str(end)) or (sport and a['sport'] != sport):
             continue
@@ -88,22 +83,22 @@ def activities(paths, start=None, end=None, sport=None, today=None):
 
 def fitness(paths, start=None, end=None, today=None):
     """Day by day (default: the last 42 days): TSS, fitness (CTL), fatigue (ATL), form (TSB) and hours."""
-    run = latest_run(paths)
+    run = runs.latest(paths)
     start, end = _range(start, end, 42, today or clock.today(paths))
     days = [dict(date=r['date'], tss=_num(r['tss'], 0), ctl=_num(r['ctl_fitness'], 1), atl=_num(r['atl_fatigue'], 1),
                  tsb=_num(r['tsb_form'], 1), hours=_num(r['hours']))
-            for r in _rows(run, 'daily_load.csv') if str(start) <= r['date'] <= str(end)]
+            for r in run.rows('daily') if str(start) <= r['date'] <= str(end)]
     return dict(start=str(start), end=str(end), days=days)
 
 
 def weeks(paths, start=None, end=None, today=None):
     """Monday-weeks (default: the last 12): sessions, hours and distance by sport, TSS, CTL at the week's end."""
-    run = latest_run(paths)
+    run = runs.latest(paths)
     start, end = _range(start, end, 84, today or clock.today(paths))
     keep = ('week_start', 'activities', 'hours', 'tss', 'ctl_end_of_week', 'bike_hours', 'bike_km', 'run_hours',
             'run_km', 'swim_hours', 'swim_km', 'other_hours')
     out = [{k: (_num(r[k], 1) if k != 'week_start' else r[k]) for k in keep if k in r}
-           for r in _rows(run, 'weekly_summary.csv') if str(start - timedelta(days=6)) <= r['week_start'] <= str(end)]
+           for r in run.rows('weekly') if str(start - timedelta(days=6)) <= r['week_start'] <= str(end)]
     return dict(start=str(start), end=str(end), weeks=out)
 
 
@@ -119,7 +114,7 @@ def plan(paths, start=None, end=None, today=None):
     meta = plan_build.read_plan_json(folder)
     p_start = date.fromisoformat(meta['start'])
     rows = [revise.normalise(r, p_start, meta) for r in files.read_csv(os.path.join(folder, 'sessions.csv'))]
-    sched = {r['date']: r for r in _rows(folder, 'plan_schedule.csv')}
+    sched = {r['date']: r for r in files.read_csv(os.path.join(folder, 'plan_schedule.csv'))}
     sessions = [dict(date=str(s['date']), day=s['day'], slot=s['slot'], sport=s['sport'], session=s['session'],
                      hours=round(s['hours'], 2), planned_tss=round(s['planned_tss'] or 0), key=bool(s['key']),
                      structure=s['structure'] or None, why=s['why'] or None,
@@ -146,7 +141,7 @@ def events(paths):
 
 def thresholds(paths):
     """The thresholds in force (and where each came from) and the dated values recorded in config.json."""
-    m = files.read_json(os.path.join(latest_run(paths), 'metrics.json'))
+    m = runs.latest(paths).metrics
     th = m.get('thresholds') or {}
     current = {k: th.get(k) for k in config.THRESHOLD_FIELDS if th.get(k) is not None}
     hist = (config.raw(paths).get('thresholds') or {}).get('history') or []

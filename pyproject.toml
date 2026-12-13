@@ -28,6 +28,16 @@ python_version = "3.11"
 ignore_missing_imports = true   # matplotlib, keyring: optional, untyped here
 warn_unused_ignores = true
 
+[[tool.mypy.overrides]]   # the pure core and the operations: stricter (ADR 0034)
+module = ["trainingload.domain.*", "trainingload.plan.*", "trainingload.ops.*"]
+check_untyped_defs = true
+strict_equality = true
+warn_return_any = true
+
+[[tool.mypy.overrides]]   # in every adapter's code_version (sources/__init__.py): editing them re-converts every
+module = ["trainingload.domain.schema", "trainingload.domain.metrics"]   # extract, so they wait for a real change
+check_untyped_defs = false
+
 [tool.bandit]
 exclude_dirs = ["tests"]
 

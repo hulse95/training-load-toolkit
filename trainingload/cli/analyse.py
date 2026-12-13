@@ -17,6 +17,7 @@ Output: "02_Fitness analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if th
 """
 import os
 
+from trainingload.analysis import runs
 from trainingload.analysis import charts, compute, report
 from trainingload.cli import term
 from trainingload.cli.host import open_file
@@ -43,7 +44,7 @@ def run_analysis(p, as_of, label='analysis'):
     report.write_provenance(res, cfg, out, dict(
         config_sha256=config.raw_text_sha256(p), master_activities_sha256=master.activities_sha256(p),
         extracts_in_master=[e['id'] for e in extracts.active(extracts.load_manifest(p))]))
-    config.snapshot(p, os.path.join(out, 'config_used.json'))
+    config.snapshot(p, runs.Run(out).path(runs.CONFIG_USED))
     dashboard.build(p, out)
     return out, res
 

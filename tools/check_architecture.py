@@ -26,6 +26,8 @@ Rules
  13. Writes: only trainingload.platform.files opens a file to write (open() with w, a, x or +, os.open); everything
      else calls files.atomic_write, write_json, write_csv, write_text or append_line, so a write is never left
      half-done and the file is readable by its owner only.
+ 14. Analysis runs: only trainingload.analysis names a run's files (os.path.join(run, 'metrics.json') and the like);
+     everything else reads a run through analysis.runs.Run, so the run format has one owner.
 
 Waivers: add (rule, module, reason, expiry YYYY-MM-DD) to WAIVERS. An expired waiver fails the check.
 Standard library only.
@@ -55,19 +57,27 @@ ALLOWED = {
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise',
-        'trainingload.plan.library', 'trainingload.plan.place', 'trainingload.plan.guard', 'trainingload.plan.adapt')
+        'trainingload.plan.library', 'trainingload.plan.place', 'trainingload.plan.guard', 'trainingload.plan.adapt',
+        'trainingload.plan.workout')
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 CLOCK_READS = {('datetime', 'now'), ('date', 'today'), ('datetime', 'today'), ('datetime', 'utcnow')}   # rule 11
 CLOCK_OWNER = 'trainingload.platform.clock'
 ROOT_CHOOSERS = ('trainingload.cli',)   # rule 12
 WRITE_OWNERS = ('trainingload.platform.files',)   # rule 13
+RUN_FILES = {'metrics.json', 'run_meta.json', 'config_used.json', 'daily_load.csv', 'weekly_summary.csv', 'ef.csv',
+             'hrv.csv', 'rhr.csv', 'sleep.csv', 'recent_activities.csv', 'power_curve.csv', 'activities.csv',
+             'events.csv', 'event_activities.csv'}   # rule 14
+RUN_OWNERS = ('trainingload.analysis',)
+# the same names for other files: the project's events.csv and event_activities.csv (platform.paths), a Strava
+# export's activities.csv (sources, connectors.inbox)
+RUN_NAME_ELSEWHERE = ('trainingload.platform.paths', 'trainingload.sources', 'trainingload.connectors')
 # the adapters' trim() writes a cut-down copy into ingest's private scratch folder, which is moved into place whole;
 # changing adapter code would also change its code_version and convert every extract again (ADR 0032)
 WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
-          'event_links_file': 'trainingload.platform.events'}
+          'event_links_file': 'trainingload.platform.event_links'}
 # rule 9: outbound network modules, and where they may be imported; local servers, and where
 OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
             'requests', 'httpx', 'urllib3', 'aiohttp'}
@@ -168,6 +178,13 @@ def check():
                         and not waived('writes', mod, problems):
                     problems.append(f'writes: {mod} opens a file to write (line {node.lineno}); use '
                                     f'platform.files.atomic_write (or write_json, write_csv, write_text, append_line)')
+                joins = isinstance(f, ast.Attribute) and f.attr == 'join' and isinstance(f.value, ast.Attribute) \
+                    and f.value.attr == 'path'
+                if joins and not mod.startswith(RUN_OWNERS + RUN_NAME_ELSEWHERE) \
+                        and any(isinstance(x, ast.Constant) and x.value in RUN_FILES for x in node.args) \
+                        and not waived('runs', mod, problems):
+                    problems.append(f'runs: {mod} opens a run file by name (line {node.lineno}); read it through '
+                                    f'analysis.runs.Run')
                 chooses = (attr[0] in path_aliases and attr[1] == 'default') or (name and name in default_aliases)
                 if chooses and not mod.startswith(ROOT_CHOOSERS) and not waived('root', mod, problems):
                     problems.append(f'root: {mod} calls paths.default() (line {node.lineno}); only '

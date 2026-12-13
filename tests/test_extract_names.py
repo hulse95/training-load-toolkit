@@ -4,7 +4,7 @@ from unittest import mock
 
 from tests.helpers import TempRoot, activity, bundle
 from tests.test_whoop_export import export as whoop_export
-from trainingload.ingestion import service
+from trainingload.ingestion import lifecycle, service
 from trainingload.store import extracts, master
 
 
@@ -63,7 +63,7 @@ class Names(unittest.TestCase):
             master.require_current(t.paths)                               # master rebuilt with the new ids
             self.assertEqual(master.load(t.paths).activities.keys(), before.keys())
             self.assertEqual(service.relabel(t.paths), [])                 # nothing left to do
-            service.retire(t.paths, old[1])                                # tl data commands take the old id
+            lifecycle.retire(t.paths, old[1])                                # tl data commands take the old id
             self.assertTrue(extracts.find(extracts.load_manifest(t.paths), new[1]).get('retired'))
 
     def test_the_time_is_when_the_data_was_pulled_in_local_time(self):

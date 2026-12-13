@@ -5,6 +5,7 @@ from unittest import mock
 from tests.helpers import TempRoot, activity, bundle
 from tests.test_tl import CFG, FakeHost
 from trainingload import connectors
+from trainingload.analysis import charts
 from trainingload.cli import tl
 from trainingload.cli import status as status_cli
 from trainingload.connectors.base import Pulled
@@ -113,7 +114,7 @@ class Health(unittest.TestCase):
             self.assertIn('back-filled value', msgs)
 
     def test_a_healthy_store_says_nothing_and_status_text_shows_health(self):
-        with TempRoot(CFG) as r:
+        with TempRoot(CFG) as r, mock.patch.object(charts, 'available', return_value=True):
             self.assertEqual(self.status(r)['health'], [])
             connector_state.record(r.paths, 'inbox', {'at': '2026-12-07T09:00:00', 'ok': True, 'skipped': ['bad.json']})
             host = FakeHost()

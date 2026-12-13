@@ -1,10 +1,10 @@
 """tl events: list, add and edit events (events.csv), and link an event to the activities it was."""
 import os
 
-from trainingload.analysis.runs import latest_run
+from trainingload.analysis import runs
 from trainingload.cli.change import cmd_event_change
 from trainingload.cli.term import emit_json
-from trainingload.platform import changelog, clock, config, events, files
+from trainingload.platform import changelog, clock, config, event_links, events
 from trainingload.platform.errors import DataError
 from trainingload.store import master
 
@@ -23,10 +23,10 @@ def cmd_event_links(p, a, host):
         raise DataError(f'No event has the id {a.args[0]!r}: tl events lists them.', code='not_found')
     uids = a.args[1:]
     if a.action == 'unlink':
-        gone = events.unlink(p, ev['id'], uids or None)
+        gone = event_links.unlink(p, ev['id'], uids or None)
         if gone:
             changelog.record(p, 'events.unlink', f"Unlinked {', '.join(gone)} from {ev['name']} ({ev['id']}).",
-                             [events.links_path(p)])
+                             [event_links.links_path(p)])
         host.say(f"Unlinked {len(gone)} activit{'y' if len(gone) == 1 else 'ies'} from {ev['name']}"
                  + ('' if gone else ' (none were linked)') + '.'
                  + (' With no links left, the analysis matches its sessions itself again.' if gone and not uids else ''))
@@ -40,10 +40,10 @@ def cmd_event_links(p, a, host):
     if missing:
         raise DataError(f"Not in your data: {', '.join(missing)}. Activity ids look like garmin:123 (the Garmin "
                         'activity number); tl data deleted lists forgotten ones.')
-    new = events.link(p, ev['id'], uids, note=a.note or '')
+    new = event_links.link(p, ev['id'], uids, note=a.note or '')
     if new:
         changelog.record(p, 'events.link', f"Linked {', '.join(new)} to {ev['name']} ({ev['id']}).",
-                         [events.links_path(p)])
+                         [event_links.links_path(p)])
     host.say(f"Linked {len(new)} activit{'y' if len(new) == 1 else 'ies'} to {ev['name']} ({ev['id']})"
              + (f'; {len(uids) - len(new)} already were' if len(new) < len(uids) else '')
              + '. Its sessions are now exactly the linked ones; run tl analyse to see it.')
@@ -74,11 +74,11 @@ def cmd_events(p, a, host):
     if events.assign_ids(p):
         host.say(f'Gave every event in {events.file_path(p)} an id (its key in links and runs; keep it when you edit).')
     evs, problems = events.read(p)
-    links, link_problems = events.load_links(p, evs) if not problems else ([], [])
+    links, link_problems = event_links.load_links(p, evs) if not problems else ([], [])
     legacy = events.not_imported(p, cfg)
     up = [e for e in events.merged(evs, legacy) if e['start'] > str(clock.today(p))]
     try:
-        m = files.read_json(os.path.join(latest_run(p), 'metrics.json')) or {}
+        m = runs.latest(p).metrics
     except DataError:
         m = {}
     sugg = (m.get('races') or {}).get('suggestions') or []

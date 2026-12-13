@@ -4,14 +4,12 @@ A tool is read (answers from the data, writes nothing), propose (previews a chan
 change_id) or apply (writes a proposed change). Front-ends present the same catalogue: mcp.py as an MCP server,
 formats.py as Anthropic or OpenAI tool definitions, tl tools call from a shell.
 """
-import os
 from dataclasses import dataclass, field
-from datetime import date
 
-from trainingload.assist import proposals as proposals_mod, schema
-from trainingload.ops import commands, dates, queries
-from trainingload.platform import changelog
-from trainingload.platform.errors import DataError, ToolkitError
+from trainingload.assist import schema
+from trainingload.ops import dates, pending as pending_mod, queries
+from trainingload.platform import changelog, clock
+from trainingload.platform.errors import ToolkitError
 
 DATE = {'type': 'string', 'description': 'YYYY-MM-DD, or today, tomorrow, yesterday, or a weekday (mon..sun: the next one, today included)'}
 EVENT_TYPES = ['race', 'test', 'travel', 'holiday', 'camp', 'block', 'illness', 'injury', 'medical', 'other']
@@ -175,9 +173,10 @@ INSTRUCTIONS = (
 class Assistant:
     """The catalogue bound to one project: runs tools, keeps proposals, and runs follow-ups after a change."""
 
-    def __init__(self, paths, on_change=lambda result: None, today=date.today, store=None):
-        self.paths, self.on_change, self.today = paths, on_change, today
-        self.store = store or proposals_mod.Proposals(os.path.join(paths.root, '.tl-proposals.json'))
+    def __init__(self, paths, on_change=lambda result: None, today=None, pending=None):
+        self.paths, self.on_change = paths, on_change
+        self.today = today or (lambda: clock.today(paths))
+        self.pending = pending or pending_mod.Pending(paths)
 
     def call(self, name, args=None):
         """Run a tool: (result dict, is_error). A problem the athlete can fix is an error result, not an exception."""
@@ -194,27 +193,16 @@ class Assistant:
             return e.as_dict(), True
 
     def propose(self, op, args):
-        r = commands.call(self.paths, op, dict(args, apply=False), self.today())
-        out = dict(r)
-        if r['changes']:
-            out['change_id'] = self.store.add(op, args, r)
-            out['next'] = 'Show the athlete this preview; call apply_change with change_id only after their yes.'
+        with changelog.via('assistant'):
+            out = self.pending.propose(op, args, self.today())
+        if out.get('change_id'):
+            out['next'] = ('Show the athlete this preview; call apply_change with change_id only after their yes. They '
+                           'can also approve it later with tl changes apply.')
         return out
 
     def apply(self, cid):
-        kept = self.store.take(cid)
-        if not kept:
-            raise DataError(f'No proposal {cid!r} (unknown, already applied, or older than '
-                            f'{proposals_mod.TTL_MIN} minutes): propose it again.', code='not_found')
-        now = commands.call(self.paths, kept['op'], dict(kept['args'], apply=False), self.today())
-        if not proposals_mod.same(now, kept):
-            out = dict(now, applied=False, note='The data changed since the preview, so nothing was written. Show the '
-                                                'athlete this new preview.')
-            if now['changes']:
-                out['change_id'] = self.store.add(kept['op'], kept['args'], now)
-            return out
         with changelog.via('assistant'):
-            r = commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), self.today())
-        if r['applied'] and r['follow_up']:
+            r = self.pending.apply(cid, self.today())
+        if r.get('applied') and r['follow_up']:
             self.on_change(r)
         return r

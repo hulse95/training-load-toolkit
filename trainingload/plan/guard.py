@@ -7,6 +7,7 @@ Flagged: hard sessions on consecutive days (practice), weekly hours over weekly_
 by less than 41% or more than 60% (Bosquet 2007), CTL rising faster than the approach's cap (practice).
 """
 from datetime import timedelta
+from typing import Any
 
 from trainingload.plan import demand, library, periodise
 
@@ -42,7 +43,7 @@ def check(sessions, targets, state, weekly_hours, events, th):
 
 def _run_spikes(sessions, state, th, note):
     """Clamp any run longer than 110% of the longest run in the 30 days before it (history counts at the start)."""
-    out = []
+    out: list[Any] = []
     first = sessions[0]['date'] if sessions else None
     for s in sessions:
         if s['sport'] == 'run' and s['template'] != 'race' and not s.get('pinned'):
@@ -79,7 +80,7 @@ def _hard(s):
 
 
 def _hard_days(sessions, note):
-    hard = {}
+    hard: dict[Any, Any] = {}
     for s in sessions:
         if _hard(s):
             hard.setdefault(s['date'], []).append(s)
@@ -98,7 +99,7 @@ def _hard_days(sessions, note):
 
 def _weekly_hours(sessions, weekly_hours, note):
     cap = float(weekly_hours['max'])
-    weeks = {}
+    weeks: dict[Any, Any] = {}
     for s in sessions:
         if s['template'] != 'race':
             weeks[s['week']] = weeks.get(s['week'], 0) + s['hours']
@@ -110,7 +111,7 @@ def _weekly_hours(sessions, weekly_hours, note):
 def _taper(sessions, targets, note):
     """The taper cuts volume by 41-60% of the peak load week (Bosquet 2007), counting the days before the race."""
     phase = {w['week']: (w['phase'], w['recovery']) for w in targets['weeks']}
-    hours = {}
+    hours: dict[Any, Any] = {}
     for s in sessions:
         if s['template'] == 'race':
             continue

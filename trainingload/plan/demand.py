@@ -7,6 +7,8 @@ volume by 41-60% and keeps intensity (Bosquet 2007); polarised and pyramidal dis
 2025), so the distributions below are soft targets; for long events, volume and long-session time matter more than
 intensity. Zones are the same six buckets for every sport; each sport anchors them to its own threshold.
 """
+from typing import Any
+
 ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
 ZONE_NAMES = {'z1': 'Recovery', 'z2': 'Endurance', 'z3': 'Tempo / sweet spot', 'z4': 'Threshold', 'z5': 'VO2max',
               'z6': 'Anaerobic / sprint'}
@@ -105,7 +107,7 @@ def zone_table(sport, th):
     scale = lambda anchor, b: tuple(None if f is None else round(anchor * f) for f in b)
     out = {}
     for z in ZONES:
-        row = {'name': ZONE_NAMES[z]}
+        row: dict[str, Any] = {'name': ZONE_NAMES[z]}
         if ftp:
             row['watts'] = scale(ftp, BOUNDS['power'][z])
         if pace:   # faster than threshold speed = a smaller number of seconds per km

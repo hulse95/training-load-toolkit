@@ -203,7 +203,12 @@ def parser():
     i.set_defaults(f=cmd_ingest)
 
     sp.add_parser('sources', help='list connectors and readable formats').set_defaults(f=cmd_sources)
-    ch = sp.add_parser('changes', parents=[as_json], help='what was changed in your files, when, and from where')
+    ch = sp.add_parser('changes', parents=[no_open, as_json],
+                       help='what was changed in your files, and what is proposed and waiting for your yes')
+    ch.add_argument('action', nargs='?', choices=['pending', 'apply', 'discard'],
+                    help='pending: changes proposed (by tl serve or an assistant) and not yet applied; apply or discard '
+                         'one by its id')
+    ch.add_argument('id', nargs='?', help='the change id (ch-…), for apply and discard')
     ch.add_argument('--last', type=int, default=20, help='how many, newest last (default 20; 0 for all)')
     ch.set_defaults(f=cmd_changes)
     cn = sp.add_parser('connect', help='set up an API connector once (asks for its key or app credentials; e.g. garmin, strava)')

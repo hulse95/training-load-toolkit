@@ -5,6 +5,8 @@
   GET  /api/health      {"ok": true}
   POST /api/<operation> JSON in (with "apply": true to write), {"ok": true, "result": ...} or
                         {"ok": false, "error": ..., "details": [...]} out
+  POST /api/pending     the changes proposed elsewhere (an assistant, tl) and waiting for a yes (ADR 0034);
+       /api/pending/apply {"id": ...} writes one if its preview still holds, /api/pending/discard {"id": ...} drops it
 
 It listens on 127.0.0.1 only. Requests must name this server as their Host (a page elsewhere can't reach it through
 DNS rebinding), and every POST must carry the token the page was served with, as an X-TL-Token header (a page on
@@ -21,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from trainingload.platform import changelog
 from trainingload.platform.errors import ToolkitError
-from trainingload.ops import commands
+from trainingload.ops import commands, pending
 
 MAX_BODY = 64 * 1024
 
@@ -45,13 +47,24 @@ class App:
         tag = f'<script>window.TL = {json.dumps(dict(token=self.token))};</script>'
         return html.replace('</head>', tag + '</head>', 1)
 
+    def _pending(self, name, q):
+        store, cid = pending.Pending(self.paths), str(q.get('id') or '')
+        if name == 'pending':
+            return dict(pending=store.list(), applied=None)
+        if name == 'pending/discard':
+            store.discard(cid)
+            return dict(discarded=cid, applied=None)
+        if name == 'pending/apply':
+            return store.apply(cid, self.today)
+        raise ToolkitError(f'No operation {name!r}.', code='not_found')
+
     def run(self, name, q):
         if not self.busy.acquire(blocking=False):
             return 409, dict(ok=False, code='busy', error='Another change is still running; try again when it has finished.')
         try:
             with changelog.via('web'):
-                r = commands.call(self.paths, name, q, self.today)
-            if r['applied'] and r['follow_up']:
+                r = self._pending(name, q) if name.startswith('pending') else commands.call(self.paths, name, q, self.today)
+            if r.get('applied') and r['follow_up']:
                 self.log(f"{r['summary']} Running: {', '.join(r['follow_up'])}.")
                 self.on_change(r)
             return 200, dict(ok=True, result=r)

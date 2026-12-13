@@ -33,24 +33,23 @@ def find_plan(paths, as_of):
 
 def read_run(run_dir):
     """The run folder's series, as the arrays the template expects."""
-    runs.check(run_dir)   # a clear error for a folder in a format this toolkit doesn't read, not a KeyError
-    rows = lambda name: files.read_csv(os.path.join(run_dir, name))
+    rows = runs.Run(run_dir, check_format=True).rows   # a clear error for a format this toolkit doesn't read
     return dict(
         daily=[[r['date'], num(r['tss']), num(r['ctl_fitness']), num(r['atl_fatigue']), num(r['tsb_form']), num(r['hours'])]
-               for r in rows('daily_load.csv')],
+               for r in rows('daily')],
         weekly=[[r['week_start'], num(r['hours']), num(r['bike_hours']), num(r['tss']), num(r['bike_km']), int(r['activities']),
-                 by_sport(r)] for r in rows('weekly_summary.csv')],
+                 by_sport(r)] for r in rows('weekly')],
         # runs before Analysis 3.8 have one curve and one EF series, both cycling
         pc=[{'name': r['window'], 'values': [num(r[k]) for k in PC_COLS], 'sport': r.get('sport') or 'bike'}
-            for r in rows('power_curve.csv')],
-        ef=[[r['date'], num(r['ef']), r.get('sport') or 'bike'] for r in rows('ef.csv')],
+            for r in rows('power_curve')],
+        ef=[[r['date'], num(r['ef']), r.get('sport') or 'bike'] for r in rows('ef')],
         hrv=[[r['date'], num(r['last_night_avg']), num(r['weekly_avg']), num(r['baseline_low']), num(r['baseline_high'])]
-             for r in rows('hrv.csv')],
-        rhr=[[r['date'], num(r['resting_hr'])] for r in rows('rhr.csv')],
+             for r in rows('hrv')],
+        rhr=[[r['date'], num(r['resting_hr'])] for r in rows('rhr')],
         sleep=[[r['date'], num(r['sleep_score']), num(r['total_min']), num(r['deep_min']), num(r['light_min']), num(r['rem_min']),
                 num(r['awake_min']), num(r['need_min']), r['bedtime'], r['wake_time'], num(r['avg_hr']), num(r['respiration']),
-                num(r['body_battery_change']), r['quality']] for r in rows('sleep.csv')],
-        recent=[dict(r, links=activity_links(r.get('source_ids', ''))) for r in rows('recent_activities.csv')],
+                num(r['body_battery_change']), r['quality']] for r in rows('sleep')],
+        recent=[dict(r, links=activity_links(r.get('source_ids', ''))) for r in rows('recent')],
     )
 
 
@@ -135,17 +134,16 @@ def read_events(run_dir, cfg):
     event_activities.csv (event id -> uid) and activities.csv (uid -> the session), Analysis 3.11+. A 3.10 run has
     each event's uids in act_uids, so its sessions carry only their links. Older runs: config_used.json's events and
     markers, without what the data says about them."""
-    path = os.path.join(run_dir, 'events.csv')
-    if not os.path.exists(path):
+    run = runs.Run(run_dir)
+    if not run.has('events'):
         return events_mod.merged([], events_mod.from_config(cfg))
-    pairs = files.read_csv(os.path.join(run_dir, 'event_activities.csv')) \
-        if os.path.exists(os.path.join(run_dir, 'event_activities.csv')) else None
+    pairs = run.rows('event_links') if run.has('event_links') else None
     acts = {}
     if pairs:
         want = {p['uid'] for p in pairs}
-        acts = {r['uid']: r for r in files.read_csv(os.path.join(run_dir, 'activities.csv')) if r['uid'] in want}
+        acts = {r['uid']: r for r in run.rows('activities') if r['uid'] in want}
     out = []
-    for r in files.read_csv(path):
+    for r in run.rows('events'):
         e = dict(r)
         for k in ('distance_km', 'elevation_m', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before', 'act_n',
                   'act_hours', 'act_km', 'act_elev_m', 'act_tss'):
@@ -213,9 +211,8 @@ def estimate_note(c):
 def build(paths, run_dir):
     """Write <run>/dashboard.html and copy it to Dashboard.html at the root. Returns the run's page path."""
     run_dir = os.path.abspath(run_dir)
-    m = files.read_json(os.path.join(run_dir, 'metrics.json'))
-    meta = files.read_json(os.path.join(run_dir, 'run_meta.json'))
-    cfg = files.read_json(os.path.join(run_dir, 'config_used.json'))
+    run = runs.Run(run_dir)
+    m, meta, cfg = run.metrics, run.meta, run.config
     as_of = datetime.strptime(m['as_of'], '%Y-%m-%d').date()
     s = read_run(run_dir)
     # display-only setting: the run's config snapshot wins, else the live config (a rebuild picks it up without a new run)

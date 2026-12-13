@@ -11,6 +11,7 @@ Contents are coaching practice (Seiler; Coggan; Daniels; TrainerRoad's and Runna
 evidence-graded prescriptions: the research found no basis for one interval format over another at equal time in
 zone. Accumulated work per session follows common practice: VO2max about 12-30 min, threshold 16-60, tempo 20-90.
 """
+from typing import Any
 from trainingload.domain import load
 from trainingload.plan import demand
 
@@ -23,7 +24,7 @@ NOUN = {'bike': 'ride', 'run': 'run', 'swim': 'swim', 'other': 'session', 'multi
 # key-session templates: sport, family, the zone the work counts in, work target (a zone or a fraction range),
 # interval ladder by level (minutes), rest (minutes, or a fraction of the interval), bounds on accumulated work (min),
 # repeats bounds, and a name
-KEYS = {
+KEYS: dict[str, dict[str, Any]] = {
     'bike_tempo':      dict(sport='bike', family='tempo', zone='z3', work=(0.80, 0.86), ladder=[15, 15, 20, 20, 25, 30, 30, 40, 45, 60],
                             rest=5, work_min=20, work_max=90, reps=(1, 4), name='Tempo'),
     'bike_sweet_spot': dict(sport='bike', family='sweet_spot', zone='z3', work=(0.87, 0.92), ladder=[10, 12, 12, 15, 15, 20, 20, 25, 30, 40],
@@ -46,7 +47,7 @@ KEYS = {
                             rest=1.5, work_min=8, work_max=20, reps=(6, 12), name='Hill repeats'),
 }
 # which key template serves a zone, by discipline (first match wins), per sport
-KEY_FOR = {
+KEY_FOR: dict[str, dict[str, Any]] = {
     'bike': {'z6': ['bike_30_15'], 'z5': ['bike_vo2'], 'z4': ['bike_threshold'],
              'z3': {'crit': 'bike_tempo', 'mtb_xc': 'bike_tempo', 'default': 'bike_sweet_spot'}},
     'run': {'z6': [], 'z5': {'trail': 'run_hills', 'ultra_run': 'run_hills', 'default': 'run_vo2'}, 'z4': ['run_threshold'],
@@ -130,6 +131,7 @@ def long_session(sport, hours, variant=None, quality_min=0, step=5):
 
 def test_session(sport):
     """The benchmark test for the sport: 20-minute FTP test (bike), 30-minute threshold run (run)."""
+    steps: list[Any]
     if sport == 'bike':
         steps = [(15, 'z2', 'warm up'), ('repeat', 3, [(1, 'z5', ''), (1, 'z1', '')]), (5, 'z1', ''),
                  (20, (1.0, 1.1), 'all-out, even pacing'), (15, 'z1', 'cool down')]
@@ -195,7 +197,7 @@ def zone_of(sport, target):
 
 
 def zone_minutes(sport, steps):
-    out = {}
+    out: dict[Any, Any] = {}
     for m, target, _ in flat(steps):
         z = zone_of(sport, target)
         out[z] = out.get(z, 0) + m

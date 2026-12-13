@@ -9,7 +9,7 @@ from trainingload import sources
 from trainingload.cli import tl
 from trainingload.cli import status as status_cli
 from trainingload.cli import pull as pull_cli
-from trainingload.connectors import garmin, garmin_api
+from trainingload.connectors import garmin, garmin_api, garmin_parse
 from trainingload.platform import secrets
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state, extracts, master
@@ -193,7 +193,7 @@ class GarminApi(unittest.TestCase):
         self.assertFalse(any('does not offer' in s for s in said), said)   # FTP missing is not news
 
     def test_sleep_summary_shapes(self):
-        rows = garmin_api.parse_sleep([{'dailySleepDTO': {'calendarDate': D2, 'sleepTimeSeconds': 25200,
+        rows = garmin_parse.parse_sleep([{'dailySleepDTO': {'calendarDate': D2, 'sleepTimeSeconds': 25200,
                                                           'sleepScores': {'overall': {'value': 75, 'qualifierKey': 'FAIR'}},
                                                           'sleepStartTimestampLocal': 1765090800000}}])
         self.assertEqual((rows[0]['total_min'], rows[0]['sleep_score'], rows[0]['quality']), (420, 75, 'FAIR'))
@@ -384,12 +384,12 @@ class GarminApi(unittest.TestCase):
             self.assertIn('rate limiting', str(e.exception))
 
     def test_fit_samples_reads_every_channel_but_position(self):
-        st = garmin_api.fit_samples(zipped(fit_file(datetime(2026, 1, 1, tzinfo=timezone.utc), [200, 210, 0], [140, 141, 142])))
+        st = garmin_parse.fit_samples(zipped(fit_file(datetime(2026, 1, 1, tzinfo=timezone.utc), [200, 210, 0], [140, 141, 142])))
         self.assertEqual(st, {'time': [0, 1, 2], 'watts': [200, 210, 0], 'heartrate': [140, 141, 142]})
         rec = {'timestamp': 10, 'power': 200, 'cadence': 85, 'fractional_cadence': 0.5, 'enhanced_speed': 3.4567,
                'enhanced_altitude': 12.34, 'temperature': 21, 'distance': 10.25}
         with mock.patch.object(garmin_api.fit, 'read', lambda data: {'record': [rec]}):
-            st = garmin_api.fit_samples(b'fit')
+            st = garmin_parse.fit_samples(b'fit')
         self.assertEqual(st, {'time': [0], 'watts': [200], 'cadence': [85.5], 'velocity_smooth': [3.457],
                               'distance': [10.2], 'altitude': [12.3], 'temp': [21]})
         self.assertNotIn(0, garmin_api.fit.WANTED[20])   # position_lat

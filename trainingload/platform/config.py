@@ -11,7 +11,7 @@ and cfg["event_link_problems"] what was wrong with it (reported, not fatal).
 import copy, json, os, re, shutil
 from datetime import datetime
 
-from trainingload.platform import events as events_mod, files
+from trainingload.platform import event_links, events as events_mod, files
 from trainingload.platform.errors import ConfigError
 
 GROUPS = ('bike', 'run', 'swim', 'low', 'other')
@@ -271,7 +271,7 @@ def load(paths):
     problem in config.json, or else in events.csv."""
     cfg = load_config(paths)
     calendar = events_mod.load(paths, cfg)
-    return with_calendar(cfg, calendar, *events_mod.load_links(paths, calendar))
+    return with_calendar(cfg, calendar, *event_links.load_links(paths, calendar))
 
 
 def with_calendar(cfg, calendar, links=(), link_problems=()):

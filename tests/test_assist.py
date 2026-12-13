@@ -2,7 +2,8 @@
 import io, json, unittest
 
 from tests.helpers import CONFIG, TempRoot
-from trainingload.assist import catalogue, formats, mcp, proposals, schema
+from trainingload.assist import catalogue, formats, mcp, schema
+from trainingload.ops import pending
 from trainingload.platform import events as events_mod
 
 
@@ -69,15 +70,21 @@ class Flow(unittest.TestCase):
         self.assertTrue(err)   # now a duplicate: refused, and nothing written twice
         self.assertEqual(len(events_mod.read(self.t.paths)[0]), 1)
 
-    def test_proposals_expire(self):
+    def test_proposals_last_a_day_then_expire(self):
         now = [1000.0]
-        store = proposals.Proposals(self.t.paths.root + '/.p.json', clock=lambda: now[0])
-        ai = catalogue.Assistant(self.t.paths, store=store)
+        ai = catalogue.Assistant(self.t.paths, pending=pending.Pending(self.t.paths, now=lambda: now[0]))
         r, _ = ai.call('propose_add_event', {'name': 'Fondo', 'start': '2027-04-17', 'type': 'race'})
-        now[0] += proposals.TTL_MIN * 60 + 1
+        now[0] += 20 * 3600   # tonight's proposal, approved in the morning
+        self.assertEqual([x['id'] for x in pending.Pending(self.t.paths, now=lambda: now[0]).list()], [r['change_id']])
+        r2, _ = ai.call('propose_add_event', {'name': 'Gravel', 'start': '2027-06-05', 'type': 'race'})
+        now[0] += (pending.TTL_H - 20) * 3600 + 1
         r, err = ai.call('apply_change', {'change_id': r['change_id']})
         self.assertTrue(err)
+        self.assertEqual(r['code'], 'not_found')
         self.assertEqual(events_mod.read(self.t.paths)[0], [])
+        r, err = ai.call('apply_change', {'change_id': r2['change_id']})   # the later one is still good
+        self.assertFalse(err, r)
+        self.assertEqual([e['name'] for e in events_mod.read(self.t.paths)[0]], ['Gravel'])
 
     def test_a_problem_is_an_error_result_not_an_exception(self):
         r, err = self.ai.call('propose_add_event', {'name': 'X', 'start': 'someday', 'type': 'race'})

@@ -53,6 +53,76 @@ METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseli
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
 
 
+# ---------------------------------------------------------------- reading a run (ADR 0034)
+TABLES = {   # name -> file: every table a reader may ask for (rule 14: only trainingload.analysis names the files)
+    'daily': 'daily_load.csv', 'weekly': 'weekly_summary.csv', 'ef': 'ef.csv', 'hrv': 'hrv.csv', 'rhr': 'rhr.csv',
+    'sleep': 'sleep.csv', 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
+    'events': 'events.csv', 'activities': 'activities.csv', 'event_links': 'event_activities.csv',
+}
+CONFIG_USED = 'config_used.json'
+
+
+class Run:
+    """One analysis run folder, read through its format. Every reader (the dashboard, the plan builder, the
+    operations, the CLI) uses this rather than opening the run's files, so the format has one owner and a change to
+    it shows up here and in its tests, not as a KeyError somewhere else.
+
+      run = runs.Run(folder)      # or runs.latest(paths); check=True raises unless this toolkit can read it
+      run.metrics, run.config, run.meta, run.as_of
+      run.rows('daily')           # a table by name (TABLES): [] if this run has none
+    """
+
+    def __init__(self, folder, check_format=False):
+        self.folder = os.path.abspath(folder)
+        self.name = os.path.basename(self.folder.rstrip(os.sep))
+        if check_format:
+            check(self.folder)
+        self._json = {}
+
+    def _read(self, name):
+        if name not in self._json:
+            self._json[name] = files.read_json(os.path.join(self.folder, name)) or {}
+        return self._json[name]
+
+    @property
+    def metrics(self):
+        return self._read('metrics.json')
+
+    @property
+    def config(self):
+        """The config the run was made with (config_used.json)."""
+        return self._read(CONFIG_USED)
+
+    @property
+    def meta(self):
+        return self._read('run_meta.json')
+
+    @property
+    def as_of(self):
+        return self.metrics.get('as_of')
+
+    def has(self, table):
+        return os.path.exists(os.path.join(self.folder, TABLES[table]))
+
+    def rows(self, table):
+        """A table's rows as dicts, [] if this run has none (an older run). An unknown name is a bug: KeyError."""
+        path = os.path.join(self.folder, TABLES[table])
+        return files.read_csv(path) if os.path.exists(path) else []
+
+    def path(self, name):
+        """Where a run file lives, for a writer (cli/analyse.py's config snapshot) or a page link."""
+        return os.path.join(self.folder, name)
+
+
+def is_run(folder):
+    return os.path.isfile(os.path.join(folder, 'run_meta.json'))
+
+
+def latest(paths, check_format=False):
+    """The newest run, as a Run."""
+    return Run(latest_run(paths), check_format)
+
+
 def latest_run(paths):
     runs = [os.path.join(paths.runs, r) for r in os.listdir(paths.runs)] if os.path.isdir(paths.runs) else []
     runs = [r for r in runs if os.path.exists(os.path.join(r, 'run_meta.json'))]
