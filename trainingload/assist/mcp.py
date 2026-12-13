@@ -39,7 +39,7 @@ class Server:
             if method in ('resources/list', 'prompts/list'):
                 return _ok(mid, {method.split('/')[0]: []})
             return _error(mid, NO_METHOD, f'Method not found: {method}')
-        except Exception as e:   # a bug: reported to the client, logged with its type
+        except Exception as e:   # noqa: BLE001 - a bug: reported to the client, logged with its type
             self.log(f'mcp: {method} failed: {type(e).__name__}: {e}')
             return _error(mid, INTERNAL, f'{type(e).__name__}: {e}')
 

@@ -226,7 +226,7 @@ def read(path, options, progress=None):
     problems = []
     try:
         acts = parse(path, _read(path), options, problems)
-    except Exception as e:   # malformed files are rejected, never half-ingested
+    except Exception as e:   # noqa: BLE001 - malformed files are rejected, never half-ingested
         return None, [f'could not read {os.path.basename(path)}: {e}'], []
     if not acts:
         return None, [f'no activity found in {os.path.basename(path)}'], []

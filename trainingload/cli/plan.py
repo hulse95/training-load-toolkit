@@ -31,7 +31,7 @@ from trainingload.platform import paths as paths_mod
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('folder', help='plan folder holding plan.json and sessions.csv')
-    rows, s = build.build(paths_mod.default(), ap.parse_args(argv).folder)
+    _rows, s = build.build(paths_mod.default(), ap.parse_args(argv).folder)
     if s['mode'] == 'generate':
         return print_targets(s)
     for w in s['weeks']:

@@ -23,6 +23,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 ### Toolkit · Static checks in CI
 - **Added:** CI runs a linter (ruff, bug-finding rules only), a type checker (mypy), a security scan of the code (bandit, medium and high) and a check of the dependencies for known vulnerabilities (pip-audit), with settings in `pyproject.toml` and pinned versions in `requirements-dev.txt`; and a gitleaks scan of every commit for secrets. All pass; the history holds no secrets.
 - **Changed:** a TCX or GPX file that declares a document type or entities is refused before parsing (real files never do; a crafted one could make the parser expand entities without end).
+- **Changed:** the lint also checks for catching every exception, unchecked `subprocess.run`, values unpacked and never used, files opened without `with`, shared mutable class attributes and stale `noqa` comments. The deliberate cases say why in a `noqa`; removing a keychain item that isn't there is the only error the keychain delete now ignores.
 - **Fixed:** small findings of the new checks, none changing results: an unused variable and two loop variables, a deliberate NaN test written as `math.isnan`, a test that accepted any exception, and the SHA-1 behind event ids marked as not for security (the ids are unchanged).
 
 ## 2026-12-13 · v0.11 (pre-release)

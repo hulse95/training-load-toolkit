@@ -439,7 +439,7 @@ def cmd_event_links(p, a, host):
     if not a.args:
         raise DataError(f'Which event? tl events {a.action} <event id> {"<uid> ..." if a.action == "link" else "[uid ...]"} '
                         '(tl events lists the ids; an activity id looks like garmin:123)')
-    evs, problems = events.read(p)
+    _, problems = events.read(p)
     if problems:
         raise DataError(f'events.csv has {len(problems)} problem(s); fix them first (tl events lists them).')
     events.assign_ids(p)

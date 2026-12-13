@@ -49,7 +49,7 @@ def propose(paths, folder=None, apply=False):
     records = files.read_csv(path)
     sessions = [normalise(r, start, meta) for r in records]
     rhr = [[r['date'], _num(r.get('resting_hr'))] for r in _rows(run, 'rhr.csv')]
-    signals, level, verdict, advice, zone = readiness_mod.assess(m, cfg, rhr)
+    _signals, level, verdict, advice, _zone = readiness_mod.assess(m, cfg, rhr)
     tsb = (m.get('now') or {}).get('tsb')
     acts = [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'], hours=_num(a['hours']) or 0.0,
                  tss=_num(a['tss']), name=a.get('name') or '') for a in _rows(run, 'activities.csv')]

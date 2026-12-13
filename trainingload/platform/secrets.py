@@ -38,7 +38,7 @@ def get(connector, account):
         return None
     if _mac():
         r = subprocess.run(['security', 'find-generic-password', '-s', _service(connector), '-a', account, '-w'],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=30, check=False)
         return r.stdout.rstrip('\n') if r.returncode == 0 else None
     kr = _keyring()
     return kr.get_password(_service(connector), account) if kr else None
@@ -52,7 +52,7 @@ def put(connector, account, value):
         # the moment the command runs, and never written to disk or a log.
         r = subprocess.run(['security', 'add-generic-password', '-U', '-s', _service(connector), '-a', account,
                             '-l', f'Training load toolkit: {connector} {account}', '-w', value],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=30, check=False)
         if r.returncode != 0:
             raise ToolkitError(f'Could not save the {connector} {account} to the keychain: {r.stderr.strip()}')
         return
@@ -69,11 +69,11 @@ def delete(connector, account):
         return
     if _mac():
         subprocess.run(['security', 'delete-generic-password', '-s', _service(connector), '-a', account],
-                       capture_output=True, text=True, timeout=30)
+                       capture_output=True, text=True, timeout=30, check=False)   # fails if there was none: fine
         return
     kr = _keyring()
     if kr:
         try:
             kr.delete_password(_service(connector), account)
-        except Exception:   # keyring raises its own PasswordDeleteError when there is nothing to delete
+        except kr.errors.PasswordDeleteError:   # nothing to delete
             pass
