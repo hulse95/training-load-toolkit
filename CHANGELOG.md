@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · Network boundary, coverage, docs links
+- **Added:** two rules in `tools/check_architecture.py`: only `connectors` may make outbound connections and only `web` and `cli/oauth` may run a local server, so personal data can leave the computer only through a connector; and every `# noqa`, `# nosec` and `# type: ignore` must say why. Both pass; six entry-script imports and one `type: ignore` gained their reasons.
+- **Added:** CI measures test coverage on the newest Python (86% of lines and branches), shows it on the run's summary page, and fails below 80%. Tests for the read-only answers behind `tl serve` and the assistant tools (`ops/queries.py`, from 29% to 100%): they return summaries only, with no locations or notes, and cap date ranges.
+- **Added:** a test that the living docs (README, RUNBOOK, SCHEMA, CLAUDE.md, ARCHITECTURE, the ADR index) link and refer only to files that exist.
+
 ## 2026-12-13 · v0.12 (pre-release)
 
 > **Upgrading:** nothing to do. Plans you build from now on for a race that isn't a run include short easy runs; plans already built are unchanged until you rebuild them. `"run_minimum": false` in `plan.json` leaves them out.

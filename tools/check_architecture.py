@@ -13,12 +13,17 @@ Rules
      config file.
   7. No sys.path manipulation inside the package (only the scripts/ entry points bootstrap the path).
   8. Hygiene: no unused imports in trainingload/, tests/, tools/ or scripts/ (mark a deliberate re-export
-     with "# noqa: F401").
+     with a noqa F401 comment).
+  9. Network: only trainingload.connectors may make outbound connections (urllib.request, http.client, socket,
+     ssl, ...), so what leaves the computer goes through the connectors and nowhere else; only trainingload.web and
+     trainingload.cli.oauth may run a local server (http.server, socketserver).
+ 10. Opt-outs say why: every "# noqa", "# nosec" and "# type: ignore" has a reason after its codes, or a comment
+     on the line above.
 
 Waivers: add (rule, module, reason, expiry YYYY-MM-DD) to WAIVERS. An expired waiver fails the check.
 Standard library only.
 """
-import ast, os, sys
+import ast, os, re, sys
 from datetime import date
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,6 +54,12 @@ CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
           'event_links_file': 'trainingload.platform.events'}
+# rule 9: outbound network modules, and where they may be imported; local servers, and where
+OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
+            'requests', 'httpx', 'urllib3', 'aiohttp'}
+OUTBOUND_OWNERS = ('trainingload.connectors',)
+SERVERS = {'http.server', 'socketserver', 'xmlrpc.server'}
+SERVER_OWNERS = ('trainingload.web', 'trainingload.cli.oauth')
 WAIVERS: list[tuple[str, str, str, str]] = []   # e.g. ('purity', 'trainingload.domain.x', 'reason', '2027-03-31')
 
 
@@ -114,6 +125,14 @@ def check():
 
         pure = mod.startswith(PURE)
         for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for name in imported_modules(node):
+                    if name in OUTBOUND and not mod.startswith(OUTBOUND_OWNERS) and not waived('network', mod, problems):
+                        problems.append(f'network: {mod} imports {name} (line {node.lineno}); outbound connections '
+                                        f'belong in {", ".join(OUTBOUND_OWNERS)}')
+                    if name in SERVERS and not mod.startswith(SERVER_OWNERS) and not waived('network', mod, problems):
+                        problems.append(f'network: {mod} imports {name} (line {node.lineno}); a local server belongs '
+                                        f'in {", ".join(SERVER_OWNERS)}')
             if pure and isinstance(node, (ast.Import, ast.ImportFrom)):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or '']
                 bad = [n for n in names if n.split('.')[0] in IO_MODULES]
@@ -145,10 +164,43 @@ def check():
 
     problems += [f'cycle: {" -> ".join(c)}' for c in cycles(graph)]
     problems += [f'hygiene: {p}:{line} imports {name} but never uses it' for p, line, name in unused_imports()]
+    problems += [f'opt-out: {p}:{line} has "{kind}" with no reason (say why after it, or on the line above)'
+                 for p, line, kind in bare_opt_outs()]
     return problems, len(mods)
 
 
 HYGIENE_DIRS = ('trainingload', 'tests', 'tools', 'scripts')
+OPT_OUT = re.compile(r'#\s*(noqa|nosec|type:\s*ignore)\b(?:\[[^\]]*\]|:?\s*[A-Z]+[0-9]+(?:\s*,\s*[A-Z]+[0-9]+)*)?(.*)$')
+
+
+def imported_modules(node):
+    """The modules an import statement names: 'from http import client' counts as http.client."""
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    base = node.module or ''
+    return [base] + [f'{base}.{a.name}' for a in node.names]
+
+
+def bare_opt_outs():
+    """[(path, line, kind)] for a noqa, nosec or type: ignore comment with no reason after it or above it."""
+    out = []
+    for top in HYGIENE_DIRS:
+        for dirpath, _, names in os.walk(os.path.join(ROOT, top)):
+            for n in sorted(names):
+                if not n.endswith('.py'):
+                    continue
+                path = os.path.join(dirpath, n)
+                with open(path) as f:
+                    lines = f.read().splitlines()
+                for i, line in enumerate(lines):
+                    m = OPT_OUT.search(line)
+                    if not m or line.lstrip().startswith(('#', '"', "'")) or 'OPT_OUT' in line:
+                        continue   # documentation of the syntax, not an opt-out
+                    reason = re.sub(r'^[\s:()#\-–—]+', '', m.group(2))
+                    above = lines[i - 1].strip() if i else ''
+                    if not re.search(r'[a-z]{3}', reason) and not above.startswith('#'):
+                        out.append((os.path.relpath(path, ROOT), i + 1, m.group(1)))
+    return out
 
 
 def unused_imports():

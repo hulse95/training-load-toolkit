@@ -17,4 +17,4 @@ updates:
     versioning-strategy: increase-if-necessary
     groups:
       static-checks:
-        patterns: ['ruff', 'mypy', 'bandit', 'pip-audit']
+        patterns: ['ruff', 'mypy', 'bandit', 'pip-audit', 'coverage']

@@ -81,7 +81,10 @@ waiting out rate limits); it keeps every finished tranche if stopped.
   ```
   CI also runs ruff, mypy, bandit, pip-audit and a gitleaks scan of the history (README → Development). If you have
   them (`pip install -r requirements-dev.txt` in a scratch virtual environment), run them too; settings are in
-  `pyproject.toml`. Fix findings rather than widening the ignores; a `# nosec` or `# noqa` needs its reason.
+  `pyproject.toml`. Fix findings rather than widening the ignores; a `# nosec` or `# noqa` needs its reason (the
+  architecture check enforces it). CI also measures test coverage and fails below the floor in `pyproject.toml`.
+- **Pair a fix with a test that fails without it.** Check it: undo the fix (or plant the bug), watch the test fail,
+  then restore.
 - Golden outputs (`tests/golden/`): if an intended change alters them, regenerate with `UPDATE_GOLDEN=1` and review
   the diff.
 - When analysis output changes, bump `ANALYSIS_VERSION` (`trainingload/analysis/report.py`); for the dashboard,

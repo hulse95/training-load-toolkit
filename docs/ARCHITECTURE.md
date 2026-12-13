@@ -103,6 +103,8 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 6 | **Ownership:** only `store` uses the raw-data paths; only `platform/config` reads the config file | one owner per file set, so a format change touches one module |
 | 7 | **Bootstrap:** no `sys.path` changes inside the package | imports resolve the same way everywhere |
 | 8 | **Hygiene:** no unused imports in `trainingload/`, `tests/`, `tools/`, `scripts/` (`# noqa: F401` marks a deliberate re-export) | dead imports hide real dependencies and mislead rule 1 |
+| 9 | **Network:** only `connectors` makes outbound connections (`urllib.request`, `http.client`, `socket`, `ssl`, ...); only `web` and `cli/oauth` run a local server | personal data leaves the computer only through a connector, where it is reviewed; nothing else can send it anywhere |
+| 10 | **Opt-outs say why:** every `# noqa`, `# nosec` and `# type: ignore` has a reason after its codes or a comment above | an unexplained exception can't be told from a mistake, so it is never revisited |
 
 **Waivers.** If a rule must be broken temporarily, add `(rule, module, reason, expiry)` to `WAIVERS`. An expired
 waiver fails the check, so exceptions can't become permanent by accident.

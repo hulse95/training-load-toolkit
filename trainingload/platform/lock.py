@@ -11,7 +11,7 @@ from trainingload.platform.errors import DataError
 try:
     import fcntl
 except ImportError:          # Windows
-    fcntl = None  # type: ignore[assignment]
+    fcntl = None  # type: ignore[assignment]  # None marks Windows, which has no fcntl
     import msvcrt
 
 WAIT_S = 60          # how long to wait for another process before giving up

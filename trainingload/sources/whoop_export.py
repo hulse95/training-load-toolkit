@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 
 from trainingload.domain import schema
 from trainingload.sources import strava_api
-from trainingload.sources.strava_export import UNREADABLE, _FIXED_TIME, content_digest, stored_digest  # noqa: F401
+from trainingload.sources.strava_export import UNREADABLE, _FIXED_TIME, content_digest, stored_digest  # noqa: F401 - stored_digest is part of the trim interface (ADR 0016)
 
 KEY = 'whoop_export'
 METHOD = 'export'   # how the data was got; part of the extract folder's name
