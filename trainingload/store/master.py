@@ -12,10 +12,9 @@ that is out of step with the manifest (e.g. a crash between the two writes) and 
 """
 import hashlib, json, os
 from dataclasses import dataclass, field
-from datetime import datetime
 
 from trainingload.domain import schema
-from trainingload.platform import files
+from trainingload.platform import clock, files
 from trainingload.store import extracts, lock
 from trainingload.platform.errors import DataError
 
@@ -95,7 +94,7 @@ def save(paths, m, built):
         files.write_dict_csv(os.path.join(paths.master, f'{k}.csv'), cols, [m.daily[k][key] for key in sorted(m.daily[k])])
     files.write_json(os.path.join(paths.master, 'thresholds.json'), list(m.thresholds))
     files.write_json(os.path.join(paths.master, 'master_meta.json'),
-                     {'schema': schema.MASTER_SCHEMA, 'written_at': datetime.now().isoformat(timespec='seconds'),
+                     {'schema': schema.MASTER_SCHEMA, 'written_at': clock.now().isoformat(timespec='seconds'),
                       'built_from': built})
 
 

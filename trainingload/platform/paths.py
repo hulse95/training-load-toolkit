@@ -54,6 +54,10 @@ class Paths:
     @property
     def event_links_file(self): return os.path.join(self.root, 'event_activities.csv')
 
+    # ---- every change written to the files above or a plan, one line each: owned by trainingload.platform.changelog
+    @property
+    def change_log(self): return os.path.join(self.root, 'change_log.jsonl')
+
     # ---- held while a change is written to the files above or a plan (ops, platform/lock.py)
     @property
     def changes_lock(self): return os.path.join(self.root, '.tl-changes.lock')

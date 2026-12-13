@@ -19,6 +19,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from trainingload.platform import changelog
 from trainingload.platform.errors import ToolkitError
 from trainingload.ops import commands
 
@@ -48,7 +49,8 @@ class App:
         if not self.busy.acquire(blocking=False):
             return 409, dict(ok=False, error='Another change is still running; try again when it has finished.')
         try:
-            r = commands.call(self.paths, name, q, self.today)
+            with changelog.via('web'):
+                r = commands.call(self.paths, name, q, self.today)
             if r['applied'] and r['follow_up']:
                 self.log(f"{r['summary']} Running: {', '.join(r['follow_up'])}.")
                 self.on_change(r)

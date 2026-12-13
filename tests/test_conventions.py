@@ -1,5 +1,5 @@
-"""Conventions checked on every run: the network boundary and reasons for opt-outs (tools/check_architecture.py
-rules 9 and 10), and the living docs' references to files."""
+"""Conventions checked on every run: the network boundary, reasons for opt-outs, one clock and the data folder chosen
+only by the entry points (tools/check_architecture.py rules 9 to 12), and the living docs' references to files."""
 import glob, importlib.util, os, re, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -54,6 +54,35 @@ class Rules(unittest.TestCase):
             problems, _ = checker(d).check()
         bare = [p for p in problems if p.startswith('opt-out')]
         self.assertEqual([re.search(r':(\d+) ', p).group(1) for p in bare], ['1', '5'], problems)
+
+
+    def test_only_the_clock_module_reads_the_clock(self):
+        with tempfile.TemporaryDirectory() as d:
+            plant(d, {'trainingload/__init__.py': '',
+                      'trainingload/platform/__init__.py': '',
+                      'trainingload/platform/clock.py': 'from datetime import date\ndate.today()\n',
+                      'trainingload/platform/a.py': ('import datetime, time\nfrom datetime import date\n'
+                                                     'date.today()\ndatetime.datetime.now()\ntime.time()\n'
+                                                     'date.fromisoformat("2026-01-01")\n')})
+            problems, _ = checker(d).check()
+        clock = [p for p in problems if p.startswith('clock')]
+        self.assertEqual(len(clock), 2, problems)   # date.today and datetime.now; time.time (a duration) is allowed
+        self.assertTrue(all('platform.a ' in p for p in clock))
+
+    def test_only_the_entry_points_choose_the_data_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            plant(d, {'trainingload/__init__.py': '',
+                      'trainingload/platform/__init__.py': '',
+                      'trainingload/platform/paths.py': 'def default():\n    return None\n',
+                      'trainingload/cli/__init__.py': '',
+                      'trainingload/cli/main.py': 'from trainingload.platform import paths as paths_mod\npaths_mod.default()\n',
+                      'trainingload/ops/__init__.py': '',
+                      'trainingload/ops/a.py': 'from trainingload.platform import paths\npaths.default()\n',
+                      'trainingload/ops/b.py': 'from trainingload.platform.paths import default as here\nhere()\n'})
+            problems, _ = checker(d).check()
+        root = sorted(p for p in problems if p.startswith('root'))
+        self.assertEqual(len(root), 2, problems)
+        self.assertTrue('ops.a ' in root[0] and 'ops.b ' in root[1])
 
 
 class Docs(unittest.TestCase):

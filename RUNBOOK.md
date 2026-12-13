@@ -52,6 +52,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │                               git-ignored: your data and outputs, never committed
 ├── Dashboard.html              ← open this: interactive dashboard for the latest analysis run
 ├── LOCAL_NOTES.md              your personal notes (coverage, caveats, context)
+├── change_log.jsonl            every change written to your plan, events, thresholds and data: when, what, and from where (tl changes)
 ├── 00_*/ (optional)            any personal documents you keep alongside, e.g. medical letters
 ├── 01_Raw fitness files/
 │   ├── extracts/<YYYY-MM-DD-HH-MM>_<source>_<method>[_n]/   one folder per pull, read-only, never edited: bundle.json, or source.zip / .fit … for file exports.
@@ -312,6 +313,7 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 - **New goal:** edit `goal` and `baseline_window`. Keep `power_curve_windows` to 4 or fewer for chart legibility.
 - **Readiness thresholds:** `readiness_rules` drives the dashboard's verdict. `sleep_7d_min_score` (60) and `sleep_7d_max_shortfall_h` (1.0 h under Garmin's need) set the sleep signal, which is amber only and never forces "Recovery first" on its own. Keep it in step with the plan's "How to adjust" rules.
 - **Connectors:** `connectors.refresh` lists what `tl refresh` runs, in order (default `["inbox", "garmin"]`). `connectors.garmin.method` is `auto` (the Personal API when a key is connected, else the browser), `api` or `browser`; API connectors fetch per-second samples in tranches: an everyday pull takes `connectors.<key>.tranche` (Garmin 50, Strava 80), new activities first, then older ones, until every activity has its samples; `tl pull <key> --backfill` takes `backfill_tranche` (Garmin 400, Strava 90) at a time until done, waiting out rate limits (Ctrl-C stops; finished tranches are kept). `connectors.garmin.downloads` is your browser's download folder if it isn't `~/Downloads`; `connectors.inbox.folder` moves the inbox.
+- **Time zone:** `timezone` (e.g. `"Europe/London"`) fixes which day "today" is, and how files without a zone (FIT, TCX, GPX, a Strava export) are read, wherever the toolkit runs. Unset, it is this computer's zone. Set it if you travel with your laptop or run the toolkit on a server.
 - **After an FTP or LTHR test:** add a dated entry to `thresholds.history`, e.g. `{"from": "2026-12-01", "ftp_w": 280}` (or update it in Garmin and pull). Don't use `ftp_override_w` for this: a fixed value applies to every day and rescores your whole history.
 
 ## Troubleshooting

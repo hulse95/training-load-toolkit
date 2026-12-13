@@ -3,11 +3,11 @@
 Each function returns data and raises ToolkitError on a problem the user can fix; printing is the CLI's job.
 """
 import json, os, shutil, zipfile, zlib
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from trainingload import sources
 from trainingload.domain import combine, schema
-from trainingload.platform import files, parallel
+from trainingload.platform import changelog, clock, config, files, parallel
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import cache, extracts, lock, master
 
@@ -59,6 +59,18 @@ def load_cached(paths, path, sha, adapter, options, label='', progress=None):
 REMOVE_BY_DEFAULT = ('garmin',)   # adapters whose input is a throwaway download (garmin_pull.js); others are kept
 
 
+def with_timezone(paths, src, options):
+    """options with "tz" set to config.json -> timezone, for a file or export whose times are local without a zone
+    (FIT, TCX, GPX, a Strava export), unless the caller gave one. Recorded in the manifest, so a rebuild reads the file
+    the same way wherever it runs. Without the setting, the adapter uses this computer's zone, as before."""
+    tz = config.timezone(paths)
+    if not tz or 'tz' in (options or {}):
+        return options
+    if not (os.path.isdir(src) or src.lower().endswith(tuple(e for m in sources.FILE_ADAPTERS.values() for e in m.EXTENSIONS))):
+        return options
+    return {**(options or {}), 'tz': tz}
+
+
 def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
     """Validate src, file it as an immutable extract, merge it into the master. Returns a result dict.
     keep: True keeps src, False removes it, None (default) removes it only for REMOVE_BY_DEFAULT adapters, so a
@@ -68,6 +80,7 @@ def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
     src = os.path.abspath(src)
     if not os.path.exists(src):
         raise DataError(f'No such file: {src}')
+    options = with_timezone(paths, src, options)
     trim_mod = sources.trimmer(src, adapter)
     if os.path.isdir(src) and not trim_mod:
         raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Strava or WHOOP export (no '
@@ -122,7 +135,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
         if missing:
             warns.append(f'{len(missing)} master activities absent from this full pull (kept; listed in manifest)')
     before = master.built_from(man)
-    ingested_at = datetime.now().isoformat(timespec='seconds')
+    ingested_at = clock.now().isoformat(timespec='seconds')
     eid, dest = extracts.store(paths, stored, extracts.stamp(meta.get('pulled_at'), ingested_at),
                                name_for(meta['source'], key, meta.get('mode')))
     try:
@@ -277,7 +290,11 @@ def _change_manifest(paths, change):
 
 
 def _now():
-    return datetime.now().isoformat(timespec='seconds')
+    return clock.now().isoformat(timespec='seconds')
+
+
+def _record(paths, op, what, reason=''):
+    changelog.record(paths, op, what + (f': {reason}' if reason else '') + '.', ['01_Raw fitness files/manifest.json'])
 
 
 def retire(paths, extract_id, reason=''):
@@ -291,7 +308,9 @@ def retire(paths, extract_id, reason=''):
             raise DataError(f'Extract {extract_id} is already retired.')
         e['retired'] = {'at': _now(), 'reason': reason}
         return {'extract': extract_id, 'source': source_of(e)}
-    return _change_manifest(paths, change)
+    r = _change_manifest(paths, change)
+    _record(paths, 'data.retire', f"Retired extract {extract_id} ({r['source']})", reason)
+    return r
 
 
 def restore(paths, extract_id):
@@ -301,7 +320,9 @@ def restore(paths, extract_id):
             raise DataError(f'Extract {extract_id!r} is not retired.')
         del e['retired']
         return {'extract': extract_id, 'source': source_of(e)}
-    return _change_manifest(paths, change)
+    r = _change_manifest(paths, change)
+    _record(paths, 'data.restore', f"Restored extract {extract_id} ({r['source']})")
+    return r
 
 
 def superseded_exports(man):
@@ -432,7 +453,10 @@ def forget(paths, uids, reason=''):
         for u in added:
             ts[u] = {'at': _now(), 'reason': reason}
         return {'forgotten': added, 'already': [u for u in uids if u not in added]}
-    return _change_manifest(paths, change)
+    r = _change_manifest(paths, change)
+    if r['forgotten']:
+        _record(paths, 'data.forget', f"Left {', '.join(r['forgotten'])} out of the analysis", reason)
+    return r
 
 
 def unforget(paths, uids):
@@ -446,7 +470,9 @@ def unforget(paths, uids):
         for u in uids:
             del ts[u]
         return {'restored': list(uids)}
-    return _change_manifest(paths, change)
+    r = _change_manifest(paths, change)
+    _record(paths, 'data.unforget', f"Brought {', '.join(uids)} back into the analysis")
+    return r
 
 
 def deleted_at_source(paths):
@@ -471,7 +497,7 @@ def window(paths, source, today=None, full=False):
     """The since-dates a puller should request for source: incremental with an overlap, or a full backfill.
     full=True asks for everything again (activity history, and the first-pull span of each daily dataset), e.g. to
     pick up old edits or deletions at the source."""
-    today = today or date.today()
+    today = today or clock.today(paths)
     m = master.load(paths)
     mine = [] if full else [a for a in m.activities.values() if a['source'] == source]
     out = {'source': source, 'mode': 'full', 'since': None}

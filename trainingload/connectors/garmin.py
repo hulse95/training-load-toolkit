@@ -20,7 +20,7 @@ import os, time
 
 from trainingload.connectors import garmin_api
 from trainingload.connectors.base import Pulled
-from trainingload.platform import files
+from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 
 KEY = 'garmin'
@@ -86,7 +86,7 @@ def pull(ctx):
         ctx.host.say('Garmin Connect: pulling through the Personal API.')
         size = (int(ctx.settings.get('backfill_tranche', garmin_api.BACKFILL_TRANCHE)) if ctx.backfill
                 else int(ctx.settings.get('tranche', garmin_api.TRANCHE)))
-        r = garmin_api.pull(ctx.window, ctx.state, tranche=size, backfill=ctx.backfill)
+        r = garmin_api.pull(ctx.window, ctx.state, today=clock.today(ctx.paths), tranche=size, backfill=ctx.backfill)
         return [Pulled(r['path'], adapter='garmin_api', remove_after_ingest=True, note=r['note'], more=r['more'],
                        left=r['left'] or None, wait_s=r['wait_s'], stopped=r['stopped'])]
     return pull_browser(ctx)

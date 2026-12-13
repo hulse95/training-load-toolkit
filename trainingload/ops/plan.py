@@ -10,7 +10,7 @@ import tempfile
 from datetime import date, timedelta
 
 from trainingload.ops import changes, result
-from trainingload.platform import events as events_mod, files
+from trainingload.platform import clock, events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build, periodise, revise
 
@@ -81,7 +81,7 @@ def _warnings(sessions, s, day, events):
 @changes
 def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today=None):
     """Move one session from `day` to `to_day` (today or later)."""
-    today = today or date.today()
+    today = today or clock.today(paths)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
     if to_day == day:
         raise DataError('The session is already on that day.')
@@ -110,7 +110,7 @@ def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today
 @changes
 def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
     """Take one session out of the plan (today or later; a past one simply counts as missed)."""
-    today = today or date.today()
+    today = today or clock.today(paths)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
     if day < today:
         raise DataError(f'{day:%a %d %b} has passed: a session not done then already counts as missed, so there is '
@@ -135,7 +135,7 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
         working=None, apply=False, today=None, run_minimum=True):
     """A generated plan for a race (ADR 0024, 0025): plan.json in a new folder "<start> plan", then built. Without
     apply it is built in a temporary folder to show what it would be, and nothing is kept."""
-    today = today or date.today()
+    today = today or clock.today(paths)
     start = start or today + timedelta(days=(7 - today.weekday()) % 7)   # the next Monday, today if it is one
     if start.weekday() != 0:
         raise DataError(f'A plan starts on a Monday; {start:%a %d %b} is a {start:%A}.')

@@ -15,12 +15,13 @@ applied: called without apply=True it validates and says what it would do, writi
 Problems that stop an operation raise DataError or ConfigError with every problem listed (platform/errors).
 
 An operation that writes (@changes, apply=True) holds a lock on the project folder from reading the files to writing
-them, so changes from tl, tl serve and tl mcp at the same moment take turns instead of overwriting each other.
+them, so changes from tl, tl serve and tl mcp at the same moment take turns instead of overwriting each other. Once
+written, it is recorded in change_log.jsonl (platform/changelog.py; tl changes shows it).
 """
 import functools
 import inspect
 
-from trainingload.platform import lock
+from trainingload.platform import changelog, lock
 
 BUSY = 'Another change is being written ({who}); try again when it has finished.'
 
@@ -34,7 +35,10 @@ def changes(fn):
         if not sig.bind(paths, *args, **kwargs).arguments.get('apply'):
             return fn(paths, *args, **kwargs)
         with lock.held(paths.changes_lock, wait=lock.WAIT_S, busy=BUSY):
-            return fn(paths, *args, **kwargs)
+            r = fn(paths, *args, **kwargs)
+            if isinstance(r, dict) and r.get('applied'):
+                changelog.record(paths, r['op'], r['summary'], r.get('written') or ())
+            return r
     return run
 
 

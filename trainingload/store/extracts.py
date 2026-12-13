@@ -11,7 +11,7 @@ unforgotten. Both are recorded in the manifest, so rebuild applies them and both
 import os, re, shutil, tempfile
 from datetime import datetime
 
-from trainingload.platform import files
+from trainingload.platform import clock, files
 
 COMPOUND_EXT = ('.fit.gz', '.tcx.gz', '.gpx.gz', '.json.gz')   # .json.gz: a JSON bundle with per-second samples
 
@@ -62,7 +62,7 @@ def stamp(pulled_at, ingested_at=None):
             except ValueError:
                 continue
             return (t.astimezone() if t.tzinfo else t).strftime(STAMP)
-    return datetime.now().strftime(STAMP)
+    return clock.now().strftime(STAMP)
 
 
 def label(source, method, mode=None, pull=False):
@@ -103,7 +103,7 @@ def store(paths, src, when, name=''):
     """Copy src into a new extracts/<YYYY-MM-DD-HH-MM>_<name>[_n]/ folder, read-only; when is stamp()'s, name is
     label()'s. Returns (extract_id, stored path)."""
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}-\d{2}-\d{2}', when or ''):   # never let a name leave extracts/
-        when = datetime.now().strftime(STAMP)
+        when = clock.now().strftime(STAMP)
     name = re.sub(r'[^a-z0-9_-]+', '-', name.lower()).strip('-_')
     eid = free_id(paths, when + (f'_{name}' if name else ''))
     dest_dir = os.path.join(paths.extracts, eid)

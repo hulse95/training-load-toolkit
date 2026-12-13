@@ -19,6 +19,10 @@ Rules
      trainingload.cli.oauth may run a local server (http.server, socketserver).
  10. Opt-outs say why: every "# noqa", "# nosec" and "# type: ignore" has a reason after its codes, or a comment
      on the line above.
+ 11. Clock: only trainingload.platform.clock reads the date or time of day (date.today, datetime.now, ...). It
+     gives the athlete's date in config.json -> timezone; everything else takes `today` from its caller.
+ 12. Data folder: only the entry points (trainingload.cli) choose it (paths.default()); everything else is given a
+     Paths, so the same code can serve another folder (a test's, or another athlete's).
 
 Waivers: add (rule, module, reason, expiry YYYY-MM-DD) to WAIVERS. An expired waiver fails the check.
 Standard library only.
@@ -51,6 +55,9 @@ PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.library', 'trainingload.plan.place', 'trainingload.plan.guard', 'trainingload.plan.adapt')
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
+CLOCK_READS = {('datetime', 'now'), ('date', 'today'), ('datetime', 'today'), ('datetime', 'utcnow')}   # rule 11
+CLOCK_OWNER = 'trainingload.platform.clock'
+ROOT_CHOOSERS = ('trainingload.cli',)   # rule 12
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
           'event_links_file': 'trainingload.platform.events'}
@@ -124,6 +131,7 @@ def check():
                 problems.append(f'layers: the package root {mod} must not import {dep}')
 
         pure = mod.startswith(PURE)
+        path_aliases, default_aliases = paths_aliases(tree)
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for name in imported_modules(node):
@@ -145,6 +153,14 @@ def check():
                         f.attr if isinstance(f, ast.Attribute) else None)
                 if pure and (name == 'open' or attr in CLOCK_CALLS) and not waived('purity', mod, problems):
                     problems.append(f'purity: {mod} calls {name or ".".join(attr)} (line {node.lineno})')
+                read = clock_read(f)
+                if read and mod != CLOCK_OWNER and not waived('clock', mod, problems):
+                    problems.append(f'clock: {mod} calls {read} (line {node.lineno}); use platform.clock.today(paths) '
+                                    f'or .now(), or take `today` from the caller')
+                chooses = (attr[0] in path_aliases and attr[1] == 'default') or (name and name in default_aliases)
+                if chooses and not mod.startswith(ROOT_CHOOSERS) and not waived('root', mod, problems):
+                    problems.append(f'root: {mod} calls paths.default() (line {node.lineno}); only '
+                                    f'{", ".join(ROOT_CHOOSERS)} chooses the data folder: take a Paths instead')
                 if pkg != 'cli' and (name in ('print', 'exit', 'quit') or attr == ('sys', 'exit')) \
                         and not waived('output', mod, problems):
                     problems.append(f'output: {mod} calls {name or "sys.exit"} (line {node.lineno}); return or raise instead')
@@ -167,6 +183,28 @@ def check():
     problems += [f'opt-out: {p}:{line} has "{kind}" with no reason (say why after it, or on the line above)'
                  for p, line, kind in bare_opt_outs()]
     return problems, len(mods)
+
+
+def clock_read(func):
+    """'date.today' etc. if this call reads the clock (datetime.now() or datetime.datetime.now()), else None."""
+    if not isinstance(func, ast.Attribute):
+        return None
+    v = func.value
+    owner = v.id if isinstance(v, ast.Name) else v.attr if isinstance(v, ast.Attribute) else None
+    return f'{owner}.{func.attr}' if (owner, func.attr) in CLOCK_READS else None
+
+
+def paths_aliases(tree):
+    """Names this module binds to trainingload.platform.paths, and to its default() function."""
+    mods, funcs = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == 'trainingload.platform':
+            mods |= {a.asname or a.name for a in node.names if a.name == 'paths'}
+        elif isinstance(node, ast.ImportFrom) and node.module == 'trainingload.platform.paths':
+            funcs |= {a.asname or a.name for a in node.names if a.name == 'default'}
+        elif isinstance(node, ast.Import):
+            mods |= {a.asname for a in node.names if a.name == 'trainingload.platform.paths' and a.asname}
+    return mods, funcs
 
 
 HYGIENE_DIRS = ('trainingload', 'tests', 'tools', 'scripts')

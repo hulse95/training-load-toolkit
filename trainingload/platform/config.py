@@ -106,6 +106,8 @@ def validate(cfg):
             p.append('goal.ftp_w: expected a number or null')
     if 'chart_start' in cfg:
         date('chart_start', cfg['chart_start'])
+    if cfg.get('timezone') not in (None, '') and not _zone_ok(cfg['timezone']):
+        p.append(f'timezone: expected a time zone name such as "Europe/London", got {cfg["timezone"]!r}')
     th = cfg.get('thresholds', {})
     if obj('thresholds', th):
         for k in ('lthr', 'resting_hr', 'ftp_override_w', 'run_ftp_w', 'run_lthr'):
@@ -222,6 +224,28 @@ def validate(cfg):
             if k != 'refresh' and not isinstance(v, dict):
                 p.append(f'connectors.{k}: expected an object of settings')
     return p
+
+
+def _zone_ok(name):
+    if not isinstance(name, str) or not name.strip():
+        return False
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(name)
+        return True
+    except (ValueError, KeyError, OSError, ImportError):   # unknown name, or no time zone data on this system
+        return False
+
+
+def timezone(paths):
+    """config.json -> timezone if it is set and valid, else None (this computer's own zone). Never raises: a bad value
+    is reported by load_config, and the clock falls back meanwhile."""
+    try:
+        raw_cfg = files.read_json(paths.config_file)
+    except (OSError, ValueError):
+        return None
+    name = raw_cfg.get('timezone') if isinstance(raw_cfg, dict) else None
+    return name if name and _zone_ok(name) else None
 
 
 def load_config(paths):

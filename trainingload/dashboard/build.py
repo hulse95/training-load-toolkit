@@ -10,7 +10,7 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
-from trainingload.platform import config, events as events_mod, files
+from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
 DASHBOARD_VERSION = '1.19.0'   # bump with every dashboard change and add a CHANGELOG.md entry
@@ -249,7 +249,7 @@ def build(paths, run_dir):
     cal = read_events(run_dir, cfg)
     data = dict(
         as_of=m['as_of'], caps=capabilities(m, s), model=load.MODEL,
-        generated=datetime.now().isoformat(timespec='minutes'), run=meta['run_folder'],
+        generated=clock.now().isoformat(timespec='minutes'), run=meta['run_folder'],
         analysis_version=meta['analysis_version'], dashboard_version=DASHBOARD_VERSION, extracts=meta['extracts_in_master'],
         master_sha=meta['master_activities_sha256'][:12], code_sha=(meta.get('code_sha256') or meta.get('script_sha256') or '')[:12],   # script_sha256: runs before 3.4
         tss_counts=m['tss_method_counts'], thresholds=m['thresholds'],
