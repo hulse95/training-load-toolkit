@@ -284,7 +284,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | Practice | Where |
 |---|---|
 | Fitness functions | `tools/check_architecture.py` and `tests/`, both run in CI |
-| Static checks | lint (ruff), types (mypy), code security scan (bandit), dependency vulnerabilities (pip-audit), secrets in the history (gitleaks); CI, settings in `pyproject.toml` |
+| Static checks | lint (ruff), types (mypy), code security scan (bandit, CodeQL), dependency vulnerabilities (pip-audit, Dependabot alerts), secrets (gitleaks over the history; GitHub push protection before a push lands); CI on every push and weekly, settings in `pyproject.toml` |
 | Decisions | `docs/adr/NNNN-title.md`: context, decision, consequences. Supersede an ADR; never edit an accepted one |
 | Behaviour changes | `CHANGELOG.md` with a component version bump (RUNBOOK → Change management) |
 | Conformance checklist for a change *(review)* | see below |

@@ -3,6 +3,8 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '17 6 * * 1'   # Mondays: pip-audit and gitleaks learn of new problems even when nothing is pushed
 permissions:
   contents: read   # read-only token: the checks never write to the repository
 jobs:
