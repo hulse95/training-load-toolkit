@@ -110,6 +110,12 @@ class Thresholds(unittest.TestCase):
         op_thresholds.set_(self.t.paths, '2026-12-01', {'run_threshold_pace': None}, apply=True)
         self.assertEqual([e['from'] for e in config.load_config(self.t.paths)['thresholds']['history']], ['2026-12-19'])
 
+    def test_impossible_values_are_refused(self):
+        for values in ({'ftp_w': -5}, {'ftp_w': 0}, {'run_threshold_pace': '0:30'}, {'lthr': 55, 'resting_hr': 55}):
+            with self.assertRaises(ConfigError, msg=values):
+                op_thresholds.set_(self.t.paths, '2026-12-19', values, apply=True)
+        self.assertFalse(os.path.exists(self.t.paths.config_file + '.bak'))
+
     def test_a_bad_value_writes_nothing(self):
         with self.assertRaises(ConfigError):
             op_thresholds.set_(self.t.paths, '2026-12-19', {'run_threshold_pace': 'fast'}, apply=True)
@@ -174,6 +180,17 @@ class Plan(unittest.TestCase):
             op_plan.skip(self.t.paths, date(2026, 12, 1), today=self.today)
         with self.assertRaises(DataError):
             op_plan.move(self.t.paths, date(2026, 12, 12), date(2026, 12, 9), today=self.today)
+
+    def test_a_move_before_the_plan_starts_is_refused_and_a_bad_build_leaves_the_plan_as_it_was(self):
+        with self.assertRaises(DataError):
+            op_plan.move(self.t.paths, date(2026, 12, 1), date(2026, 11, 29), today=date(2026, 11, 20))
+        s = self.first('0')
+        path = os.path.join(self.folder, 'sessions.csv')
+        before = files.read_text(path)
+        with mock.patch.object(build, 'schedule', side_effect=DataError('broken')), self.assertRaises(DataError):
+            op_plan.move(self.t.paths, date.fromisoformat(s['date']), date(2026, 12, 18), apply=True, today=self.today)
+        self.assertEqual(files.read_text(path), before)
+        self.assertFalse(os.path.exists(os.path.join(self.folder, 'revisions')))
 
     def test_new_previews_without_writing_then_makes_the_folder(self):
         r = op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), today=self.today)

@@ -19,6 +19,9 @@ THRESHOLD_FIELDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run
 ESTIMATED = ('ftp_w', 'run_ftp_w', 'resting_hr')   # domain.thresholds.ESTIMATED (platform imports nothing)
 PACE_FIELDS = ('run_threshold_pace', 'swim_css')
 PACE_EG = {'run_threshold_pace': '4:30', 'swim_css': '1:45'}
+# what a dated threshold may be (a person, not a typo): watts, bpm, and paces in seconds (per km, per 100 m)
+RANGES = {'ftp_w': (50, 700), 'run_ftp_w': (50, 800), 'lthr': (90, 230), 'run_lthr': (90, 230), 'resting_hr': (25, 120),
+          'run_threshold_pace': (120, 720), 'swim_css': (45, 300)}
 DEFAULTS = {
     'thresholds': {}, 'events': [], 'markers': [], 'readiness_rules': {}, 'dashboard_sleep_start': '',
     'tss_from_np': True, 'sport_groups': {}, 'source_priority': [], 'connectors': {},
@@ -43,6 +46,14 @@ def _pace(field, v):
     if isinstance(v, (int, float)):
         return v > 0
     return bool(re.match(r'^\s*\d+:[0-5]\d(?:\.\d+)?\s*(?:/\s*\w+)?\s*$', str(v)))
+
+
+def pace_seconds(v):
+    """A pace config value in seconds ("4:20", "4:20/km" or 260), or None."""
+    if _num(v):
+        return float(v)
+    m = re.match(r'^\s*(\d+):([0-5]\d(?:\.\d+)?)', str(v))
+    return int(m.group(1)) * 60 + float(m.group(2)) if m else None
 
 
 def _num(v):
@@ -122,6 +133,16 @@ def validate(cfg):
             p.extend(f'thresholds.history[{i}].{k}: expected a number' for k in vals if k not in PACE_FIELDS and not _num(e[k]))
             p.extend(f'thresholds.history[{i}].{k}: expected a pace like "{PACE_EG[k]}"' for k in vals
                      if k in PACE_FIELDS and not _pace(k, e[k]))
+            for k in vals:   # in a believable range: an FTP of 0 or -5 is a typo, and would wreck every score after it
+                v = pace_seconds(e[k]) if k in PACE_FIELDS else e[k] if _num(e[k]) else None
+                lo, hi = RANGES[k]
+                if v is not None and not lo <= v <= hi:
+                    shown = (f'{lo // 60}:{lo % 60:02d} to {hi // 60}:{hi % 60:02d}' if k in PACE_FIELDS else f'{lo} to {hi}')
+                    p.append(f'thresholds.history[{i}].{k}: {e[k]} is outside {shown}')
+            rest = e.get('resting_hr') if _num(e.get('resting_hr')) else th.get('resting_hr')
+            for k in ('lthr', 'run_lthr'):   # as above: heart-rate TSS needs LTHR well above resting HR
+                if _num(e.get(k)) and _num(rest) and e[k] <= rest + 10:
+                    p.append(f'thresholds.history[{i}].{k} ({e[k]}) must be well above resting HR ({rest})')
         est = th.get('estimate') or []
         if not (isinstance(est, list) and all(x in ESTIMATED for x in est)):
             p.append('thresholds.estimate: expected a list of ' + ', '.join(f'"{x}"' for x in ESTIMATED))

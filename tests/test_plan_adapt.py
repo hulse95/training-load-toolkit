@@ -267,3 +267,39 @@ class EndToEnd(unittest.TestCase):
         st = {m['session']['date']: m['status'] for m in d['matched']}
         self.assertEqual(st['2026-12-05'], 'missed')
         self.assertIn('2026-12-05', [a['date'] for a in d['extras']])
+
+
+class ReviewFixes(unittest.TestCase):
+    """v0.10.1: fixes from the v0.10 code review."""
+
+    def test_breaks_before_the_plan_dont_lower_progression(self):
+        plan = [session(MON + timedelta(days=7 * i + 1), 'bike_threshold', 1.2) for i in range(2)]
+        today = MON + timedelta(days=10)
+        old = [act(f'o{i}', date(2022, 1, 1) + timedelta(days=30 * i), 1.0, 50) for i in range(10)]   # month-long gaps
+        acts = old + [act(f'a{i}', plan[i]['date'], 1.2, plan[i]['planned_tss']) for i in range(2)]
+        acts += [act(f'e{i}', MON + timedelta(days=i), 1.0, 40, 'run') for i in range(0, 10, 2)]
+        m, _ = adapt.match(plan, acts, today)
+        levels, steps = adapt.progression(m, acts, 3, today, since=MON)
+        self.assertEqual(levels, {'threshold': 5})   # two done; no gap since the plan began
+        self.assertFalse([s for s in steps if s['family'] == 'all'])
+
+    def test_a_moved_key_session_isnt_moved_again(self):
+        plan = week()
+        wed = MON + timedelta(days=2)
+        _, _, changes = run(plan, did(plan, wed, skip=[MON + timedelta(days=1)]), wed)
+        after = [dict(s, adapted=True) if s['date'] == wed and s['template'] == 'bike_threshold' else s
+                 for s in adapt.apply(plan, changes)]   # as read back: why "Adapted ..."
+        thu = MON + timedelta(days=3)
+        _, _, again = run(after, did(plan, wed, skip=[MON + timedelta(days=1)]), thu)   # Wed missed too
+        self.assertFalse([c for c in again if c['action'] == 'move'])
+
+    def test_a_swapped_key_run_fits_its_cap(self):
+        plan = [session(MON + timedelta(days=2), 'bike_vo2', 1.5), session(MON + timedelta(days=9), 'bike_vo2', 1.5)]
+        trip = dict(type='holiday', name='Trip', start=str(MON), end=str(MON + timedelta(days=13)), sport='',
+                    _limits={'only': ['run']})
+        _, _, changes = run(plan, [], MON, events=[trip])
+        for c, cap in zip(sorted(changes, key=lambda c: c['date']), (45, 60)):   # first week 45 min, then 1 h
+            a = c['after']
+            self.assertEqual(a['sport'], 'run')
+            self.assertLessEqual(round(a['hours'] * 60), cap, a['session'])
+            self.assertLessEqual(library.minutes(a['steps']), cap, a['session'])

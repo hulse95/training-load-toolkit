@@ -162,8 +162,10 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         if hours > s['hours'] + 1e-9:
             return False
         where = ', '.join(names)
+        new = _fit_key(tid, hours) if kind == 'key' else None
+        if kind == 'key' and new is None:
+            kind = 'easy'   # no session of that kind fits the cap: an easy one instead
         if kind == 'key':
-            new = library.key_session(tid, SWAP_WORK_MIN, SWAP_LEVEL, pad_to_h=hours)
             why = f"{where}: {sport} only; {s['session']} becomes a {sport} session of the same kind, shorter."
         elif kind == 'long':
             new = library.long_session(sport, hours)
@@ -233,8 +235,8 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
     monday = today - timedelta(days=today.weekday())
     for m in matched:
         s = m['session']
-        if m['status'] != 'missed' or not is_key(s) or s['family'] == 'race' or s['date'] < monday:
-            continue
+        if m['status'] != 'missed' or not is_key(s) or s['family'] == 'race' or s['date'] < monday or s.get('adapted'):
+            continue   # once: a session adapt already moved or changed isn't moved again
         target = _free_day(plan, s, today, monday + timedelta(days=6), availability, status, ramp_from)
         if target is None:
             changes.append(dict(action='missed', date=s['date'], slot=s['slot'], before=s, after=None, to_date=None,
@@ -313,10 +315,13 @@ def apply(sessions, changes):
     return sorted(plan.values(), key=lambda s: (s['date'], s['slot']))
 
 
-def progression(matched, activities, start_level, today):
-    """Each key family's level from what was done: {family: level}, and the steps that set it."""
+def progression(matched, activities, start_level, today, since=None):
+    """Each key family's level from what was done: {family: level}, and the steps that set it. Gaps without
+    training count only from `since` (the plan's start; default its first session): the start level already
+    reflects what came before."""
     levels, misses, steps = {}, {}, []
-    acts = sorted(a['date'] for a in activities)
+    since = since or min((m['session']['date'] for m in matched), default=today)
+    acts = [since - timedelta(days=1)] + sorted(a['date'] for a in activities if since <= a['date'] <= today)
     for m in sorted(matched, key=lambda m: m['session']['date']):
         s = m['session']
         fam = library.KEYS.get(s.get('template'), {}).get('family')
@@ -357,6 +362,17 @@ def summary(matched, extras, sessions, today):
                 done_hours=r(sum(a['hours'] for a in done)), done_tss=round(sum(a['tss'] or 0 for a in done)),
                 extra_hours=r(sum(a['hours'] for a in extra)), extra_tss=round(sum(a['tss'] or 0 for a in extra)),
                 sessions={k: sum(1 for m in wk if m['status'] == k) for k in ('done', 'partial', 'missed', 'pending')})
+
+
+def _fit_key(tid, hours):
+    """A key session of template tid that fits in `hours`: the most work at SWAP_LEVEL, then a lower level. None
+    if even the shortest is too long."""
+    for level in range(SWAP_LEVEL, 0, -1):
+        for work in range(SWAP_WORK_MIN, 0, -5):
+            k = library.key_session(tid, work, level, pad_to_h=hours)
+            if library.minutes(k['steps']) <= hours * 60 + 1e-6:
+                return k
+    return None
 
 
 def _d(text):

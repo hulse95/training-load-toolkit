@@ -254,8 +254,9 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
         else:
             lng = TAPER_LONG[profile['taper_weeks']][taper_i] * (last_long if last_long is not None else l0)
         if main == 'run' and lng:
-            recent = longs[-4:] + ([l0] if wk <= 4 else [])
-            spike = math.floor(RUN_LONG_SPIKE * max(recent) * 100) / 100   # floored: the stored value obeys the rule
+            recent = [x for x in longs[-4:] if x > 0] + ([l0] if wk <= 4 else [])
+            base = max(recent) if any(recent) else (l0 or last_long or 0)   # after weeks without running: rebuild
+            spike = math.floor(RUN_LONG_SPIKE * base * 100) / 100   # floored: the stored value obeys the rule
             if lng > spike + 1e-9:
                 note(wk, 'run_spike', 'info', 'Long run held to 110% of the longest in the 30 days before (Frandsen 2025).')
                 lng = spike

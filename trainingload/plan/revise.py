@@ -62,7 +62,7 @@ def propose(paths, folder=None, apply=False):
     matched, extras = adapt.match(sessions, acts, today, overrides)
     changes = adapt.propose(sessions, matched, extras, acts, today, level, tsb, evs, avail, th)
     start_level = place.START_LEVEL.get(meta.get('approach') or 'balanced', 3)
-    levels, steps = adapt.progression(matched, acts, start_level, today)
+    levels, steps = adapt.progression(matched, acts, start_level, today, since=start)
     out = dict(folder=folder, run=os.path.basename(run), today=str(today),
                readiness=dict(level=level, verdict=verdict, advice=advice), tsb=tsb,
                week=adapt.summary(matched, extras, sessions, today),
@@ -149,8 +149,17 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
                     r[col] = int(bool(s['key'])) if col == 'key' else s.get(col, '') or ''
         rows.append([r.get(c, '') for c in header])
     files.write_csv(os.path.join(folder, 'sessions.csv'), header, rows)
-    run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
-    build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    try:
+        run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
+        build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    except Exception:   # the new version doesn't build: put the previous one back, keep nothing of this attempt
+        for f in os.listdir(rev):
+            if f != 'changes.json':
+                shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+        shutil.rmtree(rev, ignore_errors=True)
+        if not os.listdir(rev_root):
+            os.rmdir(rev_root)
+        raise
     files.write_json(os.path.join(folder, 'progression.json'), dict(as_of=str(today), levels=levels, steps=steps))
     return rev
 

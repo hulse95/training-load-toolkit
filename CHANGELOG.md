@@ -20,6 +20,18 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-13 · v0.10.1 (pre-release)
+
+> **Upgrading:** nothing to do. If you used `tl plan adapt` on a trip, run it again: swapped key runs that were too long for their cap are shortened.
+
+### Plan builder 1.8 · Config · Assistant tools 1.0.1 · fixes from the v0.10 code review
+- **Fixed (plan 1.8):** progression levels counted every gap in your whole history, so old holidays pushed every key session type down to level 1; only gaps since the plan began count now.
+- **Fixed (plan 1.8):** a missed key session that `tl plan adapt` had already moved could be moved again later the same week; it moves once, as the policy says (ADR 0026).
+- **Fixed (plan 1.8):** on a trip with `only:run`, a key run swapped in for a ride could be longer than its cap (45 min in the first week, then 1 h); it is now built to fit, with less work or a lower level, and becomes an easy run when no session of its kind fits.
+- **Fixed (plan 1.8):** in a generated run plan, four weeks without running (a `no:run` limit) left every later week without a long run; it now rebuilds from the longest recent run.
+- **Fixed (plan 1.8):** `tl plan move --plan <folder>` could move a session to before the plan's start and leave `sessions.csv` unreadable. That's refused now, and if a changed plan ever fails to build, the previous files are put back.
+- **Fixed (config):** dated thresholds must be believable: `tl thresholds set`, the dashboard form, the assistant and a hand-edited `thresholds.history` refuse an FTP of 0 or -5, a pace outside 2:00-12:00/km, or a threshold HR not well above resting HR.
+
 ## 2026-12-13 · v0.10 (pre-release)
 
 > **Upgrading:** `tl analyse` (Analysis 3.19). Nothing to rebuild. New: `tl serve` (the dashboard as a local app) and `tl mcp --print-config` (connect an AI assistant).
