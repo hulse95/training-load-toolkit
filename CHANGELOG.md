@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-13 · v0.10 (pre-release)
+
+> **Upgrading:** `tl analyse` (Analysis 3.19). Nothing to rebuild. New: `tl serve` (the dashboard as a local app) and `tl mcp --print-config` (connect an AI assistant).
+
 ### Assistant tools 1.0 · ask about your training and change your plan from an AI assistant (ADR 0029, step 3)
 - **Added:** `tl mcp`, a Model Context Protocol server on stdio for Claude Desktop and Code, ChatGPT's desktop app, VS Code, Cursor, Gemini CLI and other MCP clients (`tl mcp --print-config` prints the settings to add). Standard library only: no SDK or new dependency.
 - **Added:** 15 tools, defined once in `trainingload/assist/catalogue.py`: `get_today`, `get_plan`, `get_activities`, `get_fitness`, `get_weeks`, `get_events`, `get_thresholds`; `propose_add_event`, `propose_edit_event`, `propose_threshold`, `propose_move_session`, `propose_skip_session`, `propose_adapt_plan`, `propose_new_plan`; and `apply_change`. A proposal writes nothing and returns a `change_id`; `apply_change` writes it only if a fresh preview is identical (otherwise it returns the new preview), then runs the analysis or rebuilds the dashboard. Only `apply_change` is marked as writing.
