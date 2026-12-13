@@ -5,6 +5,7 @@ import glob, importlib.util, os, re, tempfile, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIVING_DOCS = ['README.md', 'RUNBOOK.md', 'SCHEMA.md', 'CLAUDE.md', 'docs/ARCHITECTURE.md', 'docs/adr/README.md']
 # CHANGELOG.md and the ADRs are records of their time: a path they name may since have moved, and that is fine
+USER_FILES = {'scripts/config.json'}   # the athlete's own, copied from config.example.json; never in the repo
 
 
 def checker(root):
@@ -72,6 +73,8 @@ class Docs(unittest.TestCase):
                 target = m.group(1).rstrip('/.,:;')
                 if re.search(r'\.\w+\(|::|NNNN', target) or re.search(r'/[a-z_]+\.[A-Z]', target):
                     continue   # module.attribute, a test id or a template, not a path
+                if target in USER_FILES:
+                    continue
                 if not os.path.exists(os.path.join(ROOT, target)) and not glob.glob(os.path.join(ROOT, target)):
                     bad.append(f'{doc}: path {target}')
         self.assertEqual(bad, [])
