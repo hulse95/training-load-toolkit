@@ -33,11 +33,11 @@ EVENT_FIELDS = {
     'notes': {'type': 'string'},
 }
 THRESHOLD_FIELDS = {
-    'ftp_w': {'type': 'number', 'description': 'Cycling FTP, watts'},
-    'lthr': {'type': 'number', 'description': 'Cycling threshold heart rate, bpm'},
-    'resting_hr': {'type': 'number', 'description': 'bpm'},
-    'run_ftp_w': {'type': 'number', 'description': 'Running power at threshold, watts'},
-    'run_lthr': {'type': 'number', 'description': 'Running threshold heart rate, bpm'},
+    'ftp_w': {'type': 'number', 'minimum': 1, 'description': 'Cycling FTP, watts'},
+    'lthr': {'type': 'number', 'minimum': 1, 'description': 'Cycling threshold heart rate, bpm'},
+    'resting_hr': {'type': 'number', 'minimum': 1, 'description': 'bpm'},
+    'run_ftp_w': {'type': 'number', 'minimum': 1, 'description': 'Running power at threshold, watts'},
+    'run_lthr': {'type': 'number', 'minimum': 1, 'description': 'Running threshold heart rate, bpm'},
     'run_threshold_pace': {'type': 'string', 'description': 'min:sec per km, e.g. "4:20"'},
     'swim_css': {'type': 'string', 'description': 'Critical swim speed, min:sec per 100 m'},
 }

@@ -224,3 +224,14 @@ class Example(unittest.TestCase):
         self.assertEqual((meta['mode'], meta['approach']), ('generate', 'balanced'))
         avail = plan_build.read_availability(here)
         self.assertEqual([avail[k]['max_h'] for k in ('Mon', 'Sat', '2027-02-14')], [0.0, 6.0, 0.0])
+
+
+class ReviewFixes(unittest.TestCase):
+    def test_a_month_without_running_doesnt_remove_the_long_run_for_good(self):
+        mara = dict(id='m', name='Marathon', start='2027-06-27', type='race', priority='A', sport='run', discipline='marathon')
+        knee = dict(id='k', name='Knee', start='2027-02-01', end='2027-02-28', type='injury', sport='', _limits={'no': ['run']})
+        p = plan(mara, start=date(2027, 1, 4), hours={'max': 8}, sports=('run',), long_day='Sun', evs=[mara, knee],
+                 state=dict(ctl=30, atl=30, hours_4wk={'run': 3}, longest_30d={'run': 1.0}))
+        longs = [w['sports']['run']['long_h'] for w in p['weeks']]
+        self.assertEqual(longs[4:8], [0, 0, 0, 0])            # the injury
+        self.assertTrue(all(x > 0 for x in longs[8:-1]), longs)   # rebuilt after it

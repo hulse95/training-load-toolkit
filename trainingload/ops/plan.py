@@ -86,6 +86,8 @@ def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today
         raise DataError('The session is already on that day.')
     if to_day < today:
         raise DataError(f'{to_day:%a %d %b} has passed: a session can move to today or later.')
+    if to_day < start:
+        raise DataError(f'{to_day:%a %d %b} is before the plan starts ({start:%a %d %b}).')
     s = _pick(sessions, day, slot)
     new_slot = 1 + max((x['slot'] for x in sessions if x['date'] == to_day), default=0)
     after = dict(s, date=to_day, slot=new_slot, week=(to_day - start).days // 7 + 1, day=periodise.DAYS[to_day.weekday()])
