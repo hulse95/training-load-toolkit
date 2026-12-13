@@ -25,7 +25,6 @@ HEAD = ('Activity ID,Activity Date,Activity Name,Activity Type,Activity Descript
  'Training Load,Intensity,Average Grade Adjusted Pace,Timer Time,Total Cycles,Media').split(',')
 
 def row(id, when, name, typ, secs, metres, fn='', hr='', np='', watts='', desc=''):
-    r = {h: '' for h in HEAD}
     vals = []
     seen = {}
     for h in HEAD:

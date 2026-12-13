@@ -11,11 +11,11 @@ from trainingload.platform.errors import DataError
 try:
     import fcntl
 except ImportError:          # Windows
-    fcntl = None
+    fcntl = None  # type: ignore[assignment]
     import msvcrt
 
 WAIT_S = 60          # how long to wait for another process before giving up
-_depth = {}          # lock path -> nesting depth held by this process
+_depth: dict[str, int] = {}   # lock path -> nesting depth held by this process
 
 
 def _try(f):

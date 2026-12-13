@@ -227,7 +227,7 @@ class AfterABreak(unittest.TestCase):
         self.assertIn('since Illness ended 2026-11-06', e[-1].ref)
         self.assertEqual([x.value for x in thr.estimate_ftp([before, easy], D(2026, 11, 16), 90)][-1], 285)  # no break
 
-    def _run(self, hr_close, events=(), as_of=D(2026, 11, 16)):
+    def _run(self, hr_close, events=(), as_of=D(2026, 11, 16)):   # noqa: B008 - a date never changes
         cfg = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': None, 'compare': ['run_ftp_w']},
                    calendar=list(events))
         acts = [activity('garmin:1', '2026-08-01 07:00:00', sport='run', np_w=410, hours=0.35, hr_close_10min=178,

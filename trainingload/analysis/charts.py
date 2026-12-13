@@ -148,7 +148,7 @@ def draw(res, cfg, ch_dir):
         lo = AS_OF - timedelta(days=364)
         r = [(dd, v) for dd, v in rhr if dd >= lo]
         roll = []
-        for i, (dd, _) in enumerate(r):
+        for dd, _ in r:
             win = [v for d2, v in r if dd - timedelta(days=6) <= d2 <= dd]
             roll.append((dd, statistics.mean(win)))
         fig, ax = plt.subplots(figsize=(11, 3.4))

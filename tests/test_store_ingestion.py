@@ -4,7 +4,7 @@ import copy, os, unittest
 from tests.helpers import TempRoot, activity, bundle
 from trainingload.ingestion import service
 from trainingload.platform import files
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts, master
 
 
@@ -89,5 +89,5 @@ class Ingestion(unittest.TestCase):
         with TempRoot() as t:
             with self.assertRaises(DataError):
                 service.ingest(t.paths, '/no/such/file.json')
-        with self.assertRaises(Exception):
+        with self.assertRaises(ToolkitError):
             service.parse_options(['tz'])

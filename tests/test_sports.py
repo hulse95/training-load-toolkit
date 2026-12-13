@@ -231,7 +231,7 @@ class OutputsPerSport(unittest.TestCase):
             self.assertTrue(os.path.exists(dash_build.build(t.paths, out)))
 
     def test_readiness_advice_names_no_sport(self):
-        for title, advice in readiness.VERDICTS.values():
+        for _title, advice in readiness.VERDICTS.values():
             self.assertNotRegex(advice, r'(?i)\b(ride|rides|bike)\b')
 
 

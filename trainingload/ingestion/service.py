@@ -235,7 +235,7 @@ def _rebuild(paths, progress=None):
             progress(n, len(todo), f'converting {len(pooled)} extracts')
         results[e['id']] = res
     for j, e in enumerate([x for x in todo if x['id'] not in results]):
-        inner = (lambda d, t, e=e: progress(d, t, f"reading {e['id']} ({len(pooled) + j + 1}/{len(todo)})")) \
+        inner = (lambda d, t, e=e, j=j: progress(d, t, f"reading {e['id']} ({len(pooled) + j + 1}/{len(todo)})")) \
             if progress else None
         results[e['id']] = load_bundle(extracts.path_of(paths, e), e.get('adapter'), e.get('adapter_options'),
                                        f"[{e['id']}]", inner)

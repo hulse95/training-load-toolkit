@@ -1,0 +1,21 @@
+# Settings for the static checks only (CI's static job; README -> Checks). The toolkit isn't installed as a package.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# rules that find bugs, not style: pyflakes, bugbear, errors Python would raise, comparing a name with itself
+select = ["F", "B", "E9", "PLE", "PLR0124"]
+ignore = [
+    "B904",   # raise ... from: the toolkit's errors are worded for the person, the chain adds nothing
+    "B905",   # zip(strict=): would turn a short list into a crash where the code means to stop at the shorter
+]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true   # matplotlib, keyring: optional, untyped here
+warn_unused_ignores = true
+
+[tool.bandit]
+exclude_dirs = ["tests"]

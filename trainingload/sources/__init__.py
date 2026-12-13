@@ -25,7 +25,7 @@ FILE_ADAPTERS = {m.KEY: m for m in (whoop_export, strava_export, activity_files)
 ADAPTERS = {**JSON_ADAPTERS, **FILE_ADAPTERS}
 
 
-_CODE_VERSIONS = {}
+_CODE_VERSIONS: dict[str | None, str] = {}
 _PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # trainingload/
 
 

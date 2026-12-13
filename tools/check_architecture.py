@@ -49,7 +49,7 @@ CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
           'event_links_file': 'trainingload.platform.events'}
-WAIVERS = []   # e.g. ('purity', 'trainingload.domain.x', 'reason', '2027-03-31')
+WAIVERS: list[tuple[str, str, str, str]] = []   # e.g. ('purity', 'trainingload.domain.x', 'reason', '2027-03-31')
 
 
 def modules():

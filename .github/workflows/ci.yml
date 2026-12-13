@@ -31,3 +31,38 @@ jobs:
       - name: Entry points start
         run: |
           for s in ingest analyse dashboard plan garmin tl; do python scripts/$s.py --help > /dev/null || exit 1; done
+
+  # Static checks: lint (bugs, not style), types, a security scan of the code, known vulnerabilities in the
+  # dependencies. Settings in pyproject.toml, versions in requirements-dev.txt.
+  static:
+    runs-on: ubuntu-latest
+    container: python:3.15-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check trainingload tools scripts tests
+      - name: Types (mypy)
+        run: mypy trainingload tools scripts
+      - name: Security scan of the code (bandit, medium and high)
+        run: bandit -q -ll -c pyproject.toml -r trainingload tools scripts
+      - name: Known vulnerabilities in the dependencies (pip-audit)
+        run: pip-audit -r requirements.txt
+
+  # Secrets anywhere in the history (gitleaks): every commit, not just the latest. The release is pinned by checksum.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.30.1
+        run: |
+          curl -sSLo gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && rm gitleaks.tgz
+      - name: Scan every commit
+        run: ./gitleaks git --redact --no-banner .

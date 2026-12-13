@@ -1,0 +1,5 @@
+# The static checks (CI's static job; README -> Checks). Not needed to use the toolkit.
+ruff==0.17.7
+mypy==2.4.1
+bandit==1.9.4
+pip-audit==2.10.1

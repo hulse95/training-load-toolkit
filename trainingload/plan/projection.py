@@ -53,7 +53,7 @@ def project(sessions, start, ctl, atl):
     weeks = max(k[0] for k in sessions)
     phases = {int(r['week']): r.get('phase') or '' for r in sessions.values()}   # phase is optional
     by_day = {}
-    for (wk, day, slot), r in sorted(sessions.items(), key=lambda kv: kv[0][2]):
+    for (wk, day, _slot), r in sorted(sessions.items(), key=lambda kv: kv[0][2]):
         by_day.setdefault((wk, day), []).append(r)
     rows, d = [], start
     for wk in range(1, weeks + 1):
