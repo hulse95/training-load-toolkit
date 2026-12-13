@@ -133,7 +133,7 @@ class Cli(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             ingest_cli.main(['status'])
-            os.chmod(self.root.dir, 0o755)
+            os.chmod(self.root.dir, 0o750)
             ingest_cli.main(['private'])
         self.assertIn('readable by you only', out.getvalue())
         self.assertEqual(stat.S_IMODE(os.stat(self.root.dir).st_mode), 0o700)
