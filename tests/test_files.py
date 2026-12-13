@@ -55,9 +55,9 @@ class Writes(unittest.TestCase):
     def test_make_private_takes_away_group_and_other_access_only(self):
         sub = os.path.join(self.d, 'runs')
         os.makedirs(sub)
-        os.chmod(self.d, 0o755)
-        os.chmod(sub, 0o755)
-        for name, m in (('data.csv', 0o644), ('run.py', 0o755), ('extract.json', 0o444)):
+        os.chmod(self.d, 0o750)   # open to the group: as exposed as world-readable, for this purpose
+        os.chmod(sub, 0o750)
+        for name, m in (('data.csv', 0o640), ('run.py', 0o750), ('extract.json', 0o440)):
             with open(os.path.join(sub, name), 'w') as f:
                 f.write('x')
             os.chmod(os.path.join(sub, name), m)
