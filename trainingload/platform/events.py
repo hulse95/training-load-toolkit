@@ -54,7 +54,7 @@ LINK_COLUMNS = ['event_id', 'uid', 'note']
 
 def derived_id(start, name):
     """The id an event without one gets: stable for a given start date and name."""
-    return 'ev-' + hashlib.sha1(f'{start}|{name.strip().lower()}'.encode()).hexdigest()[:8]
+    return 'ev-' + hashlib.sha1(f'{start}|{name.strip().lower()}'.encode(), usedforsecurity=False).hexdigest()[:8]
 
 
 def file_path(paths):
@@ -86,7 +86,7 @@ def check(rows, where='events.csv'):
             continue   # blank lines and commented-out rows
         e = {c: r.get(c, '') for c in COLUMNS}
         e.update({k: v for k, v in r.items() if k not in e})   # the user's own columns ride along, unused
-        bad = lambda msg: problems.append(f'{where} line {i}{" (" + e["name"] + ")" if e["name"] else ""}: {msg}')
+        bad = lambda msg: problems.append(f'{where} line {i}{" (" + e["name"] + ")" if e["name"] else ""}: {msg}')  # noqa: B023 - used in this pass only
         if not e['name']:
             bad('name: required')
         start, end = _date(e['start']), _date(e['end']) if e['end'] else None

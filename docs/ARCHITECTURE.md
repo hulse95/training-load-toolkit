@@ -284,6 +284,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | Practice | Where |
 |---|---|
 | Fitness functions | `tools/check_architecture.py` and `tests/`, both run in CI |
+| Static checks | lint (ruff), types (mypy), code security scan (bandit), dependency vulnerabilities (pip-audit), secrets in the history (gitleaks); CI, settings in `pyproject.toml` |
 | Decisions | `docs/adr/NNNN-title.md`: context, decision, consequences. Supersede an ADR; never edit an accepted one |
 | Behaviour changes | `CHANGELOG.md` with a component version bump (RUNBOOK → Change management) |
 | Conformance checklist for a change *(review)* | see below |
@@ -291,7 +292,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 
 ### Conformance checklist (before committing)
 
-- [ ] `python3 tools/check_architecture.py` passes, and the tests pass.
+- [ ] `python3 tools/check_architecture.py` passes, the tests pass, and so do the static checks (README → Development).
 - [ ] New logic sits in the right layer: maths in `domain`, file access in `store` or `report`, printing in `cli`.
 - [ ] Any new package has a row in `ALLOWED`, and any waiver has a reason and an expiry.
 - [ ] A fix comes with a test that failed before it.

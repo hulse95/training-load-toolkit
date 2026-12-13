@@ -123,8 +123,20 @@ def _utc(s):
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
+DECLARES = re.compile(rb'<!(DOCTYPE|ENTITY)', re.I)
+
+
+def _xml(data):
+    """Parse a TCX or GPX file. Neither format declares a document type or entities, and a file that does could be
+    built to make the parser expand them without end, so such a file is refused before it is parsed."""
+    if DECLARES.search(data if isinstance(data, bytes) else data.encode()):
+        raise ValueError('declares a document type or entities, which TCX and GPX files never do; not read')
+    # the scanner's warning about untrusted XML is answered by the check above
+    return ET.fromstring(data)   # nosec B314
+
+
 def parse_tcx(data, tz):
-    root = ET.fromstring(data)
+    root = _xml(data)
     acts = []
     for a in (e for e in root.iter() if _tag(e) == 'Activity'):
         laps = [e for e in a.iter() if _tag(e) == 'Lap']
@@ -141,7 +153,7 @@ def parse_tcx(data, tz):
         t0 = _utc(idn.text) if idn is not None else (points[0][0] if points else None)
         if t0 is None:
             continue
-        lap_num = lambda name: sum(_num(_find(l, name).text) or 0 for l in laps if _find(l, name) is not None) or None
+        lap_num = lambda name: sum(_num(_find(l, name).text) or 0 for l in laps if _find(l, name) is not None) or None  # noqa: B023 - used in this pass only
         sp = a.get('Sport') or ''
         acts.append(dict(
             start_utc=_fmt(t0), start_local=_fmt(t0.astimezone(tz)),
@@ -153,7 +165,7 @@ def parse_tcx(data, tz):
 
 
 def parse_gpx(data, tz):
-    root = ET.fromstring(data)
+    root = _xml(data)
     acts = []
     for trk in (e for e in root.iter() if _tag(e) == 'trk'):
         points, geo = [], []

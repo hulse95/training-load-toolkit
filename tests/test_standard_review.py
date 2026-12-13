@@ -102,3 +102,21 @@ class PaceRanges(unittest.TestCase):
         self.assertEqual(garmin_src.THRESHOLD_PACE_S_KM, config.RANGES['run_threshold_pace'])
         self.assertEqual(set(th_mod.PACES), set(config.PACE_FIELDS))
         self.assertTrue(set(th_mod.PACES) <= set(config.RANGES))
+
+
+class StaticChecks(unittest.TestCase):
+    """Findings of the security scanner (bandit) that were changed rather than accepted."""
+
+    def test_xml_declaring_entities_is_refused_before_parsing(self):
+        from trainingload.sources import activity_files
+        bomb = (b'<?xml version="1.0"?><!DOCTYPE g [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;">]>'
+                b'<gpx><trk><name>&b;</name></trk></gpx>')
+        for name in ('x.gpx', 'x.tcx'):
+            with self.assertRaisesRegex(ValueError, 'entities'):
+                activity_files.parse(name, bomb, {})
+
+    def test_event_ids_are_unchanged(self):
+        import hashlib
+        from trainingload.platform import events
+        self.assertEqual(events.derived_id('2027-05-01', ' Spring Race '),
+                         'ev-' + hashlib.sha1(b'2027-05-01|spring race').hexdigest()[:8])

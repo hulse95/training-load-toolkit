@@ -262,6 +262,17 @@ python3 tools/check_architecture.py                 # layering, no import cycles
 python3 -m unittest discover -s tests -t .          # unit + golden-output tests (standard library only, no personal data)
 ```
 
+CI also runs static checks, with the settings in `pyproject.toml` and the versions in `requirements-dev.txt`. To run them yourself, `pip install -r requirements-dev.txt` (in a virtual environment; the toolkit doesn't need them), then:
+
+```bash
+ruff check trainingload tools scripts tests                       # lint: rules that find bugs, not style
+mypy trainingload tools scripts                                   # types
+bandit -q -ll -c pyproject.toml -r trainingload tools scripts     # security scan of the code (medium and high)
+pip-audit -r requirements.txt                                     # known vulnerabilities in the dependencies
+```
+
+A further CI job scans every commit in the history for secrets with [gitleaks](https://github.com/gitleaks/gitleaks).
+
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the structure and its rules, and [`docs/adr/`](docs/adr/) records the decisions behind it. `scripts/*.py` are thin entry points, so the commands above work exactly as before.
 
 ## Privacy by design

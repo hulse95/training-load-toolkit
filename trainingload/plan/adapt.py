@@ -174,7 +174,7 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         else:
             new = library.easy(sport, hours)
             why = (f"{where}: {sport} only; an easy {sport}" + (' (one key session a week while away)' if is_key(s) else '')
-                   + (f", short in the first week" if first_week else
+                   + (", short in the first week" if first_week else
                       f", about {round(SWAP_TIME.get((s['sport'], sport), 1.0) * 100)}% of the time") + '.')
         if not replace(s, new, 'limit', why, sport=sport):
             return False

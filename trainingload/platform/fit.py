@@ -6,7 +6,7 @@ FIT layout: header (12 or 14 bytes) -> records -> 2-byte CRC; files may be chain
 message (field layout for a local message type) or a data message (values in that layout). Developer fields
 are skipped. Reference: Garmin FIT SDK, "FIT Protocol".
 """
-import struct, sys
+import math, struct, sys
 from array import array
 from datetime import datetime, timedelta, timezone
 
@@ -216,7 +216,7 @@ def _data(data, pos, d, out):
                 ts = v
                 if name and msg is not None:
                     msg['timestamp'] = v
-        elif v != invalid and not (isinstance(v, float) and v != v):
+        elif v != invalid and not (isinstance(v, float) and math.isnan(v)):
             msg[name] = v / scale - offset if scale != 1 or offset else v
     if msg is not None:
         out[name_of].append(msg)

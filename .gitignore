@@ -9,6 +9,8 @@
 !/CLAUDE.md
 !/LICENSE
 !/requirements.txt
+!/requirements-dev.txt
+!/pyproject.toml
 !/examples/
 !/scripts/
 !/trainingload/

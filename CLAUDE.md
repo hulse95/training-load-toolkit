@@ -79,6 +79,9 @@ waiting out rate limits); it keeps every finished tranche if stopped.
   python3 tools/check_architecture.py
   python3 -m unittest discover -s tests -t .
   ```
+  CI also runs ruff, mypy, bandit, pip-audit and a gitleaks scan of the history (README → Development). If you have
+  them (`pip install -r requirements-dev.txt` in a scratch virtual environment), run them too; settings are in
+  `pyproject.toml`. Fix findings rather than widening the ignores; a `# nosec` or `# noqa` needs its reason.
 - Golden outputs (`tests/golden/`): if an intended change alters them, regenerate with `UPDATE_GOLDEN=1` and review
   the diff.
 - When analysis output changes, bump `ANALYSIS_VERSION` (`trainingload/analysis/report.py`); for the dashboard,

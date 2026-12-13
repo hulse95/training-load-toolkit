@@ -155,7 +155,7 @@ def races_summary(res):
         f"CTL {e['ctl_before']} / TSB {e['tsb_before']} going in" if e.get('ctl_before') is not None else '') if x)
         for e in past]
     if sugg:
-        lines.append(f"- Tagged as a race at the source but not in events.csv: "
+        lines.append("- Tagged as a race at the source but not in events.csv: "
                      + ', '.join(f"{s['date']} {s['name'] or s['sport']}" for s in sugg[-5:])
                      + (f" (and {len(sugg) - 5} more)" if len(sugg) > 5 else ''))
     lines += [f'- Not used: {x}' for x in res.link_problems]
