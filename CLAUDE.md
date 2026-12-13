@@ -12,6 +12,7 @@ stderr.
 
 | The user asks | Do |
 |---|---|
+| "I want to change my plan from the dashboard" | Suggest `python3 scripts/tl.py serve` in their own terminal (it runs until Ctrl-C): the dashboard then has a *Change* menu and *Move*/*Skip* on sessions. |
 | "how am I doing / should I train today" | `tl status --json`: freshness per source, readiness verdict and signals, CTL/ATL/TSB, `next`, `health`. If `next` says refresh, offer it. Mention `health` items of level `warn` with their `fix`; `info` items only if relevant. |
 | "refresh my data" / "run a new analysis" | The Garmin refresh below. |
 | "connect Garmin" / they have a Garmin API key | Ask the user to run `python3 scripts/tl.py connect garmin` themselves in a separate terminal window (not with `!`: it needs a real terminal, so it refuses there). It opens Garmin's Personal API Key page and reads the key without echo. Never ask for, see or type the key; if they paste it in chat, tell them to delete that key at Garmin and create a new one. Then `tl connect garmin --check --json` (field names only) shows what the key can reach. |

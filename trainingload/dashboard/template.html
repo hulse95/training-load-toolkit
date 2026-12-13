@@ -123,6 +123,38 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .act-bar .btn { font-size: 12px; padding: 3px 9px; }
 .wk-pick { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 18px; }
 .wk-pick a { color: var(--s1); }
+.tl-menu-wrap { position: relative; }
+.tl-menu.left { left: 0; right: auto; }
+.tl-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 70; min-width: 230px; background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; }
+.tl-menu button { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--ink); background: none; border: 0; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+.tl-menu button:hover, .tl-menu button:focus-visible { background: var(--wash); }
+.tl-menu small { display: block; color: var(--ink2); font-size: 11.5px; }
+.tl-dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--ring); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 18px 20px; }
+.tl-dlg::backdrop { background: rgba(0,0,0,.45); }
+.tl-dlg h2 { font-size: 16px; margin: 0 0 4px; }
+.tl-dlg .intro { color: var(--ink2); font-size: 12.5px; margin: 0 0 12px; }
+.tl-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.tl-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink2); }
+.tl-form label.wide { grid-column: 1 / -1; }
+.tl-form input, .tl-form select { font: inherit; font-size: 13px; color: var(--ink); background: var(--page); border: 1px solid var(--ring); border-radius: 6px; padding: 6px 8px; }
+.tl-form .checks { display: flex; gap: 12px; flex-wrap: wrap; color: var(--ink); font-size: 13px; }
+.tl-form .checks label { flex-direction: row; align-items: center; color: var(--ink); font-size: 13px; }
+.tl-form .hint { font-size: 11px; color: var(--ink2); }
+.tl-out { margin-top: 14px; font-size: 13px; }
+.tl-out .sum { font-weight: 600; }
+.tl-out ul { margin: 6px 0 0; padding-left: 18px; }
+.tl-out .warn { color: var(--neg); }
+.tl-out .err { color: var(--neg); font-weight: 600; }
+.tl-out table { margin-top: 6px; font-size: 12px; }
+.tl-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; align-items: center; }
+.tl-acts .status { margin-right: auto; color: var(--ink2); font-size: 12.5px; }
+.tl-acts .primary { background: var(--s1); color: #fff; border-color: transparent; font-weight: 600; }
+.tl-acts .primary:hover { filter: brightness(1.08); background: var(--s1); }
+.tl-tools { display: flex; gap: 4px; margin-top: 4px; }
+.tl-tools button, .tl-ed { font: inherit; font-size: 11px; color: var(--ink2); background: var(--wash); border: 1px solid var(--ring); border-radius: 4px; padding: 1px 6px; cursor: pointer; }
+.tl-tools button:hover, .tl-ed:hover { color: var(--ink); }
+.cal-it[draggable="true"] { cursor: grab; }
+.cal-grid > .day.drop { box-shadow: inset 0 0 0 2px var(--s1); background: var(--wash); }
 .cal-bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
 .cal-ctl { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .cal-ctl .btn { font-size: 13px; padding: 4px 10px; }
@@ -311,6 +343,10 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
       </div>
     </div>
     <div class="controls">
+      <div class="tl-menu-wrap" id="tl-edit-wrap" hidden>
+        <button class="btn" id="tl-edit" type="button" aria-haspopup="menu" aria-expanded="false">Change ▾</button>
+        <div class="tl-menu" id="tl-menu" role="menu" hidden></div>
+      </div>
       <div class="seg" id="range" role="group" aria-label="Date range"></div>
       <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
     </div>
@@ -332,6 +368,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
     <div id="pmc-nav" class="pmc-nav"></div>
     <div class="zoom-bar"><span id="pmc-zoom-label" aria-live="polite"></span><button type="button" class="btn" id="pmc-reset" hidden>Reset zoom</button></div>
     <div class="day-pick" id="pmc-day" aria-live="polite" hidden></div>
+    <dialog class="tl-dlg" id="tl-dlg" aria-labelledby="tl-dlg-title"></dialog>
   </section>
 
   <section class="grid g-wk section anchor" id="sec-volume" data-nav="Volume &amp; plan">
@@ -798,7 +835,8 @@ function renderDayPanel() {
         h('span', { className: 'muted', textContent: [s.sport ? sportName(s.sport) : '', s.hours ? durH(s.hours) : ''].filter(Boolean).join(' · ') }),
         h('span', { className: 'tss', textContent: `${fmtN(s.planned_tss)} TSS` })),
       s.structure ? h('div', { className: 'dp-sub', textContent: s.structure }) : '',
-      s.why ? h('div', { className: 'dp-sub', textContent: s.why }) : ''))));
+      s.why ? h('div', { className: 'dp-sub', textContent: s.why }) : '',
+      LIVE && ms >= TODAY_MS ? sessTools(s, ms) : ''))));
     else parts.push(h('div', { className: 'dp-sub', textContent: 'Rest.' }));
   }
   box.replaceChildren(...parts); box.hidden = false;
@@ -1548,6 +1586,7 @@ function renderEvents() {
       const f = formIn(e), dist = e.distance_km ?? e.act_km, elev = e.elevation_m ?? e.act_elev_m;
       const date = fmtD(e.t, { day: 'numeric', month: 'short', year: 'numeric' }) + (e.t1 > e.t ? ' – ' + fmtD(e.t1, { day: 'numeric', month: 'short' }) : '');
       const name = h('span', { textContent: e.name }); if (e.notes) name.title = e.notes;
+      if (LIVE && !e.legacy) { const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Edit', title: `Edit ${e.name}` }); b.addEventListener('click', () => openEventForm(e)); name.append(' ', b); }
       const result = e.result || (e.status === 'dnf' ? 'DNF' : e.status === 'dns' ? 'DNS' : e.status === 'finished' ? 'finished' : '');
       const cells = [date, whenText(e), name, e.type, e.type === 'race' ? priBadge(e.priority) : '', e.sport ? (e.sport === 'multi' ? 'multisport' : sportName(e.sport)) : '',
         dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', e.target || '', result || (e.t <= AS_OF && (e.type === 'race' || e.type === 'test') && !e.act_n ? 'no session found' : ''),
@@ -1760,7 +1799,7 @@ function dayStatus(ms) {
   return { items: out, extras, matched };
 }
 const ST = { done: ['✓', 'done'], part: ['◐', 'partly done'], miss: ['✗', 'missed'], today: ['•', 'today'] };
-function calItem(o, full) {
+function calItem(o, full, ms) {
   const s = o.s, g = groupOf(s.sport);
   const it = h('div', { className: 'cal-it', title: [s.session, s.structure, s.why].filter(Boolean).join('\n') });
   it.style.setProperty('--c', sportColor(g));
@@ -1769,6 +1808,11 @@ function calItem(o, full) {
     h('div', { className: 'meta', textContent: [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).join(' · ') }));
   if (full && s.structure) it.append(h('div', { className: 'sub', textContent: s.structure }));
   if (full && s.why) it.append(h('div', { className: 'sub', textContent: s.why }));
+  if (LIVE && full && ms != null && ms >= TODAY_MS) {
+    it.append(sessTools(s, ms));
+    it.draggable = true;
+    it.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/plain', JSON.stringify({ ms, slot: s.slot ?? null })); ev.dataTransfer.effectAllowed = 'move'; });
+  }
   return it;
 }
 function calAct(a, full, extra) {
@@ -1789,7 +1833,15 @@ function calCell(ms, full, inMonth) {
     cell.append(h('span', { className: 'cal-ev ' + kind, textContent: (e.type === 'race' ? '⚑ ' : '') + e.name, title: `${e.name} (${e.type})${e.limits ? ' · ' + e.limits : ''}` }));
   }
   const ds = dayStatus(ms);
-  for (const o of ds.items) cell.append(calItem(o, full));
+  for (const o of ds.items) cell.append(calItem(o, full, ms));
+  if (LIVE && full && ms >= TODAY_MS) {
+    cell.addEventListener('dragover', (ev) => { ev.preventDefault(); cell.classList.add('drop'); });
+    cell.addEventListener('dragleave', () => cell.classList.remove('drop'));
+    cell.addEventListener('drop', (ev) => {
+      ev.preventDefault(); cell.classList.remove('drop');
+      try { const d = JSON.parse(ev.dataTransfer.getData('text/plain')); if (d.ms !== ms) openMove(d.ms, d.slot, ms); } catch (e) {}
+    });
+  }
   if (full) for (const a of ds.matched) cell.append(calAct(a, true, false));
   for (const a of ds.extras) cell.append(calAct(a, full, true));
   if (!ds.items.length && !ds.extras.length && !ds.matched.length && (p || full)) cell.append(h('div', { className: 'cal-it', style: 'opacity:.6' }, h('div', { className: 'meta', textContent: 'Rest' })));
@@ -1858,6 +1910,163 @@ $('#cal-fs').addEventListener('click', () => {
 });
 document.addEventListener('fullscreenchange', renderCal);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sec-cal').classList.contains('fs')) { $('#sec-cal').classList.remove('fs'); renderCal(); } });
+// ---------------- tl serve (ADR 0028): forms and buttons that change events, thresholds and the plan. Only when the
+// page is served by tl serve (window.TL holds its token); the Dashboard.html file stays read-only.
+const LIVE = !!(window.TL && window.TL.token);
+const TODAY_MS = (() => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); })();
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+const EV_TYPES = ['race', 'test', 'travel', 'holiday', 'camp', 'block', 'illness', 'injury', 'medical', 'other'];
+async function tlCall(op, body) {
+  try {
+    const r = await fetch('/api/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-TL-Token': window.TL.token }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch (e) { return { ok: false, error: 'tl serve is not answering: is it still running?' }; }
+}
+function tlField(f) {
+  if (f.type === 'hidden') return h('input', { type: 'hidden', name: f.name, value: f.value ?? '' });
+  if (f.type === 'checks') return h('label', { className: 'wide' }, f.label, h('div', { className: 'checks' }, ...f.options.map(([v, lab]) =>
+    h('label', {}, h('input', { type: 'checkbox', name: f.name, value: v, checked: (f.value || []).includes(v) }), ' ' + lab))));
+  const el = f.type === 'select'
+    ? h('select', { name: f.name }, ...f.options.map(([v, lab]) => h('option', { value: v, textContent: lab, selected: String(f.value ?? '') === v })))
+    : h('input', { type: f.type || 'text', name: f.name, value: f.value ?? '', placeholder: f.placeholder || '', step: f.step || 'any', min: f.min || '' });
+  if (f.required) el.required = true;
+  return h('label', { className: f.wide ? 'wide' : '' }, f.label, el, f.hint ? h('span', { className: 'hint', textContent: f.hint }) : '');
+}
+function tlCollect(form) {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'checkbox') { (out[el.name] = out[el.name] || []); if (el.checked) out[el.name].push(el.value); }
+    else out[el.name] = el.value.trim();
+  }
+  return out;
+}
+function tlResult(r) {
+  const box = [h('div', { className: 'sum', textContent: r.summary })];
+  if (r.warnings.length) box.push(h('ul', {}, ...r.warnings.map((w) => h('li', { className: 'warn', textContent: w }))));
+  if (r.op === 'plan.new' && r.weeks) {
+    box.push(h('div', { className: 'muted', textContent: 'Phases: ' + r.phases.map((x) => `${x.phase} wk ${x.weeks[0]}–${x.weeks[1]}`).join(', ') }));
+    box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'Phase', 'h', 'TSS'].map((c) => h('th', { textContent: c })))),
+      h('tbody', {}, ...r.weeks.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), w.phase + (w.recovery ? ' (recovery)' : ''), fmtN(w.hours, 1), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
+  } else if (r.op.startsWith('plan.')) {
+    box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent:
+      `${fmtD(t(c.before?.date || c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${c.before ? c.before.session : ''}`
+      + (c.after && c.after.date !== c.before?.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.after.session !== c.before?.session ? ` → ${c.after.session}` : !c.after ? ' → skipped' : '')
+      + (c.reason ? `. ${c.reason}` : '') }))));
+  } else if (r.op === 'events.edit' && r.changes[0]) {
+    box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
+  }
+  return box;
+}
+// One dialog for every change: fill in, Preview (nothing written), then Apply (written; the page reloads).
+function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false }) {
+  const dlg = $('#tl-dlg'), form = h('form', { className: 'tl-form', method: 'dialog' }, ...fields.map(tlField));
+  const out = h('div', { className: 'tl-out' }), status = h('span', { className: 'status' });
+  const cancel = h('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
+  const preview = h('button', { type: 'button', className: 'btn', textContent: 'Preview' });
+  const apply = h('button', { type: 'button', className: 'btn primary', textContent: 'Apply', hidden: true });
+  let body = null;
+  out.setAttribute('aria-live', 'polite');
+  const show = (res) => {
+    if (!res.ok) { out.replaceChildren(h('div', { className: 'err', textContent: res.error }), ...(res.details ? [h('ul', {}, ...res.details.map((d) => h('li', { textContent: d })))] : [])); apply.hidden = true; return; }
+    out.replaceChildren(...tlResult(res.result));
+    apply.hidden = !res.result.changes.length || res.result.applied;
+  };
+  const run = async () => {
+    if (!form.reportValidity()) return;
+    body = { ...tlCollect(form), ...extra }; status.textContent = 'Checking…'; preview.disabled = true;
+    show(await tlCall(op, { ...body, apply: false })); status.textContent = ''; preview.disabled = false;
+  };
+  preview.addEventListener('click', run);
+  form.addEventListener('input', () => { apply.hidden = true; });
+  cancel.addEventListener('click', () => dlg.close());
+  apply.addEventListener('click', async () => {
+    apply.disabled = preview.disabled = cancel.disabled = true;
+    status.textContent = 'Applying… (a new analysis can take a minute)';
+    const res = await tlCall(op, { ...body, apply: true });
+    if (res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; location.reload(); return; }
+    show(res); status.textContent = ''; apply.disabled = preview.disabled = cancel.disabled = false;
+  });
+  dlg.replaceChildren(h('h2', { id: 'tl-dlg-title', textContent: title }), intro ? h('p', { className: 'intro', textContent: intro }) : '',
+    form, out, h('div', { className: 'tl-acts' }, status, cancel, preview, apply));
+  dlg.showModal();
+  if (auto) run(); else (form.querySelector('input:not([type=hidden]),select') || preview).focus();
+}
+const sportOpts = [['', '–'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['multi', 'Multisport'], ['other', 'Other']];
+function eventFields(e = {}) {
+  return [
+    { name: 'name', label: 'Name', value: e.name, required: true, wide: true },
+    { name: 'type', label: 'Type', type: 'select', value: e.type || 'race', options: EV_TYPES.map((x) => [x, x]) },
+    { name: 'priority', label: 'Priority (races)', type: 'select', value: e.priority || '', options: [['', '–'], ['A', 'A: the goal'], ['B', 'B: short taper'], ['C', 'C: train through']] },
+    { name: 'start', label: 'Start', type: 'date', value: e.start, required: true },
+    { name: 'end', label: 'End (several days)', type: 'date', value: e.end && e.end !== e.start ? e.end : '' },
+    { name: 'sport', label: 'Sport', type: 'select', value: e.sport || '', options: sportOpts },
+    { name: 'distance_km', label: 'Distance, km', type: 'number', value: e.distance_km ?? '' },
+    { name: 'duration_h', label: 'Expected hours (races)', type: 'number', value: e.duration_h ?? '' },
+    { name: 'limits', label: 'Limits', value: e.limits || '', hint: 'Trips and illness: only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01' },
+    { name: 'notes', label: 'Notes', value: e.notes || '', wide: true },
+  ];
+}
+function openEventForm(e) {
+  if (!e) return tlDialog({ title: 'Add an event', intro: 'A race, test, trip, illness or injury. The analysis runs again when you apply.', fields: eventFields(), op: 'events.add' });
+  tlDialog({ title: `Edit ${e.name}`, intro: 'Its id stays the same. The analysis runs again when you apply.', op: 'events.edit', extra: { id: e.id },
+    fields: [...eventFields(e), { name: 'target', label: 'Target', value: e.target || '' }, { name: 'result', label: 'Result', value: e.result || '' },
+      { name: 'status', label: 'Status', type: 'select', value: e.status || '', options: [['', '–'], ['finished', 'finished'], ['dnf', 'DNF'], ['dns', 'DNS']] }] });
+}
+function openThresholds() {
+  const th = DATA.thresholds || {};
+  tlDialog({ title: 'Record a threshold', intro: 'After a test or a race. Sessions from that date are rescored when you apply.', op: 'thresholds.set', fields: [
+    { name: 'from', label: 'From', type: 'date', value: isoDay(TODAY_MS), required: true },
+    { name: 'ftp_w', label: 'FTP, W', type: 'number', placeholder: th.ftp_w ? `now ${th.ftp_w}` : '' },
+    { name: 'lthr', label: 'Threshold HR (LTHR), bpm', type: 'number', placeholder: th.lthr ? `now ${th.lthr}` : '' },
+    { name: 'run_threshold_pace', label: 'Run threshold pace, min:sec /km', placeholder: th.run_threshold_pace ? `now ${U.runPace(th.run_threshold_pace)}` : '4:20' },
+    { name: 'run_ftp_w', label: 'Run FTP, W', type: 'number', placeholder: th.run_ftp_w ? `now ${th.run_ftp_w}` : '' },
+    { name: 'resting_hr', label: 'Resting HR, bpm', type: 'number', placeholder: th.resting_hr ? `now ${th.resting_hr}` : '' }] });
+}
+function openNewPlan() {
+  const races = cal.filter((e) => e.type === 'race' && e.t > TODAY_MS && !e.legacy).sort((a, b) => (a.priority || 'Z').localeCompare(b.priority || 'Z') || a.t - b.t);
+  if (!races.length) return tlDialog({ title: 'Make a plan', intro: 'A plan is built for a race: add it first (type race, priority A).', fields: eventFields({ type: 'race', priority: 'A' }), op: 'events.add' });
+  const nextMon = TODAY_MS + ((8 - new Date(TODAY_MS).getUTCDay()) % 7) * DAY;
+  tlDialog({ title: 'Make a plan', intro: 'Laid out back from the race: phases, weekly hours, a long session and time in each zone, then the sessions. Preview it before it is written.', op: 'plan.new', fields: [
+    { name: 'event_id', label: 'For', type: 'select', wide: true, value: races[0].id, options: races.map((e) => [e.id, `${e.name} · ${fmtD(e.t, { day: 'numeric', month: 'short', year: 'numeric' })}${e.priority ? ' · ' + e.priority : ''}`]) },
+    { name: 'hours_min', label: 'Hours a week, least', type: 'number', value: 6 },
+    { name: 'hours_max', label: 'Hours a week, most', type: 'number', value: 10, required: true },
+    { name: 'approach', label: 'How fast load may rise', type: 'select', value: 'balanced', options: [['conservative', 'Conservative'], ['moderate', 'Moderate'], ['balanced', 'Balanced'], ['demanding', 'Demanding'], ['aggressive', 'Aggressive']] },
+    { name: 'long_day', label: 'Long session on', type: 'select', value: 'Sat', options: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => [d, d]) },
+    { name: 'start', label: 'Starts (a Monday)', type: 'date', value: isoDay(nextMon) },
+    { name: 'sports', label: 'Sports', type: 'checks', value: [], options: [['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming']] }] });
+}
+function openAdapt() {
+  tlDialog({ title: 'Adapt the plan to what you did', intro: 'Compares the plan with your activities and today’s readiness. It never adds load; the previous version is kept.', op: 'plan.adapt', auto: true });
+}
+function openMove(ms, slot, to) {
+  tlDialog({ title: 'Move a session', intro: `From ${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}.`, op: 'plan.move', extra: { date: isoDay(ms), slot }, auto: to != null, fields: [
+    { name: 'to_date', label: 'To', type: 'date', value: to != null ? isoDay(to) : '', min: isoDay(TODAY_MS), required: true },
+    { name: 'note', label: 'Why (optional)', placeholder: 'e.g. work trip' }] });
+}
+function openSkip(ms, slot) {
+  tlDialog({ title: 'Skip a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}. Missed load isn’t made up.`, op: 'plan.skip', extra: { date: isoDay(ms), slot }, auto: true, fields: [
+    { name: 'note', label: 'Why (optional)', placeholder: 'e.g. tired' }] });
+}
+function sessTools(s, ms) {
+  const mv = h('button', { type: 'button', textContent: 'Move', title: 'Move this session to another day' });
+  const sk = h('button', { type: 'button', textContent: 'Skip', title: 'Take this session out of the plan' });
+  mv.addEventListener('click', (ev) => { ev.stopPropagation(); openMove(ms, s.slot ?? null); });
+  sk.addEventListener('click', (ev) => { ev.stopPropagation(); openSkip(ms, s.slot ?? null); });
+  return h('div', { className: 'tl-tools' }, mv, sk);
+}
+if (LIVE) {
+  $('#tl-edit-wrap').hidden = false;
+  const btn = $('#tl-edit'), menu = $('#tl-menu');
+  const items = [['Add an event', 'race, test, trip, illness', () => openEventForm()], ['Record a threshold', 'after a test or race', openThresholds],
+    ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Make a new plan', 'for a race', openNewPlan]];
+  menu.replaceChildren(...items.map(([lab, sub, fn]) => { const b = h('button', { type: 'button', role: 'menuitem' }, lab, h('small', { textContent: sub }));
+    b.addEventListener('click', () => { close(); fn(); }); return b; }));
+  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', () => { menu.classList.toggle('left', btn.getBoundingClientRect().left < innerWidth / 2); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button').focus(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#tl-edit-wrap')) close(); });
+  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(); btn.focus(); } });
+}
 function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCal(); renderCharts(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {

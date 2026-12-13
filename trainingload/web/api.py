@@ -1,0 +1,95 @@
+"""The web app's operations: JSON in, an ops result out. Input is checked here, as the CLI checks its arguments;
+the operations decide everything else."""
+from datetime import date
+
+from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds
+from trainingload.platform import config, events as events_mod
+from trainingload.platform.errors import DataError
+
+THRESHOLDS = config.THRESHOLD_FIELDS
+
+
+def _day(v, today, what):
+    if v in (None, ''):
+        raise DataError(f'{what}: required')
+    return dates.parse(v, today)
+
+
+def _num(v, what):
+    if v in (None, ''):
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise DataError(f'{what}: expected a number, got {v!r}')
+    return int(x) if x == int(x) else x
+
+
+def _slot(v):
+    return None if v in (None, '') else int(v)
+
+
+def events_add(paths, q, apply, today):
+    fields = {k: q[k] for k in events_mod.EDITABLE if q.get(k) not in (None, '')}
+    for k in ('start', 'end'):
+        if fields.get(k):
+            fields[k] = str(dates.parse(fields[k], today))
+    return op_events.add(paths, fields, apply=apply)
+
+
+def events_edit(paths, q, apply, today):
+    fields = {k: q[k] for k in events_mod.EDITABLE if k in q}
+    for k in ('start', 'end'):
+        if fields.get(k):
+            fields[k] = str(dates.parse(fields[k], today))
+    return op_events.edit(paths, q.get('id') or '', fields, apply=apply)
+
+
+def thresholds_set(paths, q, apply, today):
+    values = {}
+    for k in THRESHOLDS:
+        if q.get(k) not in (None, ''):
+            values[k] = str(q[k]).strip() if k in config.PACE_FIELDS else _num(q[k], k)
+    if not values:
+        raise DataError('Give at least one value, e.g. FTP.')
+    return op_thresholds.set_(paths, _day(q.get('from') or 'today', today, 'from'), values, apply=apply)
+
+
+def plan_new(paths, q, apply, today):
+    hmax = _num(q.get('hours_max'), 'hours a week, most')
+    if not hmax:
+        raise DataError('Hours a week, most: required')
+    sports = [s for s in (q.get('sports') or []) if s] or None
+    working = {k: (str(v) if k in config.PACE_FIELDS else _num(v, k))
+               for k, v in (q.get('working') or {}).items() if k in THRESHOLDS and v not in (None, '')}
+    return op_plan.new(paths, hmax, event_id=q.get('event_id') or None,
+                       start=dates.parse(q['start'], today) if q.get('start') else None,
+                       hours_min=_num(q.get('hours_min'), 'hours a week, least'), approach=q.get('approach') or 'balanced',
+                       sports=sports, long_day=q.get('long_day') or 'Sat', working=working, apply=apply, today=today)
+
+
+def plan_move(paths, q, apply, today):
+    return op_plan.move(paths, _day(q.get('date'), today, 'date'), _day(q.get('to_date'), today, 'to'),
+                        slot=_slot(q.get('slot')), note=q.get('note') or '', apply=apply, today=today)
+
+
+def plan_skip(paths, q, apply, today):
+    return op_plan.skip(paths, _day(q.get('date'), today, 'date'), slot=_slot(q.get('slot')), note=q.get('note') or '',
+                        apply=apply, today=today)
+
+
+def plan_adapt(paths, q, apply, today):
+    return op_plan.adapt(paths, apply=apply)
+
+
+OPS = {'events.add': events_add, 'events.edit': events_edit, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
+       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.adapt': plan_adapt}
+
+
+def call(paths, name, q, today=None):
+    """Run one operation: q is the request's JSON object, with "apply" true to write."""
+    if name not in OPS:
+        raise DataError(f'No operation {name!r}.')
+    if not isinstance(q, dict):
+        raise DataError('Expected a JSON object.')
+    return OPS[name](paths, q, bool(q.get('apply')), today or date.today())

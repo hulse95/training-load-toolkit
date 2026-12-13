@@ -38,7 +38,8 @@ trainingload/
 ├── cli/          composition root: argparse, wiring, printing, exit codes; tl and its Host   (the only layer that prints/exits)
 │
 ├── ops/          operations: every change to events, thresholds and the plan, proposed then applied,  front-end
-│                 for any front-end (the CLI; later a local web app and an MCP server) (ADR 0028)       facing
+│                 for any front-end (the CLI, the local web app; later an MCP server) (ADR 0028)        facing
+├── web/          tl serve: the dashboard with forms, on 127.0.0.1 (server, api → ops)                 front-end
 │
 ├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
 ├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
@@ -81,6 +82,7 @@ Imports point **inward**: cli → use cases → store/sources → domain, and ev
 | `ingestion` | sources, store, domain, platform |
 | `analysis` | domain, platform (it receives the master as a value; it never opens the store) |
 | `dashboard`, `plan` | analysis (the run-folder contract), domain, platform |
+| `web` | ops, platform (a front-end like cli; cli starts it and runs the follow-ups) |
 | `ops` | analysis, dashboard, plan, domain, platform (changes go through the file owners: `platform/events`, `platform/config`, `plan/revise`) |
 | `cli` | everything |
 
@@ -311,5 +313,5 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.5 | 2026-12-07 | Dated thresholds (`domain/thresholds.py`) and the versioned run format (`analysis/runs.py`); ADR 0009 |
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
-| 1.9 | 2026-12-13 | `ops` package: the operations layer every front-end calls to change events, thresholds and the plan; ADR 0028 |
+| 1.9 | 2026-12-13 | `ops` package: the operations layer every front-end calls to change events, thresholds and the plan; `web` package: `tl serve`; ADR 0028 |
 | 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `platform.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |

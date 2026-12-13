@@ -46,5 +46,9 @@ underneath: operations that change the athlete's data safely, which any front-en
   normalised (short lists and objects on one line), and the previous file is kept as `config.json.bak`.
 - A hosted, multi-user service isn't part of this. Accounts, hosting and other people's health data are a different
   product; if it comes, the operations layer is what a hosted API would call.
+- Step 2, `tl serve` (2026-12-13): `trainingload/web/` holds the server and the JSON-to-operation mapping. Security
+  for a server on the athlete's machine: it binds 127.0.0.1, rejects a Host that isn't 127.0.0.1 or localhost on its
+  port (DNS rebinding), rejects a foreign Origin, and needs a per-launch token, written into the page it serves, on
+  every POST. Follow-ups run before the reply, one change at a time.
 - The architecture check gains the `ops` package: it may import plan, analysis, dashboard, domain and platform, and
   only `cli` (and later front-ends) may import it.

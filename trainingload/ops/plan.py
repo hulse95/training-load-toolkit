@@ -192,3 +192,20 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
                   phases=s.get('phases', []), weeks=weeks, ramp_cap=sm.get('ramp_cap'),
                   sessions=[dict(date=str(x['date']), sport=x['sport'], session=x['name'], hours=x['hours'],
                                  planned_tss=x['planned_tss'], key=bool(x['key'])) for x in s.get('sessions', [])[:14]])
+
+
+# ---------------------------------------------------------------- adapt (ADR 0026), in the operations' shape
+ACTIONS = ('drop', 'move', 'replace')
+
+
+def adapt(paths, folder=None, apply=False):
+    """tl plan adapt as an operation: what was done against the plan and the changes it proposes (written with
+    apply, the previous version kept). The full proposal is under "detail"."""
+    r = revise.propose(paths, folder, apply=apply)
+    acts = [c for c in r['changes'] if c['action'] in ACTIONS]
+    n = len(acts)
+    summary = (f"{'Applied' if r['applied'] else 'Propose'} {n} change{'s' if n != 1 else ''} to the plan."
+               if n else 'No changes: the plan stands.')
+    return result('plan.adapt', summary, changes=acts, applied=bool(r['applied']),
+                  written=[r['applied']] if r['applied'] else [], follow_up=['dashboard'], folder=r['folder'],
+                  revision=r['applied'], detail=r)
