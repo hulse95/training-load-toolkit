@@ -145,7 +145,7 @@ th.n button.sort { flex-direction: row-reverse; }
 .legend.focused button.lg[aria-pressed="false"] { opacity: .5; }
 [data-k] { transition: opacity .15s ease; }
 .dim { opacity: .12; }
-.tip .r.faint { opacity: .45; }
+.tip .r.faint, .tip .h.faint { opacity: .45; }
 .legend i.dotk { width: 8px; height: 8px; border: 0; border-radius: 50%; }
 .legend i.flag { width: 9px; height: 10px; border: 0; clip-path: polygon(0 0, 100% 35%, 0 70%); }
 /* race priority (TrainingPeaks): A = the goal you peak for, B = short taper, C = train through */
@@ -172,6 +172,7 @@ svg text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-num
 .tip .r b { font-size: 13px; }
 .tip .r span.l { color: var(--ink2); }
 .tip .r i { width: 12px; border-top: 2px solid; display: inline-block; }
+.tip .h { margin: 6px 0 2px; padding-top: 5px; border-top: 1px solid var(--ring); color: var(--ink2); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 th { text-align: left; color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--axis); padding: 6px 8px; white-space: nowrap; }
 td { border-bottom: 1px solid var(--grid); padding: 6px 8px; font-variant-numeric: tabular-nums; }
@@ -425,6 +426,7 @@ const tip = $('#tip');
 function showTip(ev, title, rows, focusKey) {
   tip.replaceChildren(h('div', { className: 't', textContent: title }));
   for (const r of rows) {
+    if (r.head) { tip.append(h('div', { className: 'h' + (focusKey && r.k && r.k !== focusKey ? ' faint' : ''), textContent: r.head })); continue; }   // a section heading
     const row = h('div', { className: 'r' + (focusKey && r.k && r.k !== focusKey ? ' faint' : '') });
     if (r.color) { const k = h('i'); k.style.borderTopColor = r.color; if (r.dash) k.style.borderTopStyle = 'dashed'; row.append(k); }
     row.append(h('b', { textContent: r.value }), h('span', { className: 'l', textContent: r.label }));
@@ -570,12 +572,21 @@ function drawLayer(g, L, x, y, top, ph, x0, x1) {
   } else if (L.type === 'dots') {
     for (const p of pts) if (p[1] != null) el('circle', { cx: x(p[0]), cy: y(p[1]), r: L.r ?? 2.5, fill: L.color, opacity: L.alpha ?? 1, stroke: L.ring ? css('--surface') : 'none', 'stroke-width': L.ring ? 1.5 : 0 }, g);
   } else if (L.type === 'bars') {
-    const w = Math.max(L.widthDays > 1 ? 3 : 1, (x(x0 + (L.widthDays ?? 1) * DAY) - x(x0)) - (L.gap ?? 1));
+    // a daily bar is centred on its day, under the lines' point for that day, with a gap of about a quarter of a day
+    // between bars; a wider bar (a week's) starts at its date and spans widthDays
+    const daily = (L.widthDays ?? 1) <= 1, dayPx = x(x0 + DAY) - x(x0);
+    const w = daily ? Math.max(1, dayPx - Math.max(L.gap ?? 1, dayPx * 0.25))
+                    : Math.max(3, (x(x0 + L.widthDays * DAY) - x(x0)) - (L.gap ?? 1));
     for (const p of pts) {
       if (!p[1]) continue;
-      const yy = y(Math.min(p[1], L.clip ?? Infinity)), h0 = y(L.base ?? 0), bx = x(p[0]) + (L.offsetDays ?? 0) * (w + 1);
-      if (L.trim && bx >= x(x1)) continue;   // trim: keep bars inside the plot (the last day's bar would overhang the edge)
-      el('rect', { x: bx, y: Math.min(yy, h0), width: L.trim ? Math.max(1, Math.min(w, x(x1) - bx)) : w, height: Math.abs(h0 - yy), rx: L.rx ?? 0, fill: L.outline ? 'none' : L.color,
+      const yy = y(Math.min(p[1], L.clip ?? Infinity)), h0 = y(L.base ?? 0);
+      let bx = daily ? x(p[0]) - w / 2 : x(p[0]) + (L.offsetDays ?? 0) * (w + 1), bw = w;
+      if (daily || L.trim) {   // keep bars inside the plot: a centred bar overhangs the first and last day by half
+        const left = Math.max(bx, x(x0)), right = Math.min(bx + w, x(x1));
+        if (right - left < 0.5) continue;
+        bx = left; bw = right - left;
+      }
+      el('rect', { x: bx, y: Math.min(yy, h0), width: bw, height: Math.abs(h0 - yy), rx: L.rx ?? 0, fill: L.outline ? 'none' : L.color,
         stroke: L.outline ? L.color : 'none', 'stroke-dasharray': L.outline ? '3 2' : 'none', 'stroke-width': L.outline ? 1.5 : 0, opacity: L.alpha ?? 1 }, g);
     }
   } else if (L.type === 'stack') {
@@ -655,6 +666,21 @@ const daily = DATA.daily.map((r) => ({ t: t(r[0]), tss: r[1], ctl: r[2], atl: r[
 const dIdx = new Map(daily.map((d) => [d.t, d]));
 const plan = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));
 const pIdx = new Map(plan.map((p) => [p.t, p]));
+// the fitness chart's pop-up lists a day's activities (the last 90 days the page holds) and its planned session
+const actsByDay = new Map();
+for (const a of DATA.recent || []) { const k = t(a.start); if (!actsByDay.has(k)) actsByDay.set(k, []); actsByDay.get(k).push(a); }
+const durH = (h) => { const m = Math.round(Number(h) * 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`; };
+const clip = (s, n = 44) => (s || '').length > n ? s.slice(0, n - 1) + '…' : (s || '');
+const TIP_ACTS = 6;
+function dayRows(ms, p) {
+  const acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
+  const rows = acts.length ? [{ head: 'Done', k: 'tss' }] : [];
+  rows.push(...acts.slice(0, TIP_ACTS).map((a) => ({ value: fmtN(Number(a.tss) || 0), label: `${clip(a.name)} · ${durH(a.hours)}`, k: 'tss' })));
+  if (acts.length > TIP_ACTS) rows.push({ value: `+${acts.length - TIP_ACTS}`, label: 'more (Activities table)', k: 'tss' });
+  if (p && p.session) rows.push({ head: 'Planned', k: 'tss' },
+    { value: fmtN(p.planned_tss), label: `${clip(p.session)}${p.hours ? ' · ' + durH(p.hours) : ''}`, color: css('--neutral'), dash: true, k: 'tss' });
+  return rows;
+}
 // plan_schedule.csv projects CTL/TSB from the run the plan was built on. Days up to today keep those values (the plan as
 // written, to compare with what happened); after today the projection is continued from today's actual CTL/ATL with
 // the plan's TSS (same model; days the plan omits are rest), so the dashed line starts at the Today marker.
@@ -830,10 +856,11 @@ function renderPMCMain() {
       if (d) return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
         { value: fmtN(d.ctl, 1), label: 'Fitness (CTL)', color: C, k: 'ctl' }, { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A, k: 'atl' },
         { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)', k: 'form' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h`, k: 'tss' },
-        ...(p ? [{ value: fmtN(p.projected_ctl, 1), label: `Plan as written · ${fmtN(p.planned_tss)} TSS planned`, color: css('--ink2'), dash: true, k: 'plan' }] : [])] };
+        ...(p ? [{ value: fmtN(p.projected_ctl, 1), label: 'Plan as written (CTL)', color: css('--ink2'), dash: true, k: 'plan' }] : []),
+        ...dayRows(ms, p)] };
       if (p) return { title: `${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short' })} · plan wk ${p.week}`, rows: [
         { value: fmtN(p.projected_ctl, 1), label: 'Planned CTL', color: C, dash: true }, { value: fmtN(p.projected_tsb, 1), label: 'Planned TSB' },
-        { value: fmtN(p.planned_tss), label: `TSS · ${p.session}` }] };
+        ...(p.session ? dayRows(ms, p) : [{ value: '0', label: 'Rest day' }])] };
       return null;
   }
 }
