@@ -19,6 +19,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.19.0 · tl serve: change the plan from the dashboard (ADR 0028, step 2)
+- **Added:** `tl serve` runs the dashboard as a local app at `http://127.0.0.1:8765/` (this computer only; Ctrl-C stops it). A *Change* menu in the header adds an event, records a threshold, adapts the plan to what you did, or makes a new plan for a race; the events table has an *Edit* button on each event; in the plan calendar's week view, and in the fitness chart's day panel, every session from today on has *Move* and *Skip*, and a session can be dragged to another day. Each opens a dialog that previews the change (nothing written) before *Apply*; applying writes it as the matching `tl` command would, runs the analysis again or rebuilds the dashboard, and reloads the page. The `Dashboard.html` file itself stays read-only.
+- **Added:** `trainingload/web/` (`server.py`, `api.py`): a standard-library HTTP server on 127.0.0.1 that only answers requests naming it as host, needs the token in the served page on every change (`X-TL-Token`), and runs one change at a time. `ops.plan.adapt` gives `tl plan adapt` the operations' shape.
+
 ### Toolkit · change events, thresholds and the plan without editing files (ADR 0028)
 - **Added:** `tl events add` and `tl events edit <id>` (an event's id never changes), `tl thresholds` and `tl thresholds set [--from DATE] --ftp-w ...`, `tl plan new --hours 6-10`, `tl plan move <day> <to day>` and `tl plan skip <day>`. Each shows what it would do and asks at a terminal (or writes with `--apply`; `--json` for agents), then runs what the change needs: a new analysis after an event or threshold, the dashboard after a plan change. Dates can be `today`, `tomorrow` or a weekday.
 - **Added:** `trainingload/ops/`, the operations layer: every change as a function returning a proposal or a result, for the CLI now and for a local web app and an MCP server later. ARCHITECTURE 1.9.

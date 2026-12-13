@@ -1,0 +1,128 @@
+"""A local HTTP server for the dashboard and its operations (ADR 0028). Standard library only.
+
+  GET  /                the dashboard (Dashboard.html, read on each request), with this server's token in the page
+  GET  /api/health      {"ok": true}
+  POST /api/<operation> JSON in (with "apply": true to write), {"ok": true, "result": ...} or
+                        {"ok": false, "error": ..., "details": [...]} out
+
+It listens on 127.0.0.1 only. Requests must name this server as their Host (a page elsewhere can't reach it through
+DNS rebinding), and every POST must carry the token the page was served with, as an X-TL-Token header (a page on
+another site can't read the token or set the header). One change runs at a time; after a change is written,
+`on_change(result)` runs what it needs (a new analysis, or the dashboard) before the reply, so a reload shows it.
+Nothing here prints: messages go to `log`.
+"""
+import json
+import os
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from trainingload.platform.errors import ToolkitError
+from trainingload.web import api
+
+MAX_BODY = 64 * 1024
+
+
+class App:
+    def __init__(self, paths, on_change, log=lambda msg: None, today=None):
+        self.paths, self.on_change, self.log, self.today = paths, on_change, log, today
+        self.token = secrets.token_urlsafe(24)
+        self.busy = threading.Lock()
+
+    def page(self):
+        path = self.paths.dashboard_copy
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding='utf-8') as f:
+            html = f.read()
+        tag = f'<script>window.TL = {json.dumps(dict(token=self.token))};</script>'
+        return html.replace('</head>', tag + '</head>', 1)
+
+    def run(self, name, q):
+        if not self.busy.acquire(blocking=False):
+            return 409, dict(ok=False, error='Another change is still running; try again when it has finished.')
+        try:
+            r = api.call(self.paths, name, q, self.today)
+            if r['applied'] and r['follow_up']:
+                self.log(f"{r['summary']} Running: {', '.join(r['follow_up'])}.")
+                self.on_change(r)
+            return 200, dict(ok=True, result=r)
+        except ToolkitError as e:
+            return 200, dict(ok=False, error=str(e), details=getattr(e, 'details', None))
+        finally:
+            self.busy.release()
+
+
+def handler(app, port):
+    hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
+    origins = {f'http://{h}' for h in hosts}
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = 'tl'
+
+        def log_message(self, fmt, *args):
+            pass   # quiet: each change is logged by App.run
+
+        def _send(self, code, body, ctype='application/json'):
+            data = body if isinstance(body, bytes) else (json.dumps(body, default=str) if ctype == 'application/json'
+                                                         else body).encode('utf-8')
+            self.send_response(code)
+            self.send_header('Content-Type', ctype + '; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _allowed(self):
+            if self.headers.get('Host') not in hosts:
+                self._send(421, dict(ok=False, error='Wrong host.'))
+                return False
+            origin = self.headers.get('Origin')
+            if origin and origin not in origins:
+                self._send(403, dict(ok=False, error='Wrong origin.'))
+                return False
+            return True
+
+        def do_GET(self):
+            if not self._allowed():
+                return
+            if self.path in ('/', '/index.html'):
+                html = app.page()
+                if html is None:
+                    return self._send(404, 'No dashboard yet: run tl analyse first.', 'text/plain')
+                return self._send(200, html, 'text/html')
+            if self.path == '/api/health':
+                return self._send(200, dict(ok=True))
+            self._send(404, dict(ok=False, error='Not found.'))
+
+        def do_POST(self):
+            if not self._allowed():
+                return
+            if not secrets.compare_digest(self.headers.get('X-TL-Token', ''), app.token):
+                return self._send(403, dict(ok=False, error='Missing or wrong token: reload the page.'))
+            if not self.path.startswith('/api/'):
+                return self._send(404, dict(ok=False, error='Not found.'))
+            if (self.headers.get('Content-Type') or '').split(';')[0].strip() != 'application/json':
+                return self._send(415, dict(ok=False, error='Expected application/json.'))
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > MAX_BODY:
+                return self._send(413, dict(ok=False, error='Too large.'))
+            try:
+                q = json.loads(self.rfile.read(n) or b'{}')
+            except ValueError:
+                return self._send(400, dict(ok=False, error='Not valid JSON.'))
+            code, body = app.run(self.path[len('/api/'):], q)
+            self._send(code, body)
+
+    return Handler
+
+
+def make_server(app, port=0):
+    """A server on 127.0.0.1 (port 0: a free one). Returns (server, the port it got)."""
+    srv = ThreadingHTTPServer(('127.0.0.1', port), None)
+    port = srv.server_address[1]
+    srv.RequestHandlerClass = handler(app, port)
+    srv.daemon_threads = True
+    return srv, port

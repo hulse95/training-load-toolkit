@@ -4,6 +4,8 @@ Everyday
   tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
   tl status                  what you have, how fresh it is, today's numbers, and what to do next
   tl open [run]              open the dashboard (default: the latest run)
+  tl serve                   the dashboard as a local app: add events, record thresholds, make, move, skip and adapt
+                             plan sessions from the page (127.0.0.1 only; Ctrl-C stops it)
 
 Data
   tl pull <connector>        pull from one connector and ingest it (tl sources lists them)
@@ -64,6 +66,7 @@ from trainingload.ingestion import service
 from trainingload.ops import dates as op_dates, events as op_events, plan as op_plan, thresholds as op_thresholds
 from trainingload.plan import build as plan_build, revise as plan_revise
 from trainingload.platform import config, events, files, paths as paths_mod
+from trainingload.web import server as web_server
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state, extracts, master
 
@@ -519,6 +522,31 @@ def cmd_plan_change(p, a, host):
                                                             apply=apply, today=today))
 
 
+def cmd_serve(p, a, host):
+    """The dashboard as a local web app (ADR 0028). Runs until Ctrl-C."""
+    run = latest_run(p)
+    dashboard.build(p, run)   # the page this toolkit version draws
+
+    def on_change(r):
+        if 'analyse' in r['follow_up']:
+            analyse(p, date.today(), host)
+        else:
+            dashboard.build(p, latest_run(p))
+
+    app = web_server.App(p, on_change, log=host.say)
+    srv, port = web_server.make_server(app, a.port)
+    url = f'http://127.0.0.1:{port}/'
+    host.say(f'Serving the dashboard at {url} (this computer only). Ctrl-C stops it.')
+    if not a.no_open:
+        host.open_url(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        host.say('Stopped.')
+    finally:
+        srv.server_close()
+
+
 def cmd_open(p, a, host):
     run = latest_run(p)
     if a.run:   # a run folder name (as `tl status` shows it) or a path
@@ -967,6 +995,9 @@ def parser():
 
     sp.add_parser('status', parents=[as_json], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
     o = sp.add_parser('open', help='open the dashboard'); o.add_argument('run', nargs='?'); o.set_defaults(f=cmd_open)
+    sv = sp.add_parser('serve', parents=[no_open], help='the dashboard as a local app you can change the plan from')
+    sv.add_argument('--port', type=int, default=8765, help='port on 127.0.0.1 (default 8765; 0 picks a free one)')
+    sv.set_defaults(f=cmd_serve)
 
     pl = sp.add_parser('pull', parents=[no_open], help='pull from one connector and ingest')
     pl.add_argument('connector', help='e.g. garmin, inbox (tl sources lists them)')
