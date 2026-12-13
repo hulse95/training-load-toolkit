@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-13 · v0.12.1 (pre-release)
+
+> **Upgrading:** nothing to do. No change to how the toolkit behaves or to your data.
+
 ### Toolkit · Network boundary, coverage, docs links
 - **Added:** two rules in `tools/check_architecture.py`: only `connectors` may make outbound connections and only `web` and `cli/oauth` may run a local server, so personal data can leave the computer only through a connector; and every `# noqa`, `# nosec` and `# type: ignore` must say why. Both pass; six entry-script imports and one `type: ignore` gained their reasons.
 - **Added:** CI measures test coverage on the newest Python (86% of lines and branches), shows it on the run's summary page, and fails below 80%. Tests for the read-only answers behind `tl serve` and the assistant tools (`ops/queries.py`, from 29% to 100%): they return summaries only, with no locations or notes, and cap date ranges.
