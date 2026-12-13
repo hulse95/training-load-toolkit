@@ -26,7 +26,7 @@ import gzip, io, json, os, re, tempfile, time, urllib.error, urllib.parse, urlli
 from datetime import datetime, timedelta, timezone
 
 from trainingload.connectors import net
-from trainingload.platform import clock, fit, secrets
+from trainingload.platform import clock, files, fit, secrets
 from trainingload.platform.errors import DataError
 
 SERVICE = 'garmin'   # keychain service trainingload-garmin
@@ -74,7 +74,7 @@ def http(method, url, headers, timeout=60):
     except urllib.error.URLError as e:
         if isinstance(e.reason, (TimeoutError, ConnectionError)):
             return NETWORK, str(e.reason).encode(), {}
-        raise DataError(f'Could not reach Garmin ({BASE}): {e.reason}')
+        raise DataError(f'Could not reach Garmin ({BASE}): {e.reason}', code='unreachable')
     except (TimeoutError, ConnectionError) as e:   # a read that stalls mid-response isn't wrapped by urllib
         return NETWORK, (str(e) or type(e).__name__).encode(), {}
 
@@ -120,13 +120,13 @@ def access_token(key=None):
     for a new one."""
     key = key or secrets.get(SERVICE, ACCOUNT)
     if not key:
-        raise DataError('No Garmin API key: run `tl connect garmin` in your own terminal (once).')
+        raise DataError('No Garmin API key: run `tl connect garmin` in your own terminal (once).', code='needs_connect')
     status, body, _ = http('POST', BASE + TOKEN_PATH, {'Authorization': f'ApiKey {key}', 'Accept': '*/*'})
     if status == NETWORK:
         raise DataError(f'Could not reach Garmin for a token ({body.decode("utf-8", "replace")}); try again later.')
     if status in (400, 401, 403):
         raise DataError(f'Garmin refused the API key ({status}): it may have expired or been deleted. Create a new '
-                        f'one at {KEY_PAGE} and run `tl connect garmin` again.')
+                        f'one at {KEY_PAGE} and run `tl connect garmin` again.', code='needs_connect')
     if status != 200:
         raise DataError(f'Garmin sign-in failed ({status}); try again later.')
     text = body.decode('utf-8', 'replace').strip()
@@ -200,7 +200,7 @@ class Api:
                 continue
             if status == 401:
                 raise DataError('Garmin stopped accepting the API key (401): create a new one at '
-                                f'{KEY_PAGE} and run `tl connect garmin` again.')
+                                f'{KEY_PAGE} and run `tl connect garmin` again.', code='needs_connect')
             if status in NOT_OFFERED:
                 raise NotOffered(status)
             last = (f'network: {body[:120].decode("utf-8", "replace")}' if status == NETWORK
@@ -462,7 +462,7 @@ class Pull:
             except (NotOffered, CallFailed) as e:
                 raise DataError(f'Garmin activity list failed ({e}); try `tl pull garmin` again later.')
             except RateLimited as e:   # nothing fetched yet, so no bundle: say when to try again
-                raise DataError(f'Garmin is rate limiting; try `tl pull garmin` again in {_dur(e.args[0])}.')
+                raise DataError(f'Garmin is rate limiting; try `tl pull garmin` again in {_dur(e.args[0])}.', code='rate_limited')
             if not page:
                 return acts
             if not isinstance(page, list):
@@ -656,12 +656,11 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
     name = f"garmin_api_{time.strftime('%Y-%m-%dT%H-%M-%S')}"
     if p.streams:   # per-second samples: stored compressed (mtime 0, so the same pull gives the same bytes)
         path = os.path.join(folder, name + '.json.gz')
-        with open(path, 'wb') as f, gzip.GzipFile(fileobj=f, mode='wb', mtime=0) as gz:
+        with files.atomic_write(path, 'wb') as f, gzip.GzipFile(fileobj=f, mode='wb', mtime=0) as gz:
             gz.write(json.dumps(raw, separators=(',', ':')).encode())
     else:
         path = os.path.join(folder, name + '.json')
-        with open(path, 'w') as f:
-            json.dump(raw, f)
+        files.write_json(path, raw, indent=None)
     missing = [u for u in p.unavailable if not u.startswith('profile.ftp')]   # FTP is often not set: not news
     notes = [f'Garmin does not offer {", ".join(missing)} to a personal API key; the rest was pulled'] if missing else []
     if stopped:

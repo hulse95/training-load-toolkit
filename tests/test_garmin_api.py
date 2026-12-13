@@ -7,6 +7,8 @@ from unittest import mock
 from tests.helpers import TempRoot, fit_file
 from trainingload import sources
 from trainingload.cli import tl
+from trainingload.cli import status as status_cli
+from trainingload.cli import pull as pull_cli
 from trainingload.connectors import garmin, garmin_api
 from trainingload.platform import secrets
 from trainingload.platform.errors import DataError, ToolkitError
@@ -331,7 +333,7 @@ class GarminApi(unittest.TestCase):
         fake.fail_first = {'/download-service/files/activity/2': [429] * garmin_api.RETRIES}
         said, waited = [], []
         with TempRoot() as t, keychain(), fake_garmin(fake), mock.patch.object(garmin_api, 'TRANCHE', 1), \
-                mock.patch.object(tl.time, 'sleep', waited.append):
+                mock.patch.object(pull_cli.time, 'sleep', waited.append):
             run_tl(t, ['pull', 'garmin', '--no-open'])
             fake.window_only = [fake.acts[0]]
             run_tl(t, ['pull', 'garmin', '--backfill', '--no-open'], said)
@@ -356,7 +358,7 @@ class GarminApi(unittest.TestCase):
             last = connector_state.runs(t.paths, 'garmin')[-1]
             self.assertIn('stopped accepting the API key', last['stopped'])
             self.assertTrue(any('Stopped after tranche 1' in x for x in said), said)
-            items = tl.health(t.paths, None, None)
+            items = status_cli.health(t.paths, None, None)
             self.assertTrue(any(h['level'] == 'warn' and 'stopped early' in h['message'] for h in items), items)
 
     def test_an_unreadable_file_is_counted_as_done_and_backfill_stops_when_nothing_moves(self):

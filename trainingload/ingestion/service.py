@@ -79,7 +79,7 @@ def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
     Holds the store lock throughout, so concurrent tl processes take turns."""
     src = os.path.abspath(src)
     if not os.path.exists(src):
-        raise DataError(f'No such file: {src}')
+        raise DataError(f'No such file: {src}', code='not_found')
     options = with_timezone(paths, src, options)
     trim_mod = sources.trimmer(src, adapter)
     if os.path.isdir(src) and not trim_mod:
@@ -303,7 +303,7 @@ def retire(paths, extract_id, reason=''):
     def change(man):
         e = extracts.find(man, extract_id)
         if e is None:
-            raise DataError(f'No extract {extract_id!r}. `tl data status` lists them.')
+            raise DataError(f'No extract {extract_id!r}. `tl data status` lists them.', code='not_found')
         if e.get('retired'):
             raise DataError(f'Extract {extract_id} is already retired.')
         e['retired'] = {'at': _now(), 'reason': reason}
@@ -351,7 +351,7 @@ def trim(paths, extract_id):
         man = extracts.load_manifest(paths)
         e = extracts.find(man, extract_id)
         if e is None:
-            raise DataError(f'No extract {extract_id!r}. `tl data status` lists them.')
+            raise DataError(f'No extract {extract_id!r}. `tl data status` lists them.', code='not_found')
         if e.get('trimmed'):
             raise DataError(f"Extract {extract_id} is already trimmed ({e['trimmed']}).")
         p = extracts.path_of(paths, e)
@@ -448,7 +448,7 @@ def forget(paths, uids, reason=''):
         ts = man.setdefault('tombstones', {})
         unknown = [u for u in uids if u not in known and u not in ts]
         if unknown:
-            raise DataError(f'Not in the master: {", ".join(unknown[:5])}. Activity ids look like garmin:12345.')
+            raise DataError(f'Not in the master: {", ".join(unknown[:5])}. Activity ids look like garmin:12345.', code='not_found')
         added = [u for u in uids if u not in ts]
         for u in added:
             ts[u] = {'at': _now(), 'reason': reason}

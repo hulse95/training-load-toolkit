@@ -1,8 +1,8 @@
 """TrainingPeaks-style analysis of the canonical master dataset (any source, see SCHEMA.md), written as one dated, self-contained run.
 
 Usage
-  python3 scripts/analyse.py                    # as of today
-  python3 scripts/analyse.py --as-of 2026-12-06 # reproduce a past run (activities after that date are ignored)
+  tl analyse                    # as of today
+  tl analyse --as-of 2026-12-06 # reproduce a past run (activities after that date are ignored)
 
 Output: "02_Fitness analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if that date already has a run)
   summary.md          auto-generated headline numbers (narrative commentary goes in a separate .md)
@@ -15,14 +15,13 @@ Output: "02_Fitness analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if th
   dashboard.html      self-contained interactive dashboard for this run (also copied to Dashboard.html in the project folder)
   run_meta.json       provenance: as-of date, master + config + script hashes, extracts included, TSS method
 """
-import argparse, json, os
-from datetime import datetime
+import os
 
 from trainingload.analysis import charts, compute, report
 from trainingload.cli import term
 from trainingload.cli.host import open_file
 from trainingload.dashboard import build as dashboard
-from trainingload.platform import clock, config, events, paths as paths_mod
+from trainingload.platform import config, events
 from trainingload.ops.queries import run_summary
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, master
@@ -82,21 +81,3 @@ def run_with_progress(p, as_of, host, label='analysis'):
         out, _ = run_analysis(p, as_of, label)
     ui.ok(f'Wrote {out}')
     return out
-
-
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--as-of', help='YYYY-MM-DD (default: today, in config.json -> timezone)')
-    ap.add_argument('--label', default='analysis', help='folder suffix, e.g. "analysis" -> "2026_12_06 analysis"')
-    args = ap.parse_args(argv)
-    p = paths_mod.default()
-    as_of = datetime.strptime(args.as_of, '%Y-%m-%d').date() if args.as_of else clock.today(p)
-    out, res = run_analysis(p, as_of, args.label)
-    print(f'Wrote {out}')
-    print(json.dumps(dict(now=res.metrics['now'], gap_to_goal_ctl=res.metrics['gap_to_goal_ctl'],
-                          hrv=res.metrics['hrv_latest']), default=str))
-
-
-if __name__ == "__main__":
-    from trainingload.cli import run
-    run(main)

@@ -23,6 +23,7 @@ Those are still read and merged in (an event already in events.csv by start date
 import csv, hashlib, io, os, re
 from datetime import datetime
 
+from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
 
 COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
@@ -241,16 +242,17 @@ def to_row(e):
     return [num(e[c]) if c in NUMBERS else (e.get(c) or '') for c in COLUMNS]
 
 
+def _write_rows(path, rows):
+    """Rows as they are (the user's own header, comments and blank lines included)."""
+    with files.atomic_write(path, newline='', encoding='utf-8-sig') as f:
+        csv.writer(f).writerows(rows)
+
+
 def write(paths, events):
     """Write events.csv with the standard columns (the user's own columns are kept for the rows that had them)."""
     extra = sorted({k for e in events for k in e if k not in COLUMNS and k != 'legacy' and not k.startswith('_')})
     rows = [to_row(e) + [e.get(k, '') for k in extra] for e in sorted(events, key=lambda e: (e['start'], e['name']))]
-    tmp = paths.events_file + '.tmp'
-    with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:   # the BOM tells Excel the file is UTF-8
-        w = csv.writer(f)
-        w.writerow(COLUMNS + extra)
-        w.writerows(rows)
-    os.replace(tmp, paths.events_file)
+    files.write_csv(paths.events_file, COLUMNS + extra, rows, encoding='utf-8-sig')   # the BOM tells Excel it's UTF-8
 
 
 def import_legacy(paths, cfg):
@@ -315,10 +317,7 @@ def _edit_in_place(paths, evs, append=()):
             if c in cols:
                 row[cols[c]] = v
         raw.append(row)
-    tmp = paths.events_file + '.tmp'
-    with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
-        csv.writer(f).writerows(raw)
-    os.replace(tmp, paths.events_file)
+    _write_rows(paths.events_file, raw)
 
 
 EDITABLE = tuple(c for c in COLUMNS if c != 'id')   # an id never changes: links and runs use it
@@ -432,11 +431,8 @@ def update(paths, event_id, after):
                     row[i] = want[c]
             break
     else:
-        raise ConfigError(f"No row in events.csv has the id {after['id']!r}.")
-    tmp = paths.events_file + '.tmp'
-    with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
-        csv.writer(f).writerows(raw)
-    os.replace(tmp, paths.events_file)
+        raise ConfigError(f"No row in events.csv has the id {after['id']!r}.", code='not_found')
+    _write_rows(paths.events_file, raw)
 
 
 # ---------------------------------------------------------------- event_activities.csv: which activities an event was
@@ -486,12 +482,8 @@ def load_links(paths, events):
 
 def write_links(paths, links):
     rows = sorted(links, key=lambda ln: (ln['event_id'], ln['uid']))
-    tmp = paths.event_links_file + '.tmp'
-    with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
-        w = csv.writer(f)
-        w.writerow(LINK_COLUMNS)
-        w.writerows([[ln['event_id'], ln['uid'], ln.get('note', '')] for ln in rows])
-    os.replace(tmp, paths.event_links_file)
+    files.write_csv(paths.event_links_file, LINK_COLUMNS, [[ln['event_id'], ln['uid'], ln.get('note', '')] for ln in rows],
+                    encoding='utf-8-sig')
 
 
 def link(paths, event_id, uids, note=''):

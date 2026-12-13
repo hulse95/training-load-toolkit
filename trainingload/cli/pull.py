@@ -1,0 +1,223 @@
+"""tl refresh, tl pull (and --backfill) and tl ingest: fetch from the connectors, ingest, then analyse."""
+import os, time
+
+from trainingload import connectors
+from trainingload.analysis.runs import latest_run
+from trainingload.cli import ingest as ingest_cli, term
+from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
+from trainingload.cli.ingest import merge_summary
+from trainingload.cli.term import emit_json
+from trainingload.ingestion import service
+from trainingload.platform import clock, config, files
+from trainingload.platform.errors import DataError, ToolkitError
+from trainingload.store import connector_state
+
+
+# ---------------------------------------------------------------- building blocks
+def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False, backfill=False):
+    """Run one connector and ingest what it returns. Returns the ingest results. A folder connector reports a bad
+    file and carries on with the rest; any other connector's failure is raised. Every run is logged with the
+    connector's state (store.connector_state); the state itself is saved only if everything was ingested."""
+    con = connectors.get(key)
+    ctx = connectors.Context(paths=p, window=service.window(p, key, full=full), host=host,
+                             settings=(cfg.get('connectors') or {}).get(key) or {}, state=connector_state.load(p, key),
+                             backfill=backfill)
+    run = dict(at=clock.now().isoformat(timespec='seconds'), ok=False, full=bool(full), files=[], skipped=[], notes=[])
+    if backfill:
+        run['backfill'] = True
+    try:
+        results = _ingest_pulled(p, con, ctx, host, ingest_options, run)
+    except BaseException as e:
+        run['error'] = str(e) or type(e).__name__
+        connector_state.record(p, key, run)
+        raise
+    run['ok'] = True
+    connector_state.record(p, key, run, state=ctx.state if not run['skipped'] else None)
+    return results
+
+
+def _ingest_pulled(p, con, ctx, host, ingest_options, run):
+    ui = term.reporter_for(host)
+    pulled = con.pull(ctx)
+    if not any(f.path for f in pulled):
+        ui.info(f'Nothing new from {con.NAME}.')
+    # tranches: what's still to fetch, and whether the service asked to wait (tl pull --backfill, tl status)
+    run.update(more=any(f.more for f in pulled), left=sum(f.left or 0 for f in pulled) or None,
+               wait_s=max((f.wait_s for f in pulled if f.wait_s), default=None),
+               stopped='; '.join(f.stopped for f in pulled if f.stopped))
+    results = []
+    for f in (f for f in pulled if f.path):
+        name = os.path.basename(f.path.rstrip(os.sep))
+        if f.note:
+            ui.warn(f'Note: {f.note}')
+            run['notes'].append(f.note)
+        try:
+            with ui.progress(f'reading {name}') as prog:
+                r = service.ingest(p, f.path, f.adapter, ingest_options, keep=not f.remove_after_ingest, progress=prog)
+        except service.AlreadyIngested as e:
+            if not f.remove_after_ingest:
+                raise
+            if e.retired:   # the user may mean to use it again: keep the file and say how (tl data restore)
+                ui.warn(f'{name} (left in place): {e}')
+                run['skipped'].append(name)
+                continue
+            service.remove_input(f.path)   # an identical copy is already in extracts/
+            ui.info(f'{name}: already ingested as extract {e.extract_id}; removed from the inbox.')
+            continue
+        except DataError as e:
+            if con.KIND != 'folder':
+                raise
+            ui.warn(f'Skipped {name} (left in place): {e}')
+            run['skipped'].append(name)
+            for d in e.details[:5]:
+                ui.detail(f'- {d}', indent=4)
+            continue
+        for w in r['warnings']:
+            ui.warn(w)
+        ui.ok(f"Ingested {name} as {r['source']}: {merge_summary(r['merge'])}.")
+        results.append(dict(r, file=os.path.basename(f.path)))
+        run['files'].append(name)
+    return results
+
+
+def latest_as_of(p):
+    try:
+        return files.read_json(os.path.join(latest_run(p), 'metrics.json'))['as_of']
+    except DataError:
+        return None
+
+
+def headline(s):
+    return [f"Readiness: {s['readiness']['verdict']} ({s['readiness']['level']}). {s['readiness']['advice']}",
+            f"Fitness (CTL) {s['ctl']} · fatigue (ATL) {s['atl']} · form (TSB) {s['tsb']:+} ({s['form_zone']}) · "
+            f"goal CTL {s['goal_ctl']} (gap {s['gap_to_goal_ctl']})"]
+
+
+# ---------------------------------------------------------------- commands
+def cmd_refresh(p, a, host):
+    cfg = config.load_config(p)   # a problem in events.csv shouldn't stop a pull; the analysis reports it
+    chosen = a.source or (cfg.get('connectors') or {}).get('refresh')
+    keys = chosen or list(connectors.DEFAULT_REFRESH)
+    for k in keys:
+        connectors.get(k)   # unknown keys fail before anything runs
+    ingested, failed, report = 0, [], {}
+    ui = term.reporter_for(host)
+    for k in keys:
+        ui.section(connectors.get(k).NAME)
+        ready = getattr(connectors.get(k), 'ready', None)
+        if ready and not chosen:   # not set up, and only here by default: say so and go on
+            ok, why = ready()
+            if not ok:
+                ui.info(f'Skipped: {why}')
+                report[k] = dict(ok=True, skipped=why, ingested=[])
+                continue
+        try:
+            results = pull_and_ingest(p, cfg, k, host)
+            ingested += len(results)
+            last = (connector_state.runs(p, k) or [{}])[-1]
+            report[k] = dict(ok=True, ingested=[{x: r[x] for x in ('file', 'source', 'extract_id', 'merge', 'warnings')}
+                                                for r in results],
+                             **({'more': True, 'left': last.get('left')} if last.get('more') else {}))
+        except ToolkitError as e:
+            failed.append(k)
+            report[k] = dict(ok=False, **e.as_dict())
+            ui.fail(f'Failed: {e}')
+            for d in e.details[:5]:
+                ui.detail(f'- {d}', indent=4)
+    today = str(clock.today(p))
+    analysed = bool(ingested or latest_as_of(p) != today)
+    try:
+        ui.section('Analysis')
+        if analysed:
+            out = analyse(p, clock.today(p), host)
+        else:
+            out = latest_run(p)
+            ui.info(f'No new data, and today is already analysed ({os.path.basename(out)}).')
+        summary = finish_with_dashboard(p, out, host, not a.no_open)
+    except ToolkitError as e:
+        if a.json:   # an agent still gets one parseable result
+            emit_json(dict(ok=False, connectors=report, analysed=False, today=None, **e.as_dict()))
+        raise
+    if a.json:
+        emit_json(dict(ok=not failed, connectors=report, analysed=analysed, today=summary))
+    if failed:
+        raise ToolkitError(f'Refresh finished, but {", ".join(failed)} failed (see above). Fix it and run tl refresh again.')
+
+
+TRANCHE_MAX = 500        # tl pull --backfill: tranches in one run, at most
+
+
+TRANCHE_MAX_WAIT_S = 3600   # a rate-limit wait longer than this ends the run instead
+
+
+def backfill(p, a, host):
+    """tl pull <key> --backfill: pull tranche after tranche, each ingested on its own, until the connector has
+    nothing more to fetch. Waits when the service asks (rate limit), stops on Ctrl-C (between or during a tranche:
+    every finished tranche is kept), on a failure, or when a tranche stops early for another reason."""
+    con = connectors.get(a.connector)
+    cfg = config.load_optional(p)
+    settings = (cfg.get('connectors') or {}).get(con.KEY) or {}
+    if not (hasattr(con, 'tranches') and con.tranches(settings)):
+        raise ToolkitError(f'{con.NAME} has no backfill: only API connectors fetch history in tranches '
+                           f'({"connect a key with tl connect " + con.KEY if con.KEY == "garmin" else "see tl sources"}).')
+    ui = term.reporter_for(host)
+    n = got = 0
+    before = None   # activities left after the previous tranche
+    try:
+        while n < TRANCHE_MAX:
+            n += 1
+            ui.section(f'{con.NAME}: tranche {n}')
+            new = len(pull_and_ingest(p, cfg, con.KEY, host, service.parse_options(a.option), backfill=True))
+            got += new
+            last = connector_state.runs(p, con.KEY)[-1]
+            if not last.get('more'):
+                ui.ok(f'{con.NAME}: history complete after {n} tranche(s).')
+                break
+            left = f" ({last['left']} left)" if last.get('left') else ''
+            wait = last.get('wait_s')
+            if not wait and not last.get('stopped') and (not new or (last.get('left') and last['left'] == before)):
+                # nothing came in, or the same ones failed again: another tranche now would do the same
+                ui.warn(f'Stopped after tranche {n}: no progress (the downloads that are left keep failing; '
+                        f'tl status shows why). Run tl pull {con.KEY} --backfill again later{left}.')
+                break
+            before = last.get('left')
+            if wait and wait <= TRANCHE_MAX_WAIT_S:
+                with ui.waiting(f'{con.NAME} rate limit: waiting {round(wait / 60) or 1} min before the next tranche{left} '
+                                '(Ctrl-C stops; finished tranches are kept)', timeout=wait):
+                    time.sleep(wait)
+            elif last.get('stopped'):
+                ui.warn(f"Stopped after tranche {n}: {last['stopped']}. Run tl pull {con.KEY} --backfill again later{left}.")
+                break
+            elif wait:
+                ui.warn(f'{con.NAME} asks to wait {round(wait / 3600, 1)} h: run tl pull {con.KEY} --backfill again then{left}.')
+                break
+    except KeyboardInterrupt:
+        ui.warn(f'Stopped. Every finished tranche is kept; tl pull {con.KEY} --backfill continues from there.')
+    if got and a.analyse:
+        finish_with_dashboard(p, analyse(p, clock.today(p), host), host, not a.no_open)
+    elif got:
+        ui.info('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
+
+
+def cmd_pull(p, a, host):
+    con = connectors.get(a.connector)
+    if a.backfill:
+        return backfill(p, a, host)
+    if a.print_script:
+        if not hasattr(con, 'script'):
+            raise ToolkitError(f'{con.NAME} has no script to print (only browser connectors do).')
+        host.say(con.script(service.window(p, a.connector, full=a.full)))
+        return
+    ui = term.reporter_for(host)
+    ui.section(con.NAME)
+    results = pull_and_ingest(p, config.load_optional(p), a.connector, host, service.parse_options(a.option), a.full)
+    if results and a.analyse:
+        finish_with_dashboard(p, analyse(p, clock.today(p), host), host, not a.no_open)
+    elif results:
+        ui.info('Run `tl analyse` (or `tl refresh`) to update the analysis and dashboard.')
+
+
+def cmd_ingest(p, a, host):
+    ingest_cli.cmd_ingest(p, a, term.reporter_for(host))
+    if a.analyse:
+        finish_with_dashboard(p, analyse(p, clock.today(p), host), host, not a.no_open)

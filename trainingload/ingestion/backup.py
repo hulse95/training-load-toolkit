@@ -58,7 +58,7 @@ def backup(paths, dest_dir, with_runs=False, now=None):
     """Write <dest_dir>/training-load-backup_<date>_<time>.zip. Returns {path, files, bytes, extracts}."""
     dest_dir = os.path.abspath(os.path.expanduser(dest_dir))
     if not os.path.isdir(dest_dir):
-        raise DataError(f'Backup folder not found: {dest_dir}')
+        raise DataError(f'Backup folder not found: {dest_dir}', code='not_found')
     if os.path.commonpath([dest_dir, os.path.abspath(paths.root)]) == os.path.abspath(paths.root):
         raise DataError('Put backups outside the toolkit folder (e.g. an external drive), so one mishap '
                         "can't take both.")

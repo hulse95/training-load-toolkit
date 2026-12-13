@@ -1,7 +1,7 @@
 """Turn a week-by-week session list into a dated plan with a projected fitness curve.
 
 Usage
-  python3 scripts/plan.py "03_Training plan/<YYYY_MM_DD> plan"
+  tl plan "03_Training plan/<YYYY_MM_DD> plan"
 
 The plan folder holds two files you write (start from examples/plan/):
   plan.json      {"start": "YYYY-MM-DD" (a Monday), "analysis_run": "<run folder>" or null for the latest,
@@ -118,8 +118,3 @@ def print_adapt(r):
         print(f"Applied. The previous version is in {r['applied']}.")
     elif acts:
         print(f'Nothing written. To apply: tl plan adapt "{r["folder"]}" --apply')
-
-
-if __name__ == "__main__":
-    from trainingload.cli import run
-    run(main)

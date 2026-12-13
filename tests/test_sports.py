@@ -6,7 +6,8 @@ from unittest import mock
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
 from trainingload.analysis import compute
-from trainingload.cli import analyse, tl
+from trainingload.cli import analyse
+from trainingload.cli import status as status_cli
 from trainingload.domain import load, schema, thresholds as thr
 from trainingload.ingestion import service
 from trainingload.platform import config
@@ -144,7 +145,7 @@ class Analysis(unittest.TestCase):
             with open(os.path.join(out, 'summary.md')) as f:
                 self.assertIn('from HR 2', f.read())
             with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}):
-                health = tl.status_data(t.paths, FakeHost())['health']
+                health = status_cli.status_data(t.paths, FakeHost())['health']
         [note] = [h for h in health if 'general (cycling) LTHR' in h['message']]
         self.assertTrue(note['message'].startswith('2 runs'))
         self.assertIn('run_lthr', note['fix'])

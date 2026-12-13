@@ -59,7 +59,7 @@ def method(settings):
         return 'api' if garmin_api.has_key() else 'browser'
     if m == 'api' and not garmin_api.has_key():
         raise DataError('connectors.garmin.method is "api" but no key is connected: run `tl connect garmin` '
-                        'in your own terminal.')
+                        'in your own terminal.', code='needs_connect')
     return m
 
 

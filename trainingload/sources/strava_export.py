@@ -1,8 +1,8 @@
 """Strava bulk-export adapter: the zip from strava.com -> Settings -> My Account -> Download or delete your account.
 
-  python3 scripts/ingest.py ingest ~/Downloads/export_<n>.zip
-  python3 scripts/ingest.py ingest ~/Downloads/export_<n>.zip --option files=no      # summaries only (fast)
-  python3 scripts/ingest.py ingest ~/Downloads/export_<n>.zip --option tz=Europe/London
+  tl ingest ~/Downloads/export_<n>.zip
+  tl ingest ~/Downloads/export_<n>.zip --option files=no      # summaries only (fast)
+  tl ingest ~/Downloads/export_<n>.zip --option tz=Europe/London
 
 Reads activities.csv for the summary of each activity and, unless files=no, its FIT/TCX/GPX file in activities/
 for power and HR samples (power curve, NP) and the device's local time. Activity uids are "strava:<Activity ID>",

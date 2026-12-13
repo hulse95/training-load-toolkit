@@ -129,6 +129,7 @@ class OneProcessAtATime(unittest.TestCase):
     def hold(self, root, seconds):
         p = subprocess.Popen([sys.executable, '-c', self.HOLDER, root, str(seconds)], stdout=subprocess.PIPE, text=True,
                              cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.addCleanup(p.stdout.close)
         self.addCleanup(p.wait)
         self.addCleanup(p.kill)
         self.assertEqual(p.stdout.readline().strip(), 'held')
@@ -137,9 +138,10 @@ class OneProcessAtATime(unittest.TestCase):
     def test_a_second_writer_waits_then_gives_up_with_a_clear_message(self):
         with TempRoot() as t:
             self.hold(t.dir, 30)
-            with mock.patch.object(lock, 'WAIT_S', 0.5), self.assertRaisesRegex(DataError, 'busy.*pid'):
+            with mock.patch.object(lock, 'WAIT_S', 0.5), self.assertRaisesRegex(DataError, 'busy.*pid') as cm:
                 with lock.held(t.paths, wait=lock.WAIT_S):
                     pass
+            self.assertEqual(cm.exception.code, 'busy')
 
     def test_a_writer_proceeds_once_the_other_finishes(self):
         with TempRoot() as t:

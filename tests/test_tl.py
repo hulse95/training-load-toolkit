@@ -6,6 +6,7 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload import connectors
 from trainingload.cli import tl
 from trainingload.cli.host import TerminalHost
+from trainingload.cli import ingest as ingest_cli
 from trainingload.connectors import garmin, inbox
 from trainingload.ingestion import service
 from trainingload.platform import config
@@ -172,9 +173,9 @@ class HostWaitsForCompleteFiles(unittest.TestCase):
 
 class MergeSummary(unittest.TestCase):
     def test_words(self):
-        self.assertEqual(tl.merge_summary({'activities_new': 2, 'activities_unchanged': 1, 'hrv_rows_written': 3}),
+        self.assertEqual(ingest_cli.merge_summary({'activities_new': 2, 'activities_unchanged': 1, 'hrv_rows_written': 3}),
                          '2 new activities, 3 HRV nights (1 activity unchanged)')
-        self.assertEqual(tl.merge_summary({'activities_unchanged': 2}), 'nothing new (2 activities already held)')
+        self.assertEqual(ingest_cli.merge_summary({'activities_unchanged': 2}), 'nothing new (2 activities already held)')
 
 
 class LegacyManifest(unittest.TestCase):

@@ -7,6 +7,7 @@ from tests.helpers import TempRoot
 from trainingload import connectors
 from trainingload.cli import tl
 from trainingload.cli.oauth import Catcher
+from trainingload.cli import pull as pull_cli
 from trainingload.connectors import strava
 from trainingload.platform import secrets
 from trainingload.platform.errors import DataError, ToolkitError
@@ -117,7 +118,7 @@ class StravaConnector(unittest.TestCase):
 
         with TempRoot() as t, keychain(), mock.patch.object(strava, 'http_json', fake), \
                 mock.patch.object(strava, 'TRANCHE', 2), mock.patch.object(strava, 'BACKFILL_TRANCHE', 2), \
-                mock.patch.object(tl.time, 'sleep', sleep):
+                mock.patch.object(pull_cli.time, 'sleep', sleep):
             run_tl(t, ['pull', 'strava', '--no-open'])                  # full: the newest 2
             st = connector_state.load(t.paths, 'strava')
             self.assertEqual(sorted(st['streams_done']), ['4', '5'])
@@ -152,7 +153,7 @@ class StravaConnector(unittest.TestCase):
 
         with TempRoot() as t, keychain(), mock.patch.object(strava, 'http_json', strava_), \
                 mock.patch.object(strava, 'TRANCHE', 2), mock.patch.object(strava, 'BACKFILL_TRANCHE', 2), \
-                mock.patch.object(tl.time, 'sleep', sleep):
+                mock.patch.object(pull_cli.time, 'sleep', sleep):
             listing_limited[0] = False
             run_tl(t, ['pull', 'strava', '--no-open'])                  # full: the newest 2
             listing_limited[0] = True

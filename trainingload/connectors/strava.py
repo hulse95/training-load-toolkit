@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 
 from trainingload.connectors import net
 from trainingload.connectors.base import Pulled
-from trainingload.platform import clock, secrets
+from trainingload.platform import clock, files, secrets
 from trainingload.platform.errors import DataError
 
 KEY = 'strava'
@@ -119,10 +119,10 @@ def access_token():
     except urllib.error.HTTPError as e:
         if e.code in (400, 401):
             raise DataError('Strava refused the saved access (revoked, or the app changed): '
-                            'run `tl connect strava` again.')
+                            'run `tl connect strava` again.', code='needs_connect')
         raise DataError(f'Strava sign-in failed ({e.code}); try again later.')
     except urllib.error.URLError as e:
-        raise DataError(f'Could not reach Strava: {e.reason}')
+        raise DataError(f'Could not reach Strava: {e.reason}', code='unreachable')
     if tok.get('refresh_token') and tok['refresh_token'] != ref:
         secrets.put(KEY, 'refresh_token', tok['refresh_token'])
     return tok['access_token']
@@ -158,10 +158,10 @@ def _get(token, path, params=None):
         if e.code == 429:
             raise RateLimited()
         if e.code == 401:
-            raise DataError('Strava refused the request (401): run `tl connect strava` again.')
+            raise DataError('Strava refused the request (401): run `tl connect strava` again.', code='needs_connect')
         raise
     except urllib.error.URLError as e:
-        raise DataError(f'Could not reach Strava: {e.reason}')
+        raise DataError(f'Could not reach Strava: {e.reason}', code='unreachable')
 
 
 def _strip(a):
@@ -180,7 +180,7 @@ def _list(token, params):
         try:
             batch, _ = _get(token, '/athlete/activities', dict(per_page=200, page=page, **params))
         except RateLimited:
-            raise DataError('Strava rate limit reached while listing activities; try again in 15 minutes.')
+            raise DataError('Strava rate limit reached while listing activities; try again in 15 minutes.', code='rate_limited')
         if not batch:
             return acts
         acts += [_strip(a) for a in batch]
@@ -282,8 +282,7 @@ def pull(ctx):
                athlete={k: ath.get(k) for k in ('ftp', 'weight') if ath.get(k)})
     folder = tempfile.mkdtemp(prefix='trainingload-strava-')
     path = os.path.join(folder, f"strava_api_{time.strftime('%Y-%m-%dT%H-%M-%S')}.json")
-    with open(path, 'w') as f:
-        json.dump(raw, f)
+    files.write_json(path, raw, indent=None)
     notes = []
     if left and limit:
         notes.append(f'{left} activities came without streams (Strava rate limit): they keep summaries, and any '

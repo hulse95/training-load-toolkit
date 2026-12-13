@@ -1,0 +1,263 @@
+"""tl status, tl sources, tl changes and tl open: what the data is, what needs attention, and what changed."""
+import os
+from datetime import datetime
+
+from trainingload import connectors, sources
+from trainingload.analysis import runs
+from trainingload.analysis.runs import latest_run
+from trainingload.cli import term
+from trainingload.cli.analyse import LEVEL_MARK, finish_with_dashboard, today_facts
+from trainingload.cli.term import emit_json
+from trainingload.dashboard import build as dashboard
+from trainingload.domain import thresholds as thr
+from trainingload.ingestion import service
+from trainingload.ops.queries import run_summary
+from trainingload.platform import changelog, clock, config, events, files
+from trainingload.platform.errors import DataError
+from trainingload.store import connector_state, extracts, layout
+
+
+STALE_DAYS = 3   # status suggests a refresh after this many days without new data
+
+
+def cmd_open(p, a, host):
+    run = latest_run(p)
+    if a.run:   # a run folder name (as `tl status` shows it) or a path
+        run = a.run if os.path.isdir(a.run) else os.path.join(p.runs, a.run)
+        if not os.path.isfile(os.path.join(run, 'run_meta.json')):
+            raise DataError(f'No analysis run {a.run!r} in {p.runs}.')
+    dashboard.build(p, run)
+    finish_with_dashboard(p, run, host, not a.no_open)
+
+
+def cmd_changes(p, a, host):
+    """tl changes: what was changed in your files, when, and from where (the CLI, tl serve or an assistant)."""
+    rows = changelog.read(p, a.last)
+    if a.json:
+        emit_json(dict(changes=rows))
+        return
+    if not rows:
+        host.say('No changes recorded yet. Plan, event, threshold and data changes are recorded from this version on.')
+        return
+    for r in rows:
+        host.say(f"{r.get('at', '?')}  {r.get('via', '?'):<9} {r.get('op', '?'):<16} {r.get('summary', '')}")
+
+
+def cmd_sources(p, a, host):
+    host.say('Connectors (tl pull <key>; tl refresh runs ' + ', '.join(
+        (config.load_optional(p).get('connectors') or {}).get('refresh') or connectors.DEFAULT_REFRESH) + '):')
+    cfg = config.load_optional(p).get('connectors') or {}
+    for k, m in connectors.CONNECTORS.items():
+        kind = connectors.kind(k, cfg.get(k))
+        who = 'unattended' if kind in connectors.UNATTENDED else 'needs you'
+        host.say(f'  {k:<8} {kind:<8} {who:<11} {m.SUMMARY}')
+    host.say('File formats ingest reads (tl ingest <file>, or drop the file in the inbox):')
+    host.say('  canonical      a bundle in the toolkit\'s own format (SCHEMA.md), from any source or agent')
+    for k, m in sources.ADAPTERS.items():
+        host.say(f"  {k:<14} {(m.__doc__ or '').strip().splitlines()[0]}")
+
+
+EST_SHARE_NOTE = 0.25        # health: mention flat-rate TSS when at least this share of sessions use it
+
+
+BACKFILL_SHARE_NOTE = 0.5    # health: mention back-filled thresholds when at least this share of scores rest on them
+
+
+def health(p, src, latest, cfg=None):
+    """Pipeline health: what needs attention, each with how to fix it. [{level: warn|info, about, message, fix}].
+    Reads the connector run logs, the manifest and the latest run; changes nothing."""
+    out = []
+    add = lambda level, about, message, fix='': out.append(dict(level=level, about=about, message=message, fix=fix))
+    todo = layout.pending(p)
+    if todo:
+        add('warn', 'data', f'the data folder needs {len(todo)} format change(s) for this version of the toolkit',
+            'tl data backup <folder>, then tl data migrate')
+    if files.exposed(p.root):
+        add('warn', 'privacy', 'other accounts on this computer can open your project folder and its health data',
+            'tl data private')
+    for key, con in connectors.CONNECTORS.items():
+        note = con.attention() if hasattr(con, 'attention') else None   # e.g. an API key about to expire
+        if note:
+            add(note[0], key, note[1], note[2])
+        log = connector_state.runs(p, key)
+        last = log[-1] if log else None
+        if not last:
+            continue
+        when = last['at'][:16].replace('T', ' ')
+        if not last.get('ok'):
+            add('warn', key, f"last pull failed ({when}): {last.get('error') or 'unknown error'}", f'tl pull {key}')
+        elif last.get('skipped'):
+            add('warn', key, f"last pull skipped {len(last['skipped'])} file(s) it couldn't ingest: "
+                + ', '.join(last['skipped'][:3]), 'fix or remove them, then tl refresh (the reason was shown at the time)')
+        elif last.get('stopped'):
+            add('warn', key, f"last pull ({when}) stopped early: {last['stopped']}", f'tl pull {key} --backfill')
+        elif last.get('notes') and not last.get('more'):
+            add('warn', key, f"last pull ({when}): {'; '.join(last['notes'])}", f'tl pull {key}')
+        if last.get('ok') and last.get('more'):
+            left = f" ({last['left']} still to fetch)" if last.get('left') else ''
+            add('info', key, f'history is being fetched in tranches{left}: each pull takes one',
+                f'tl pull {key} --backfill (all of it now, in tranches)')
+    old_names = [e['id'] for e in extracts.load_manifest(p)['extracts'] if not extracts.CURRENT_ID.fullmatch(e['id'])]
+    if old_names:
+        add('info', 'data', f'{len(old_names)} extract(s) still have an older folder name (e.g. {old_names[0]})',
+            'tl data relabel (renames them to YYYY-MM-DD-HH-MM_<source>_<method>; the old names keep working)')
+    _, ev_problems = events.read(p)
+    if ev_problems:
+        add('warn', 'events', f'events.csv has {len(ev_problems)} problem(s), e.g. {ev_problems[0]}; the analysis '
+            "won't run until they're fixed", 'fix events.csv (tl events lists every problem)')
+    else:
+        _, lp = events.load_links(p, events.read(p)[0])
+        if lp:
+            add('warn', 'events', f'event_activities.csv: {len(lp)} link(s) left out, e.g. {lp[0]}',
+                'fix or remove those rows (tl events unlink <event id> <uid>)')
+    legacy = events.not_imported(p, cfg) if cfg else []
+    if legacy:
+        add('info', 'events', f"config.json still holds {len(legacy)} event(s) or marker(s) that events.csv doesn't have",
+            'tl events import')
+    elif cfg and cfg.get('legacy_events'):
+        add('info', 'events', "config.json's events and markers are all in events.csv now",
+            'delete "events" and "markers" from config.json')
+    man = extracts.load_manifest(p)
+    for x in service.superseded_exports(man):
+        add('info', 'data', f"Strava export {x['id']} ({x['mb']:.0f} MB) is superseded by the newer full export "
+            f"{x['by']}, which holds all its history", f"tl data retire {x['id']}")
+    garmin = service.with_locations(man)
+    if garmin:
+        add('info', 'data', f"{len(garmin)} Garmin extract{'s' if len(garmin) > 1 else ''} from before v0.10.2 may hold "
+            'where each activity started and ended (coordinates and place names the toolkit never reads); trimming '
+            'takes them out and changes no data (ADR 0030)', 'tl data trim --garmin')
+    exports = {'strava_export': 'Strava export', 'whoop_export': 'WHOOP export'}   # ADR 0016
+    for e in extracts.active(man):
+        if e.get('adapter') in exports and not e.get('trimmed'):
+            add('info', 'data', f"{exports[e['adapter']]} {e['id']} is stored whole ({(e.get('bytes') or 0) / 1e6:.0f} MB, with "
+                'messages, contacts and photos the toolkit never reads)', f"tl data trim {e['id']}")
+    newest = {}
+    for e in extracts.active(man):
+        newest[service.source_of(e)] = e
+    for s, e in newest.items():
+        if e.get('partial') or e.get('failed_windows'):
+            n = len(e.get('failed_windows') or [])
+            add('warn', s, f"latest extract {e['id']} is incomplete" + (f' ({n} date windows failed)' if n else ' (partial pull)'),
+                f'tl pull {s}' + (' --full' if e.get('mode') == 'full' else ''))
+    gone = len(service.deleted_at_source(p)) if src else 0
+    if gone:
+        add('info', 'data', f'{gone} activities are no longer at their source (probably deleted there)',
+            'tl data deleted, then tl data forget --deleted if they should not count')
+    retired, forgotten = sum(1 for e in man['extracts'] if e.get('retired')), len(extracts.tombstones(man))
+    if retired or forgotten:
+        add('info', 'data', f'{retired} retired extract(s), {forgotten} forgotten activit{"y" if forgotten == 1 else "ies"} '
+            'are left out of the analysis', 'tl data status lists them')
+    if latest:
+        run = os.path.join(p.runs, latest['run'])
+        try:
+            runs.check(run)
+        except DataError as e:
+            add('warn', 'analysis', str(e), 'tl analyse')
+            return out
+        m = files.read_json(os.path.join(run, 'metrics.json'))
+        used = set((files.read_json(os.path.join(run, 'run_meta.json')) or {}).get('extracts_in_master') or [])
+        new = [e['id'] for e in extracts.active(man) if e['id'] not in used]
+        if new or used - {e['id'] for e in extracts.active(man)}:
+            add('warn', 'analysis', f"the latest analysis ({latest['run']}) doesn't reflect the current data"
+                + (f" ({len(new)} extract(s) ingested since)" if new else ' (extracts retired since)'), 'tl analyse')
+        tc = m.get('tss_method_counts') or {}
+        total = sum(tc.values())
+        if total and tc.get('est', 0) / total >= EST_SHARE_NOTE:
+            add('info', 'analysis', f"{tc['est']} of {total} sessions ({tc['est'] / total:.0%}) have no power or usable "
+                'heart rate, so their TSS is a flat rate per hour',
+                'another source with HR or power for those sessions (e.g. a Strava export) would replace the estimates')
+        sw = (m.get('thresholds') or {}).get('scored_with') or {}
+        for f, label in (('ftp_w', 'FTP'), ('lthr', 'LTHR')):
+            n = sum((sw.get(f) or {}).values())
+            b = (sw.get(f) or {}).get('backfill', 0)
+            if n and b / n >= BACKFILL_SHARE_NOTE:
+                add('info', 'analysis', f'{b} of {n} sessions scored with {label} use a back-filled value (none known '
+                    'for their date)', 'add dated test results to config.json -> thresholds.history')
+        sugg = (m.get('races') or {}).get('suggestions') or []
+        unused = [x for x in (m.get('races') or {}).get('link_problems') or [] if 'analysed activities' in x]
+        if unused:
+            add('warn', 'events', f'{len(unused)} linked activit{"y" if len(unused) == 1 else "ies"} left out of the last '
+                f'analysis, e.g. {unused[0]}', 'tl events unlink <event id> <uid>, or tl data unforget <uid>')
+        if sugg:
+            add('info', 'events', f"{len(sugg)} session(s) tagged as a race at the source aren't in events.csv "
+                f"(latest {sugg[-1]['date']} {sugg[-1]['name']})".rstrip(), 'tl events lists them; add a row to events.csv for each race')
+        for f, h in ((m.get('thresholds') or {}).get('likely_high') or {}).items():
+            add('warn', 'analysis', thr.high_text(f, h),
+                f'after checking it, add {{"from": "{h["date"]}", "{f}": {h["suggest"]}}} to thresholds.history in '
+                'scripts/config.json, then tl analyse (sessions from that date are rescored)')
+        for f, c in ((m.get('thresholds') or {}).get('compared') or {}).items():
+            if c.get('held') and c.get('in_use'):
+                add('info', 'analysis', f"{thr.LABELS[f]} estimate {c['estimate']:g} W is {thr.held_text(c['held'])}",
+                    f'a test, or add a dated {f} to thresholds.history in scripts/config.json')
+        n_runs = (m.get('thresholds') or {}).get('runs_on_general_lthr') or 0
+        if n_runs:
+            add('info', 'analysis', f"{n_runs} run{'s' if n_runs > 1 else ''} scored from heart rate with your general "
+                '(cycling) LTHR; a running threshold (LTHR, pace or running FTP) scores runs more accurately',
+                'set thresholds.run_lthr or run_threshold_pace in config.json, or pull again from Garmin (tl refresh) '
+                'if your watch knows them')
+    return out
+
+
+def status_data(p, host):
+    """Everything `tl status` reports, as data. Reads only; changes nothing."""
+    cfg, today = config.load_optional(p), clock.today(p)
+    s, pulls = service.status(p, cfg), service.last_pulls(p)
+    src = {}
+    for k, (n, cov) in s['by_source'].items():
+        last = pulls.get(k)
+        src[k] = dict(activities=n, last_activity=cov['last'], last_pull=last,
+                      days_since_pull=(today - datetime.strptime(last, '%Y-%m-%d').date()).days if last else None)
+    ictx = connectors.Context(p, {}, (cfg.get('connectors') or {}).get('inbox') or {}, host)
+    waiting = connectors.inbox.pull(ictx) if os.path.isdir(connectors.inbox.folder(ictx)) else []
+    try:
+        latest = run_summary(latest_run(p))
+    except DataError:
+        latest = None
+    plan = dashboard.find_plan(p, today)
+    gone = len(service.deleted_at_source(p)) if src else 0
+    stale = [k for k, v in src.items() if v['days_since_pull'] is not None and v['days_since_pull'] >= STALE_DAYS]
+    nxt = None
+    if not src:
+        nxt = 'tl refresh (nothing ingested yet; see README -> Your first hour)'
+    elif stale or waiting:
+        nxt = 'tl refresh' + (f" ({', '.join(stale)} not pulled for {STALE_DAYS}+ days)" if stale else ' (files waiting in the inbox)')
+    elif latest is None:
+        nxt = 'tl analyse'
+    return dict(today=str(today), sources=src, inbox_waiting=[os.path.basename(f.path) for f in waiting],
+                deleted_at_source=gone, health=health(p, src, latest, cfg), latest_analysis=latest,
+                next_race=(latest or {}).get('next_race'), plan=os.path.basename(plan) if plan else None, next=nxt)
+
+
+def cmd_status(p, a, host):
+    d = status_data(p, host)
+    if a.json:
+        emit_json(d)
+        return
+    ui = term.reporter_for(host)
+    ui.section('Data')
+    if not d['sources']:
+        ui.info('Nothing ingested yet.')
+    else:
+        ago = lambda n: '' if n is None else 'today' if n == 0 else f'{n} day{"s" if n != 1 else ""} ago'
+        ui.table([[k, v['activities'], v['last_activity'] or '-', f"{v['last_pull'] or '-'} {ago(v['days_since_pull'])}".strip()]
+                  for k, v in d['sources'].items()], head=['source', 'activities', 'latest activity', 'last pull'],
+                 align=['left', 'right'])
+    if d['inbox_waiting']:
+        ui.warn(f"inbox: {len(d['inbox_waiting'])} waiting: " + ', '.join(d['inbox_waiting'][:3]))
+    la = d['latest_analysis']
+    ui.section('Today' + (f" · {la['as_of']}" if la else ''))
+    if la:
+        r = la['readiness']
+        ui.say(f"{ui.mark(LEVEL_MARK.get(r['level'], 'info'))} Readiness: {r['verdict']}")
+        ui.checklist([dict(name=x['key'], level=LEVEL_MARK.get(x['level'], 'info'),
+                           detail=f"{x['value']}  {x['label']}") for x in r['signals']])
+        ui.facts(today_facts(la) + [('plan', d['plan'] or 'none (optional: tl plan <folder>, see README)'),
+                                    ('run', la['run'])])
+    else:
+        ui.info('Analysis: none yet.')
+    if d['health']:
+        ui.section('Health')
+        ui.checklist([dict(name=h['about'], level='warn' if h['level'] == 'warn' else 'info', detail=h['message'],
+                           fix=h['fix']) for h in sorted(d['health'], key=lambda h: h['level'] != 'warn')])
+    ui.footer('Up to date' if not d['next'] else 'Something to do', level='ok' if not d['next'] else 'warn',
+              next=d['next'] or 'nothing: train, and tl refresh tomorrow')

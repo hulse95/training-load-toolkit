@@ -356,10 +356,7 @@ def write_raw(paths, cfg):
     and objects on one line, as the example config is written."""
     if os.path.exists(paths.config_file):
         shutil.copy2(paths.config_file, paths.config_file + '.bak')
-    tmp = paths.config_file + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        f.write(_dump(cfg) + '\n')
-    os.replace(tmp, paths.config_file)
+    files.write_text(paths.config_file, _dump(cfg) + '\n')
 
 
 def _dump(v, indent=0, width=110):

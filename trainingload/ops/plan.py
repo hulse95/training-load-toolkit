@@ -21,7 +21,7 @@ APPROACHES = tuple(periodise.APPROACHES)
 def _plan(paths, folder, today):
     folder = os.path.abspath(folder) if folder else revise.find_plan(paths, today)
     if not folder:
-        raise DataError('No plan in force: start one with tl plan new (or build a folder with tl plan <folder>).')
+        raise DataError('No plan in force: start one with tl plan new (or build a folder with tl plan <folder>).', code='not_found')
     meta = build.read_plan_json(folder)
     start = date.fromisoformat(meta['start'])
     path = os.path.join(folder, 'sessions.csv')
@@ -151,7 +151,7 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
     if event_id:
         goal = events_mod.find(evs, event_id)
         if not goal:
-            raise DataError(f'No event has the id {event_id!r}: tl events lists them.')
+            raise DataError(f'No event has the id {event_id!r}: tl events lists them.', code='not_found')
     else:
         goal = next((e for e in sorted(evs, key=lambda e: e['start'])
                      if e['type'] == 'race' and e['priority'] == 'A' and e['start'] >= str(start)), None)
