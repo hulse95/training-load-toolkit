@@ -1,0 +1,200 @@
+"""The operations layer (ADR 0028): events, thresholds and plan changes are proposed, then applied, and say what
+must run next."""
+import contextlib, io, json, os, unittest
+from datetime import date
+from unittest import mock
+
+from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.test_tl import FakeHost
+from trainingload.cli import analyse, tl
+from trainingload.ingestion import service
+from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds
+from trainingload.platform import config, events as events_mod, files
+from trainingload.platform.errors import ConfigError, DataError
+from trainingload.plan import build
+
+
+def write_text(path, text):
+    with open(path, 'w') as f:
+        f.write(text)
+
+EVENTS = ('name,start,end,type,priority,sport,my_column\n'
+          'Spring race,2027-04-17,,race,A,bike,kept\n'
+          '# Old idea,2027-01-01,,race,,,\n'
+          '\n'
+          'Ski week,2027-02-06,2027-02-13,holiday,,,\n')
+
+
+class Dates(unittest.TestCase):
+    def test_words_and_weekdays(self):
+        sun = date(2026, 12, 13)
+        self.assertEqual(dates.parse('today', sun), sun)
+        self.assertEqual(dates.parse('Tomorrow', sun), date(2026, 12, 14))
+        self.assertEqual(dates.parse('sun', sun), sun)                       # today included
+        self.assertEqual(dates.parse('thu', sun), date(2026, 12, 17))
+        self.assertEqual(dates.parse('thursday', sun), date(2026, 12, 17))
+        self.assertEqual(dates.parse('2027-01-04', sun), date(2027, 1, 4))
+        with self.assertRaises(DataError):
+            dates.parse('someday', sun)
+
+
+class Events(unittest.TestCase):
+    def setUp(self):
+        self.t = TempRoot(CONFIG).__enter__()
+        write_text(self.t.paths.events_file, EVENTS)
+
+    def tearDown(self):
+        self.t.__exit__(None, None, None)
+
+    def test_add_proposes_then_appends_leaving_the_rest_as_written(self):
+        fields = dict(name='Trip', start='2027-03-01', end='2027-03-08', type='travel', limits='only:run')
+        r = op_events.add(self.t.paths, fields)
+        self.assertFalse(r['applied'])
+        self.assertEqual(files.read_text(self.t.paths.events_file), EVENTS)   # nothing written
+        self.assertEqual(r['follow_up'], [])
+        r = op_events.add(self.t.paths, fields, apply=True)
+        self.assertEqual(r['follow_up'], ['analyse'])
+        text = files.read_text(self.t.paths.events_file)
+        self.assertIn('# Old idea', text)
+        self.assertIn('kept', text)
+        evs, problems = events_mod.read(self.t.paths)
+        self.assertEqual(problems, [])
+        trip = events_mod.find(evs, r['event']['id'])
+        self.assertEqual((trip['end'], trip['limits']), ('2027-03-08', 'only:run'))
+        self.assertTrue(all(e['id'] for e in evs))
+
+    def test_add_refuses_a_bad_or_repeated_event(self):
+        with self.assertRaises(DataError) as e:
+            op_events.add(self.t.paths, dict(name='X', start='2027-13-01', type='race'))
+        self.assertIn('start', e.exception.details[0])
+        with self.assertRaises(DataError):
+            op_events.add(self.t.paths, dict(name='Spring race', start='2027-04-17', type='race'))
+        with self.assertRaises(DataError):
+            op_events.add(self.t.paths, dict(name='Cold', start='2027-01-05', type='race', limits='only:run'))
+
+    def test_edit_changes_one_row_and_never_the_id(self):
+        evs, _ = events_mod.read(self.t.paths)
+        race = next(e for e in evs if e['name'] == 'Spring race')
+        r = op_events.edit(self.t.paths, race['id'], dict(start='2027-04-24', result='5:01:10'), apply=True)
+        self.assertEqual(set(r['changes'][0]['fields']), {'start', 'end', 'result'})   # a one-day event moves whole
+        evs, problems = events_mod.read(self.t.paths)
+        self.assertEqual(problems, [])
+        moved = events_mod.find(evs, race['id'])   # the id was written before the edit, so it stays
+        self.assertEqual((moved['start'], moved['end'], moved['result'], moved['my_column']),
+                         ('2027-04-24', '2027-04-24', '5:01:10', 'kept'))
+        with self.assertRaises(DataError):
+            op_events.edit(self.t.paths, race['id'], dict(id='new-id'))
+        self.assertIn('Nothing to change', op_events.edit(self.t.paths, race['id'], dict(result='5:01:10'))['summary'])
+
+
+class Thresholds(unittest.TestCase):
+    def setUp(self):
+        self.t = TempRoot(CONFIG).__enter__()
+
+    def tearDown(self):
+        self.t.__exit__(None, None, None)
+
+    def test_set_adds_updates_and_clears_a_dated_entry(self):
+        before = files.read_text(self.t.paths.config_file)
+        r = op_thresholds.set_(self.t.paths, '2026-12-19', {'ftp_w': 262})
+        self.assertFalse(r['applied'])
+        self.assertEqual(files.read_text(self.t.paths.config_file), before)
+        op_thresholds.set_(self.t.paths, '2026-12-19', {'ftp_w': 262}, apply=True)
+        self.assertEqual(files.read_text(self.t.paths.config_file + '.bak'), before)   # the previous file is kept
+        op_thresholds.set_(self.t.paths, '2026-12-01', {'run_threshold_pace': '4:20'}, apply=True)
+        r = op_thresholds.set_(self.t.paths, '2026-12-19', {'ftp_w': 265, 'lthr': 172}, apply=True)
+        self.assertEqual(r['changes'][0]['before'], {'from': '2026-12-19', 'ftp_w': 262})
+        cfg = config.load_config(self.t.paths)   # still valid
+        self.assertEqual(cfg['thresholds']['history'], [{'from': '2026-12-01', 'run_threshold_pace': '4:20'},
+                                                        {'from': '2026-12-19', 'ftp_w': 265, 'lthr': 172}])
+        op_thresholds.set_(self.t.paths, '2026-12-01', {'run_threshold_pace': None}, apply=True)
+        self.assertEqual([e['from'] for e in config.load_config(self.t.paths)['thresholds']['history']], ['2026-12-19'])
+
+    def test_a_bad_value_writes_nothing(self):
+        with self.assertRaises(ConfigError):
+            op_thresholds.set_(self.t.paths, '2026-12-19', {'run_threshold_pace': 'fast'}, apply=True)
+        self.assertFalse(os.path.exists(self.t.paths.config_file + '.bak'))
+
+    def test_layout_round_trips(self):
+        cfg = {'_comment': 'x', 'thresholds': {'estimate': ['ftp_w'], 'history': [{'from': '2026-12-19', 'ftp_w': 262}]},
+               'connectors': {'refresh': ['garmin']}}
+        self.assertEqual(json.loads(config._dump(cfg)), cfg)
+        self.assertIn('{"from": "2026-12-19", "ftp_w": 262}', config._dump(cfg))
+
+
+class Plan(unittest.TestCase):
+    def setUp(self):
+        self.t = TempRoot(CONFIG).__enter__()
+        acts = [activity(f'garmin:{i}', f'2026-11-{2 + 2 * i:02d} 08:00:00', hours=1.5 + i / 10, np_w=190, avg_hr=140)
+                for i in range(13)]
+        service.ingest(self.t.paths, self.t.write('a.json', bundle(acts)))
+        analyse.run_analysis(self.t.paths, date(2026, 11, 27))
+        write_text(self.t.paths.events_file,
+                         'name,start,end,type,priority,sport,discipline,duration_h,limits\n'
+                         'Fondo,2027-04-17,,race,A,bike,gran_fondo,6,\n'
+                         'Trip,2026-12-19,2026-12-27,travel,,,,,only:run\n')
+        self.folder = os.path.join(self.t.paths.plans, '2026_11_30 plan')
+        os.makedirs(self.folder)
+        files.write_json(os.path.join(self.folder, 'plan.json'), {
+            'start': '2026-11-30', 'mode': 'generate', 'weekly_hours': {'min': 6, 'max': 10}, 'working': {'ftp_w': 250}})
+        build.build(self.t.paths, self.folder)
+        self.today = date(2026, 12, 10)
+        self.rows = lambda: files.read_csv(os.path.join(self.folder, 'sessions.csv'))
+
+    def tearDown(self):
+        self.t.__exit__(None, None, None)
+
+    def first(self, key):
+        rows = self.rows()
+        return next(r for r in rows if '2026-12-10' < r['date'] < '2026-12-18' and r['key'] == key
+                    and sum(x['date'] == r['date'] for x in rows) == 1)
+
+    def test_move_proposes_then_writes_a_revision(self):
+        s = self.first('0')
+        day = date.fromisoformat(s['date'])
+        before = files.read_text(os.path.join(self.folder, 'sessions.csv'))
+        r = op_plan.move(self.t.paths, day, date(2026, 12, 21), today=self.today)
+        self.assertFalse(r['applied'])
+        self.assertIn('rules out bike', ' '.join(r['warnings']))   # the trip is running only
+        self.assertEqual(files.read_text(os.path.join(self.folder, 'sessions.csv')), before)
+        r = op_plan.move(self.t.paths, day, date(2026, 12, 18), note='work', apply=True, today=self.today)
+        self.assertEqual(files.read_text(os.path.join(r['revision'], 'sessions.csv')), before)
+        moved = [x for x in self.rows() if x['why'].startswith('Changed 2026-12-10')]
+        self.assertEqual([(x['date'], x['session'], x['pinned']) for x in moved], [('2026-12-18', s['session'], '1')])
+        self.assertIn('work', moved[0]['why'])
+        self.assertFalse([x for x in self.rows() if x['date'] == s['date'] and x['session'] == s['session']])
+        self.assertEqual(r['follow_up'], ['dashboard'])
+
+    def test_skip_and_its_limits(self):
+        s = self.first('0')
+        n = len(self.rows())
+        op_plan.skip(self.t.paths, date.fromisoformat(s['date']), apply=True, today=self.today)
+        self.assertEqual(len(self.rows()), n - 1)
+        with self.assertRaises(DataError):   # a past session already counts as missed
+            op_plan.skip(self.t.paths, date(2026, 12, 1), today=self.today)
+        with self.assertRaises(DataError):
+            op_plan.move(self.t.paths, date(2026, 12, 12), date(2026, 12, 9), today=self.today)
+
+    def test_new_previews_without_writing_then_makes_the_folder(self):
+        r = op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), today=self.today)
+        target = os.path.join(self.t.paths.plans, '2026_12_14 plan')
+        self.assertFalse(os.path.exists(target))
+        self.assertEqual(r['event']['name'], 'Fondo')
+        self.assertTrue(r['weeks'] and r['sessions'])
+        self.assertIn('takes over from 2026_11_30 plan', ' '.join(r['warnings']))
+        with self.assertRaises(DataError):
+            op_plan.new(self.t.paths, 8, start=date(2026, 12, 15), today=self.today)   # not a Monday
+        op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), apply=True, today=self.today)
+        self.assertTrue(os.path.exists(os.path.join(target, 'sessions.csv')))
+        self.assertEqual(files.read_json(os.path.join(target, 'plan.json'))['goal']['event_id'], r['event']['id'])
+        with self.assertRaises(DataError):   # the folder exists now
+            op_plan.new(self.t.paths, 8, start=date(2026, 12, 14), apply=True, today=self.today)
+
+    def test_cli_applies_and_runs_the_follow_up(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}):
+            tl.main(['events', 'add', '--name', 'Cold', '--start', '2026-12-11', '--end', '2026-12-13', '--type',
+                     'illness', '--no-open', '--json', '--apply'], host=FakeHost())
+        d = json.loads(buf.getvalue())
+        self.assertTrue(d['ok'] and d['applied'])
+        self.assertIn('Cold', [e['name'] for e in events_mod.read(self.t.paths)[0]])

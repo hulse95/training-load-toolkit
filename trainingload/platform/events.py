@@ -303,6 +303,11 @@ def _edit_in_place(paths, evs, append=()):
         if not cells.get('id'):
             row.extend([''] * (idx + 1 - len(row)))
             row[idx] = e['id']
+    for e in append:   # a value in a column the file doesn't have yet: add the column
+        for c, v in zip(COLUMNS, to_row(e)):
+            if v and c not in norm:
+                norm.append(c)
+                head.append(c)
     cols = {c: i for i, c in reversed(list(enumerate(norm)))}
     for e in append:
         row = [''] * len(head)
@@ -310,6 +315,124 @@ def _edit_in_place(paths, evs, append=()):
             if c in cols:
                 row[cols[c]] = v
         raw.append(row)
+    tmp = paths.events_file + '.tmp'
+    with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
+        csv.writer(f).writerows(raw)
+    os.replace(tmp, paths.events_file)
+
+
+EDITABLE = tuple(c for c in COLUMNS if c != 'id')   # an id never changes: links and runs use it
+
+
+def _text(v):
+    """A value as it goes into the file: numbers without a trailing .0, None as blank."""
+    if v is None:
+        return ''
+    if isinstance(v, float):
+        return f'{v:g}'
+    return str(v).strip()
+
+
+def _one(row, where):
+    """check() on one row, with its problems named by `where` instead of a line number."""
+    evs, problems = check([row], where=where)
+    return (evs[0] if evs else None), [x.replace(f'{where} line 2', where) for x in problems]
+
+
+def prepare_add(paths, fields):
+    """The event `fields` (column -> value) would add: (event, problems). Writes nothing. The id is the one given, or
+    made from the start date and name as for any row without one."""
+    evs, problems = read(paths)
+    if problems:
+        return None, [f'events.csv has a problem to fix first: {x}' for x in problems]
+    bad = [k for k in fields if k not in COLUMNS]
+    if bad:
+        return None, [f"{', '.join(bad)}: not an events.csv column ({', '.join(COLUMNS)})"]
+    e, problems = _one({c: _text(fields.get(c)) for c in COLUMNS}, 'the new event')
+    if problems:
+        return None, problems
+    e.pop('_new_id', None)
+    taken = {x['id'].lower() for x in evs}
+    if _text(fields.get('id')):
+        if e['id'].lower() in taken:
+            problems.append(f"id {e['id']!r} is already used")
+    else:
+        base, n = derived_id(e['start'], e['name']), 1
+        e['id'] = base
+        while e['id'].lower() in taken:
+            n += 1
+            e['id'] = f'{base}-{n}'
+    twin = next((x for x in evs if same(x, e)), None)
+    if twin:
+        problems.append(f"events.csv already has {twin['name']} on {twin['start']} ({twin['id']}): edit that one instead")
+    return e, problems
+
+
+def add(paths, event):
+    """Append an event prepare_add() returned without problems. The rest of the file is left as written."""
+    evs, problems = read(paths)
+    if problems:
+        raise ConfigError(f'events.csv has {len(problems)} problem(s); fix them first:', problems)
+    if not os.path.exists(paths.events_file):
+        write(paths, [event])
+    else:
+        _edit_in_place(paths, evs, append=[event])
+
+
+def find(evs, event_id):
+    return next((e for e in evs if e['id'].lower() == str(event_id).lower()), None)
+
+
+def prepare_update(paths, event_id, fields):
+    """(event before, event after, problems) for changing `fields` of one event. Writes nothing. A field set to None
+    or '' is cleared."""
+    evs, problems = read(paths)
+    if problems:
+        return None, None, [f'events.csv has a problem to fix first: {x}' for x in problems]
+    before = find(evs, event_id)
+    if not before:
+        return None, None, [f'No event has the id {event_id!r}: tl events lists them.']
+    bad = [k for k in fields if k not in EDITABLE]
+    if bad:
+        return before, None, [f"{', '.join(bad)}: can't be changed" + (' (an id is fixed: links and runs use it)'
+                                                                     if 'id' in bad else f" (columns: {', '.join(EDITABLE)})")]
+    row = dict(zip(COLUMNS, to_row(before)))
+    row.update({k: _text(v) for k, v in fields.items()})
+    if 'start' in fields and 'end' not in fields and before['end'] == before['start']:
+        row['end'] = ''   # a one-day event moves with its start
+    after, problems = _one(row, before['name'])
+    if after:
+        after['id'] = before['id']
+        after.pop('_new_id', None)
+    return before, after, problems
+
+
+def update(paths, event_id, after):
+    """Write the fields of one event that differ from the file, as prepare_update() returned them. Only that row's
+    cells change; the other rows, comments, blank lines and the user's own columns stay as written."""
+    assign_ids(paths)   # every row has its id in the file from here on
+    with open(paths.events_file, newline='', encoding='utf-8-sig') as f:
+        raw = list(csv.reader(f))
+    norm = [h.strip().lower() for h in raw[0]]
+    want = dict(zip(COLUMNS, to_row(after)))
+    if want['end'] == want['start']:
+        want['end'] = ''   # as people write a one-day event
+    idx = norm.index('id')
+    for row in raw[1:]:
+        if len(row) > idx and row[idx].strip().lower() == after['id'].lower():
+            for c in EDITABLE:
+                if c not in norm:
+                    if not want[c]:
+                        continue
+                    norm.append(c)
+                    raw[0].append(c)
+                i = norm.index(c)
+                row.extend([''] * (i + 1 - len(row)))
+                if row[i].strip() != want[c] and not (c == 'end' and row[i].strip() == want['start'] and not want[c]):
+                    row[i] = want[c]
+            break
+    else:
+        raise ConfigError(f"No row in events.csv has the id {after['id']!r}.")
     tmp = paths.events_file + '.tmp'
     with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
         csv.writer(f).writerows(raw)

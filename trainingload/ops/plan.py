@@ -1,0 +1,194 @@
+"""Change the plan (ADR 0028): start a generated plan for a race, move a session, skip one.
+
+Moves and skips go through plan/revise.write, as tl plan adapt does: the previous sessions.csv, schedule and meta
+are kept in the plan's revisions/<date>_<n>/ with changes.json, the changed rows are pinned with why ("Changed
+<date>: ..."), and the schedule is projected again. A new plan is built by plan/build from a plan.json written here.
+"""
+import os
+import shutil
+import tempfile
+from datetime import date, timedelta
+
+from trainingload.ops import result
+from trainingload.platform import events as events_mod, files
+from trainingload.platform.errors import DataError
+from trainingload.plan import build, periodise, revise
+
+APPROACHES = tuple(periodise.APPROACHES)
+
+
+# ---------------------------------------------------------------- the plan in force
+def _plan(paths, folder, today):
+    folder = os.path.abspath(folder) if folder else revise.find_plan(paths, today)
+    if not folder:
+        raise DataError('No plan in force: start one with tl plan new (or build a folder with tl plan <folder>).')
+    meta = build.read_plan_json(folder)
+    start = date.fromisoformat(meta['start'])
+    path = os.path.join(folder, 'sessions.csv')
+    if not os.path.exists(path):
+        raise DataError(f'No sessions.csv in {folder}: run tl plan on it first.')
+    records = files.read_csv(path)
+    return folder, meta, start, records, [revise.normalise(r, start, meta) for r in records]
+
+
+def _pick(sessions, day, slot):
+    on = [s for s in sessions if s['date'] == day and (slot is None or s['slot'] == slot)]
+    if not on:
+        any_day = [s for s in sessions if s['date'] == day]
+        raise DataError(f'No session on {day:%a %d %b %Y}' + (f' in slot {slot}' if slot and any_day else '') + '.'
+                        + (' That day has: ' + '; '.join(f"slot {s['slot']} {s['session']}" for s in any_day) if any_day else ''))
+    if len(on) > 1:
+        raise DataError(f'{day:%a %d %b} has {len(on)} sessions; say which with --slot: '
+                        + '; '.join(f"{s['slot']} = {s['session']}" for s in on))
+    return on[0]
+
+
+def _brief(s):
+    return dict(date=str(s['date']), slot=s['slot'], sport=s['sport'], session=s['session'], hours=round(s['hours'], 2),
+                planned_tss=round(s['planned_tss'] or 0), key=bool(s['key']))
+
+
+def _apply(paths, folder, meta, start, records, sessions, change, today, summary):
+    prog = files.read_json(os.path.join(folder, 'progression.json')) or {}
+    proposal = dict(readiness=None, changes=[dict(action=change['action'], date=str(change['date']),
+                                                  to_date=str(change['to_date']) if change['to_date'] else None,
+                                                  before=_brief(change['before']),
+                                                  after=_brief(change['after']) if change['after'] else None,
+                                                  reason=change['reason'])], summary=summary)
+    return revise.write(paths, folder, meta, start, records, sessions, [change], today, prog.get('levels') or {},
+                        prog.get('steps') or [], proposal, label='Changed')
+
+
+def _warnings(sessions, s, day, events):
+    """What to know before a session lands on `day`: the day's limits, two hard days together, a long day."""
+    out = []
+    lim, names = periodise.limits_on(day, events)
+    if s['sport'] in lim.get('no', ()):
+        out.append(f"{day:%a %d %b} is in {', '.join(names)}, which rules out {s['sport']}: tl plan adapt would swap "
+                   'or drop it there.')
+    others = [x for x in sessions if x is not s]
+    if s['key']:
+        near = [x for x in others if x['key'] and abs((x['date'] - day).days) <= 1]
+        for x in near:
+            out.append(f"{x['date']:%a %d %b} already has a key session ({x['session']}): two hard days together.")
+    total = s['hours'] + sum(x['hours'] for x in others if x['date'] == day)
+    if lim.get('max_h') and total > lim['max_h']:
+        out.append(f"{day:%a %d %b} would have {total:.1f} h; {', '.join(names)} allows {lim['max_h']:g} h a day.")
+    return out
+
+
+# ---------------------------------------------------------------- move and skip
+def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today=None):
+    """Move one session from `day` to `to_day` (today or later)."""
+    today = today or date.today()
+    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    if to_day == day:
+        raise DataError('The session is already on that day.')
+    if to_day < today:
+        raise DataError(f'{to_day:%a %d %b} has passed: a session can move to today or later.')
+    s = _pick(sessions, day, slot)
+    new_slot = 1 + max((x['slot'] for x in sessions if x['date'] == to_day), default=0)
+    after = dict(s, date=to_day, slot=new_slot, week=(to_day - start).days // 7 + 1, day=periodise.DAYS[to_day.weekday()])
+    reason = f"moved from {day:%a %d %b} by you" + (f': {note}' if note else '')
+    change = dict(action='move', rule='you', date=day, slot=s['slot'], to_date=to_day, before=s, after=after,
+                  reason=reason)
+    evs, _ = events_mod.read(paths)
+    warnings = _warnings(sessions, s, to_day, evs)
+    last = max(x['date'] for x in sessions)
+    if to_day > last:
+        warnings.append(f'{to_day:%a %d %b} is after the plan ends ({last:%d %b}).')
+    summary = f"{'Moved' if apply else 'Move'} {s['session']} from {day:%a %d %b} to {to_day:%a %d %b}."
+    rev = _apply(paths, folder, meta, start, records, sessions, change, today, summary) if apply else None
+    return result('plan.move', summary, changes=[dict(before=_brief(s), after=_brief(after), reason=reason)],
+                  warnings=warnings, applied=apply, written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [],
+                  follow_up=['dashboard'], folder=folder, revision=rev)
+
+
+def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
+    """Take one session out of the plan (today or later; a past one simply counts as missed)."""
+    today = today or date.today()
+    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    if day < today:
+        raise DataError(f'{day:%a %d %b} has passed: a session not done then already counts as missed, so there is '
+                        'nothing to skip.')
+    s = _pick(sessions, day, slot)
+    reason = 'skipped by you' + (f': {note}' if note else '')
+    change = dict(action='drop', rule='you', date=day, slot=s['slot'], to_date=None, before=s, after=None, reason=reason)
+    warnings = []
+    if s['key']:
+        warnings.append('A key session: tl plan adapt can move the next one if you skip several in a row; '
+                        'missed load is not made up (ADR 0026).')
+    summary = f"{'Skipped' if apply else 'Skip'} {s['session']} on {day:%a %d %b}."
+    rev = _apply(paths, folder, meta, start, records, sessions, change, today, summary) if apply else None
+    return result('plan.skip', summary, changes=[dict(before=_brief(s), after=None, reason=reason)], warnings=warnings,
+                  applied=apply, written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [],
+                  follow_up=['dashboard'], folder=folder, revision=rev)
+
+
+# ---------------------------------------------------------------- a new plan
+def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='balanced', sports=None, long_day='Sat',
+        working=None, apply=False, today=None):
+    """A generated plan for a race (ADR 0024, 0025): plan.json in a new folder "<start> plan", then built. Without
+    apply it is built in a temporary folder to show what it would be, and nothing is kept."""
+    today = today or date.today()
+    start = start or today + timedelta(days=(7 - today.weekday()) % 7)   # the next Monday, today if it is one
+    if start.weekday() != 0:
+        raise DataError(f'A plan starts on a Monday; {start:%a %d %b} is a {start:%A}.')
+    if approach not in APPROACHES:
+        raise DataError(f"approach: one of {', '.join(APPROACHES)}")
+    evs, problems = events_mod.read(paths)
+    if problems:
+        raise DataError(f'events.csv has {len(problems)} problem(s); fix them first:', problems)
+    if event_id:
+        goal = events_mod.find(evs, event_id)
+        if not goal:
+            raise DataError(f'No event has the id {event_id!r}: tl events lists them.')
+    else:
+        goal = next((e for e in sorted(evs, key=lambda e: e['start'])
+                     if e['type'] == 'race' and e['priority'] == 'A' and e['start'] >= str(start)), None)
+        if not goal:
+            raise DataError('Which race is the plan for? Add it with tl events add --type race --priority A, or name '
+                            'it with --event <id>.')
+    if goal['start'] <= str(start):
+        raise DataError(f"{goal['name']} is on {goal['start']}, before the plan would start ({start}).")
+    folder = os.path.join(paths.plans, f'{start:%Y_%m_%d} plan')
+    if apply and os.path.exists(folder):
+        raise DataError(f'{folder} already exists: start on another Monday, or move that folder away first.')
+    meta = dict(mode='generate', start=str(start), analysis_run=None, sport=(sports or [None])[0],
+                goal=dict(event_id=goal['id']), weekly_hours=dict(min=hours_min, max=hours_max), approach=approach,
+                sports=sports or [], long_day=long_day, working=working or {},
+                notes=f"Made by tl plan new on {today} for {goal['name']}.")
+    meta = {k: v for k, v in meta.items() if v not in (None, [], {})}
+    meta['weekly_hours'] = {k: v for k, v in meta['weekly_hours'].items() if v is not None}
+    warnings = []
+    current = revise.find_plan(paths, max(today, start - timedelta(days=1)))
+    if current:
+        warnings.append(f'From {start:%a %d %b} this plan takes over from {os.path.basename(current)} (the newest plan '
+                        'that has started is the one in force); the old folder is kept.')
+    work = folder if apply else tempfile.mkdtemp(prefix='tl-plan-')
+    try:
+        os.makedirs(work, exist_ok=True)
+        files.write_json(os.path.join(work, 'plan.json'), meta, indent=2)
+        _, s = build.build(paths, work)
+    except Exception:
+        if apply:
+            shutil.rmtree(folder, ignore_errors=True)   # a failed build leaves no half-made plan behind
+        raise
+    finally:
+        if not apply:
+            shutil.rmtree(work, ignore_errors=True)
+    sm = s.get('summary') or {}
+    warnings += [d['message'] for d in s.get('decisions', []) if d.get('severity') == 'warn']
+    weeks = [dict(week=w['week'], start=w['start'], phase=w['phase'], recovery=w.get('recovery', False),
+                  hours=round(sum(x['hours'] for x in s.get('sessions', []) if x['week'] == w['week']
+                                  and not x['name'].startswith('RACE')), 1),
+                  tss=round(sum(x['planned_tss'] for x in s.get('sessions', []) if x['week'] == w['week'])))
+             for w in s.get('weeks', [])]
+    summary = (f"{'Made' if apply else 'Make'} a {len(weeks)}-week {approach} plan for {goal['name']} ({goal['start']}) "
+               f"from {start:%a %d %b}, up to {hours_max:g} h a week.")
+    return result('plan.new', summary, changes=[dict(before=None, after=dict(folder=folder, plan=meta))],
+                  warnings=warnings, applied=apply, written=[folder] if apply else [], follow_up=['dashboard'],
+                  folder=folder, event=dict(id=goal['id'], name=goal['name'], start=goal['start']),
+                  phases=s.get('phases', []), weeks=weeks, ramp_cap=sm.get('ramp_cap'),
+                  sessions=[dict(date=str(x['date']), sport=x['sport'], session=x['name'], hours=x['hours'],
+                                 planned_tss=x['planned_tss'], key=bool(x['key'])) for x in s.get('sessions', [])[:14]])

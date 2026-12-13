@@ -1,7 +1,7 @@
 # Architecture
 
 How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
-Version 1.8 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+Version 1.9 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
 
 **Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
 (`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
@@ -36,6 +36,9 @@ they put the repo on `sys.path` and call `trainingload.cli`. The command line is
 ```
 trainingload/
 ├── cli/          composition root: argparse, wiring, printing, exit codes; tl and its Host   (the only layer that prints/exits)
+│
+├── ops/          operations: every change to events, thresholds and the plan, proposed then applied,  front-end
+│                 for any front-end (the CLI; later a local web app and an MCP server) (ADR 0028)       facing
 │
 ├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
 ├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
@@ -78,6 +81,7 @@ Imports point **inward**: cli → use cases → store/sources → domain, and ev
 | `ingestion` | sources, store, domain, platform |
 | `analysis` | domain, platform (it receives the master as a value; it never opens the store) |
 | `dashboard`, `plan` | analysis (the run-folder contract), domain, platform |
+| `ops` | analysis, dashboard, plan, domain, platform (changes go through the file owners: `platform/events`, `platform/config`, `plan/revise`) |
 | `cli` | everything |
 
 Contexts do not import each other sideways. The exception is the published run-folder contract
@@ -307,4 +311,5 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.5 | 2026-12-07 | Dated thresholds (`domain/thresholds.py`) and the versioned run format (`analysis/runs.py`); ADR 0009 |
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
+| 1.9 | 2026-12-13 | `ops` package: the operations layer every front-end calls to change events, thresholds and the plan; ADR 0028 |
 | 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `platform.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |

@@ -22,6 +22,8 @@
 
 # inside scripts/: personal config and caches stay out
 /scripts/config.json
+/scripts/config.json.bak
+/scripts/config.json.tmp
 __pycache__/
 *.pyc
 .DS_Store

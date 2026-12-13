@@ -35,7 +35,8 @@ ALLOWED = {
     'analysis': {'domain', 'platform'},
     'dashboard': {'analysis', 'domain', 'platform'},
     'plan': {'analysis', 'domain', 'platform'},
-    'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'store', 'sources', 'domain', 'platform'},
+    'ops': {'analysis', 'dashboard', 'plan', 'domain', 'platform'},   # ADR 0028: every change, for any front-end
+    'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'store', 'sources', 'domain', 'platform'},
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise',

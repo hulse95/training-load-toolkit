@@ -8,7 +8,7 @@ cfg["markers"] then become views of it (shaded spans and labelled dates), so cod
 keeps working, now fed by events.csv as well. cfg["event_links"] is event_activities.csv (event id -> activity uid),
 and cfg["event_link_problems"] what was wrong with it (reported, not fatal).
 """
-import os, re, shutil
+import copy, json, os, re, shutil
 
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import ConfigError
@@ -251,3 +251,70 @@ def snapshot(paths, dest):
 def file_path(paths):
     """Where config.json lives (for backup); only this module reads it."""
     return paths.config_file
+
+
+# ---------------------------------------------------------------- writing (tl thresholds set; ADR 0028)
+def raw(paths):
+    """config.json as written, comments included (for an edit)."""
+    try:
+        cfg = files.read_json(paths.config_file)
+    except ValueError as e:
+        raise ConfigError(f'scripts/config.json is not valid JSON: {e}')
+    if not isinstance(cfg, dict):
+        raise ConfigError('scripts/config.json must be a JSON object (see scripts/config.example.json).')
+    return cfg
+
+
+def prepare_threshold(paths, start, values):
+    """The config with thresholds.history holding `values` from `start` (a date): an entry already dated `start` is
+    updated (a value of None removes that field), else one is added in date order. Returns (new raw config, entry
+    before, entry after, problems). Writes nothing."""
+    new = copy.deepcopy(raw(paths))
+    th = new.setdefault('thresholds', {})
+    if not isinstance(th, dict):
+        return new, None, None, ['thresholds: expected an object']
+    hist = th.setdefault('history', [])
+    if not isinstance(hist, list):
+        return new, None, None, ['thresholds.history: expected a list']
+    bad = [k for k in values if k not in THRESHOLD_FIELDS]
+    if bad:
+        return new, None, None, [f"{', '.join(bad)}: not a threshold field ({', '.join(THRESHOLD_FIELDS)})"]
+    entry = next((e for e in hist if isinstance(e, dict) and e.get('from') == start), None)
+    before = dict(entry) if entry else None
+    if entry is None:
+        entry = {'from': start}
+        hist.append(entry)
+        hist.sort(key=lambda e: str(e.get('from') if isinstance(e, dict) else ''))
+    for k, v in values.items():
+        if v is None:
+            entry.pop(k, None)
+        else:
+            entry[k] = v
+    if len(entry) == 1:   # nothing left but the date
+        hist.remove(entry)
+    problems = validate({**DEFAULTS, **_strip(new)})
+    return new, before, (dict(entry) if len(entry) > 1 else None), problems
+
+
+def write_raw(paths, cfg):
+    """Write config.json (keeping the previous file as config.json.bak). Layout: objects one key a line, short lists
+    and objects on one line, as the example config is written."""
+    if os.path.exists(paths.config_file):
+        shutil.copy2(paths.config_file, paths.config_file + '.bak')
+    tmp = paths.config_file + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(_dump(cfg) + '\n')
+    os.replace(tmp, paths.config_file)
+
+
+def _dump(v, indent=0, width=110):
+    one = json.dumps(v, ensure_ascii=False)
+    if not isinstance(v, (dict, list)) or not v or (len(one) + indent <= width and (isinstance(v, list) or indent > 0)
+                                                    and not any(isinstance(x, (dict, list)) and x and len(json.dumps(x)) > 60
+                                                                for x in (v.values() if isinstance(v, dict) else v))):
+        return one
+    pad = ' ' * (indent + 2)
+    if isinstance(v, dict):
+        items = [f'{pad}{json.dumps(k, ensure_ascii=False)}: {_dump(x, indent + 2, width)}' for k, x in v.items()]
+        return '{\n' + ',\n'.join(items) + '\n' + ' ' * indent + '}'
+    return '[\n' + ',\n'.join(pad + _dump(x, indent + 2, width) for x in v) + '\n' + ' ' * indent + ']'
