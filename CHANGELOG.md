@@ -19,6 +19,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · change events, thresholds and the plan without editing files (ADR 0028)
+- **Added:** `tl events add` and `tl events edit <id>` (an event's id never changes), `tl thresholds` and `tl thresholds set [--from DATE] --ftp-w ...`, `tl plan new --hours 6-10`, `tl plan move <day> <to day>` and `tl plan skip <day>`. Each shows what it would do and asks at a terminal (or writes with `--apply`; `--json` for agents), then runs what the change needs: a new analysis after an event or threshold, the dashboard after a plan change. Dates can be `today`, `tomorrow` or a weekday.
+- **Added:** `trainingload/ops/`, the operations layer: every change as a function returning a proposal or a result, for the CLI now and for a local web app and an MCP server later. ARCHITECTURE 1.9.
+- **Changed (Plan builder 1.7):** a session you move or skip is recorded in `revisions/` as `tl plan adapt` does, its row pinned with `why` "Changed <date>: ...".
+- **Fixed:** adding an event with a value in a column `events.csv` doesn't have yet (e.g. `limits`) now adds the column instead of dropping the value.
+
 ### Dashboard 1.18.0 · plan calendar
 - **Changed:** *Volume & plan* now comes before *What-if*, after the fitness chart, with the plan calendar following *What-if*.
 - **Changed:** *Races & events* lists all events first: its filter reads *All events · Races · Tests* and opens on all events.

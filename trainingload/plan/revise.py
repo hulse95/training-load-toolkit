@@ -112,8 +112,9 @@ def read_matches(folder):
     return out
 
 
-def write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, proposal):
-    """Keep the previous version, then write the adapted plan. Returns the revision folder."""
+def write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, proposal, label='Adapted'):
+    """Keep the previous version, then write the changed plan (each changed row pinned, its why starting with `label`
+    and the date). Returns the revision folder."""
     rev_root = os.path.join(folder, 'revisions')
     n = 1
     while os.path.exists(os.path.join(rev_root, f'{today}_{n}')):
@@ -140,7 +141,7 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
         if reason:
             r.update(week=(s['date'] - start).days // 7 + 1, day=periodise.DAYS[s['date'].weekday()], slot=s['slot'],
                      session=s['session'], hours=s['hours'], planned_tss=s['planned_tss'], pinned=1,
-                     why=f'Adapted {today}: {reason}')
+                     why=f'{label} {today}: {reason}')
             if 'date' in header:
                 r['date'] = str(s['date'])
             for col in ('sport', 'key', 'template', 'structure'):

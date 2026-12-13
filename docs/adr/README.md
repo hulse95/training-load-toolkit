@@ -33,3 +33,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0025](0025-session-library-and-computed-load.md) | A generated plan's sessions come from a library, are placed on days, and their load is computed from their structure | Accepted |
 | [0027](0027-thresholds-after-a-break.md) | Thresholds after a break: FTP estimates restart, and an all-out effort flags an FTP that's too high | Accepted |
 | [0026](0026-plan-adaptation.md) | A plan adapts to what was done and to readiness: readiness only subtracts, missed load isn't made up, changes are proposed before they are applied | Accepted |
+| [0028](0028-operations-layer.md) | One operations layer for every change; the CLI, a local web app and an MCP server are thin front-ends | Accepted |

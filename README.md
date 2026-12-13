@@ -71,7 +71,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    ```
    It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console, paste and press Enter. The console is Cmd-Opt-J (Mac) or Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K or Ctrl-Shift-K in Firefox, and Cmd-Opt-C in Safari once Settings → Advanced → "Show features for web developers" is on. The browser may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
 4. **Look around.** `Dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers.
-5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`. Or let the toolkit lay the plan out for your A race: copy `examples/plan-generate/` instead, set `weekly_hours` and an `approach`, and optionally say how long each day can be in `availability.csv`. `tl plan` then writes the sessions, each with its structure in your watts or pace and why it is there, the weekly targets behind them (hours, the long session and minutes in each zone), and every rule it applied. Pin a session you want to keep (`pinned` = 1 in `sessions.csv`) and build again. As the weeks go by, `tl plan adapt` compares the plan with what you did and today's readiness and proposes changes (a missed key session moved, today's session eased off, a gradual return after illness); `tl plan adapt --apply` writes them, keeping the previous version. It never adds load.
+5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`. Or let the toolkit lay the plan out for your A race: copy `examples/plan-generate/` instead, set `weekly_hours` and an `approach`, and optionally say how long each day can be in `availability.csv`. `tl plan` then writes the sessions, each with its structure in your watts or pace and why it is there, the weekly targets behind them (hours, the long session and minutes in each zone), and every rule it applied. Pin a session you want to keep (`pinned` = 1 in `sessions.csv`) and build again. Quicker still: `tl plan new --hours 6-10` makes that plan for your next A race in `events.csv` (`--event <id>` for another, `--approach`, `--sports bike,run`, `--start`). To change a plan by hand, `tl plan move thu sat` moves a session (dates as `2026-12-17`, `today`, `tomorrow` or a weekday) and `tl plan skip tomorrow` takes one out; each keeps the previous version and warns you about two hard days together or a session a trip rules out. After a test or a race, `tl thresholds set --ftp-w 280` (or `--from <date>`, `--lthr`, `--run-threshold-pace 4:20`) records the new value, and the analysis rescores your sessions from that date. As the weeks go by, `tl plan adapt` compares the plan with what you did and today's readiness and proposes changes (a missed key session moved, today's session eased off, a gradual return after illness); `tl plan adapt --apply` writes them, keeping the previous version. It never adds load.
 
 After that, every refresh is `tl refresh` and one paste. Run `tl --help` for every command.
 
@@ -81,8 +81,13 @@ Keep your races, and anything else that explains your training (camps, illness, 
 the project folder. It's a plain spreadsheet: start from the example, then open it in Excel, Numbers or a text editor.
 
 ```bash
-cp scripts/events.example.csv events.csv
+tl events add --name "Spring fondo" --start 2027-04-17 --type race --priority A --sport bike --duration-h 6
+tl events add --name "Skiing" --start 2027-02-06 --end 2027-02-14 --type holiday --limits only:run
+tl events edit <id> --result 5:01:10 --status finished   # tl events lists the ids
 ```
+
+Each shows what it will write and asks first (elsewhere, `--apply` writes), then runs the analysis again so the
+dashboard shows the change. Or edit the file yourself: start from `cp scripts/events.example.csv events.csv`.
 
 | Column | What to put |
 |---|---|

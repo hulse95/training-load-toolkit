@@ -21,15 +21,29 @@ Data
 Races and events
   tl events                  list events.csv (races, camps, illness, injury, tests) and check it for problems
   tl events import           copy config.json's old events and markers into events.csv (created if missing)
+  tl events add --name N --start D --type T [--end D --priority A --limits only:run ...]
+                             add a race, trip, illness or test; then the analysis runs again
+  tl events edit <id> [--start D --end D --result ... ]   change an event (its id stays)
+
+Thresholds
+  tl thresholds              the dated thresholds you've recorded (config.json -> thresholds.history)
+  tl thresholds set [--from D] --ftp-w 280 [--lthr 172 --run-threshold-pace 4:20 ...]
+                             record a new value from a date (a test, a race); sessions from then are rescored
 
 Analysis and plans
   tl analyse [--as-of DATE]  a new analysis run, then the dashboard
+  tl plan new --hours 6-10 [--event ID --start D --approach balanced --sports bike,run]
+                             a plan generated for a race (default: your next A race) and the hours you have
+  tl plan move <day> <to day> [--slot N]   move a session (days: 2026-12-17, today, tomorrow, thu)
+  tl plan skip <day> [--slot N]            take a session out of the plan
   tl plan <folder> [--json]  build a training plan, then refresh the dashboard
   tl plan adapt [<folder>] [--apply] [--json]
                              what you did against the plan, and changes it proposes (written with --apply)
   tl prune [--delete]        list (or delete) old analysis runs: keeps recent ones, one per month, and any a
                              plan uses or you added notes to
 
+Changes (events add/edit, thresholds set, plan new/move/skip) show what they'd do first: on a terminal they ask,
+elsewhere --apply writes. The previous plan is kept in its revisions/ folder, config.json as config.json.bak.
 Most commands open the dashboard when they change it. --no-open touches nothing on screen: no dashboard, no browser
 tab, no clipboard (for agents and scripts). tl status --json and tl refresh --json print one JSON object on stdout,
 with progress messages on stderr.
@@ -47,6 +61,7 @@ from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
 from trainingload.domain.readiness import assess
 from trainingload.ingestion import service
+from trainingload.ops import dates as op_dates, events as op_events, plan as op_plan, thresholds as op_thresholds
 from trainingload.plan import build as plan_build, revise as plan_revise
 from trainingload.platform import config, events, files, paths as paths_mod
 from trainingload.platform.errors import DataError, ToolkitError
@@ -326,8 +341,10 @@ def cmd_analyse(p, a, host):
 def cmd_plan(p, a, host):
     if a.args[0] == 'adapt':
         return cmd_plan_adapt(p, a, host)
+    if a.args[0] in ('new', 'move', 'skip') and not os.path.isdir(a.args[0]):
+        return cmd_plan_change(p, a, host)
     if len(a.args) != 1 or a.apply:
-        raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply]')
+        raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply] | tl plan new|move|skip ...')
     a.folder = a.args[0]
     if not a.json:
         plan_cli.main([a.folder])
@@ -363,6 +380,143 @@ def cmd_plan_adapt(p, a, host):
         emit_json(dict(ok=True, **r))
     else:
         plan_cli.print_adapt(r)
+
+
+# ---------------------------------------------------------------- changes (ADR 0028): propose, ask or --apply, follow up
+def run_change(p, a, host, op):
+    """op(apply) -> an ops result. Show the proposal; write with --apply, or after a yes at a terminal; then run what
+    the change needs (a new analysis, or the dashboard)."""
+    try:
+        r = op(bool(a.apply))
+        if not r['applied'] and r['changes'] and not a.json and term.interactive():
+            show_change(host, r)
+            if not term.confirm('Apply?'):
+                host.say('Nothing written.')
+                return
+            r = op(True)
+    except ToolkitError as e:
+        if a.json:
+            emit_json(dict(ok=False, error=str(e), details=getattr(e, 'details', None)))
+        raise
+    show_change(host, r, brief=r['applied'] and not a.apply)
+    if r['applied']:
+        run = analyse(p, date.today(), host) if 'analyse' in r['follow_up'] else latest_run(p)
+        if 'analyse' not in r['follow_up']:
+            dashboard.build(p, run)
+        finish_with_dashboard(p, run, host, not a.no_open)
+    elif r['changes']:
+        host.say('Nothing written. To apply, run it again with --apply.')
+    if a.json:
+        emit_json(dict(ok=True, **r))
+
+
+def show_change(host, r, brief=False):
+    """A change, as the terminal shows it: what it does, then the details, then anything to know."""
+    host.say(r['summary'])
+    if not brief:
+        for c in r['changes']:
+            b, af = c.get('before'), c.get('after')
+            if r['op'].startswith('plan.') and r['op'] != 'plan.new':
+                host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
+                         + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
+        if r['op'] == 'plan.new':
+            ph = ', '.join(f"{x['phase']} wk {x['weeks'][0]}-{x['weeks'][1]}" for x in r['phases'])
+            host.say(f'  Phases: {ph}' + (f" (CTL ramp at most {r['ramp_cap']:g}/week)" if r.get('ramp_cap') else ''))
+            for w in r['weeks']:
+                host.say(f"  wk {w['week']:>2} {w['start']}  {w['phase'] + (' (recovery)' if w['recovery'] else ''):<20} "
+                         f"{w['hours']:>5.1f} h {w['tss']:>4} TSS")
+    for w in r['warnings']:
+        host.say(f'  ! {w}')
+    for f in r['written']:
+        host.say(f'  wrote {f}')
+
+
+EVENT_FIELDS = ('name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
+                'duration_h', 'target', 'result', 'status', 'notes', 'limits')
+
+
+def cmd_event_change(p, a, host):
+    fields = {k: getattr(a, k) for k in EVENT_FIELDS if getattr(a, k) is not None}
+    for k in ('start', 'end'):
+        if fields.get(k):
+            fields[k] = str(op_dates.parse(fields[k], date.today()))
+    if a.action == 'add':
+        if a.args:
+            raise DataError('tl events add takes options only, e.g. --name "Lake ride" --start 2027-05-01 --type race')
+        return run_change(p, a, host, lambda apply: op_events.add(p, fields, apply=apply))
+    if len(a.args) != 1:
+        raise DataError('Which event? tl events edit <id> --start ... (tl events lists the ids)')
+    if not fields:
+        raise DataError('What to change? e.g. tl events edit <id> --end 2027-01-04 (or --result "4:51:10")')
+    return run_change(p, a, host, lambda apply: op_events.edit(p, a.args[0], fields, apply=apply))
+
+
+THRESHOLD_ARGS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
+
+
+def cmd_thresholds(p, a, host):
+    if a.action == 'list':
+        hist = (config.raw(p).get('thresholds') or {}).get('history') or []
+        if a.json:
+            return emit_json(dict(history=hist))
+        if not hist:
+            host.say('No dated thresholds recorded yet: tl thresholds set --ftp-w 280 records one from today.')
+        for e in hist:
+            host.say(f"  from {e.get('from')}: " + ', '.join(f'{k} {v}' for k, v in e.items() if k != 'from'))
+        return
+    values = {}
+    for k in THRESHOLD_ARGS:
+        v = getattr(a, k)
+        if v is not None:
+            values[k] = v if k in config.PACE_FIELDS else _number(v, k)
+    for k in a.clear or []:
+        values[k] = None
+    if not values:
+        raise DataError('Which value? e.g. tl thresholds set --ftp-w 280 (or --lthr, --run-threshold-pace 4:20, ...)')
+    start = op_dates.parse(a.date or 'today', date.today())
+    return run_change(p, a, host, lambda apply: op_thresholds.set_(p, start, values, apply=apply))
+
+
+def _number(v, name):
+    try:
+        x = float(v)
+    except ValueError:
+        raise DataError(f'--{name.replace("_", "-")}: expected a number, got {v!r}')
+    return int(x) if x == int(x) else x
+
+
+def cmd_plan_change(p, a, host):
+    today = date.today()
+    act, rest = a.args[0], a.args[1:]
+    if act == 'new':
+        if rest:
+            raise DataError('tl plan new takes options only, e.g. tl plan new --hours 6-10')
+        if not a.hours:
+            raise DataError('How many hours a week can you train? e.g. tl plan new --hours 6-10 (min-max) or --hours 8')
+        lo, _, hi = a.hours.partition('-')
+        h_min, h_max = (_number(lo, 'hours'), _number(hi, 'hours')) if hi else (None, _number(lo, 'hours'))
+        working = {}
+        for kv in a.working or []:
+            k, _, v = kv.partition('=')
+            if k not in THRESHOLD_ARGS or not v:
+                raise DataError(f'--working {kv!r}: FIELD=VALUE with FIELD one of {", ".join(THRESHOLD_ARGS)}')
+            working[k] = v if k in config.PACE_FIELDS else _number(v, k)
+        start = op_dates.parse(a.start, today) if a.start else None
+        sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
+        return run_change(p, a, host, lambda apply: op_plan.new(
+            p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach, sports=sports,
+            long_day=a.long_day, working=working, apply=apply, today=today))
+    if act == 'move':
+        if len(rest) != 2:
+            raise DataError('Usage: tl plan move <day> <to day> [--slot N], e.g. tl plan move thu sat')
+        day, to = op_dates.parse(rest[0], today), op_dates.parse(rest[1], today)
+        return run_change(p, a, host, lambda apply: op_plan.move(p, day, to, slot=a.slot, folder=a.plan,
+                                                                note=a.note or '', apply=apply, today=today))
+    if len(rest) != 1:
+        raise DataError('Usage: tl plan skip <day> [--slot N], e.g. tl plan skip tomorrow')
+    day = op_dates.parse(rest[0], today)
+    return run_change(p, a, host, lambda apply: op_plan.skip(p, day, slot=a.slot, folder=a.plan, note=a.note or '',
+                                                            apply=apply, today=today))
 
 
 def cmd_open(p, a, host):
@@ -510,6 +664,8 @@ def cmd_events(p, a, host):
     cfg = config.load_config(p)
     if a.action in ('link', 'unlink'):
         return cmd_event_links(p, a, host)
+    if a.action in ('add', 'edit'):
+        return cmd_event_change(p, a, host)
     if a.action == 'import':
         existed = os.path.exists(events.file_path(p))
         added = events.import_legacy(p, cfg)
@@ -801,6 +957,9 @@ def parser():
                          help="touch nothing on screen: no dashboard, browser tab or clipboard (agents, scripts)")
     as_json = argparse.ArgumentParser(add_help=False)
     as_json.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
+    apply = argparse.ArgumentParser(add_help=False)
+    apply.add_argument('--apply', action='store_true',
+                       help='write the change (without it, a change is shown and, at a terminal, asked about)')
 
     r = sp.add_parser('refresh', parents=[no_open, as_json], help='pull, ingest, analyse, open the dashboard')
     r.add_argument('--source', action='append', metavar='CONNECTOR', help='only this connector (repeatable)')
@@ -851,18 +1010,45 @@ def parser():
     an.add_argument('--label', default='analysis')
     an.set_defaults(f=cmd_analyse)
 
-    ev = sp.add_parser('events', parents=[as_json], help='list and check events.csv; import old config events')
-    ev.add_argument('action', nargs='?', choices=['list', 'import', 'link', 'unlink'], default='list',
-                    help='link <event id> <uid>...: those activities are the event; unlink <event id> [uid...]')
-    ev.add_argument('args', nargs='*', help='for link/unlink: the event id, then activity ids (garmin:123)')
+    ev = sp.add_parser('events', parents=[no_open, as_json, apply],
+                       help='list and check events.csv; add or edit an event; import old config events')
+    ev.add_argument('action', nargs='?', choices=['list', 'add', 'edit', 'import', 'link', 'unlink'], default='list',
+                    help='add --name --start --type ...; edit <id> --field ...; link <event id> <uid>...: those '
+                         'activities are the event; unlink <event id> [uid...]')
+    ev.add_argument('args', nargs='*', help='for edit: the event id; for link/unlink: the event id, then activity ids')
     ev.add_argument('--note', help='for link: a note kept with the links')
+    for f in EVENT_FIELDS:
+        ev.add_argument('--' + f.replace('_', '-'), dest=f, metavar=f.upper(),
+                        help={'start': 'YYYY-MM-DD, today, tomorrow or a weekday', 'type': ', '.join(events.TYPES),
+                              'limits': 'e.g. only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01',
+                              'priority': 'A (the goal), B or C'}.get(f))
     ev.set_defaults(f=cmd_events)
 
-    pn = sp.add_parser('plan', parents=[no_open, as_json], help='build a training plan folder; adapt it to what you did')
+    th = sp.add_parser('thresholds', parents=[no_open, as_json, apply], help='list or record dated thresholds')
+    th.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
+    th.add_argument('--from', dest='date', metavar='DATE', help='the date the values hold from (default today)')
+    for f in THRESHOLD_ARGS:
+        th.add_argument('--' + f.replace('_', '-'), dest=f, metavar='PACE' if f in config.PACE_FIELDS else 'N')
+    th.add_argument('--clear', action='append', choices=THRESHOLD_ARGS, metavar='FIELD',
+                    help='remove this field from the entry dated --from')
+    th.set_defaults(f=cmd_thresholds)
+
+    pn = sp.add_parser('plan', parents=[no_open, as_json, apply],
+                       help='make, build, change or adapt a training plan')
     pn.add_argument('args', nargs='+', metavar='folder',
                     help='<folder>: build it. adapt [<folder>]: propose changes from what was done and readiness '
-                         '(default: the plan in force)')
-    pn.add_argument('--apply', action='store_true', help='with adapt: write the changes (the old version is kept)')
+                         '(default: the plan in force). new: a generated plan. move <day> <to day>. skip <day>.')
+    pn.add_argument('--slot', type=int, help='move/skip: which session of the day (when it has two)')
+    pn.add_argument('--note', help='move/skip: why, kept with the change')
+    pn.add_argument('--plan', metavar='FOLDER', help='move/skip: a plan folder other than the one in force')
+    pn.add_argument('--hours', help='new: hours a week, min-max (6-10) or a max (8)')
+    pn.add_argument('--event', metavar='ID', help='new: the race (default: your next A race)')
+    pn.add_argument('--start', metavar='DATE', help='new: a Monday (default: the next one)')
+    pn.add_argument('--approach', default='balanced', choices=op_plan.APPROACHES, help='new: how fast load may rise')
+    pn.add_argument('--sports', help='new: e.g. bike or bike,run (default: the race\'s sport)')
+    pn.add_argument('--long-day', default='Sat', choices=('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'))
+    pn.add_argument('--working', action='append', metavar='FIELD=VALUE',
+                    help='new: a threshold the sessions are written for, e.g. ftp_w=245 (default: your current ones)')
     pn.set_defaults(f=cmd_plan)
     return ap
 
