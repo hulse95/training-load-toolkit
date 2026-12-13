@@ -30,8 +30,8 @@ Version 1.9 · adapted from the Ultra Router Architecture Principles (v1.7) for 
 
 ## 2. Shape: a modular monolith
 
-One Python package, `trainingload/`, split into bounded contexts. The `scripts/*.py` files are thin entry points:
-they put the repo on `sys.path` and call `trainingload.cli`. The command line is unchanged.
+One Python package, `trainingload/`, split into bounded contexts. `scripts/tl.py` is the one entry point: it puts
+the repo on `sys.path` and calls `trainingload.cli`, which sets an owner-only umask (ADR 0033).
 
 ```
 trainingload/
@@ -108,6 +108,7 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 10 | **Opt-outs say why:** every `# noqa`, `# nosec` and `# type: ignore` has a reason after its codes or a comment above | an unexplained exception can't be told from a mistake, so it is never revisited |
 | 11 | **Clock:** only `platform/clock` reads the date or time (`date.today`, `datetime.now`, ...); everything else takes `today` from its caller | one definition of "today", in the athlete's time zone (ADR 0032), and reproducible runs |
 | 12 | **Data folder:** only `cli` calls `paths.default()`; everything else is given a `Paths` | the same code serves any folder: a test's, or another front-end's or athlete's |
+| 13 | **Writes:** only `platform/files` opens a file to write; everything else uses `atomic_write`, `write_json`, `write_csv`, `write_text` or `append_line` (the adapters' `trim()` into ingest's scratch folder is exempt) | a write is all or nothing, and the file is readable by its owner only (ADR 0033) |
 
 **Waivers.** If a rule must be broken temporarily, add `(rule, module, reason, expiry)` to `WAIVERS`. An expired
 waiver fails the check, so exceptions can't become permanent by accident.

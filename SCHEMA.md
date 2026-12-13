@@ -4,8 +4,8 @@ The analysis and dashboard never read a vendor's own fields. Every source is con
 ingested with:
 
 ```bash
-python3 scripts/ingest.py ingest <file>            # adapter detected from the file
-python3 scripts/ingest.py ingest <file> --source garmin
+python3 scripts/tl.py ingest <file>                # adapter detected from the file
+python3 scripts/tl.py ingest <file> --source garmin
 ```
 
 You can get data into this format in two ways:
@@ -182,7 +182,7 @@ The master keeps every source's records side by side. The analysis decides which
 "source_priority": {"default": ["garmin", "strava"], "hrv": ["oura", "garmin"], "sleep": ["oura", "garmin"]}
 ```
 
-Sources not listed rank after listed ones. `python3 scripts/ingest.py status` reports how many sessions are recorded by more than one source.
+Sources not listed rank after listed ones. `tl data status` reports how many sessions are recorded by more than one source.
 
 ## Strava API format (`--source strava`)
 

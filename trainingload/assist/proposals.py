@@ -7,11 +7,10 @@ the project folder, so any process (an MCP server, tl tools call) can apply one 
 TTL_MIN minutes.
 """
 import json
-import os
 import secrets
 import time
 
-from trainingload.platform import lock
+from trainingload.platform import files, lock
 
 TTL_MIN = 30
 KEEP = 50
@@ -30,10 +29,7 @@ class Proposals:
             return {}
 
     def _save(self, data):
-        tmp = self.path + '.tmp'
-        with open(tmp, 'w') as f:
-            json.dump(data, f, indent=1, default=str)
-        os.replace(tmp, self.path)
+        files.write_json(self.path, data)
 
     def _held(self):   # two processes (an MCP server, tl tools call) adding or taking at once take turns
         return lock.held(self.path + '.lock', busy='The proposals are busy ({who}); try again.')

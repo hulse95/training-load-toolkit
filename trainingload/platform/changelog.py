@@ -6,7 +6,7 @@ It is written after the change, inside the change lock, and only ever appended t
 """
 import contextlib, contextvars, json, os
 
-from trainingload.platform import clock
+from trainingload.platform import clock, files
 
 FRONT_ENDS = ('cli', 'web', 'assistant')
 _via = contextvars.ContextVar('trainingload_front_end', default='cli')
@@ -26,9 +26,7 @@ def record(paths, op, summary, written=()):
     """Append one change. written: the files it wrote (shown relative to the project root)."""
     entry = dict(at=clock.now().isoformat(timespec='seconds'), op=op, via=_via.get(), summary=summary,
                  written=[os.path.relpath(w, paths.root) if os.path.isabs(w) else w for w in written])
-    fd = os.open(paths.change_log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-    with os.fdopen(fd, 'a', encoding='utf-8') as f:
-        f.write(json.dumps(entry, ensure_ascii=False) + '\n')
+    files.append_line(paths.change_log, json.dumps(entry, ensure_ascii=False))
     return entry
 
 

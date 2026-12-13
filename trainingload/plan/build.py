@@ -221,7 +221,7 @@ def read_plan_json(folder):
     except ValueError as e:
         raise DataError(f'{path} is not valid JSON: {e}')
     if meta is None:
-        raise DataError(f'No plan.json in {folder} (start from examples/plan/).')
+        raise DataError(f'No plan.json in {folder} (start from examples/plan/).', code='not_found')
     problems = []
     if not isinstance(meta, dict):
         raise DataError('plan.json must be a JSON object (see examples/plan/plan.json).')

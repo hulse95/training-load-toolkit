@@ -1,5 +1,77 @@
-"""Small file helpers shared by every layer that does I/O: atomic writes, hashing, CSV."""
-import csv, hashlib, json, os
+"""Small file helpers shared by every layer that does I/O: atomic writes, hashing, CSV.
+
+Every file the toolkit writes goes through atomic_write or append_line (tools/check_architecture.py rule 13): a write
+is never left half-done (a crash or a full disk leaves the old file), and the file is readable by its owner only (it
+is the athlete's health data). make_private() takes group and other access off what is already there.
+"""
+import contextlib, csv, hashlib, json, os, stat, tempfile
+
+PRIVATE_FILE = 0o600
+
+
+@contextlib.contextmanager
+def atomic_write(path, mode='w', **kw):
+    """Open a new file to write in place of path: it replaces path only when the block finishes without an error, and
+    only its owner can read it. mode: 'w' (text, kw as for open) or 'wb'."""
+    if 'w' not in mode or '+' in mode:
+        raise ValueError(f'atomic_write writes a whole new file (mode w or wb), not {mode!r}')
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.' + os.path.basename(path) + '.', suffix='.tmp')   # 0o600
+    try:
+        with os.fdopen(fd, mode, **kw) as f:
+            yield f
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def append_line(path, line):
+    """Add one line to a log, creating it owner-only."""
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE)
+    with os.fdopen(fd, 'a', encoding='utf-8') as f:
+        f.write(line.rstrip('\n') + '\n')
+
+
+def open_lock(path):
+    """A lock file opened for platform/lock.py to hold (created owner-only; its content is who holds it)."""
+    return os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, PRIVATE_FILE), 'a+')
+
+
+def write_text(path, text, encoding='utf-8'):
+    with atomic_write(path, 'w', encoding=encoding) as f:
+        f.write(text)
+
+
+def write_bytes(path, data):
+    with atomic_write(path, 'wb') as f:
+        f.write(data)
+
+
+def exposed(path):
+    """Whether group or others can reach path (a folder or file)."""
+    try:
+        return bool(os.stat(path).st_mode & 0o077)
+    except OSError:
+        return False
+
+
+def make_private(root):
+    """Take group and other access off root and everything in it, keeping the owner's own (read-only extracts stay
+    read-only, scripts stay runnable). Symbolic links are left alone. Returns how many paths changed."""
+    changed = 0
+    for dirpath, dirs, names in os.walk(root):
+        for p in [dirpath] + [os.path.join(dirpath, n) for n in names]:
+            st = os.lstat(p)
+            if stat.S_ISLNK(st.st_mode) or not st.st_mode & 0o077:
+                continue
+            os.chmod(p, stat.S_IMODE(st.st_mode) & ~0o077)
+            changed += 1
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(dirpath, d))]
+    return changed
 
 
 def sha256(path):
@@ -18,11 +90,8 @@ def read_json(path, default=None):
 
 
 def write_json(path, obj, indent=1):
-    """Atomic: never leaves a half-written file."""
-    tmp = path + '.tmp'
-    with open(tmp, 'w') as f:
+    with atomic_write(path) as f:
         json.dump(obj, f, indent=indent, sort_keys=False, default=str)
-    os.replace(tmp, path)
 
 
 def read_csv(path):
@@ -38,25 +107,20 @@ def read_csv_header(path):
         return next(csv.reader(f), [])
 
 
-def write_csv(path, header, rows):
-    """Atomic: a plan or run file is never left half-written."""
-    tmp = path + '.tmp'
-    with open(tmp, 'w', newline='') as f:
+def write_csv(path, header, rows, encoding=None):
+    with atomic_write(path, newline='', encoding=encoding) as f:
         w = csv.writer(f)
         w.writerow(header)
         w.writerows(rows)
-    os.replace(tmp, path)
 
 
 def write_dict_csv(path, columns, rows):
-    """Atomic DictWriter: rows are dicts; missing keys are written as ''."""
-    tmp = path + '.tmp'
-    with open(tmp, 'w', newline='') as f:
+    """A DictWriter: rows are dicts; missing keys are written as ''."""
+    with atomic_write(path, newline='') as f:
         w = csv.DictWriter(f, fieldnames=columns)
         w.writeheader()
         for r in rows:
             w.writerow({c: r.get(c, '') for c in columns})
-    os.replace(tmp, path)
 
 
 def read_bytes(path):

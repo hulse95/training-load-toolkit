@@ -6,6 +6,7 @@ from tests.helpers import TempRoot, activity, bundle
 from tests.test_tl import CFG, FakeHost
 from trainingload import connectors
 from trainingload.cli import tl
+from trainingload.cli import status as status_cli
 from trainingload.connectors.base import Pulled
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state
@@ -77,7 +78,7 @@ class State(unittest.TestCase):
 class Health(unittest.TestCase):
     def status(self, r):
         with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': r.dir}):
-            return tl.status_data(r.paths, FakeHost())
+            return status_cli.status_data(r.paths, FakeHost())
 
     def about(self, d):
         return {(h['about'], h['level']): h for h in d['health']}

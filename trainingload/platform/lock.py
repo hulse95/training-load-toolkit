@@ -6,6 +6,7 @@ written (events.csv, config.json, a plan), so a change from tl, tl serve and tl 
 """
 import contextlib, os, time
 
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 try:
@@ -52,13 +53,13 @@ def held(path, wait=WAIT_S, busy='The data folder is busy ({who}); wait for it t
         finally:
             _depth[path] -= 1
         return
-    f = open(path, 'a+')   # noqa: SIM115 - held open while the lock is held; closed in the finally below
+    f = files.open_lock(path)   # held open while the lock is held; closed in the finally below
     try:
         deadline = time.monotonic() + wait
         while not _try(f):
             if time.monotonic() >= deadline:
                 f.seek(0)
-                raise DataError(busy.format(who=f.read().strip() or 'another process'))
+                raise DataError(busy.format(who=f.read().strip() or 'another process'), code='busy')
             time.sleep(0.2)
         f.seek(0); f.truncate(); f.write(f'pid {os.getpid()}'); f.flush()
         _depth[path] = 1

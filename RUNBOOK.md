@@ -46,7 +46,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 ```
 <repo>/                          tracked in git: only the toolkit (see .gitignore)
 ├── README.md, RUNBOOK.md (this file), SCHEMA.md, CHANGELOG.md, LICENSE, requirements.txt
-├── examples/plan/              example plan.json + sessions.csv for scripts/plan.py
+├── examples/plan/              example plan.json + sessions.csv for tl plan <folder>
 ├── examples/plan-generate/     example plan.json + availability.csv for a generated plan (sessions are generated)
 │
 │                               git-ignored: your data and outputs, never committed
@@ -141,11 +141,11 @@ You can also ask Claude: *"refresh my training data"*. `CLAUDE.md` tells it the 
 
 ### The same steps by hand
 
-These are what `tl refresh` does for Garmin, for debugging or when you can't use `tl`.
+These are what `tl refresh` does for Garmin, one step at a time (for debugging, or to see what each step does).
 
 1. **Get the pull window**
    ```
-   python3 scripts/ingest.py window --source garmin
+   python3 scripts/tl.py data window --source garmin
    ```
    → `{"mode": "incremental", "since": "2026-11-22", "hrv_since": "2026-11-29", "rhr_since": "2026-11-29", "sleep_since": "2026-11-29", ...}`
    A dataset that's new to the master gets a backfill window (HRV 1 year, resting HR 10 years, sleep 2 years). For more history, set that `*_SINCE` date earlier by hand; the merge skips nights you already hold.
@@ -159,23 +159,23 @@ These are what `tl refresh` does for Garmin, for debugging or when you can't use
 
 3. **Ingest**
    ```
-   python3 scripts/ingest.py ingest ~/Downloads/garmin_bundle_<timestamp>.json
+   python3 scripts/tl.py ingest ~/Downloads/garmin_bundle_<timestamp>.json
    ```
    This validates the bundle, files it in `extracts/<date>/`, merges it into the master, appends to `manifest.json`, then deletes the download (add `--keep` to keep it).
 
 4. **Analyse**
    ```
-   python3 scripts/analyse.py                 # as of today
-   python3 scripts/analyse.py --as-of 2026-12-20   # or a specific date
+   python3 scripts/tl.py analyse                       # as of today
+   python3 scripts/tl.py analyse --as-of 2026-12-20    # or a specific date
    ```
    → `02_Fitness analysis/<YYYY_MM_DD> analysis/`, including `dashboard.html`. It also refreshes `Dashboard.html` in the project folder.
-   To rebuild only the dashboard (e.g. after editing the template or the plan): `python3 scripts/dashboard.py [run folder]`.
+   To rebuild only the dashboard (e.g. after editing the template or the plan): `tl open [run folder]` (add `--no-open` to rebuild without opening it).
 
 5. **Commentary (optional).** Add a narrative `.md` to the run folder, e.g. `Fitness assessment.md`, covering what changed since the last run and what it means for the plan. `summary.md` is auto-generated, so don't edit it.
 
 6. **Plan (when needed).** Copy `examples/plan/` (or your latest plan) to `03_Training plan/<YYYY_MM_DD> plan/`, dated the day you write it (on or before the analysis run you build it from). In `plan.json`, set `start` (a Monday on or after the run's as-of date; days in between count as rest), `analysis_run` (the run folder, to pin the projection), `sport` (`bike`, `run`, `swim`, ...) and `working`: the thresholds your sessions are written against, e.g. `{"ftp_w": 250}` or `{"run_threshold_pace": "4:15", "run_lthr": 172}` (any threshold field; the older `working_ftp` still works). The dashboard shows them as working estimates next to your sources' values. Write your weeks in `sessions.csv` (`week,phase,day,session,hours,planned_tss`, plus an optional `sport` column for a multisport plan; one row per day, days left out are rest), then run:
    ```
-   python3 scripts/plan.py "03_Training plan/<YYYY_MM_DD> plan"
+   python3 scripts/tl.py plan "03_Training plan/<YYYY_MM_DD> plan"
    ```
    → `plan_schedule.csv`, `projected_ctl.png` and `plan_meta.json` (the run, start CTL/ATL, rest days assumed before the start, goal date and a summary per week, stamped with the plan builder's version; `tl plan <folder> --json` prints the same). The dashboard picks up the newest plan dated on or before the run. Sessions with "test" in the name appear as test days.
 
@@ -358,6 +358,12 @@ Every change to `scripts/` or `trainingload/`, to the meaning of a `config.json`
 Analysis runs and plans already record their versions (`run_meta.json`, folder dates). **Your own data changes** (new extracts, backfills) are recorded in `manifest.json` and, if you like, `LOCAL_NOTES.md`, not in the public changelog.
 
 ## Housekeeping
+
+- **Privacy:** what the toolkit writes is readable by you only. Files written before this was added keep their old permissions
+  until `tl data private` (it takes group and other access off the project folder and everything in it; `tl status`
+  reminds you).
+- **Format changes:** the data folder records its layout in `01_Raw fitness files/layout.json`. If a new version
+  changes it, `tl status` says so: back up (`tl data backup <folder>`), then `tl data migrate`.
 
 - **Backups.** Git only holds the toolkit; your extracts are the irreplaceable part and are deliberately not in git. Files you drop in the inbox are removed after ingest, so for those the extract is the only copy. Either back up the whole folder (Time Machine is fine), or run `tl data backup <folder>` with a folder on another disk: one zip of everything `rebuild` can't regenerate (extracts, manifest, connector state, inbox, `config.json`, plans, `LOCAL_NOTES.md`; `--with-runs` adds analysis runs). It is taken as one consistent state, checked against the manifest's hashes, and readable only by you. `BACKUP.txt` inside it has the restore steps (unzip, `tl data verify`, `tl data rebuild`, `tl analyse`). Personal documents in `00_*/` are never included.
 - **Old analysis runs.** Each run is about 1 MB, and `tl refresh` can make one a day. `tl prune` lists what could go; `tl prune --delete` removes it. It always keeps the newest 10 (`--keep N`), the newest run of each month, any run a plan's `plan.json → analysis_run` names, and any run you added your own files to (e.g. a commentary `.md`).

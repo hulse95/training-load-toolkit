@@ -38,3 +38,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0030](0030-garmin-extracts-without-locations.md) | Garmin extracts are stored without locations; `tl data trim` removes them from older ones | Accepted |
 | [0031](0031-minimum-running-dose.md) | A plan for any sport but running keeps a minimum of short easy runs, for bone health | Accepted |
 | [0032](0032-seams-for-other-hosts.md) | One clock in the athlete's time zone, the data folder chosen at the edge, a change log, a swappable secrets store | Accepted |
+| [0033](0033-private-safe-writes-error-codes-layout.md) | Owner-only, all-or-nothing writes; error codes; a data-folder format version; `tl` the only entry script | Accepted |

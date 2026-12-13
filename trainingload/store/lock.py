@@ -9,6 +9,7 @@ It is re-entrant within a process: ingest holds it, and the master.load() inside
 import contextlib, os
 
 from trainingload.platform import lock as os_lock
+from trainingload.store import layout
 
 WAIT_S = os_lock.WAIT_S
 BUSY = ('The data folder is busy ({who}). Another tl command is ingesting or rebuilding; wait for it to finish and '
@@ -17,12 +18,18 @@ BUSY = ('The data folder is busy ({who}). Another tl command is ingesting or reb
 
 @contextlib.contextmanager
 def held(paths, wait=WAIT_S, create=True):
-    """Hold the store lock for the block. create=False (readers): if the data folder doesn't exist yet there is
-    nothing to protect, so don't create it."""
+    """Hold the store lock for the block, in a data folder whose layout this code reads (store/layout.py).
+    create=False (readers): if the data folder doesn't exist yet there is nothing to protect, so don't create it."""
     if not os.path.isdir(paths.raw):
         if not create:
             yield
             return
         os.makedirs(paths.raw, exist_ok=True)
     with os_lock.held(os.path.join(paths.raw, '.lock'), wait, BUSY):
+        layout.check(paths, writing=create)
         yield
+
+
+def held_for_migration(paths):
+    """The store lock without the layout check, for tl data migrate."""
+    return os_lock.held(os.path.join(paths.raw, '.lock'), WAIT_S, BUSY)

@@ -149,7 +149,7 @@ def verify(paths):
 
 
 BACKUP_DIRS = ('extracts', 'connectors', 'inbox')   # under the raw folder; master/ and cache/ are derived
-BACKUP_FILES = ('manifest.json',)
+BACKUP_FILES = ('manifest.json', 'layout.json')
 
 
 def backup_members(paths):

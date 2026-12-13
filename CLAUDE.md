@@ -60,6 +60,12 @@ waiting out rate limits); it keeps every finished tranche if stopped.
 - **Personal data never leaves the machine and is never committed.** `.gitignore` is a whitelist (only the toolkit
   is tracked); don't widen it for data. Don't put the user's numbers in screenshots, issues, commits or public files.
   Test with scratch copies or the synthetic data in `tests/`.
+- Everything the toolkit writes is readable by the user only. If `tl status` warns the project folder is open to
+  other accounts, offer `tl data private`. A `--json` error has a `code` (`not_found`, `busy`, `needs_connect`,
+  `rate_limited`, ...): act on it (wait and retry on `busy` or `rate_limited`; ask the user to run `tl connect` on
+  `needs_connect`).
+- If `tl status` says the data folder needs a format change, ask before `tl data migrate`, and suggest
+  `tl data backup <folder>` first.
 - **Never store credentials** (no passwords, tokens or cookies on disk or in config). Future API connectors use the
   OS keychain (SCHEMA.md → Adding a connector).
 - **Don't edit `01_Raw fitness files/extracts/`** or the manifest by hand; extracts are immutable. Use `tl data`.

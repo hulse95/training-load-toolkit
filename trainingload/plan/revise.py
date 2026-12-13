@@ -40,7 +40,7 @@ def propose(paths, folder=None, apply=False):
     today = date.fromisoformat(m['as_of'])
     folder = os.path.abspath(folder) if folder else find_plan(paths, today)
     if not folder:
-        raise DataError('No plan to adapt: build one with tl plan <folder> (README → training plan).')
+        raise DataError('No plan to adapt: build one with tl plan <folder> (README → training plan).', code='not_found')
     meta = build.read_plan_json(folder)
     start = date.fromisoformat(meta['start'])
     path = os.path.join(folder, 'sessions.csv')

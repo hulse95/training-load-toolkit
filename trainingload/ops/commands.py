@@ -109,7 +109,7 @@ OPS = {'events.add': events_add, 'events.edit': events_edit, 'thresholds.set': t
 def call(paths, name, q, today=None):
     """Run one operation: q is the request's JSON object, with "apply" true to write."""
     if name not in OPS:
-        raise DataError(f'No operation {name!r}.')
+        raise DataError(f'No operation {name!r}.', code='not_found')
     if not isinstance(q, dict):
         raise DataError('Expected a JSON object.')
     return OPS[name](paths, q, bool(q.get('apply')), today or clock.today(paths))

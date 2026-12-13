@@ -23,6 +23,9 @@ Rules
      gives the athlete's date in config.json -> timezone; everything else takes `today` from its caller.
  12. Data folder: only the entry points (trainingload.cli) choose it (paths.default()); everything else is given a
      Paths, so the same code can serve another folder (a test's, or another athlete's).
+ 13. Writes: only trainingload.platform.files opens a file to write (open() with w, a, x or +, os.open); everything
+     else calls files.atomic_write, write_json, write_csv, write_text or append_line, so a write is never left
+     half-done and the file is readable by its owner only.
 
 Waivers: add (rule, module, reason, expiry YYYY-MM-DD) to WAIVERS. An expired waiver fails the check.
 Standard library only.
@@ -58,6 +61,10 @@ CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 CLOCK_READS = {('datetime', 'now'), ('date', 'today'), ('datetime', 'today'), ('datetime', 'utcnow')}   # rule 11
 CLOCK_OWNER = 'trainingload.platform.clock'
 ROOT_CHOOSERS = ('trainingload.cli',)   # rule 12
+WRITE_OWNERS = ('trainingload.platform.files',)   # rule 13
+# the adapters' trim() writes a cut-down copy into ingest's private scratch folder, which is moved into place whole;
+# changing adapter code would also change its code_version and convert every extract again (ADR 0032)
+WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
           'event_links_file': 'trainingload.platform.events'}
@@ -157,6 +164,10 @@ def check():
                 if read and mod != CLOCK_OWNER and not waived('clock', mod, problems):
                     problems.append(f'clock: {mod} calls {read} (line {node.lineno}); use platform.clock.today(paths) '
                                     f'or .now(), or take `today` from the caller')
+                if writes(node, name, attr) and not mod.startswith(WRITE_OWNERS + WRITE_EXEMPT) \
+                        and not waived('writes', mod, problems):
+                    problems.append(f'writes: {mod} opens a file to write (line {node.lineno}); use '
+                                    f'platform.files.atomic_write (or write_json, write_csv, write_text, append_line)')
                 chooses = (attr[0] in path_aliases and attr[1] == 'default') or (name and name in default_aliases)
                 if chooses and not mod.startswith(ROOT_CHOOSERS) and not waived('root', mod, problems):
                     problems.append(f'root: {mod} calls paths.default() (line {node.lineno}); only '
@@ -183,6 +194,16 @@ def check():
     problems += [f'opt-out: {p}:{line} has "{kind}" with no reason (say why after it, or on the line above)'
                  for p, line, kind in bare_opt_outs()]
     return problems, len(mods)
+
+
+def writes(call, name, attr):
+    """Whether this call opens a file to write: open(..., 'w'/'a'/'x'/'+...') or os.open(...)."""
+    if attr == ('os', 'open'):
+        return True
+    if name != 'open':
+        return False
+    mode = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == 'mode'), None)
+    return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and bool(set(mode.value) & set('wax+'))
 
 
 def clock_read(func):

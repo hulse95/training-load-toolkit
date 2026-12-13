@@ -45,5 +45,5 @@ def unattended(key, settings=None):
 
 def get(key):
     if key not in CONNECTORS:
-        raise ToolkitError(f'No connector "{key}". Available: {", ".join(CONNECTORS)} (tl sources lists them).')
+        raise ToolkitError(f'No connector "{key}". Available: {", ".join(CONNECTORS)} (tl sources lists them).', code='not_found')
     return CONNECTORS[key]

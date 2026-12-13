@@ -24,7 +24,7 @@ def run_change(p, a, host, op):
             r = op(True)
     except ToolkitError as e:
         if a.json:
-            emit_json(dict(ok=False, error=str(e), details=getattr(e, 'details', None)))
+            emit_json(dict(ok=False, **e.as_dict()))
         raise
     show_change(host, r, brief=r['applied'] and not a.apply)
     if r['applied']:
@@ -145,3 +145,13 @@ def cmd_plan_change(p, a, host):
     day = op_dates.parse(rest[0], today)
     return run_change(p, a, host, lambda apply: op_plan.skip(p, day, slot=a.slot, folder=a.plan, note=a.note or '',
                                                             apply=apply, today=today))
+
+
+def follow_up(p, host):
+    """What runs after a change is written (ops result -> a new analysis, or the dashboard rebuilt)."""
+    def run(r):
+        if 'analyse' in r['follow_up']:
+            analyse(p, clock.today(p), host)
+        else:
+            dashboard.build(p, latest_run(p))
+    return run

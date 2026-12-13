@@ -29,6 +29,8 @@ def add(paths, fields, apply=False):
 def edit(paths, event_id, fields, apply=False):
     """Change some of an event's fields (not its id); a field set to '' or None is cleared."""
     before, after, problems = events_mod.prepare_update(paths, event_id, fields)
+    if not before and not any(x.startswith('events.csv has a problem') for x in problems):
+        raise DataError(problems[0], code='not_found')
     if problems:
         raise DataError(f'The change has {len(problems)} problem(s):', problems)
     diff = {k: dict(before=before.get(k), after=after.get(k)) for k in events_mod.EDITABLE if before.get(k) != after.get(k)}

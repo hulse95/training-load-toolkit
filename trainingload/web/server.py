@@ -47,7 +47,7 @@ class App:
 
     def run(self, name, q):
         if not self.busy.acquire(blocking=False):
-            return 409, dict(ok=False, error='Another change is still running; try again when it has finished.')
+            return 409, dict(ok=False, code='busy', error='Another change is still running; try again when it has finished.')
         try:
             with changelog.via('web'):
                 r = commands.call(self.paths, name, q, self.today)
@@ -56,7 +56,7 @@ class App:
                 self.on_change(r)
             return 200, dict(ok=True, result=r)
         except ToolkitError as e:
-            return 200, dict(ok=False, error=str(e), details=getattr(e, 'details', None))
+            return 200, dict(ok=False, **e.as_dict())
         finally:
             self.busy.release()
 

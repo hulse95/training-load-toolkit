@@ -1,12 +1,14 @@
 """Composition root: parses arguments, wires paths + config into the use cases, prints results.
 The only layer that prints or exits; every other layer returns values or raises ToolkitError."""
-import sys
+import os, sys
 
 from trainingload.platform.errors import ToolkitError
 
 
 def run(main, argv=None):
-    """Call main(argv); a ToolkitError becomes its message (and details) on stderr and exit status 1."""
+    """Call main(argv); a ToolkitError becomes its message (and details) on stderr and exit status 1.
+    Everything this process creates (files, folders, charts, zips) is readable by its owner only: it is health data."""
+    os.umask(0o077)
     try:
         return main(argv)
     except ToolkitError as e:

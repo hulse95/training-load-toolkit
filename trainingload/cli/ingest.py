@@ -43,7 +43,8 @@ import argparse, json, os, sys
 
 from trainingload.cli import term
 from trainingload.ingestion import service
-from trainingload.platform import config, paths as paths_mod
+from trainingload.platform import config, files, paths as paths_mod
+from trainingload.store import layout, lock
 from trainingload.platform.errors import DataError
 
 
@@ -173,6 +174,22 @@ def cmd_backup(p, a):
     print('It holds personal health data and is readable only by you. Restore steps: BACKUP.txt inside it.')
 
 
+def cmd_migrate(p, a):
+    todo = layout.pending(p)
+    if not todo:
+        print(f'The data folder is in layout {layout.LAYOUT_VERSION}, the one this toolkit uses: nothing to do.')
+        return
+    for n, what in layout.migrate(p, lambda: lock.held_for_migration(p)):
+        print(f'Layout {n}: {what}')
+    print('Done. tl data verify checks the result.')
+
+
+def cmd_private(p, a):
+    n = files.make_private(p.root)
+    print(f'Made {n} files and folders in {p.root} readable by you only.' if n else
+          f'Everything in {p.root} was already readable by you only.')
+
+
 def cmd_window(p, a):
     print(json.dumps(service.window(p, a.source)))
 
@@ -225,6 +242,8 @@ def main(argv=None):
     b = sp.add_parser('backup', help='zip everything rebuild cannot regenerate'); b.add_argument('folder')
     b.add_argument('--with-runs', action='store_true', help='include analysis runs (re-creatable; larger)')
     b.set_defaults(f=cmd_backup)
+    sp.add_parser('migrate', help='bring the data folder to the layout this toolkit uses').set_defaults(f=cmd_migrate)
+    sp.add_parser('private', help='make the project folder and everything in it readable by you only').set_defaults(f=cmd_private)
     sp.add_parser('deleted', help='activities the latest full pull no longer returned').set_defaults(f=cmd_deleted)
     fg = sp.add_parser('forget', help='leave activities out of the master'); fg.add_argument('uid', nargs='*')
     fg.add_argument('--deleted', action='store_true', help='every activity `deleted` lists')
@@ -242,8 +261,3 @@ def main(argv=None):
     i.set_defaults(f=cmd_ingest)
     a = ap.parse_args(argv)
     a.f(paths_mod.default(), a)
-
-
-if __name__ == "__main__":
-    from trainingload.cli import run
-    run(main)

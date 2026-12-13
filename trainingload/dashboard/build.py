@@ -3,7 +3,7 @@
 Reads only the run folder, the newest plan folder dated on or before the run's as-of date, and (for one
 display-only setting) the live config. All data is embedded, so the page works offline.
 """
-import json, os, re, shutil
+import json, os, re
 from datetime import date, datetime, timedelta
 
 from trainingload.analysis import runs
@@ -275,7 +275,6 @@ def build(paths, run_dir):
     payload = json.dumps(data, separators=(',', ':'), default=str).replace('</', '<\\/')
     html = files.read_text(TEMPLATE).replace('/*__DATA__*/null', payload)
     out = os.path.join(run_dir, 'dashboard.html')
-    with open(out, 'w') as f:
-        f.write(html)
-    shutil.copy2(out, paths.dashboard_copy)
+    files.write_text(out, html)
+    files.write_text(paths.dashboard_copy, html)
     return out

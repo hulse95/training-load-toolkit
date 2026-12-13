@@ -1,5 +1,6 @@
-"""Conventions checked on every run: the network boundary, reasons for opt-outs, one clock and the data folder chosen
-only by the entry points (tools/check_architecture.py rules 9 to 12), and the living docs' references to files."""
+"""Conventions checked on every run (tools/check_architecture.py rules 9 to 13): the network boundary, reasons for
+opt-outs, one clock, the data folder chosen only by the entry points, and writes only through platform/files. And the
+living docs' references to files."""
 import glob, importlib.util, os, re, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -83,6 +84,21 @@ class Rules(unittest.TestCase):
         root = sorted(p for p in problems if p.startswith('root'))
         self.assertEqual(len(root), 2, problems)
         self.assertTrue('ops.a ' in root[0] and 'ops.b ' in root[1])
+
+
+    def test_only_platform_files_opens_a_file_to_write(self):
+        with tempfile.TemporaryDirectory() as d:
+            plant(d, {'trainingload/__init__.py': '',
+                      'trainingload/platform/__init__.py': '',
+                      'trainingload/platform/files.py': 'open("x", "w")\n',
+                      'trainingload/sources/__init__.py': '',
+                      'trainingload/sources/trim.py': 'open("x", "wb")\n',
+                      'trainingload/ops/__init__.py': '',
+                      'trainingload/ops/a.py': ('import os\nopen("x")\nopen("x", "rb")\nopen("x", "w")\n'
+                                                'open("x", mode="a")\nopen("x", "r+")\nos.open("x", 0)\n')})
+            problems, _ = checker(d).check()
+        w = [p for p in problems if p.startswith('writes')]
+        self.assertEqual([re.search(r'line (\d+)', p).group(1) for p in w], ['4', '5', '6', '7'], problems)
 
 
 class Docs(unittest.TestCase):

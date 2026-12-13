@@ -20,6 +20,15 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · Private writes, error codes, a data-folder version, one command (ADR 0033)
+- **Changed (privacy):** everything the toolkit writes is readable by you only: files and folders it creates (master, runs, dashboard, events, config, charts) were readable by every account on the computer. **Run `tl data private` once** for what is already there; `tl status` reminds you until you do.
+- **Changed:** every file is written all-or-nothing (a unique temporary file, flushed to disk, swapped in), through one helper; architecture rule 13 keeps it so.
+- **Added:** error codes. A `--json` error, a `tl serve` error and an assistant tool error carry `code` (`not_found`, `busy`, `needs_connect`, `rate_limited`, `unreachable`, `invalid_config`, `invalid_data`, `error`) beside the message. `tl events edit` with an unknown id now says `not_found`.
+- **Added:** `01_Raw fitness files/layout.json`, the data folder's format version, and `tl data migrate` for future format changes. Backups include it.
+- **Removed:** `scripts/ingest.py`, `garmin.py`, `analyse.py`, `dashboard.py` and `plan.py`. Use `tl data <command>`, `tl ingest <file>`, `tl analyse [--as-of]`, `tl open [run] [--no-open]` (now with `--no-open`: rebuild the dashboard without opening it) and `tl plan <folder>`.
+- **Changed (analysis 3.20):** `summary.md` says it was made by `tl analyse`. The adapters' help names `tl ingest`, so the next `tl data rebuild` converts every extract once (slower, same result).
+- **Changed (code):** `cli/tl.py` split into `pull`, `status`, `serve` and `events`; end-to-end tests for the command line.
+
 ### Toolkit · One clock, a time zone, a change log (ADR 0032)
 - **Added:** `timezone` in `config.json` (e.g. `"Europe/London"`): which day "today" is for the plan, the analysis and every date window, wherever the toolkit runs, and the zone files without one (FIT, TCX, GPX, a Strava export) are read in. Unset, nothing changes: this computer's zone, as before.
 - **Added:** `tl changes` and `change_log.jsonl`: every change written to your plan, events, thresholds, event links and data (`tl data retire/restore/forget/unforget`), with when, a summary, the files, and whether it came from the command line, `tl serve` or an assistant. A preview records nothing.

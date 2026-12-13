@@ -191,7 +191,7 @@ class Assistant:
         try:
             return tool.run(self, args), False
         except ToolkitError as e:
-            return dict(error=str(e), details=getattr(e, 'details', None) or []), True
+            return e.as_dict(), True
 
     def propose(self, op, args):
         r = commands.call(self.paths, op, dict(args, apply=False), self.today())
@@ -205,7 +205,7 @@ class Assistant:
         kept = self.store.take(cid)
         if not kept:
             raise DataError(f'No proposal {cid!r} (unknown, already applied, or older than '
-                            f'{proposals_mod.TTL_MIN} minutes): propose it again.')
+                            f'{proposals_mod.TTL_MIN} minutes): propose it again.', code='not_found')
         now = commands.call(self.paths, kept['op'], dict(kept['args'], apply=False), self.today())
         if not proposals_mod.same(now, kept):
             out = dict(now, applied=False, note='The data changed since the preview, so nothing was written. Show the '

@@ -1,8 +1,8 @@
 """Activity files (FIT, TCX, GPX; optionally .gz) -> canonical activities. Also the "file" adapter for one file.
 
-  python3 scripts/ingest.py ingest ride.fit                          # source key "file"
-  python3 scripts/ingest.py ingest ride.fit --option source=wahoo    # name the source
-  python3 scripts/ingest.py ingest ride.gpx --option tz=Europe/London
+  tl ingest ride.fit                          # source key "file"
+  tl ingest ride.fit --option source=wahoo    # name the source
+  tl ingest ride.gpx --option tz=Europe/London
 
 Times: FIT files carry the device's local-time offset. TCX and GPX hold UTC only, so local time comes from the
 "tz" option (an IANA zone name), else this computer's time zone. The zone used is recorded in the manifest.

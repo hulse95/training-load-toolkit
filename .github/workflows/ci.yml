@@ -47,7 +47,8 @@ jobs:
           python -m coverage report > /dev/null   # fails below the floor
       - name: Entry points start
         run: |
-          for s in ingest analyse dashboard plan garmin tl; do python scripts/$s.py --help > /dev/null || exit 1; done
+          python scripts/tl.py --help > /dev/null
+          for c in refresh status data analyse plan events thresholds changes; do python scripts/tl.py $c --help > /dev/null || exit 1; done
 
   # Static checks: lint (bugs, not style), types, a security scan of the code, known vulnerabilities in the
   # dependencies. Settings in pyproject.toml, versions in requirements-dev.txt.
