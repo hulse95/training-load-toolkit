@@ -71,7 +71,7 @@ class Backup(unittest.TestCase):
             self.populated(t)
             e = extracts.load_manifest(t.paths)['extracts'][0]
             p = extracts.path_of(t.paths, e)
-            os.chmod(p, 0o644)
+            os.chmod(p, 0o600)
             with open(p, 'a') as f:
                 f.write(' ')
             with self.assertRaisesRegex(DataError, 'manifest hash'):

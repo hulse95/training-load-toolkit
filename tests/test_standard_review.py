@@ -120,3 +120,21 @@ class StaticChecks(unittest.TestCase):
         from trainingload.platform import events
         self.assertEqual(events.derived_id('2027-05-01', ' Spring Race '),
                          'ev-' + hashlib.sha1(b'2027-05-01|spring race').hexdigest()[:8])
+
+
+class ExtractModes(unittest.TestCase):
+    """CodeQL: extracts hold health data, so only their owner may read them."""
+
+    def test_a_stored_and_a_trimmed_extract_are_owner_read_only(self):
+        import stat
+        from tests.helpers import TempRoot, activity, bundle
+        from tests.test_garmin_trim import raw, untrimmed
+        from trainingload.ingestion import service
+        from trainingload.store import extracts
+        mode = lambda t, e: stat.S_IMODE(os.stat(extracts.path_of(t.paths, e)).st_mode)
+        with TempRoot() as t:
+            eid = service.ingest(t.paths, t.write('b.json', bundle([activity('garmin:1')])))['extract_id']
+            self.assertEqual(mode(t, extracts.find(extracts.load_manifest(t.paths), eid)), 0o400)
+            eid = untrimmed(t, 'garmin_bundle.json', raw())
+            service.trim(t.paths, eid)
+            self.assertEqual(mode(t, extracts.find(extracts.load_manifest(t.paths), eid)), 0o400)

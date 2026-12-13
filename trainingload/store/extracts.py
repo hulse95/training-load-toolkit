@@ -95,6 +95,10 @@ def path_of(paths, entry):
     return os.path.join(paths.raw, entry['path'])
 
 
+READ_ONLY = 0o400   # a stored extract
+WRITABLE = 0o600    # for the moment it is replaced (tl data trim) or removed
+
+
 def store(paths, src, when, name=''):
     """Copy src into a new extracts/<YYYY-MM-DD-HH-MM>_<name>[_n]/ folder, read-only; when is stamp()'s, name is
     label()'s. Returns (extract_id, stored path)."""
@@ -108,7 +112,7 @@ def store(paths, src, when, name=''):
     ext = next((e for e in COMPOUND_EXT if low.endswith(e)), os.path.splitext(low)[1])
     dest = os.path.join(dest_dir, 'bundle.json' if ext == '.json' else f'source{ext}')
     shutil.copy2(src, dest)   # the raw file as received; rebuild re-runs the adapter on it
-    os.chmod(dest, 0o444)     # read-only: extracts are immutable
+    os.chmod(dest, READ_ONLY)   # extracts are immutable, and hold health data: read-only, for their owner only
     return eid, dest
 
 
@@ -134,7 +138,7 @@ def discard(paths, extract_id):
     d = os.path.join(paths.extracts, extract_id)
     if os.path.isdir(d):
         for f in os.listdir(d):
-            os.chmod(os.path.join(d, f), 0o644)
+            os.chmod(os.path.join(d, f), WRITABLE)
         shutil.rmtree(d)
 
 

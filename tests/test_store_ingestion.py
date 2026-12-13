@@ -70,7 +70,7 @@ class Ingestion(unittest.TestCase):
         with TempRoot() as t:
             service.ingest(t.paths, t.write('a.json', bundle([activity()])))
             p = extracts.path_of(t.paths, extracts.load_manifest(t.paths)['extracts'][0])
-            os.chmod(p, 0o644)
+            os.chmod(p, 0o600)
             with open(p, 'a') as f:
                 f.write(' ')
             self.assertFalse(extracts.verify(t.paths)[0][1])

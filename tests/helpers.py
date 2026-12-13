@@ -53,7 +53,7 @@ class TempRoot:
     def __exit__(self, *exc):
         for dirpath, _dirs, files in os.walk(self.dir):   # extracts are read-only
             for n in files:
-                os.chmod(os.path.join(dirpath, n), 0o644)
+                os.chmod(os.path.join(dirpath, n), 0o600)
         shutil.rmtree(self.dir)
 
 

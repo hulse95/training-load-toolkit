@@ -217,7 +217,7 @@ class Api:
         raise CallFailed(last)
 
 
-def private(a):
+def without_personal(a):
     """An activity summary without who (owner fields) or where (coordinates, place, map): in place, and returned."""
     for k in [k for k in a if k in PII_FIELDS or LOCATION.search(k)]:
         del a[k]
@@ -469,7 +469,7 @@ class Pull:
                 raise DataError('Garmin returned the activity list in a form this toolkit does not know; '
                                 'run `tl connect garmin --check` and report what it shows.')
             for a in page:
-                private(a)
+                without_personal(a)
             acts += page
         raise DataError('Garmin kept returning pages of activities; stopped (runaway paging).')
 
@@ -519,7 +519,7 @@ class Pull:
             for a in page:
                 aid = str(a.get('activityId'))
                 if aid not in have and aid not in done and needs_samples(a):
-                    out.append(private(a))
+                    out.append(without_personal(a))
         return out
 
     def samples(self, acts, cap):
