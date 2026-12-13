@@ -6,11 +6,21 @@ line-length = 120
 
 [tool.ruff.lint]
 # rules that find bugs, not style: pyflakes, bugbear, errors Python would raise, comparing a name with itself
-select = ["F", "B", "E9", "PLE", "PLR0124"]
+select = ["F", "B", "E9", "PLE", "PLR0124",
+          "BLE001",    # catching every exception: each one says why in its noqa
+          "PLW1510",   # subprocess.run without check=: say whether a failure is read or raised
+          "RUF059",    # values unpacked and never used
+          "SIM115",    # a file opened without with
+          "RUF012",    # a mutable class attribute shared by every instance
+          "RUF100"]    # a noqa that no longer suppresses anything
+external = ["E402", "S606", "A001"]   # noqa codes kept for readers and other linters
 ignore = [
     "B904",   # raise ... from: the toolkit's errors are worded for the person, the chain adds nothing
     "B905",   # zip(strict=): would turn a short list into a crash where the code means to stop at the shorter
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["RUF059", "RUF012"]   # tests unpack a result to check one part, and share fixed tables between cases
 
 [tool.mypy]
 python_version = "3.11"

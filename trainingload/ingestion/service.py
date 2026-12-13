@@ -267,11 +267,11 @@ def _change_manifest(paths, change):
             extracts.save_manifest(paths, before)
             try:   # a rebuild that failed after saving the master left it stamped with the undone change
                 master.require_in_step(paths)
-            except Exception:
+            except Exception:   # noqa: BLE001 - any failure here means the master needs rebuilding
                 try:
                     _rebuild(paths)
-                except Exception:
-                    pass   # the original error is the one to report; tl data rebuild fixes the master
+                except Exception:   # noqa: BLE001 - the original error is the one to report; tl data rebuild fixes the master
+                    pass
             raise
         return dict(result, activities=len(m.activities), extracts_active=n)
 

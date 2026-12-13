@@ -147,7 +147,7 @@ def _parse_from(z, name, options):
     mine = []
     try:
         return activity_files.parse(name, z.read(name), options, mine), mine, False
-    except Exception:
+    except Exception:   # noqa: BLE001 - a malformed file of any kind fails alone
         return [], mine, True
 
 

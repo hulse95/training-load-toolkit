@@ -67,12 +67,12 @@ def open_file(path):
     """Open a local file (the dashboard) with the system's default app; False if there's no way to."""
     try:
         if sys.platform == 'darwin':
-            return subprocess.run(['open', path], timeout=10).returncode == 0
+            return subprocess.run(['open', path], timeout=10, check=False).returncode == 0
         if os.name == 'nt':
             os.startfile(path)   # noqa: S606  (Windows only)
             return True
         if shutil.which('xdg-open'):
-            return subprocess.run(['xdg-open', path], timeout=10).returncode == 0
+            return subprocess.run(['xdg-open', path], timeout=10, check=False).returncode == 0
         return webbrowser.open('file://' + os.path.abspath(path))
     except (OSError, subprocess.SubprocessError, webbrowser.Error):
         return False

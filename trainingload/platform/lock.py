@@ -52,7 +52,7 @@ def held(path, wait=WAIT_S, busy='The data folder is busy ({who}); wait for it t
         finally:
             _depth[path] -= 1
         return
-    f = open(path, 'a+')
+    f = open(path, 'a+')   # noqa: SIM115 - held open while the lock is held; closed in the finally below
     try:
         deadline = time.monotonic() + wait
         while not _try(f):
