@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.12 · assistant tools 1.3.0 · config · strength sessions (ADR 0035)
+- **Added:** generated plans include strength sessions from an exercise library (`plan/strength.py`), tailored to the goal (cycling, ultra cycling, running, trail running) and periodised: adaptation, then heavy work in Base, power in Build, maintenance after, none in the last 9 days. Each lists its exercises with sets, reps, reps in reserve and, where a max is recorded, kilograms; its planned TSS comes from its sets, rests and effort (session RPE) instead of a flat rate. `plan.json → strength` (`sessions`, `equipment`, or `false`); `tl plan new --strength off|1|2 --equipment bodyweight|dumbbells|gym`.
+- **Added:** `tl strength` lists the exercises and your maxes; `tl strength set back_squat=100` records a max (or `back_squat=8x80` estimates one from a set) in `config.json → strength.history`. The assistant tool `propose_strength_max` does the same.
+- **Added:** `tl plan add|edit --exercises back_squat,single_leg_rdl [--stage ...]` writes a strength session by hand.
+- **Added:** event limits `no:strength`, `strength:bodyweight` and `equipment:bodyweight|dumbbells|gym`, which the plan and `tl plan adapt` keep to. A `test` event can be a plan's goal ("raise my FTP").
+
 ### Plan builder 1.11 · assistant tools 1.2.0
 - **Added:** `tl plan add <day> --sport bike|run|swim|other --session "..." --hours H [--tss N] [--key]` puts a session into the plan in force, after any the day already has. Like move and skip it previews first, keeps the previous version in `revisions/`, pins the row with why ("Changed <date>: added by you") and warns about two hard days together or a trip's limits. Without `--tss` its load is an easy (Z2) session's for its sport and hours. The same operation is `plan.add` for `tl serve` and the assistant tool `propose_add_session`. `tl plan adapt` still never adds load.
 - **Added:** `tl plan edit <day> [<day> ...]` with any of `--session`, `--sport`, `--hours`, `--tss`, `--key`/`--not-key` changes what sessions are, keeping each on its day and in its slot. All the days named go into one revision (earlier, renaming meant a skip and an add per session). Also `plan.edit` for `tl serve` and the assistant tool `propose_edit_session`.

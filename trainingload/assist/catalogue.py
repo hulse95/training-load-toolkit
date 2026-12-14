@@ -11,6 +11,12 @@ from trainingload.ops import dates, pending as pending_mod, queries
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 
+STRENGTH_PARAMS = {
+    'exercises': {'type': 'array', 'items': {'type': 'string'}, 'description': 'A strength session of these exercise ids '
+                  '(e.g. back_squat, single_leg_rdl, bulgarian_split_squat, calf_raise, side_plank), prescribed for the day'},
+    'stage': {'type': 'string', 'enum': ['adapt', 'max', 'power', 'maintain'], 'description': 'With exercises: the '
+              'prescription (default max: heavy, 4-6 reps)'},
+}
 DATE = {'type': 'string', 'description': 'YYYY-MM-DD, or today, tomorrow, yesterday, or a weekday (mon..sun: the next one, today included)'}
 EVENT_TYPES = ['race', 'test', 'travel', 'holiday', 'camp', 'block', 'illness', 'injury', 'medical', 'other']
 SPORTS = ['bike', 'run', 'swim', 'low', 'other']
@@ -130,28 +136,37 @@ TOOLS = [
          'propose', {'date': DATE, 'slot': {'type': 'integer', 'minimum': 1}, 'note': {'type': 'string'}}, ('date',),
          run=_propose('plan.skip')),
     Tool('propose_add_session', 'Propose adding a session',
-         'Preview putting a session into the plan on a day (today or later), after any the day has. planned_tss '
+         'Preview putting a session into the plan on a day (today or later), after any the day has: sport, session '
+         'and hours, or exercises for a strength session (its time, load and sets from them). planned_tss '
          "defaults to an easy (Z2) session's for its sport and hours; give it for anything harder. Adds load, so only "
          'when the athlete asks. Warns about two hard days together or a trip\'s limits. Writes nothing: returns a '
          'change_id.',
          'propose', {'date': DATE, 'sport': {'type': 'string', 'enum': ['bike', 'run', 'swim', 'other']},
                      'session': {'type': 'string', 'description': 'What it is, e.g. "Easy run 40 min"'},
+                     **STRENGTH_PARAMS,
                      'hours': {'type': 'number', 'minimum': 0.1, 'description': 'Up to 12'},
                      'planned_tss': {'type': 'number', 'minimum': 0},
                      'key': {'type': 'boolean', 'description': 'A key (hard) session'},
                      'note': {'type': 'string', 'description': 'Why, kept with the change'}},
-         ('date', 'sport', 'session', 'hours'), run=_propose('plan.add')),
+         ('date',), run=_propose('plan.add')),
     Tool('propose_edit_session', 'Propose editing sessions',
          'Preview changing what one or more planned sessions are (today or later), each kept on its day: name, sport, '
-         'hours, planned TSS or key. Give only what changes. One revision for all of them. Writes nothing: returns a '
+         'hours, planned TSS, key, or exercises (a strength session). Give only what changes. One revision for all of them. Writes nothing: returns a '
          'change_id.',
          'propose', {'dates': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The sessions\' days: '
                                'YYYY-MM-DD, today, tomorrow or a weekday'},
                      'slot': {'type': 'integer', 'minimum': 1, 'description': 'Which session of the day, when it has two'},
                      'session': {'type': 'string'}, 'sport': {'type': 'string', 'enum': ['bike', 'run', 'swim', 'other']},
                      'hours': {'type': 'number', 'minimum': 0.1}, 'planned_tss': {'type': 'number', 'minimum': 0},
-                     'key': {'type': 'boolean'}, 'note': {'type': 'string', 'description': 'Why, kept with the change'}},
+                     'key': {'type': 'boolean'}, **STRENGTH_PARAMS,
+                     'note': {'type': 'string', 'description': 'Why, kept with the change'}},
          ('dates',), run=_propose('plan.edit')),
+    Tool('propose_strength_max', 'Propose recording strength maxes',
+         'Preview recording the athlete\'s one-rep maxes from a date (default today), in kg, or estimated from a set '
+         'as "reps x kg" ("8x80"). Generated plans then show kilograms beside % of max. Exercise ids: tl strength. '
+         'Writes nothing: returns a change_id.',
+         'propose', {'from': DATE, 'maxes': {'type': 'object', 'description': '{"back_squat": 100, "single_leg_rdl": "8x20"}'}},
+         ('maxes',), run=_propose('strength.set')),
     Tool('propose_adapt_plan', 'Propose adapting the plan',
          "Compare the plan with what was done and today's readiness and preview the changes the toolkit's rules make "
          '(a missed key session moved, a hard session eased after poor recovery, a trip or illness respected). It never '
@@ -167,7 +182,11 @@ TOOLS = [
                      'sports': {'type': 'array', 'items': {'type': 'string', 'enum': ['bike', 'run', 'swim']}},
                      'long_day': {'type': 'string', 'enum': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']},
                      'run_minimum': {'type': 'boolean', 'description': 'Keep a minimum of short easy runs for bone '
-                                     'health when the race is not a run (default true)'}},
+                                     'health when the race is not a run (default true)'},
+                     'strength': {'type': 'string', 'enum': ['auto', 'off', '1', '2'], 'description': 'Strength '
+                                  'sessions a week (default auto: 2 in Base and Build, 1 later)'},
+                     'equipment': {'type': 'string', 'enum': ['bodyweight', 'dumbbells', 'gym'], 'description':
+                                   'What the athlete has for strength (default dumbbells)'}},
          ('hours_max',), run=_propose('plan.new')),
     # ---------------------------------------------------------------- apply (writes)
     Tool('apply_change', 'Apply a proposed change',

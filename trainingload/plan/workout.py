@@ -7,7 +7,9 @@ In memory (plan/library.py) a step is (minutes, target, label) or ('repeat', tim
 
   [{"m": 15, "t": "z2"}, {"x": 4, "s": [{"m": 8, "t": [0.95, 1.0], "l": "work"}, {"m": 4, "t": "z1"}]}]
 
-m minutes, t target, l label (optional), x repeats of s. Blank: a session with no structured steps (written by hand,
+m minutes, t target, l label (optional), x repeats of s. A strength exercise (ADR 0035) is its prescription:
+{"e": "back_squat", "sets": 4, "reps": 5, "pct": 0.82, "rir": 2, "rpe": 8, "rest": 150} (sec for a hold, bw for
+bodyweight only); in memory ('exercise', that dict). Blank: a session with no structured steps (written by hand,
 or from a plan made before steps were stored).
 """
 import json
@@ -21,6 +23,8 @@ def encode(steps):
 
 
 def _out(step):
+    if step[0] == 'exercise':   # a strength exercise (ADR 0035): its prescription as it is
+        return {k: _num(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v for k, v in step[1].items()}
     if step[0] == 'repeat':
         return {'x': step[1], 's': [_out(x) for x in step[2]]}
     m, target, label = step
@@ -47,6 +51,8 @@ def decode(text, where='sessions.csv'):
 
 
 def _in(d):
+    if 'e' in d:
+        return ('exercise', {k: v for k, v in d.items()})
     if 'x' in d:
         return ('repeat', int(d['x']), [_in(x) for x in d['s']])
     t = d['t']

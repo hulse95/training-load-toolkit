@@ -14,6 +14,8 @@ Rules and where they come from (reports/Adaptive training plan design.md):
 - Limits from illness/injury/medical events are never exceeded; until a cleared date only Z1-Z2 is planned.
 - A plan for any sport but running keeps a minimum of short easy runs (ADR 0031): cycling and swimming load the
   skeleton too little to keep bone density, and impact does (practice and observational evidence on cyclists' bones).
+- Strength sessions (ADR 0035): 2 a week in adaptation, Base and Build, 1 in Specific and the first taper week, none
+  in the race week; their time comes out of the main sport's hours and the ramp cap never cuts them.
 """
 import math
 from datetime import date, timedelta
@@ -21,7 +23,7 @@ from typing import Any
 
 from trainingload.domain import load, schema
 from trainingload.platform.errors import DataError
-from trainingload.plan import demand
+from trainingload.plan import demand, strength as strength_mod
 
 # approach -> (CTL ramp cap per week, load weeks per recovery week)
 APPROACHES = {'conservative': (3.0, 2), 'moderate': (4.0, 3), 'balanced': (5.0, 3), 'demanding': (6.5, 3),
@@ -110,6 +112,7 @@ def day_caps(monday, availability):
     return out
 
 
+EQUIPMENT_ORDER = ('bodyweight', 'dumbbells', 'gym')   # strength.EQUIPMENT
 ENDURANCE = ('bike', 'run', 'swim')         # events.ENDURANCE: the sports an only: limit chooses between
 MEDICAL = ('illness', 'injury', 'medical')   # events.MEDICAL_TYPES
 PARTIAL_WEEK_DAYS = 4                        # a trip or block covering fewer days of a week doesn't limit the week
@@ -151,6 +154,11 @@ def limits_in(week_start, events, days=7):
             merged[key] = min(merged.get(key, 'z6'), cap)
         if lim.get('max_h'):
             merged['max_h'] = min(merged.get('max_h', 99), lim['max_h'])
+        if lim.get('strength'):   # ADR 0035: none is stricter than bodyweight
+            merged['strength'] = 'none' if 'none' in (lim['strength'], merged.get('strength')) else lim['strength']
+        if lim.get('equipment'):
+            have = [merged['equipment']] if merged.get('equipment') else []
+            merged['equipment'] = min(have + [lim['equipment']], key=EQUIPMENT_ORDER.index)
     return merged, names
 
 
@@ -169,11 +177,12 @@ def _capped(minutes, cap):
 
 
 def targets(start, event, profile, approach, weekly_hours, sports, state, availability=None, long_day='Sat',
-            events=(), run_minimum=True):
+            events=(), run_minimum=True, strength=None):
     """The plan: dict(weeks=[{week, start, phase, recovery, sports: {sport: {hours, long_h, zones, tss}}, hours, tss,
     ctl_end, atl_end, notes}], decisions=[{week, rule, severity, message}], summary). run_minimum: keep the minimum
     running dose (ADR 0031) when the event isn't a run; the run's targets then carry sessions (how many) and
-    minimum=True."""
+    minimum=True. strength: dict(sessions='auto' or 0-2, profile, equipment) for strength sessions (ADR 0035), whose
+    targets ('strength') carry sessions, stage, stage_week and tss; None: none."""
     if approach not in APPROACHES:
         raise DataError(f"plan.json approach: one of {', '.join(APPROACHES)}, got {approach!r}")
     cap_ramp, cadence = APPROACHES[approach]
@@ -226,8 +235,15 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
                                           'bones too little to keep them strong, and running does (ADR 0031). Its time '
                                           'comes out of the main sport\'s hours. "run_minimum": false in plan.json turns '
                                           'it off.')
+    n_adapt = strength_mod.adapt_weeks(weeks) if strength else 0
+    stage_weeks: dict[str, int] = {}
+    if strength:
+        note(None, 'strength', 'info', f"Strength ({strength_mod.PROFILES[strength['profile']]['name']}): 2 sessions a "
+                                       'week in adaptation, Base and Build, 1 in Specific and the first taper week, none '
+                                       'in the last days before the event. Its time comes out of the weekly hours (ADR '
+                                       '0035). "strength": false in plan.json turns it off.')
     out = []
-    for w in weeks:
+    for i_w, w in enumerate(weeks):
         wk, kind = w['week'], ('taper' if w['phase'] == 'Taper' else 'recovery' if w['recovery'] else 'load')
         # 1. hours for the week, before guardrails
         if kind == 'load':
@@ -265,6 +281,25 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             if need > have:
                 split[main] = (max(0.0, split[main][0] - (need - have)), split[main][1])
                 split['run'] = (need, split['run'][1] if 'run' in split else RUN_MINIMUM_DIST)
+        st = None
+        if strength:
+            stage = strength_mod.stage_for(w['phase'], w['recovery'], i_w, n_adapt)
+            n = strength_mod.PER_WEEK[stage] if strength['sessions'] == 'auto' else int(strength['sessions'])
+            if kind == 'taper':
+                n = 0 if w is weeks[-1] else min(n, 1)
+            if lim.get('strength') == 'none' and n:
+                note(wk, 'limit', 'warn', f"{', '.join(lim_names)}: no strength this week.")
+                n = 0
+            if n:
+                i_s = stage_weeks.get(stage, 0)
+                one = strength_mod.session(strength['profile'], stage, i_s, w['recovery'],
+                                           lim.get('equipment') or strength['equipment'], lim.get('strength'))
+                if one:
+                    st = dict(hours=round(n * one['hours'], 2), zones={}, long_h=0.0, sessions=n, minimum=True,
+                              stage=stage, stage_week=i_s, tss_fixed=n * one['planned_tss'])
+                    split[main] = (max(0.0, split[main][0] - st['hours']), split[main][1])
+            if kind == 'load':
+                stage_weeks[stage] = stage_weeks.get(stage, 0) + 1
         sports_out = {}
         for s, (h, dd) in split.items():
             if s in lim.get('no', ()):
@@ -278,6 +313,8 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             sports_out[s] = dict(hours=round(h, 2), zones=zones, long_h=0.0)
             if s == 'run' and runs and h:
                 sports_out[s].update(sessions=runs, minimum=True)
+        if st:
+            sports_out['strength'] = st
 
         # 3. the long session (main sport)
         if kind == 'load':
@@ -310,13 +347,11 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
         longs.append(lng)
 
         # 4. the ramp cap: scale the week down until CTL rises by no more than the tier allows
-        tss = sum(sp['hours'] * demand.tss_per_hour({z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}, s)
-                  for s, sp in sports_out.items())
+        tss = sum(_tss(s, sp) for s, sp in sports_out.items())
         ctl_end = _week(ctl, atl, tss)[0]
         if kind == 'load' and ctl_end - ctl > cap_ramp + 1e-9 and tss > 0:
             allowed = _ramp_fraction(ctl, cap_ramp, tss) * tss
-            fixed = sum(sp['hours'] * demand.tss_per_hour({z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}, s)
-                        for s, sp in sports_out.items() if sp.get('minimum'))   # a minimum is never cut
+            fixed = sum(_tss(s, sp) for s, sp in sports_out.items() if sp.get('minimum'))   # a minimum is never cut
             f = max(0.0, (allowed - fixed) / (tss - fixed)) if tss > fixed else 1.0
             note(wk, 'ramp_cap', 'warn', f'{tss:.0f} TSS would raise CTL by {ctl_end - ctl:.1f}; the {approach} cap is '
                                          f'{cap_ramp:g}/week, so the week is cut to {allowed / tss * 100:.0f}% ({allowed:.0f} TSS).')
@@ -332,8 +367,8 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
         elif kind == 'taper':
             taper_i += 1
         for s, sp in sports_out.items():
-            sp['tss'] = round(sp['hours'] * demand.tss_per_hour(
-                {z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}, s))
+            sp['tss'] = round(_tss(s, sp))
+            sp.pop('tss_fixed', None)
         out.append(dict(week=wk, start=str(w['start']), phase=w['phase'], recovery=w['recovery'], sports=sports_out,
                         hours=round(hours, 2), tss=round(tss), ctl_end=round(ctl, 1), atl_end=round(atl, 1),
                         limits=lim_names))
@@ -356,6 +391,13 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
                 summary=dict(weeks=len(out), peak_hours=round(peak, 2), long_h=round(best_long, 2),
                              long_target_h=profile['long_target_h'], ctl_at_event=out[-1]['ctl_end'],
                              ramp_cap=cap_ramp, cadence=f'{cadence}:1'))
+
+
+def _tss(sport, sp):
+    """A sport's estimated TSS for the week: from its zone minutes, or strength's computed sessions."""
+    if 'tss_fixed' in sp:
+        return sp['tss_fixed']
+    return sp['hours'] * demand.tss_per_hour({z: m / max(1, sp['hours'] * 60) for z, m in sp['zones'].items()}, sport)
 
 
 def merged(decisions):

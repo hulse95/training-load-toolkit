@@ -169,6 +169,8 @@ def flat(steps, times=1):
     """Steps with repeats expanded: [(minutes, target, label)] (each repeat's minutes multiplied, not listed)."""
     out = []
     for s in steps:
+        if s[0] == 'exercise':   # strength (plan/strength.py) has no zone time
+            continue
         if s[0] == 'repeat':
             out += flat(s[2], times * s[1])
         else:

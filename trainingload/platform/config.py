@@ -223,6 +223,20 @@ def validate(cfg):
         for k, v in con.items():
             if k != 'refresh' and not isinstance(v, dict):
                 p.append(f'connectors.{k}: expected an object of settings')
+    st = cfg.get('strength')   # ADR 0035: maxes, as kg per exercise from a date; which exercises: plan/strength.py
+    if st is not None and obj('strength', st):
+        sh = st.get('history') or []
+        if not isinstance(sh, list):
+            p.append('strength.history: expected a list')
+            sh = []
+        for i, e in enumerate(sh):
+            if not isinstance(e, dict):
+                p.append(f'strength.history[{i}]: expected {{"from": date, "<exercise>": kg}}')
+                continue
+            date(f'strength.history[{i}].from', e.get('from'))
+            for k, v in e.items():
+                if k != 'from' and not (_num(v) and 0 < v <= 500):
+                    p.append(f'strength.history[{i}].{k}: expected kg, more than 0 and at most 500, got {v!r}')
     return p
 
 
@@ -318,6 +332,44 @@ def raw(paths):
     if not isinstance(cfg, dict):
         raise ConfigError('scripts/config.json must be a JSON object (see scripts/config.example.json).')
     return cfg
+
+
+def strength_history(paths):
+    """The athlete's strength maxes (ADR 0035): config.json -> strength.history, [{"from": "YYYY-MM-DD",
+    "<exercise>": kg, ...}] ([] without them or a config)."""
+    try:
+        cfg = raw(paths) if os.path.exists(paths.config_file) else {}
+    except ConfigError:
+        return []
+    hist = (cfg.get('strength') or {}).get('history') if isinstance(cfg.get('strength'), dict) else None
+    return [e for e in hist if isinstance(e, dict)] if isinstance(hist, list) else []
+
+
+def prepare_strength(paths, start, values):
+    """The config with strength.history holding `values` ({exercise: kg, or None to remove}) from `start`, as
+    prepare_threshold does for thresholds. Returns (new raw config, entry before, entry after, problems)."""
+    new = copy.deepcopy(raw(paths))
+    st = new.setdefault('strength', {})
+    if not isinstance(st, dict):
+        return new, None, None, ['strength: expected an object']
+    hist = st.setdefault('history', [])
+    if not isinstance(hist, list):
+        return new, None, None, ['strength.history: expected a list']
+    entry = next((e for e in hist if isinstance(e, dict) and e.get('from') == start), None)
+    before = dict(entry) if entry else None
+    if entry is None:
+        entry = {'from': start}
+        hist.append(entry)
+        hist.sort(key=lambda e: str(e.get('from') if isinstance(e, dict) else ''))
+    for k, v in values.items():
+        if v is None:
+            entry.pop(k, None)
+        else:
+            entry[k] = v
+    if len(entry) == 1:
+        hist.remove(entry)
+    problems = validate({**DEFAULTS, **_strip(new)})
+    return new, before, (dict(entry) if len(entry) > 1 else None), problems
 
 
 def prepare_threshold(paths, start, values):

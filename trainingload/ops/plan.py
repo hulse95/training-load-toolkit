@@ -10,9 +10,9 @@ import tempfile
 from datetime import date, timedelta
 
 from trainingload.ops import changes, result
-from trainingload.platform import clock, events as events_mod, files
+from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import build, library, periodise, revise
+from trainingload.plan import build, library, periodise, revise, strength as strength_mod
 
 APPROACHES = tuple(periodise.APPROACHES)
 
@@ -134,14 +134,43 @@ def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
 SPORTS = ('bike', 'run', 'swim', 'other')
 
 
+STAGES = strength_mod.STAGES
+
+
+def strength_session(paths, day, exercises, stage='max'):
+    """A strength session from exercise ids for `day` (ADR 0035): prescribed for the stage, within the day's limits
+    (bodyweight only, the equipment there), with kilograms where a max is recorded."""
+    if stage not in STAGES:
+        raise DataError(f"stage: one of {', '.join(STAGES)}, got {stage!r}")
+    ids = [str(x).strip().lower() for x in exercises if str(x).strip()]
+    bad = [x for x in ids if x not in strength_mod.EXERCISES]
+    if bad or not ids:
+        raise DataError(f"exercises: ids from the library (tl strength lists them), got {', '.join(bad) or 'none'}")
+    evs, _ = events_mod.read(paths)
+    lim, _ = periodise.limits_on(day, evs)
+    try:
+        return strength_mod.custom(ids, stage, lim.get('equipment') or 'gym', lim.get('strength'),
+                                   config.strength_history(paths), day)
+    except ValueError as e:
+        raise DataError(f'{day:%a %d %b}: {e}.')
+
+
 @changes
 def add(paths, day, sport, session, hours, planned_tss=None, key=False, structure='', folder=None, note='',
-        apply=False, today=None):
+        apply=False, today=None, exercises=None, stage='max'):
     """Put a session into the plan on `day` (today or later, within the plan), after any the day already has. Its
     load is planned_tss, or an easy (Z2) session's for its sport and hours. Unlike tl plan adapt, which never adds
-    load, this is the athlete's own choice, so it warns rather than refuses when it makes a day or week big."""
+    load, this is the athlete's own choice, so it warns rather than refuses when it makes a day or week big.
+    exercises: a strength session of those exercises (ids), its time, load and structure from them (ADR 0035)."""
     today = today or clock.today(paths)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
+    st = strength_session(paths, day, exercises, stage) if exercises else None
+    if st:
+        sport, session = sport or 'other', session or st['name']
+        hours = hours if hours is not None else st['hours']
+        planned_tss = planned_tss if planned_tss is not None else st['planned_tss']
+        if sport != 'other':
+            raise DataError('A strength session is sport other.')
     sport = str(sport or '').strip().lower()
     if sport not in SPORTS:
         raise DataError(f"sport: one of {', '.join(SPORTS)} (strength and the like are other), got {sport!r}")
@@ -164,9 +193,10 @@ def add(paths, day, sport, session, hours, planned_tss=None, key=False, structur
     phase = next((x['row'].get('phase') for x in sessions if x['week'] == week and x['row'].get('phase')), '')
     slot = 1 + max((x['slot'] for x in sessions if x['date'] == day), default=0)
     after = dict(date=day, slot=slot, week=week, day=periodise.DAYS[day.weekday()], sport=sport, session=session,
-                 name=session, hours=float(hours), planned_tss=tss, key=bool(key), template='',
-                 family='easy' if not key else 'key', structure=structure or '', zones={}, steps=[], pinned=True,
-                 why='', row=dict(phase=phase) if phase else {}, adapted=False)
+                 name=session, hours=float(hours), planned_tss=tss, key=bool(key),
+                 template=st['template'] if st else '', family='easy' if not key else 'key',
+                 structure=st['structure'] if st else structure or '', zones={}, steps=st['steps'] if st else [],
+                 pinned=True, why='', row=dict(phase=phase) if phase else {}, adapted=False)
     reason = 'added by you' + (f': {note}' if note else '')
     change = dict(action='add', rule='you', date=day, slot=slot, to_date=None, before=None, after=after, reason=reason)
     evs, _ = events_mod.read(paths)
@@ -186,9 +216,10 @@ def add(paths, day, sport, session, hours, planned_tss=None, key=False, structur
 
 @changes
 def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, key=None, slot=None, folder=None,
-         note='', apply=False, today=None):
+         note='', apply=False, today=None, exercises=None, stage='max'):
     """Change what one or more sessions are (name, sport, hours, planned TSS, key), each kept on its day and in its
-    slot: one revision for all of them. Give only the fields that change; at least one."""
+    slot: one revision for all of them. Give only the fields that change; at least one. exercises: each becomes a
+    strength session of those exercises, prescribed for its own day (ADR 0035); the other fields still override."""
     today = today or clock.today(paths)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
     days = sorted(set(days if isinstance(days, (list, tuple)) else [days]))
@@ -213,8 +244,13 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
         fields['planned_tss'] = planned_tss
     if key is not None:
         fields['key'] = bool(key)
-    if not fields:
-        raise DataError('What changes? Give --session, --sport, --hours, --tss or --key/--not-key.')
+    if exercises:
+        if fields.get('sport', 'other') != 'other':
+            raise DataError('A strength session is sport other.')
+        for d in days:   # every exercise checked up front, whatever the day's limits
+            strength_session(paths, d, exercises, stage)
+    if not fields and not exercises:
+        raise DataError('What changes? Give --session, --sport, --hours, --tss, --key/--not-key or --exercises.')
     past = [d for d in days if d < today]
     if past:
         raise DataError(f"{past[0]:%a %d %b} has passed: a session can be edited from today on.")
@@ -223,10 +259,14 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
     batch, out, warnings = [], [], []
     for d in days:
         s = _pick(sessions, d, slot)
-        after = dict(s, **fields)
-        if 'session' in fields:
-            after['name'] = fields['session']
-        if all(after[k] == s[k] for k in fields):
+        made: dict[str, object] = {}
+        if exercises:
+            st = strength_session(paths, d, exercises, stage)
+            made = dict(sport='other', session=st['name'], hours=st['hours'], planned_tss=st['planned_tss'],
+                        steps=st['steps'], structure=st['structure'], template=st['template'], zones={})
+        after = dict(s, **made, **fields)
+        after['name'] = after['session']
+        if all(after.get(k) == s.get(k) for k in list(fields) + list(made)):
             continue
         batch.append(dict(action='replace', rule='you', date=d, slot=s['slot'], to_date=None, before=s, after=after,
                           reason=reason))
@@ -247,7 +287,7 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
 # ---------------------------------------------------------------- a new plan
 @changes
 def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='balanced', sports=None, long_day='Sat',
-        working=None, apply=False, today=None, run_minimum=True):
+        working=None, apply=False, today=None, run_minimum=True, strength='auto', equipment='dumbbells'):
     """A generated plan for a race (ADR 0024, 0025): plan.json in a new folder "<start> plan", then built. Without
     apply it is built in a temporary folder to show what it would be, and nothing is kept."""
     today = today or clock.today(paths)
@@ -278,10 +318,15 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
     folder = os.path.join(paths.plans, f'{start:%Y_%m_%d} plan')
     if apply and os.path.exists(folder):
         raise DataError(f'{folder} already exists: start on another Monday, or move that folder away first.')
+    if strength not in ('auto', 'off', 0, 1, 2) or isinstance(strength, bool):
+        raise DataError(f'strength: auto, off, 1 or 2 sessions a week, got {strength!r}')
+    if equipment not in strength_mod.EQUIPMENT:
+        raise DataError(f"equipment: one of {', '.join(strength_mod.EQUIPMENT)}, got {equipment!r}")
+    st = False if strength in ('off', 0) else dict(sessions=strength, equipment=equipment)
     meta = dict(mode='generate', start=str(start), analysis_run=None, sport=(sports or [None])[0],
                 goal=dict(event_id=goal['id']), weekly_hours=dict(min=hours_min, max=hours_max), approach=approach,
                 sports=sports or [], long_day=long_day, run_minimum=bool(run_minimum), working=working or {},
-                notes=f"Made by tl plan new on {today} for {goal['name']}.")
+                strength=st, notes=f"Made by tl plan new on {today} for {goal['name']}.")
     meta = {k: v for k, v in meta.items() if v not in (None, [], {})}
     meta['weekly_hours'] = {k: v for k, v in meta['weekly_hours'].items() if v is not None}
     warnings = []
@@ -305,7 +350,7 @@ def new(paths, hours_max, event_id=None, start=None, hours_min=None, approach='b
     warnings += [d['message'] for d in s.get('decisions', []) if d.get('severity') == 'warn']
     weeks = [dict(week=w['week'], start=w['start'], phase=w['phase'], recovery=w.get('recovery', False),
                   hours=round(sum(x['hours'] for x in s.get('sessions', []) if x['week'] == w['week']
-                                  and not x['name'].startswith('RACE')), 1),
+                                  and not x['name'].startswith(('RACE', 'TEST'))), 1),
                   tss=round(sum(x['planned_tss'] for x in s.get('sessions', []) if x['week'] == w['week'])))
              for w in s.get('weeks', [])]
     summary = (f"{'Made' if apply else 'Make'} a {len(weeks)}-week {approach} plan for {goal['name']} ({goal['start']}) "

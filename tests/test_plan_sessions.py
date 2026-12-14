@@ -225,8 +225,8 @@ class EndToEnd(unittest.TestCase):
         again = files.read_csv(path)
         kept = [r for r in again if r['pinned'] == '1']
         self.assertEqual([(r['date'], r['session'], r['hours']) for r in kept], [(rows[i]['date'], 'Club ride', '2.0')])
-        same_day = [r for r in again if r['date'] == rows[i]['date']]
-        self.assertEqual(len(same_day), 1)
+        same_day = [r for r in again if r['date'] == rows[i]['date'] and not r['template'].startswith('strength')]
+        self.assertEqual(len(same_day), 1)   # strength may follow it (ADR 0035): hard days hard
         neighbours = [r for r in again if r['key'] == '1' and abs((date.fromisoformat(r['date']) -
                                                                    date.fromisoformat(rows[i]['date'])).days) == 1]
         self.assertFalse(neighbours)   # the pinned key session is a hard day: no key session next to it

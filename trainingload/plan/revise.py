@@ -131,7 +131,7 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
     swapped = any(c['after'] is not None and (c['before'] is None or c['after']['sport'] != c['before']['sport'])
                   for c in changes)
     restructured = any(c['after'] is not None and c['after'].get('steps') for c in changes)
-    for col in ('slot', 'pinned', 'why') + (('sport', 'structure') if swapped else ()) + (('steps',) if restructured else ()):
+    for col in ('slot', 'pinned', 'why') + (('sport', 'structure') if swapped else ()) + (('structure', 'steps') if restructured else ()):
         if col not in header:
             header.append(col)
     rows = []
