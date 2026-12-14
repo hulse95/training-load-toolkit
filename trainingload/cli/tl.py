@@ -30,6 +30,7 @@ Races and events
   tl events add --name N --start D --type T [--end D --priority A --limits only:run ...]
                              add a race, trip, illness or test; then the analysis runs again
   tl events edit <id> [--start D --end D --result ... ]   change an event (its id stays)
+  tl events remove <id>      delete an event (a duplicate, a cancelled trip) and its links to activities
 
 Thresholds
   tl thresholds              the dated thresholds you've recorded (config.json -> thresholds.history)
@@ -240,10 +241,10 @@ def parser():
 
     ev = sp.add_parser('events', parents=[no_open, as_json, apply],
                        help='list and check events.csv; add or edit an event; import old config events')
-    ev.add_argument('action', nargs='?', choices=['list', 'add', 'edit', 'import', 'link', 'unlink'], default='list',
-                    help='add --name --start --type ...; edit <id> --field ...; link <event id> <uid>...: those '
+    ev.add_argument('action', nargs='?', choices=['list', 'add', 'edit', 'remove', 'import', 'link', 'unlink'], default='list',
+                    help='add --name --start --type ...; edit <id> --field ...; remove <id>; link <event id> <uid>...: those '
                          'activities are the event; unlink <event id> [uid...]')
-    ev.add_argument('args', nargs='*', help='for edit: the event id; for link/unlink: the event id, then activity ids')
+    ev.add_argument('args', nargs='*', help='for edit and remove: the event id; for link/unlink: the event id, then activity ids')
     ev.add_argument('--note', help='for link: a note kept with the links')
     for f in EVENT_FIELDS:
         ev.add_argument('--' + f.replace('_', '-'), dest=f, metavar=f.upper(),

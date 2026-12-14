@@ -120,6 +120,11 @@ TOOLS = [
          "Preview changing some fields of an event (by id, from get_events); an empty string clears a field. The id "
          "never changes. Writes nothing: returns a change_id.",
          'propose', {'id': {'type': 'string'}, **EVENT_FIELDS}, ('id',), run=_propose('events.edit')),
+    Tool('propose_remove_event', 'Propose removing an event',
+         'Preview deleting an event (by id, from get_events), e.g. a duplicate or a cancelled trip, with its links to '
+         'activities. The preview warns if a plan has it as its goal or it has a result. Writes nothing: returns a '
+         'change_id.',
+         'propose', {'id': {'type': 'string'}}, ('id',), run=_propose('events.remove')),
     Tool('propose_threshold', 'Propose recording a threshold',
          'Preview recording new threshold values from a date (default today), e.g. after an FTP test or a race. '
          'Sessions from that date are rescored when applied. Writes nothing: returns a change_id.',

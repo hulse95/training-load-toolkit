@@ -410,6 +410,18 @@ def prepare_update(paths, event_id, fields):
     return before, after, problems
 
 
+def remove(paths, event_id):
+    """Delete one event's row. The other rows, comments, blank lines and the user's own columns stay as written."""
+    assign_ids(paths)
+    with open(paths.events_file, newline='', encoding='utf-8-sig') as f:
+        raw = list(csv.reader(f))
+    idx = [h.strip().lower() for h in raw[0]].index('id')
+    keep = [r for r in raw[1:] if not (len(r) > idx and r[idx].strip().lower() == str(event_id).lower())]
+    if len(keep) == len(raw) - 1:
+        raise ConfigError(f'No row in events.csv has the id {event_id!r}.', code='not_found')
+    _write_rows(paths.events_file, [raw[0]] + keep)
+
+
 def update(paths, event_id, after):
     """Write the fields of one event that differ from the file, as prepare_update() returned them. Only that row's
     cells change; the other rows, comments, blank lines and the user's own columns stay as written."""

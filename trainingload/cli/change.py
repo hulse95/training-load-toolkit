@@ -84,6 +84,10 @@ def cmd_event_change(p, a, host):
         if a.args:
             raise DataError('tl events add takes options only, e.g. --name "Lake ride" --start 2027-05-01 --type race')
         return run_change(p, a, host, lambda apply: op_events.add(p, fields, apply=apply))
+    if a.action == 'remove':
+        if len(a.args) != 1:
+            raise DataError('Which event? tl events remove <id> (tl events lists the ids)')
+        return run_change(p, a, host, lambda apply: op_events.remove(p, a.args[0], apply=apply))
     if len(a.args) != 1:
         raise DataError('Which event? tl events edit <id> --start ... (tl events lists the ids)')
     if not fields:

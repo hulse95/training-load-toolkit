@@ -24,6 +24,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Added:** generated plans include strength sessions from an exercise library (`plan/strength.py`), tailored to the goal (cycling, ultra cycling, running, trail running) and periodised: adaptation, then heavy work in Base, power in Build, maintenance after, none in the last 9 days. Each lists its exercises with sets, reps, reps in reserve and, where a max is recorded, kilograms; its planned TSS comes from its sets, rests and effort (session RPE) instead of a flat rate. `plan.json → strength` (`sessions`, `equipment`, or `false`); `tl plan new --strength off|1|2 --equipment bodyweight|dumbbells|gym`.
 - **Added:** `tl strength` lists the exercises and your maxes; `tl strength set back_squat=100` records a max (or `back_squat=8x80` estimates one from a set) in `config.json → strength.history`. The assistant tool `propose_strength_max` does the same.
 - **Added:** `tl plan add|edit --exercises back_squat,single_leg_rdl [--stage ...]` writes a strength session by hand.
+- **Added:** `tl events remove <id>` deletes an event and its links to activities, after a preview that warns if a plan has it as its goal or it has a result; assistant tool `propose_remove_event` (assistant tools 1.4.0).
 - **Added:** event limits `no:strength`, `strength:bodyweight` and `equipment:bodyweight|dumbbells|gym`, which the plan and `tl plan adapt` keep to. A `test` event can be a plan's goal ("raise my FTP").
 
 ### Plan builder 1.11 · assistant tools 1.2.0
