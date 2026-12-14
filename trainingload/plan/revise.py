@@ -128,7 +128,8 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
     why = {(c['to_date'] or c['date'], (c['after'] or {}).get('slot', c['slot'])): c['reason']
            for c in changes if c['after'] is not None}
     header = list(records[0])
-    swapped = any(c['after'] is not None and c['after']['sport'] != c['before']['sport'] for c in changes)
+    swapped = any(c['after'] is not None and (c['before'] is None or c['after']['sport'] != c['before']['sport'])
+                  for c in changes)
     restructured = any(c['after'] is not None and c['after'].get('steps') for c in changes)
     for col in ('slot', 'pinned', 'why') + (('sport', 'structure') if swapped else ()) + (('steps',) if restructured else ()):
         if col not in header:

@@ -8,10 +8,10 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
 from trainingload.cli import analyse, tl
 from trainingload.ingestion import service
-from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds
+from trainingload.ops import commands, dates, events as op_events, plan as op_plan, thresholds as op_thresholds
 from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.errors import ConfigError, DataError
-from trainingload.plan import build
+from trainingload.plan import build, library
 
 
 def write_text(path, text):
@@ -180,6 +180,41 @@ class Plan(unittest.TestCase):
             op_plan.skip(self.t.paths, date(2026, 12, 1), today=self.today)
         with self.assertRaises(DataError):
             op_plan.move(self.t.paths, date(2026, 12, 12), date(2026, 12, 9), today=self.today)
+
+    def test_add_proposes_then_writes_a_pinned_row_after_the_days_sessions(self):
+        path = os.path.join(self.folder, 'sessions.csv')
+        before = files.read_text(path)
+        day = date(2026, 12, 16)
+        n_day = sum(r['date'] == '2026-12-16' for r in self.rows())
+        r = commands.call(self.t.paths, 'plan.add', {'date': '2026-12-16', 'sport': 'run', 'session': 'Easy run 40 min',
+                                                     'hours': 0.7, 'planned_tss': 35}, today=self.today)
+        self.assertFalse(r['applied'])
+        self.assertEqual(files.read_text(path), before)
+        self.assertEqual(r['changes'][0]['before'], None)
+        r = op_plan.add(self.t.paths, day, 'run', 'Easy run 40 min', 0.7, planned_tss=35, note='more volume',
+                        apply=True, today=self.today)
+        self.assertEqual(files.read_text(os.path.join(r['revision'], 'sessions.csv')), before)
+        added = [x for x in self.rows() if x['session'] == 'Easy run 40 min']
+        self.assertEqual([(x['date'], x['sport'], x['slot'], x['planned_tss'], x['pinned']) for x in added],
+                         [('2026-12-16', 'run', str(n_day + 1), '35', '1')])
+        self.assertTrue(added[0]['why'].startswith('Changed 2026-12-10: added by you: more volume'))
+        self.assertTrue(added[0]['phase'])   # the week's phase, so the plan still reads as one
+        sched = files.read_csv(os.path.join(self.folder, 'plan_schedule.csv'))
+        self.assertIn('Easy run 40 min', ' + '.join(x['session'] for x in sched if x['date'] == '2026-12-16'))
+
+    def test_add_estimates_an_easy_load_and_refuses_what_cannot_be(self):
+        r = op_plan.add(self.t.paths, date(2026, 12, 17), 'bike', 'Spin', 1.0, today=self.today)
+        self.assertEqual(r['changes'][0]['after']['planned_tss'], library.planned_tss('bike', [(60, 'z2', '')]))
+        self.assertIn('estimated', ' '.join(r['warnings']))
+        for args in ((date(2026, 12, 9), 'bike', 'Spin', 1.0),        # passed
+                     (date(2027, 12, 1), 'bike', 'Spin', 1.0),        # after the plan
+                     (date(2026, 12, 17), 'kayak', 'Paddle', 1.0),    # not a plan sport
+                     (date(2026, 12, 17), 'bike', ' ', 1.0),          # no name
+                     (date(2026, 12, 17), 'bike', 'Spin', 0)):        # no time
+            with self.assertRaises(DataError, msg=args):
+                op_plan.add(self.t.paths, *args, today=self.today)
+        r = op_plan.add(self.t.paths, date(2026, 12, 21), 'bike', 'Ride', 1.0, today=self.today)
+        self.assertIn('rules out bike', ' '.join(r['warnings']))   # the trip is running only
 
     def test_a_move_before_the_plan_starts_is_refused_and_a_bad_build_leaves_the_plan_as_it_was(self):
         with self.assertRaises(DataError):

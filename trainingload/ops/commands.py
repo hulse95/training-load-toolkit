@@ -99,12 +99,21 @@ def plan_skip(paths, q, apply, today):
                         apply=apply, today=today)
 
 
+def plan_add(paths, q, apply, today):
+    hours = _num(q.get('hours'), 'hours')
+    if hours is None:
+        raise DataError('hours: required')
+    return op_plan.add(paths, _day(q.get('date'), today, 'date'), q.get('sport') or '', q.get('session') or '', hours,
+                       planned_tss=_num(q.get('planned_tss'), 'planned TSS'), key=q.get('key') is True,
+                       note=q.get('note') or '', apply=apply, today=today)
+
+
 def plan_adapt(paths, q, apply, today):
     return op_plan.adapt(paths, apply=apply)
 
 
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
-       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.adapt': plan_adapt}
+       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.adapt': plan_adapt}
 
 
 def call(paths, name, q, today=None):
