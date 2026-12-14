@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · --no-open everywhere
+- **Fixed:** `tl status`, `tl sources`, `tl prune`, `tl tools` and `tl data …` refused `--no-open`, which agents are told to always pass. They accept it now (they never open anything).
+
 ## 2026-12-14 · v0.13 (pre-release)
 
 > **Upgrading:** run `tl data private` once (files written before this version are readable by other accounts on the computer). The old scripts (`scripts/ingest.py`, `garmin.py`, `analyse.py`, `dashboard.py`, `plan.py`) are gone: use `tl`. The next `tl data rebuild` converts every extract once. Proposals made before upgrading are dropped. Optional: set `timezone` in `config.json`.
