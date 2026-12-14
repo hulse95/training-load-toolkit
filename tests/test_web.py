@@ -103,3 +103,56 @@ class Serve(unittest.TestCase):
             self.assertEqual(self.req('POST', '/api/events.add', {})[0], 409)
         finally:
             self.app.busy.release()
+
+    def test_reads_for_the_forms_write_nothing(self):
+        before = os.listdir(self.t.paths.root)
+        d = json.loads(self.req('POST', '/api/info/strength', {})[1])
+        self.assertTrue(d['ok'])
+        ids = [x['id'] for x in d['result']['exercises']]
+        self.assertIn('bulgarian_split_squat', ids)
+        self.assertNotIn('side_plank', ids)   # a timed exercise has no max
+        d = json.loads(self.req('POST', '/api/info/plan-settings', {})[1])
+        self.assertEqual(d['result'], dict(folder=None, generated=False, settings={}, availability=[]))
+        self.assertEqual(os.listdir(self.t.paths.root), before)
+        self.assertEqual(changelog.read(self.t.paths), [])
+
+
+class ServePlan(unittest.TestCase):
+    """The dashboard's plan forms send what a form has: strings, blanks for what isn't changed."""
+    def setUp(self):
+        from datetime import date
+        from tests.helpers import activity, bundle
+        from trainingload.cli import analyse
+        from trainingload.ingestion import service
+        from trainingload.plan import build
+        from trainingload.platform import files
+        self.files = files
+        self.t = TempRoot(CONFIG).__enter__()
+        acts = [activity(f'garmin:{i}', f'2026-11-{2 + 2 * i:02d} 08:00:00', hours=1.5, np_w=190, avg_hr=140) for i in range(13)]
+        service.ingest(self.t.paths, self.t.write('a.json', bundle(acts)))
+        analyse.run_analysis(self.t.paths, date(2026, 11, 27))
+        with open(self.t.paths.events_file, 'w') as f:
+            f.write('name,start,end,type,priority,sport,discipline\nFondo,2027-04-17,,race,A,bike,gran_fondo\n')
+        self.folder = os.path.join(self.t.paths.plans, '2026_11_30 plan')
+        os.makedirs(self.folder)
+        files.write_json(os.path.join(self.folder, 'plan.json'), {
+            'start': '2026-11-30', 'mode': 'generate', 'weekly_hours': {'min': 6, 'max': 10}, 'working': {'ftp_w': 250}})
+        build.build(self.t.paths, self.folder)
+        self.app = server.App(self.t.paths, lambda r: None, today=date(2026, 12, 10))
+
+    def tearDown(self):
+        self.t.__exit__(None, None, None)
+
+    def test_edit_from_a_form_and_settings_for_the_form(self):
+        rows = self.files.read_csv(os.path.join(self.folder, 'sessions.csv'))
+        s = next(r for r in rows if r['date'] > '2026-12-10' and sum(x['date'] == r['date'] for x in rows) == 1)
+        code, d = self.app.run('plan.edit', dict(date=s['date'], slot=None, session='', sport='', hours='0.5',
+                                                 planned_tss='', note='', apply=True))
+        self.assertTrue(d['ok'] and d['result']['applied'], d)
+        after = [x for x in self.files.read_csv(os.path.join(self.folder, 'sessions.csv')) if x['date'] == s['date']]
+        self.assertEqual((after[0]['session'], after[0]['hours']), (s['session'], '0.5'))
+        code, d = self.app.run('info/plan-settings', {})
+        self.assertTrue(d['result']['generated'])
+        self.assertEqual(d['result']['settings']['weekly_hours'], {'min': 6, 'max': 10})
+        code, d = self.app.run('plan.settings', {})   # nothing changed in the form
+        self.assertFalse(d['ok'])

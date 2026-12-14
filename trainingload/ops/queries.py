@@ -9,10 +9,11 @@ from datetime import date, timedelta
 
 from trainingload.analysis import runs
 from trainingload.dashboard import build as dashboard
+from trainingload.ops import plan as op_plan
 from trainingload.domain.readiness import assess
 from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import build as plan_build, revise
+from trainingload.plan import build as plan_build, revise, strength as strength_mod
 
 MAX_DAYS = 400
 MAX_ACTIVITIES = 300
@@ -148,3 +149,28 @@ def thresholds(paths):
     return dict(as_of=m['as_of'], current=current, sources=th.get('sources') or {}, recorded=hist,
                 units=dict(ftp_w='W', lthr='bpm', resting_hr='bpm', run_ftp_w='W', run_lthr='bpm',
                            run_threshold_pace='seconds per km', swim_css='seconds per 100 m'))
+
+
+def strength(paths, today=None):
+    """The exercises a max can be recorded for (id, name, equipment) with the max in force, and the recorded history."""
+    hist = config.strength_history(paths)
+    day = today or clock.today(paths)
+    out = []
+    for k, v in strength_mod.EXERCISES.items():
+        if v['load'] in ('max', 'added'):
+            kg, frm = strength_mod.max_on(hist, k, day)
+            out.append(dict(id=k, name=v['name'], equipment=v['equipment'], max=kg, since=frm))
+    return dict(exercises=out, recorded=hist)
+
+
+def plan_settings(paths, today=None):
+    """The plan in force: its folder, whether it was generated (only then does it have settings), its settings as
+    plan.json has them and its availability.csv rows."""
+    folder = revise.find_plan(paths, today or clock.today(paths))
+    if not folder:
+        return dict(folder=None, generated=False, settings={}, availability=[])
+    try:
+        name, st, avail = op_plan.settings(paths, folder, today)
+    except DataError:
+        return dict(folder=os.path.basename(folder), generated=False, settings={}, availability=[])
+    return dict(folder=name, generated=True, settings=st, availability=avail)
