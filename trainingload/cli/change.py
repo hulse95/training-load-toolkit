@@ -1,4 +1,4 @@
-"""tl events add/edit, tl thresholds, tl plan new/move/skip/add: a change through the operations layer (ADR 0028),
+"""tl events add/edit, tl thresholds, tl plan new/move/skip/add/edit: a change through the operations layer (ADR 0028),
 previewed, then written with --apply or after a yes at a terminal, then followed by what it needs."""
 
 from trainingload.analysis.runs import latest_run
@@ -45,7 +45,10 @@ def show_change(host, r, brief=False):
         for c in r['changes']:
             b, af = c.get('before'), c.get('after')
             if r['op'].startswith('plan.') and r['op'] != 'plan.new':
-                if b is None:
+                if r['op'] == 'plan.edit':
+                    host.say(f"  {b['date']} {b['session']} ({b['sport']}, {b['hours']:g} h, {b['planned_tss']} TSS)"
+                             f"\n{'':>13}-> {af['session']} ({af['sport']}, {af['hours']:g} h, {af['planned_tss']} TSS)")
+                elif b is None:
                     host.say(f"  {af['date']} + {af['session']} ({af['sport']}, {af['hours']:g} h, {af['planned_tss']} TSS)"
                              f"  [{c['reason']}]")
                 else:
@@ -152,8 +155,18 @@ def cmd_plan_change(p, a, host):
         hours = _number(a.hours, 'hours')
         tss = _number(a.tss, 'tss') if a.tss is not None else None
         return run_change(p, a, host, lambda apply: op_plan.add(p, day, a.sport, a.session, hours, planned_tss=tss,
-                                                               key=a.key, folder=a.plan, note=a.note or '',
+                                                               key=bool(a.key), folder=a.plan, note=a.note or '',
                                                                apply=apply, today=today))
+    if act == 'edit':
+        if not rest:
+            raise DataError('Usage: tl plan edit <day> [<day> ...] [--slot N] [--session "..."] [--sport S] [--hours H] '
+                            '[--tss N] [--key|--not-key], e.g. tl plan edit thu --hours 1.25 --tss 55')
+        days = [op_dates.parse(d, today) for d in rest]
+        hours = _number(a.hours, 'hours') if a.hours is not None else None
+        tss = _number(a.tss, 'tss') if a.tss is not None else None
+        return run_change(p, a, host, lambda apply: op_plan.edit(
+            p, days, session=a.session, sport=a.sport, hours=hours, planned_tss=tss, key=a.key, slot=a.slot,
+            folder=a.plan, note=a.note or '', apply=apply, today=today))
     if len(rest) != 1:
         raise DataError('Usage: tl plan skip <day> [--slot N], e.g. tl plan skip tomorrow')
     day = op_dates.parse(rest[0], today)

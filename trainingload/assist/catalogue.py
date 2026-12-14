@@ -141,6 +141,17 @@ TOOLS = [
                      'key': {'type': 'boolean', 'description': 'A key (hard) session'},
                      'note': {'type': 'string', 'description': 'Why, kept with the change'}},
          ('date', 'sport', 'session', 'hours'), run=_propose('plan.add')),
+    Tool('propose_edit_session', 'Propose editing sessions',
+         'Preview changing what one or more planned sessions are (today or later), each kept on its day: name, sport, '
+         'hours, planned TSS or key. Give only what changes. One revision for all of them. Writes nothing: returns a '
+         'change_id.',
+         'propose', {'dates': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The sessions\' days: '
+                               'YYYY-MM-DD, today, tomorrow or a weekday'},
+                     'slot': {'type': 'integer', 'minimum': 1, 'description': 'Which session of the day, when it has two'},
+                     'session': {'type': 'string'}, 'sport': {'type': 'string', 'enum': ['bike', 'run', 'swim', 'other']},
+                     'hours': {'type': 'number', 'minimum': 0.1}, 'planned_tss': {'type': 'number', 'minimum': 0},
+                     'key': {'type': 'boolean'}, 'note': {'type': 'string', 'description': 'Why, kept with the change'}},
+         ('dates',), run=_propose('plan.edit')),
     Tool('propose_adapt_plan', 'Propose adapting the plan',
          "Compare the plan with what was done and today's readiness and preview the changes the toolkit's rules make "
          '(a missed key session moved, a hard session eased after poor recovery, a trip or illness respected). It never '
