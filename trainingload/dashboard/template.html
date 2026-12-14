@@ -1950,8 +1950,8 @@ function tlResult(r) {
       h('tbody', {}, ...r.weeks.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), w.phase + (w.recovery ? ' (recovery)' : ''), fmtN(w.hours, 1), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
   } else if (r.op.startsWith('plan.')) {
     box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent:
-      `${fmtD(t(c.before?.date || c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${c.before ? c.before.session : ''}`
-      + (c.after && c.after.date !== c.before?.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.after.session !== c.before?.session ? ` → ${c.after.session}` : !c.after ? ' → skipped' : '')
+      `${fmtD(t(c.before?.date || c.after?.date || c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${c.before ? c.before.session : '+ ' + (c.after?.session || '')}`
+      + (c.after && c.before && c.after.date !== c.before.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.before && c.after.session !== c.before.session ? ` → ${c.after.session}` : !c.after ? ' → skipped' : '')
       + (c.reason ? `. ${c.reason}` : '') }))));
   } else if (r.op === 'events.edit' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
@@ -2039,6 +2039,9 @@ function openNewPlan() {
 function openAdapt() {
   tlDialog({ title: 'Adapt the plan to what you did', intro: 'Compares the plan with your activities and today’s readiness. It never adds load; the previous version is kept.', op: 'plan.adapt', auto: true });
 }
+function openUndo() {
+  tlDialog({ title: 'Undo the last plan change', intro: 'Puts back the plan as it was before its last change. The current version is kept, so this can be undone too.', op: 'plan.undo', auto: true });
+}
 function openMove(ms, slot, to) {
   tlDialog({ title: 'Move a session', intro: `From ${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}.`, op: 'plan.move', extra: { date: isoDay(ms), slot }, auto: to != null, fields: [
     { name: 'to_date', label: 'To', type: 'date', value: to != null ? isoDay(to) : '', min: isoDay(TODAY_MS), required: true },
@@ -2059,7 +2062,8 @@ if (LIVE) {
   $('#tl-edit-wrap').hidden = false;
   const btn = $('#tl-edit'), menu = $('#tl-menu');
   const items = [['Add an event', 'race, test, trip, illness', () => openEventForm()], ['Record a threshold', 'after a test or race', openThresholds],
-    ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Make a new plan', 'for a race', openNewPlan]];
+    ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Undo a plan change', 'the last move, skip, edit or adapt', openUndo],
+    ['Make a new plan', 'for a race', openNewPlan]];
   menu.replaceChildren(...items.map(([lab, sub, fn]) => { const b = h('button', { type: 'button', role: 'menuitem' }, lab, h('small', { textContent: sub }));
     b.addEventListener('click', () => { close(); fn(); }); return b; }));
   const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };

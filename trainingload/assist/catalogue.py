@@ -166,6 +166,29 @@ TOOLS = [
                      'key': {'type': 'boolean'}, **STRENGTH_PARAMS,
                      'note': {'type': 'string', 'description': 'Why, kept with the change'}},
          ('dates',), run=_propose('plan.edit')),
+    Tool('propose_undo_plan_change', 'Propose undoing a plan change',
+         'Preview putting back the plan in force as it was before its last change (a move, skip, add, edit or adapt), '
+         'or before an earlier revision (names from the result\'s "revisions"); later changes are undone with it. The '
+         'current version is kept, so an undo can be undone. Writes nothing: returns a change_id.',
+         'propose', {'revision': {'type': 'string', 'description': 'e.g. 2026-12-14_3; default the last change'}},
+         (), run=_propose('plan.undo')),
+    Tool('propose_plan_settings', 'Propose changing the plan\'s settings',
+         'Preview changing a generated plan\'s settings and rebuilding it from today (what is before today stays): '
+         'weekly_hours {min, max}, approach, long_day, sports, run_minimum, max_key_sessions, strength '
+         '({"sessions": "auto"|0-2, "equipment": ...} or false). The result shows each week\'s hours and TSS before '
+         'and after. Writes nothing: returns a change_id.',
+         'propose', {'weekly_hours': {'type': 'object', 'description': '{"min": 6, "max": 10}'},
+                     'approach': {'type': 'string', 'enum': ['conservative', 'moderate', 'balanced', 'demanding', 'aggressive']},
+                     'long_day': {'type': 'string', 'enum': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']},
+                     'sports': {'type': 'array', 'items': {'type': 'string', 'enum': ['bike', 'run', 'swim']}},
+                     'run_minimum': {'type': 'boolean'}, 'max_key_sessions': {'type': 'integer', 'minimum': 0, 'maximum': 4},
+                     'strength': {'description': '{"sessions": "auto", "equipment": "gym"} or false'}},
+         (), run=_propose('plan.settings')),
+    Tool('propose_availability', 'Propose changing training availability',
+         'Preview changing how long the athlete can train on a weekday or a date (availability.csv) and rebuilding a '
+         'generated plan from today. days: {"Mon": {"max_h": 0}, "Sat": {"max_h": 4, "sport": "bike"}, '
+         '"2026-12-24": {"max_h": 1, "slots": 1}, "Thu": null (back to the usual)}. Writes nothing: returns a change_id.',
+         'propose', {'days': {'type': 'object'}}, ('days',), run=_propose('plan.availability')),
     Tool('propose_strength_max', 'Propose recording strength maxes',
          'Preview recording the athlete\'s one-rep maxes from a date (default today), in kg, or estimated from a set '
          'as "reps x kg" ("8x80"). Generated plans then show kilograms beside % of max. Exercise ids: tl strength. '

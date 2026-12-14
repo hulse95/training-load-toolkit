@@ -263,6 +263,81 @@ class Plan(unittest.TestCase):
         with self.assertRaises(DataError):   # already that
             op_plan.edit(self.t.paths, days, session='Single-leg RDL 4x10', today=self.today)
 
+    def test_undo_puts_back_the_last_change_and_can_itself_be_undone(self):
+        path = os.path.join(self.folder, 'sessions.csv')
+        with self.assertRaises(DataError) as e:   # nothing has changed the plan yet
+            op_plan.undo(self.t.paths, today=self.today)
+        self.assertEqual(e.exception.code, 'not_found')
+        original = files.read_text(path)
+        s = self.first('0')
+        op_plan.skip(self.t.paths, date.fromisoformat(s['date']), apply=True, today=self.today)
+        skipped = files.read_text(path)
+        op_plan.add(self.t.paths, date(2026, 12, 16), 'run', 'Easy run', 0.5, apply=True, today=self.today)
+        r = op_plan.undo(self.t.paths, today=self.today)
+        self.assertFalse(r['applied'])
+        self.assertEqual([(c['before']['session'], c['after']) for c in r['changes']], [('Easy run', None)])
+        self.assertTrue(r['revisions'][0]['summary'].startswith('Added Easy run'))
+        r = commands.call(self.t.paths, 'plan.undo', {'apply': True}, today=self.today)
+        self.assertEqual(files.read_text(path), skipped)
+        self.assertEqual(r['revisions'][0]['name'], r['revision'])
+        r = op_plan.undo(self.t.paths, apply=True, today=self.today)   # undo the undo: the run is back
+        self.assertIn('redoing', r['summary'])
+        self.assertTrue(any(x['session'] == 'Easy run' for x in self.rows()))
+        first = op_plan.revisions(self.t.paths, today=self.today)[1][-1]['name']   # before the skip: both go
+        r = op_plan.undo(self.t.paths, to=first, apply=True, today=self.today)
+        self.assertTrue(r['warnings'] and 'later change' in r['warnings'][0])
+        self.assertEqual(files.read_text(path), original)
+        with self.assertRaises(DataError):
+            op_plan.undo(self.t.paths, to='2020-01-01_1', today=self.today)
+
+    def test_settings_rebuild_from_today_and_keep_the_past(self):
+        path = os.path.join(self.folder, 'sessions.csv')
+        before = files.read_text(path)
+        past = [r for r in self.rows() if r['date'] < '2026-12-10']
+        r = op_plan.set_settings(self.t.paths, {'weekly_hours': {'max': 6}, 'long_day': 'Sun'}, today=self.today)
+        self.assertFalse(r['applied'])
+        self.assertEqual(files.read_text(path), before)
+        self.assertTrue(r['changes'])
+        self.assertTrue(all((c['before'] or c['after'])['date'] >= '2026-12-10' for c in r['changes']))
+        self.assertLess(sum(w['hours'] for w in r['weeks']), sum(w['hours_before'] for w in r['weeks']))
+        r = commands.call(self.t.paths, 'plan.settings', {'weekly_hours': {'max': 6}, 'long_day': 'Sun', 'apply': True},
+                          today=self.today)
+        self.assertTrue(r['applied'])
+        meta = files.read_json(os.path.join(self.folder, 'plan.json'))
+        self.assertEqual((meta['weekly_hours'], meta['long_day']), ({'min': 6, 'max': 6}, 'Sun'))
+        rows = self.rows()
+        self.assertEqual([(x['date'], x['session'], x['hours']) for x in rows if x['date'] < '2026-12-10'],
+                         [(x['date'], x['session'], x['hours']) for x in past])   # the past stays as planned
+        self.assertTrue(any('_long' in x['template'] and date.fromisoformat(x['date']).weekday() == 6
+                            for x in rows if x['date'] > '2026-12-28'))
+        with self.assertRaises(DataError):
+            op_plan.set_settings(self.t.paths, {'approach': 'reckless'}, today=self.today)
+        with self.assertRaises(DataError):
+            op_plan.set_settings(self.t.paths, {'colour': 'red'}, today=self.today)
+        op_plan.undo(self.t.paths, apply=True, today=self.today)   # undo puts the settings back too
+        self.assertNotIn('long_day', files.read_json(os.path.join(self.folder, 'plan.json')))
+        self.assertEqual(files.read_text(path), before)
+
+    def test_availability_days_off_and_dates(self):
+        r = op_plan.set_availability(self.t.paths, {'mon': dict(max_h=0), '2026-12-16': dict(max_h=0)}, apply=True,
+                                     today=self.today)
+        self.assertTrue(r['applied'])
+        rows = self.rows()
+        self.assertFalse([x for x in rows if x['date'] >= '2026-12-10' and (
+            x['date'] == '2026-12-16' or date.fromisoformat(x['date']).weekday() == 0)])
+        avail = files.read_csv(os.path.join(self.folder, 'availability.csv'))
+        self.assertEqual({(a['day_or_date'], a['max_h']) for a in avail}, {('Mon', '0'), ('2026-12-16', '0')})
+        r = commands.call(self.t.paths, 'plan.availability', {'days': {'Mon': None, '2026-12-16': None}, 'apply': True},
+                          today=self.today)
+        self.assertFalse(os.path.exists(os.path.join(self.folder, 'availability.csv')))
+        self.assertEqual(r['availability'], [])
+        with self.assertRaises(DataError):   # passed
+            op_plan.set_availability(self.t.paths, {'2026-12-01': dict(max_h=0)}, today=self.today)
+        with self.assertRaises(DataError):
+            op_plan.set_availability(self.t.paths, {'someday': dict(max_h=1)}, today=self.today)
+        with self.assertRaises(DataError):
+            op_plan.set_availability(self.t.paths, {'tue': dict(max_h=1, sport='kayak')}, today=self.today)
+
     def test_edit_refuses_what_cannot_be(self):
         s = self.first('0')
         day = date.fromisoformat(s['date'])

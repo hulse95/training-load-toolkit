@@ -379,3 +379,227 @@ def adapt(paths, folder=None, apply=False):
     return result('plan.adapt', summary, changes=acts, applied=bool(r['applied']),
                   written=[r['applied']] if r['applied'] else [], follow_up=['dashboard'], folder=r['folder'],
                   revision=r['applied'], detail=r)
+
+
+def _diff(old, new):
+    """Sessions that differ between two versions of a plan, keyed by day and slot: [{before, after}] (None where a
+    session is only in one), in date order."""
+    a = {(s['date'], s['slot']): s for s in old}
+    b = {(s['date'], s['slot']): s for s in new}
+    out = []
+    for k in sorted(set(a) | set(b)):
+        x, y = a.get(k), b.get(k)
+        if x and y and _brief(x) == _brief(y):
+            continue
+        out.append(dict(before=_brief(x) if x else None, after=_brief(y) if y else None))
+    return out
+
+
+def revisions(paths, folder=None, today=None):
+    """(the plan folder's name, its kept versions newest first) for tl plan undo --list."""
+    folder = _plan(paths, folder, today or clock.today(paths))[0]
+    return os.path.basename(folder), revise.revisions(folder)
+
+
+@changes
+def undo(paths, to=None, folder=None, apply=False, today=None):
+    """Put back the plan as it was before its last change (or before revision `to`, from tl plan undo --list).
+    The current version is kept as a revision, so an undo can be undone the same way."""
+    today = today or clock.today(paths)
+    folder, meta, start, _records, sessions = _plan(paths, folder, today)
+    revs = revise.revisions(folder)
+    if not revs:
+        raise DataError(f'{os.path.basename(folder)} has no earlier version: nothing has changed it yet.', code='not_found')
+    rev = next((r for r in revs if r['name'] == to), None) if to else revs[0]
+    if rev is None:
+        raise DataError(f"No revision {to!r} in {os.path.basename(folder)}; it has: "
+                        + ', '.join(r['name'] for r in revs[:10]), code='not_found')
+    old = [revise.normalise(r, start, meta) for r in files.read_csv(os.path.join(rev['path'], 'sessions.csv'))]
+    diff = _diff(sessions, old)
+    what = (f"undoing {rev['summary'].rstrip('.')!r}" if rev['summary'] and not rev['undo_of']
+            else f"redoing what {rev['undo_of']} undid" if rev['undo_of'] else f"the version kept as {rev['name']}")
+    later = revs[:revs.index(rev)]
+    warnings = []
+    if later:
+        warnings.append(f'{len(later)} later change(s) are undone with it: '
+                        + '; '.join(r['summary'] or r['name'] for r in later[:5]) + '.')
+    past = [d for d in diff if (d['before'] or d['after'])['date'] < str(today)]
+    if past:
+        warnings.append(f'{len(past)} of these sessions are before today: the plan for those days changes too.')
+    if not diff:
+        return result('plan.undo', f"Nothing to undo: {os.path.basename(folder)} is the same as {rev['name']}.",
+                      folder=folder, revision=rev['name'], revisions=revs[:10])
+    summary = f"{'Restored' if apply else 'Restore'} the plan from {rev['name']}, {what}: {len(diff)} session(s) change."
+    kept = revise.restore(paths, folder, meta, start, rev['path'], today, summary) if apply else None
+    return result('plan.undo', summary, changes=diff, warnings=warnings, applied=apply,
+                  written=[os.path.join(folder, 'sessions.csv'), kept] if kept else [], follow_up=['dashboard'],
+                  folder=folder, revision=rev['name'], revisions=revs[:10])
+
+
+
+# ---------------------------------------------------------------- a generated plan's settings and availability
+SETTING_KEYS = ('weekly_hours', 'approach', 'long_day', 'sports', 'run_minimum', 'max_key_sessions', 'strength', 'goal')
+INPUT_FILES = ('plan.json', 'availability.csv')
+
+
+def _generated(paths, folder, today):
+    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    raw = files.read_json(os.path.join(folder, 'plan.json')) or {}
+    if raw.get('mode') != 'generate':
+        raise DataError(f'{os.path.basename(folder)} was written by hand: its settings and availability are for a '
+                        'generated plan (tl plan new). Change its sessions with tl plan edit, add, move or skip.')
+    return folder, meta, start, records, sessions, raw
+
+
+def _regenerate(paths, folder, today, change_inputs, op, what, apply):
+    """Build the plan again from changed inputs, keeping what is before today as it was planned. change_inputs(work)
+    edits plan.json / availability.csv in a scratch copy of the folder. Previews from the copy; with apply the current
+    files are kept as a revision (tl plan undo puts them back) and the copy's are written."""
+    folder, _meta, start, records, sessions, _ = _generated(paths, folder, today)
+    work = tempfile.mkdtemp(prefix='tl-plan-')
+    try:
+        for f in INPUT_FILES + ('sessions.csv',):
+            if os.path.exists(os.path.join(folder, f)):
+                shutil.copy2(os.path.join(folder, f), os.path.join(work, f))
+        header = list(records[0]) if records else list(build.SESSION_COLUMNS)
+        if 'pinned' not in header:
+            header.append('pinned')
+        past = [dict(r, pinned=1) for r in records if r.get('date', '') < str(today)]
+        future_pinned = [r for r in records if r.get('date', '') >= str(today)
+                         and (r.get('pinned') or '').strip() in ('1', 'yes', 'true')]
+        files.write_csv(os.path.join(work, 'sessions.csv'), header,
+                        [[r.get(c, '') for c in header] for r in past + future_pinned])
+        change_inputs(work)
+        _, s = build.build(paths, work)
+        rows = files.read_csv(os.path.join(work, 'sessions.csv'))
+        keep = {(r['date'], r.get('slot') or '1') for r in past}
+        rows = [r for r in rows if r['date'] >= str(today) or (r['date'], r.get('slot') or '1') in keep]
+        out_header = list(rows[0]) if rows else header
+        files.write_csv(os.path.join(work, 'sessions.csv'), out_header, [[r.get(c, '') for c in out_header] for r in rows])
+        new_meta = build.read_plan_json(work)
+        run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, new_meta, start)
+        build.schedule(work, new_meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+        new = [revise.normalise(r, start, new_meta) for r in rows]
+        diff = _diff([x for x in sessions if x['date'] >= today], [x for x in new if x['date'] >= today])
+        weeks = []
+        for wk in sorted({x['week'] for x in sessions + new if x['date'] >= today - timedelta(days=today.weekday())}):
+            o = [x for x in sessions if x['week'] == wk]
+            n = [x for x in new if x['week'] == wk]
+            weeks.append(dict(week=wk, start=str(start + timedelta(weeks=wk - 1)),
+                              hours_before=round(sum(x['hours'] for x in o), 1), hours=round(sum(x['hours'] for x in n), 1),
+                              tss_before=round(sum(x['planned_tss'] or 0 for x in o)), tss=round(sum(x['planned_tss'] or 0 for x in n))))
+        warnings = [d['message'] for d in s.get('decisions', []) if d.get('severity') == 'warn']
+        summary = (f"{'Rebuilt' if apply else 'Rebuild'} {os.path.basename(folder)} with {what}: {len(diff)} session(s) "
+                   f"from {today:%a %d %b} change; what is before today stays as planned.")
+        rev = None
+        if apply and diff:
+            rev = revise.keep_version(folder, today, summary)
+            for f in os.listdir(work):
+                shutil.copy2(os.path.join(work, f), os.path.join(folder, f))
+            for f in INPUT_FILES:
+                if os.path.exists(os.path.join(folder, f)) and not os.path.exists(os.path.join(work, f)):
+                    os.remove(os.path.join(folder, f))
+        settings = {k: v for k, v in (files.read_json(os.path.join(work, 'plan.json')) or {}).items() if k in SETTING_KEYS}
+        avail = files.read_csv(os.path.join(work, 'availability.csv')) if os.path.exists(os.path.join(work, 'availability.csv')) else []
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if not diff:
+        summary = f'Nothing changes: {os.path.basename(folder)} comes out the same with {what}.'
+    return result(op, summary, changes=diff, warnings=warnings, applied=bool(apply and diff),
+                  written=[folder, rev] if rev else [], follow_up=['dashboard'], folder=folder, revision=rev,
+                  weeks=weeks, settings=settings, availability=avail)
+
+
+def settings(paths, folder=None, today=None):
+    """(the plan folder's name, its settings as plan.json has them, its availability rows) for tl plan settings."""
+    today = today or clock.today(paths)
+    folder, _, _, _, _, raw = _generated(paths, folder, today)
+    path = os.path.join(folder, 'availability.csv')
+    return os.path.basename(folder), {k: v for k, v in raw.items() if k in SETTING_KEYS}, \
+        files.read_csv(path) if os.path.exists(path) else []
+
+
+@changes
+def set_settings(paths, values, folder=None, apply=False, today=None):
+    """Change a generated plan's settings (values: plan.json keys: weekly_hours {min, max}, approach, long_day, sports,
+    run_minimum, max_key_sessions, strength), checked as tl plan checks them, then rebuild from today."""
+    today = today or clock.today(paths)
+    bad = sorted(set(values) - set(SETTING_KEYS) - {'goal'})
+    if bad or not values:
+        raise DataError(f"Settings to change: any of {', '.join(SETTING_KEYS[:-1])}" + (f"; not {', '.join(bad)}" if bad else ''))
+
+    def change(work):
+        p = os.path.join(work, 'plan.json')
+        meta = files.read_json(p)
+        for k, v in values.items():
+            if v is None:
+                meta.pop(k, None)
+            elif k == 'weekly_hours':
+                meta[k] = {x: y for x, y in dict(meta.get(k) or {}, **v).items() if y is not None}
+            else:
+                meta[k] = v
+        problems = build.check_generate_keys(dict(meta))
+        if problems:
+            raise DataError(f'The settings have {len(problems)} problem(s):', problems)
+        files.write_json(p, meta, indent=2)
+
+    what = ', '.join(f'{k} {show_value(v)}' for k, v in values.items())
+    return _regenerate(paths, folder, today, change, 'plan.settings', what, apply)
+
+
+def show_value(v):
+    if isinstance(v, dict):
+        return ' '.join(f'{k}={show_value(x)}' for k, x in v.items())
+    if isinstance(v, list):
+        return ','.join(map(str, v)) or '(none)'
+    return 'off' if v is False else str(v)
+
+
+AVAIL_COLUMNS = ['day_or_date', 'max_h', 'sport', 'slots', 'notes']
+
+
+@changes
+def set_availability(paths, days, folder=None, apply=False, today=None):
+    """Change availability.csv: days is {Mon..Sun or YYYY-MM-DD: dict(max_h, sport, slots) or None (remove the row)}.
+    Then rebuild from today."""
+    today = today or clock.today(paths)
+    if not days:
+        raise DataError('Which days? e.g. tl plan availability mon=0 sat=4 2026-12-24=off')
+    norm = {}
+    for k, v in days.items():
+        key = str(k).strip()
+        key = key[:1].upper() + key[1:3].lower() if key[:3].isalpha() else key
+        if key not in periodise.DAYS:
+            try:
+                if date.fromisoformat(key) < today:
+                    raise DataError(f'{key} has passed: availability only changes the plan from today.')
+            except ValueError:
+                raise DataError(f'{k!r}: a weekday (Mon..Sun) or a date YYYY-MM-DD')
+        norm[key] = v
+
+    def change(work):
+        p = os.path.join(work, 'availability.csv')
+        rows = files.read_csv(p) if os.path.exists(p) else []
+        head = list(rows[0]) if rows else list(AVAIL_COLUMNS)
+        for c in AVAIL_COLUMNS:
+            if c not in head:
+                head.append(c)
+
+        def keyof(r):
+            x = (r.get('day_or_date') or '').strip()
+            return x[:1].upper() + x[1:3].lower() if x[:3].isalpha() else x
+        rows = [r for r in rows if keyof(r) not in norm]
+        for key, v in norm.items():
+            if v is not None:
+                rows.append(dict(day_or_date=key, max_h=f"{v['max_h']:g}", sport=v.get('sport') or '',
+                                 slots=str(v.get('slots') or ''), notes=v.get('notes') or ''))
+        periodise.parse_availability(rows)   # checked as tl plan reads it
+        if rows:
+            files.write_csv(p, head, [[r.get(c, '') for c in head] for r in rows])
+        elif os.path.exists(p):
+            os.remove(p)
+
+    what = 'availability ' + ', '.join(
+        f"{k} {'as usual' if v is None else 'off' if not v['max_h'] else format(v['max_h'], 'g') + ' h'}"
+        + (f" {v['sport']} only" if v and v.get('sport') else '') for k, v in norm.items())
+    return _regenerate(paths, folder, today, change, 'plan.availability', what, apply)

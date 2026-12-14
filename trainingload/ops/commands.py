@@ -54,6 +54,30 @@ def events_add(paths, q, apply, today):
     return op_events.add(paths, fields, apply=apply)
 
 
+def plan_settings(paths, q, apply, today):
+    values = {k: q[k] for k in op_plan.SETTING_KEYS if k in q and k != 'goal'}
+    return op_plan.set_settings(paths, values, apply=apply, today=today)
+
+
+def plan_availability(paths, q, apply, today):
+    days = q.get('days') or {}
+    if not isinstance(days, dict):
+        raise DataError('days: {"Mon": {"max_h": 0}, "2026-12-24": {"max_h": 1.5, "sport": "run"}, "Thu": null}')
+    out: dict[str, dict | None] = {}
+    for k, v in days.items():
+        if v is None:
+            out[k] = None
+        elif not isinstance(v, dict) or 'max_h' not in v:
+            raise DataError(f'days.{k}: {{"max_h": hours, "sport": optional, "slots": 1 or 2}} or null')
+        else:
+            out[k] = dict(max_h=_num(v['max_h'], 'max_h'), sport=v.get('sport') or '', slots=str(v.get('slots') or ''))
+    return op_plan.set_availability(paths, out, apply=apply, today=today)
+
+
+def plan_undo(paths, q, apply, today):
+    return op_plan.undo(paths, to=q.get('revision') or None, apply=apply, today=today)
+
+
 def events_remove(paths, q, apply, today):
     return op_events.remove(paths, q.get('id') or '', apply=apply)
 
@@ -158,7 +182,8 @@ def plan_adapt(paths, q, apply, today):
 
 
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
-       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt}
+       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
+       'plan.undo': plan_undo, 'plan.settings': plan_settings, 'plan.availability': plan_availability}
 
 
 def call(paths, name, q, today=None):
