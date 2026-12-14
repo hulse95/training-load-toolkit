@@ -1,6 +1,6 @@
-"""Change the plan (ADR 0028): start a generated plan for a race, move a session, skip one, add one.
+"""Change the plan (ADR 0028): start a generated plan for a race, move a session, skip one, add one, edit some.
 
-Moves, skips and adds go through plan/revise.write, as tl plan adapt does: the previous sessions.csv, schedule and meta
+Moves, skips, adds and edits go through plan/revise.write, as tl plan adapt does: the previous sessions.csv, schedule and meta
 are kept in the plan's revisions/<date>_<n>/ with changes.json, the changed rows are pinned with why ("Changed
 <date>: ..."), and the schedule is projected again. A new plan is built by plan/build from a plan.json written here.
 """
@@ -49,13 +49,15 @@ def _brief(s):
 
 
 def _apply(paths, folder, meta, start, records, sessions, change, today, summary):
+    """Write one change, or a list of them as one revision."""
+    batch = change if isinstance(change, list) else [change]
     prog = files.read_json(os.path.join(folder, 'progression.json')) or {}
-    proposal = dict(readiness=None, changes=[dict(action=change['action'], date=str(change['date']),
-                                                  to_date=str(change['to_date']) if change['to_date'] else None,
-                                                  before=_brief(change['before']) if change['before'] else None,
-                                                  after=_brief(change['after']) if change['after'] else None,
-                                                  reason=change['reason'])], summary=summary)
-    return revise.write(paths, folder, meta, start, records, sessions, [change], today, prog.get('levels') or {},
+    proposal = dict(readiness=None, changes=[dict(action=c['action'], date=str(c['date']),
+                                                  to_date=str(c['to_date']) if c['to_date'] else None,
+                                                  before=_brief(c['before']) if c['before'] else None,
+                                                  after=_brief(c['after']) if c['after'] else None,
+                                                  reason=c['reason']) for c in batch], summary=summary)
+    return revise.write(paths, folder, meta, start, records, sessions, batch, today, prog.get('levels') or {},
                         prog.get('steps') or [], proposal, label='Changed')
 
 
@@ -180,6 +182,66 @@ def add(paths, day, sport, session, hours, planned_tss=None, key=False, structur
     return result('plan.add', summary, changes=[dict(before=None, after=_brief(after), reason=reason)],
                   warnings=warnings, applied=apply, written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [],
                   follow_up=['dashboard'], folder=folder, revision=rev)
+
+
+@changes
+def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, key=None, slot=None, folder=None,
+         note='', apply=False, today=None):
+    """Change what one or more sessions are (name, sport, hours, planned TSS, key), each kept on its day and in its
+    slot: one revision for all of them. Give only the fields that change; at least one."""
+    today = today or clock.today(paths)
+    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    days = sorted(set(days if isinstance(days, (list, tuple)) else [days]))
+    if not days:
+        raise DataError('Which day? e.g. tl plan edit thu --session "Z2 ride 75 min"')
+    fields: dict[str, object] = {}
+    if session is not None:
+        fields['session'] = ' '.join(str(session).split())
+        if not fields['session']:
+            raise DataError('session: say what it is, e.g. "Easy run 40 min"')
+    if sport is not None:
+        fields['sport'] = str(sport).strip().lower()
+        if fields['sport'] not in SPORTS:
+            raise DataError(f"sport: one of {', '.join(SPORTS)} (strength and the like are other), got {sport!r}")
+    if hours is not None:
+        if not (isinstance(hours, (int, float)) and 0 < hours <= 12):
+            raise DataError(f'hours: more than 0 and at most 12, got {hours!r}')
+        fields['hours'] = float(hours)
+    if planned_tss is not None:
+        if not (isinstance(planned_tss, (int, float)) and 0 <= planned_tss <= 1000):
+            raise DataError(f'planned TSS: 0 to 1000, got {planned_tss!r}')
+        fields['planned_tss'] = planned_tss
+    if key is not None:
+        fields['key'] = bool(key)
+    if not fields:
+        raise DataError('What changes? Give --session, --sport, --hours, --tss or --key/--not-key.')
+    past = [d for d in days if d < today]
+    if past:
+        raise DataError(f"{past[0]:%a %d %b} has passed: a session can be edited from today on.")
+    reason = 'edited by you' + (f': {note}' if note else '')
+    evs, _ = events_mod.read(paths)
+    batch, out, warnings = [], [], []
+    for d in days:
+        s = _pick(sessions, d, slot)
+        after = dict(s, **fields)
+        if 'session' in fields:
+            after['name'] = fields['session']
+        if all(after[k] == s[k] for k in fields):
+            continue
+        batch.append(dict(action='replace', rule='you', date=d, slot=s['slot'], to_date=None, before=s, after=after,
+                          reason=reason))
+        out.append(dict(before=_brief(s), after=_brief(after), reason=reason))
+        warnings += [w for w in _warnings([x for x in sessions if x is not s], after, d, evs) if w not in warnings]
+    if not batch:
+        raise DataError('Nothing changes: the session' + ('s already are' if len(days) > 1 else ' already is') + ' that.')
+    what = batch[0]['before']['session'] if len(batch) == 1 else f'{len(batch)} sessions'
+    shown = ', '.join(format(c['date'], '%a %d %b') for c in batch[:4])
+    more = f' and {len(batch) - 4} more' if len(batch) > 4 else ''
+    summary = f"{'Edited' if apply else 'Edit'} {what} ({shown}{more})."
+    rev = _apply(paths, folder, meta, start, records, sessions, batch, today, summary) if apply else None
+    return result('plan.edit', summary, changes=out, warnings=warnings, applied=apply,
+                  written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [], follow_up=['dashboard'],
+                  folder=folder, revision=rev)
 
 
 # ---------------------------------------------------------------- a new plan

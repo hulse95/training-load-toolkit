@@ -108,12 +108,24 @@ def plan_add(paths, q, apply, today):
                        note=q.get('note') or '', apply=apply, today=today)
 
 
+def plan_edit(paths, q, apply, today):
+    days = q.get('dates') or q.get('date')
+    days = days if isinstance(days, list) else [days]
+    key = q.get('key')
+    if key is not None and not isinstance(key, bool):
+        raise DataError(f'key: true or false, got {key!r}')
+    return op_plan.edit(paths, [_day(d, today, 'date') for d in days], session=q.get('session') or None,
+                        sport=q.get('sport') or None, hours=_num(q.get('hours'), 'hours'),
+                        planned_tss=_num(q.get('planned_tss'), 'planned TSS'), key=key, slot=_slot(q.get('slot')),
+                        note=q.get('note') or '', apply=apply, today=today)
+
+
 def plan_adapt(paths, q, apply, today):
     return op_plan.adapt(paths, apply=apply)
 
 
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
-       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.adapt': plan_adapt}
+       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'plan.adapt': plan_adapt}
 
 
 def call(paths, name, q, today=None):

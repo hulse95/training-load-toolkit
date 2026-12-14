@@ -216,6 +216,56 @@ class Plan(unittest.TestCase):
         r = op_plan.add(self.t.paths, date(2026, 12, 21), 'bike', 'Ride', 1.0, today=self.today)
         self.assertIn('rules out bike', ' '.join(r['warnings']))   # the trip is running only
 
+    def test_edit_changes_sessions_in_place_in_one_revision(self):
+        path = os.path.join(self.folder, 'sessions.csv')
+        before = files.read_text(path)
+        singles = [r for r in self.rows() if r['date'] > '2026-12-10' and sum(x['date'] == r['date'] for x in self.rows()) == 1]
+        a, b = singles[0], singles[1]
+        days = [date.fromisoformat(a['date']), date.fromisoformat(b['date'])]
+        r = op_plan.edit(self.t.paths, days, session='Single-leg RDL 4x10', hours=0.75, today=self.today)
+        self.assertFalse(r['applied'])
+        self.assertEqual(files.read_text(path), before)
+        self.assertEqual(len(r['changes']), 2)
+        r = op_plan.edit(self.t.paths, days, session='Single-leg RDL 4x10', hours=0.75, note='my routine', apply=True,
+                         today=self.today)
+        self.assertEqual(files.read_text(os.path.join(r['revision'], 'sessions.csv')), before)
+        self.assertEqual(len(os.listdir(os.path.join(self.folder, 'revisions'))), 1)   # one revision for both
+        rows = self.rows()
+        self.assertEqual(len(rows), len(files.read_csv(os.path.join(r['revision'], 'sessions.csv'))))
+        for old in (a, b):
+            new = [x for x in rows if x['date'] == old['date']]
+            self.assertEqual([(x['session'], x['hours'], x['sport'], float(x['planned_tss']), x['pinned']) for x in new],
+                             [('Single-leg RDL 4x10', '0.75', old['sport'], float(old['planned_tss']), '1')])
+            self.assertTrue(new[0]['why'].startswith('Changed 2026-12-10: edited by you: my routine'))
+        with self.assertRaises(DataError):   # already that
+            op_plan.edit(self.t.paths, days, session='Single-leg RDL 4x10', today=self.today)
+
+    def test_edit_refuses_what_cannot_be(self):
+        s = self.first('0')
+        day = date.fromisoformat(s['date'])
+        for kw in ({}, {'hours': 0}, {'sport': 'kayak'}, {'session': ' '}, {'planned_tss': -1}):
+            with self.assertRaises(DataError, msg=kw):
+                op_plan.edit(self.t.paths, [day], today=self.today, **kw)
+        with self.assertRaises(DataError):   # passed
+            op_plan.edit(self.t.paths, [date(2026, 12, 1)], hours=1, today=self.today)
+        r = commands.call(self.t.paths, 'plan.edit', {'dates': [s['date']], 'key': True}, today=self.today)
+        self.assertTrue(r['changes'][0]['after']['key'])
+        with self.assertRaises(DataError):
+            commands.call(self.t.paths, 'plan.edit', {'date': s['date'], 'key': 'yes'}, today=self.today)
+
+    def test_cli_edit_previews_without_writing(self):
+        s = self.first('0')
+        path = os.path.join(self.folder, 'sessions.csv')
+        before = files.read_text(path)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}), \
+                mock.patch('trainingload.platform.clock.today', return_value=self.today):
+            tl.main(['plan', 'edit', s['date'], '--tss', '33', '--not-key', '--no-open', '--json'], host=FakeHost())
+        d = json.loads(buf.getvalue())
+        self.assertTrue(d['ok'] and not d['applied'])
+        self.assertEqual((d['changes'][0]['after']['planned_tss'], d['changes'][0]['after']['key']), (33, False))
+        self.assertEqual(files.read_text(path), before)
+
     def test_a_move_before_the_plan_starts_is_refused_and_a_bad_build_leaves_the_plan_as_it_was(self):
         with self.assertRaises(DataError):
             op_plan.move(self.t.paths, date(2026, 12, 1), date(2026, 11, 29), today=date(2026, 11, 20))
