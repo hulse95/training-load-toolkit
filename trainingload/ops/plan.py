@@ -157,7 +157,7 @@ def add(paths, day, sport, session, hours, planned_tss=None, key=False, structur
     if not start <= day <= max(end, last):
         raise DataError(f'{day:%a %d %b} is outside the plan ({start:%d %b} to {max(end, last):%d %b}).')
     estimated = planned_tss is None
-    tss = library.planned_tss(sport, [(hours * 60, 'z2', '')]) if estimated else planned_tss
+    tss = library.planned_tss(sport, [(hours * 60, 'z2', '')]) if planned_tss is None else planned_tss
     week = (day - start).days // 7 + 1
     phase = next((x['row'].get('phase') for x in sessions if x['week'] == week and x['row'].get('phase')), '')
     slot = 1 + max((x['slot'] for x in sessions if x['date'] == day), default=0)
