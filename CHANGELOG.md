@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-14 · v0.13 (pre-release)
+
+> **Upgrading:** run `tl data private` once (files written before this version are readable by other accounts on the computer). The old scripts (`scripts/ingest.py`, `garmin.py`, `analyse.py`, `dashboard.py`, `plan.py`) are gone: use `tl`. The next `tl data rebuild` converts every extract once. Proposals made before upgrading are dropped. Optional: set `timezone` in `config.json`.
+
 ### Toolkit · Sessions as steps, one run reader, pending changes for every front-end, a result contract (ADR 0034)
 - **Added:** `sessions.csv` has a `steps` column: each generated session's workout as data (minutes, a zone or a band of threshold, repeats), beside the `structure` text, kept by every move, skip and adapt (plan 1.10). Ready for exporting a workout to a bike computer or Zwift.
 - **Added:** `tl changes pending` lists the changes an assistant (or `tl serve`) proposed and you haven't said yes to; `tl changes apply <id>` writes one (only if a fresh preview still matches), `tl changes discard <id>` drops it. Proposals now last 36 hours instead of 30 minutes, so last night's can be approved this morning; `tl status` mentions any waiting; `tl serve` has `/api/pending` endpoints for the same.
