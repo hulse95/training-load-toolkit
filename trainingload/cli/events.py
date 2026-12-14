@@ -53,7 +53,7 @@ def cmd_events(p, a, host):
     cfg = config.load_config(p)
     if a.action in ('link', 'unlink'):
         return cmd_event_links(p, a, host)
-    if a.action in ('add', 'edit'):
+    if a.action in ('add', 'edit', 'remove'):
         return cmd_event_change(p, a, host)
     if a.action == 'import':
         existed = os.path.exists(events.file_path(p))

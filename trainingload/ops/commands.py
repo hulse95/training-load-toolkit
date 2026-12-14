@@ -54,6 +54,10 @@ def events_add(paths, q, apply, today):
     return op_events.add(paths, fields, apply=apply)
 
 
+def events_remove(paths, q, apply, today):
+    return op_events.remove(paths, q.get('id') or '', apply=apply)
+
+
 def events_edit(paths, q, apply, today):
     fields = {k: q[k] for k in events_mod.EDITABLE if k in q}
     for k in ('start', 'end'):
@@ -153,7 +157,7 @@ def plan_adapt(paths, q, apply, today):
     return op_plan.adapt(paths, apply=apply)
 
 
-OPS = {'events.add': events_add, 'events.edit': events_edit, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
+OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt}
 
 

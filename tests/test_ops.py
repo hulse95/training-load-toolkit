@@ -9,7 +9,7 @@ from tests.test_tl import FakeHost
 from trainingload.cli import analyse, tl
 from trainingload.ingestion import service
 from trainingload.ops import commands, dates, events as op_events, plan as op_plan, thresholds as op_thresholds
-from trainingload.platform import config, events as events_mod, files
+from trainingload.platform import config, event_links, events as events_mod, files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.plan import build, library
 
@@ -85,6 +85,29 @@ class Events(unittest.TestCase):
         with self.assertRaises(DataError):
             op_events.edit(self.t.paths, race['id'], dict(id='new-id'))
         self.assertIn('Nothing to change', op_events.edit(self.t.paths, race['id'], dict(result='5:01:10'))['summary'])
+
+    def test_remove_deletes_one_row_and_its_links(self):
+        evs, _ = events_mod.read(self.t.paths)
+        race = next(e for e in evs if e['name'] == 'Spring race')
+        event_links.link(self.t.paths, race['id'], ['garmin:1', 'garmin:2'])
+        os.makedirs(os.path.join(self.t.paths.plans, '2027_01_04 plan'))
+        files.write_json(os.path.join(self.t.paths.plans, '2027_01_04 plan', 'plan.json'), {'goal': {'event_id': race['id']}})
+        r = op_events.remove(self.t.paths, race['id'])
+        self.assertFalse(r['applied'])
+        self.assertTrue(events_mod.find(events_mod.read(self.t.paths)[0], race['id']))
+        self.assertTrue(any('garmin:1' in w for w in r['warnings']) and any('2027_01_04 plan' in w for w in r['warnings']))
+        r = commands.call(self.t.paths, 'events.remove', {'id': race['id'], 'apply': True}, today=date(2026, 12, 14))
+        self.assertTrue(r['applied'])
+        evs, problems = events_mod.read(self.t.paths)
+        self.assertEqual(problems, [])
+        self.assertIsNone(events_mod.find(evs, race['id']))
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(event_links.read_links(self.t.paths)[0], [])
+        text = files.read_text(self.t.paths.events_file)
+        self.assertIn('# Old idea', text)   # the rest stays as written
+        with self.assertRaises(DataError) as e:
+            op_events.remove(self.t.paths, race['id'])
+        self.assertEqual(e.exception.code, 'not_found')
 
 
 class Thresholds(unittest.TestCase):

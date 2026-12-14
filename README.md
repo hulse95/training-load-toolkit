@@ -88,6 +88,7 @@ the project folder. It's a plain spreadsheet: start from the example, then open 
 tl events add --name "Spring fondo" --start 2027-04-17 --type race --priority A --sport bike --duration-h 6
 tl events add --name "Skiing" --start 2027-02-06 --end 2027-02-14 --type holiday --limits only:run
 tl events edit <id> --result 5:01:10 --status finished   # tl events lists the ids
+tl events remove <id>                                    # a duplicate or cancelled event, with its links
 ```
 
 Each shows what it will write and asks first (elsewhere, `--apply` writes), then runs the analysis again so the

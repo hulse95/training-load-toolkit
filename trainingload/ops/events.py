@@ -1,6 +1,9 @@
-"""Add or change an event in events.csv (ADR 0028). platform/events validates and writes; this says what changes."""
+"""Add, change or remove an event in events.csv (ADR 0028). platform/events validates and writes; this says what
+changes."""
+import glob, os
+
 from trainingload.ops import changes, result
-from trainingload.platform import events as events_mod
+from trainingload.platform import event_links, events as events_mod, files
 from trainingload.platform.errors import DataError
 
 
@@ -44,3 +47,47 @@ def edit(paths, event_id, fields, apply=False):
     return result('events.edit', f"{'Changed' if apply else 'Change'} {before['name']} ({before['id']}): {what}.",
                   changes=[dict(before=_clean(before), after=_clean(after), fields=diff)], applied=apply,
                   written=[events_mod.file_path(paths)] if apply else [], follow_up=['analyse'], event=_clean(after))
+
+
+def _plans_with_goal(paths, event_id):
+    out = []
+    for f in sorted(glob.glob(os.path.join(paths.plans, '*', 'plan.json'))):
+        try:
+            goal = (files.read_json(f) or {}).get('goal') or {}
+        except (OSError, ValueError):
+            continue
+        if str(goal.get('event_id') or '').lower() == event_id.lower():
+            out.append(os.path.basename(os.path.dirname(f)))
+    return out
+
+
+@changes
+def remove(paths, event_id, apply=False):
+    """Delete an event's row, and its links to activities. Analysis runs already written keep what they said."""
+    evs, problems = events_mod.read(paths)
+    if problems:
+        raise DataError(f'events.csv has {len(problems)} problem(s); fix them first:', problems)
+    e = events_mod.find(evs, event_id)
+    if not e:
+        raise DataError(f'No event has the id {event_id!r} (tl events lists them).', code='not_found')
+    links = [ln['uid'] for ln in event_links.read_links(paths)[0] if ln['event_id'].lower() == e['id'].lower()]
+    warnings = []
+    if links:
+        warnings.append(f"Its {len(links)} link(s) to activities in event_activities.csv go with it: {', '.join(links)}.")
+    for plan in _plans_with_goal(paths, e['id']):
+        warnings.append(f'{plan} has it as its goal: its sessions stay, but tl plan would then need another goal.')
+    if e.get('result'):
+        warnings.append(f"Its result ({e['result']}) goes with it; analysis runs already written keep it.")
+    if e['_limits'] and e['type'] in events_mod.LIMIT_TYPES:
+        warnings.append('Its limits no longer apply: sessions tl plan adapt changed for them stay as they are.')
+    span = e['start'] + (f" to {e['end']}" if e['end'] != e['start'] else '')
+    written = []
+    if apply:
+        events_mod.remove(paths, e['id'])
+        written.append(events_mod.file_path(paths))
+        if links:
+            event_links.unlink(paths, e['id'])
+            written.append(event_links.links_path(paths))
+    return result('events.remove', f"{'Removed' if apply else 'Remove'} {e['type']} {e['name']!r}, {span} (id {e['id']}).",
+                  changes=[dict(before=_clean(e), after=None)], warnings=warnings, applied=apply, written=written,
+                  follow_up=['analyse'], event=_clean(e))
