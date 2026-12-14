@@ -79,6 +79,8 @@ def discipline_for(event):
     """(discipline, how it was chosen) for an events.csv race."""
     if event.get('discipline'):
         return event['discipline'], 'events.csv'
+    if event.get('type') == 'test':   # a test as the goal (ADR 0035): threshold work, as for a short steady race
+        return ('10k' if event.get('sport') == 'run' else 'time_trial'), 'a test: threshold work'
     sport = event.get('sport') if event.get('sport') in DEFAULT_BY_SPORT else 'bike'
     dur = event.get('duration_h')
     if dur is None:   # no duration either: the most common long event of that sport

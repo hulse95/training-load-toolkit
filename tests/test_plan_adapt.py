@@ -9,7 +9,7 @@ from trainingload.cli import analyse, tl
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
-from trainingload.plan import adapt, build, library, workout
+from trainingload.plan import adapt, build, library, strength, workout
 
 TH = {'ftp_w': 250, 'run_threshold_pace': 260}
 MON = date(2027, 1, 4)
@@ -50,6 +50,11 @@ def run(sessions, acts, today, readiness='good', tsb=-10, events=(), availabilit
     return matched, extras, adapt.propose(sessions, matched, extras, acts, today, readiness, tsb, list(events),
                                           availability or {}, TH)
 
+
+
+def minutes(steps):
+    """A session's minutes from its steps: zone time, or a strength session's sets and rests (ADR 0035)."""
+    return strength.minutes(steps) if steps and steps[0][0] == 'exercise' else library.minutes(steps)
 
 class Matching(unittest.TestCase):
     def test_same_day_then_a_day_either_side_and_extras(self):
@@ -265,13 +270,13 @@ class EndToEnd(unittest.TestCase):
         for r in rows:   # every generated session is stored as steps, which add up to its hours
             steps = workout.decode(r['steps'])
             self.assertTrue(steps, r)
-            self.assertAlmostEqual(library.minutes(steps) / 60, float(r['hours']), delta=0.02)
+            self.assertAlmostEqual(minutes(steps) / 60, float(r['hours']), delta=0.02)
         self.tl(self.folder, '--apply')
         after = files.read_csv(os.path.join(self.folder, 'sessions.csv'))
         moved = [r for r in after if r['why'].startswith('Adapted')]
         self.assertTrue(moved)
         for r in after:   # a moved session is fitted to its new day: its steps change with its hours
-            self.assertAlmostEqual(library.minutes(workout.decode(r['steps'])) / 60, float(r['hours']), delta=0.02, msg=r)
+            self.assertAlmostEqual(minutes(workout.decode(r['steps'])) / 60, float(r['hours']), delta=0.02, msg=r)
 
     def test_a_replaced_session_stores_its_new_steps(self):
         key = next(r for r in self.sessions if r['key'] == '1' and r['date'] > '2026-12-12')

@@ -7,13 +7,15 @@ pinned sessions and limits are fixed first. Everything placed is a dict(date, sl
 
 Rules (reports/Adaptive training plan design.md, "The algorithm"): no hard sessions on consecutive days (practice);
 at most 2-3 intensity sessions a week, 1 when time is short (Runna's experience); key sessions scaled, not swapped;
-the day before a race is short with openers; nothing after the goal race.
+the day before a race is short with openers; nothing after the goal race. Strength (ADR 0035) goes after a key
+session on its day or on an easy day, never the day before a key or long session, never on consecutive days, and not
+in the last days before the goal event.
 """
 from datetime import date, timedelta
 from itertools import combinations
 from typing import Any
 
-from trainingload.plan import demand, library, periodise
+from trainingload.plan import demand, library, periodise, strength as strength_mod
 
 TYPICAL_EASY_H = {'bike': 1.25, 'run': 0.75}                # easy hours are split into sessions of about this
 KEY_MIN_H = {'bike': 0.9, 'run': 0.75}                     # about the shortest key session, hours
@@ -63,14 +65,17 @@ def race_session(event, prof, th, day_index=0, days=1):
     i_f = RACE_IF.get(prof['discipline'], 0.75)
     m = round(hours * 60)
     s = dict(template='race', family='race', key=True, steps=[(m, (i_f, i_f), '')],
-             name=f"RACE: {event['name']}" + (f' (day {day_index + 1} of {days})' if days > 1 else ''))
+             name=f"{'TEST' if event.get('type') == 'test' else 'RACE'}: {event['name']}"
+                  + (f' (day {day_index + 1} of {days})' if days > 1 else ''))
     out = library.finish(prof['sport'], s, th)
     out['structure'] = f"{library.fmt_h(m)} at about {round(i_f * 100)}% of threshold"
     return out
 
 
-def plan_weeks(targets, prof, event, events, availability, th, approach, max_key, long_day, pinned=(), state=None):
-    """All weeks: (sessions [dict(date, slot, week, phase, sport, ...session)], decisions)."""
+def plan_weeks(targets, prof, event, events, availability, th, approach, max_key, long_day, pinned=(), state=None,
+               strength=None):
+    """All weeks: (sessions [dict(date, slot, week, phase, sport, ...session)], decisions). strength: dict(profile,
+    equipment, maxes) for the targets' strength sessions (ADR 0035)."""
     main = prof['sport']
     xs = extras(targets['weeks'], prof['discipline'], main)
     levels: dict[Any, Any] = {}
@@ -87,6 +92,8 @@ def plan_weeks(targets, prof, event, events, availability, th, approach, max_key
         fixed = [f for f in fixed_all if monday <= f['date'] <= monday + timedelta(days=6)]
         placed, prev_hard = week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day, lim,
                                  xs.get(w['week'], []), prev_hard, event_start, note)
+        if strength and w['sports'].get('strength'):
+            placed += strength_week(w, days, placed, strength, events, event_start, note)
         for s in placed:
             s.update(week=w['week'], phase=w['phase'])
         out += placed
@@ -320,7 +327,7 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
     # 0031) is its number of short runs, spread out: never on a hard day, and not on the day next to another if
     # the week allows it
     for sport, t in w['sports'].items():
-        if sport == main or t['hours'] < 0.25:
+        if sport in (main, 'strength') or t['hours'] < 0.25:
             continue
         h_left, n = t['hours'], t.get('sessions')
         size = t['hours'] / n if n else 1.0
@@ -346,6 +353,63 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
         if h_left >= 0.25:
             note(wk, 'unplaced', 'info', f'{h_left:.1f} h of {sport} not placed: no free day or second session left.')
     return placed, 6 in hard
+
+
+def strength_week(w, days, placed, cfg, events, event_start, note):
+    """The week's strength sessions (ADR 0035): after the key session on its day (hard days hard) or on an easy day;
+    never the day before a key or long session, nor two days running, nor in the last days before the goal event,
+    nor on a race or openers day. Each day's limits pick the exercises (bodyweight only, no strength, what equipment
+    is there)."""
+    t = w['sports']['strength']
+    hard = {(p['date'] - days[0]['date']).days for p in placed if p.get('key') or p.get('family') == 'long'}
+    keyday = {(p['date'] - days[0]['date']).days for p in placed if p.get('key') and p.get('family') != 'long'}
+    busy = {(p['date'] - days[0]['date']).days for p in placed if p.get('template') == 'race' or p.get('family') == 'opener'}
+    last = strength_mod.last_day(event_start)
+    cands = []
+    for d in days:
+        i = d['i']
+        if not allows(d, 'other') or i in busy or d['date'] > last or i + 1 in hard:
+            continue
+        if cfg.get('_last') and (d['date'] - cfg['_last']).days < 2:   # last week's Sunday
+            continue
+        on = [p for p in placed if p['date'] == d['date']]
+        if len(on) >= d['slots'] or (on and d['slots'] < 2):
+            continue
+        lim, _ = periodise.limits_on(d['date'], events)
+        s = strength_mod.session(cfg['profile'], t['stage'], t['stage_week'], w['recovery'],
+                                 lim.get('equipment') or cfg['equipment'], lim.get('strength'), cfg.get('maxes'), d['date'])
+        if s is None:
+            continue
+        room = (d['cap'] if d['cap'] is not None else 99) - sum(p['hours'] for p in on)
+        if room + 1e-9 < s['hours']:
+            continue
+        rank = 0 if i in keyday else 1 if not on else 2   # after a key session, then a free day, then a second session
+        cands.append((rank, i, d, s, len(on) + 1))
+    best = None
+    for n in range(t['sessions'], 0, -1):
+        for combo in combinations(sorted(cands, key=lambda c: c[1]), n):
+            if any(b[1] - a[1] < 2 for a, b in zip(combo, combo[1:])):
+                continue
+            score = (-sum(c[0] for c in combo), min([b[1] - a[1] for a, b in zip(combo, combo[1:])] or [7]))
+            if best is None or score > best[0]:
+                best = (score, combo)
+        if best:
+            break
+    chosen = best[1] if best else ()
+    if len(chosen) < t['sessions']:
+        note(w['week'], 'strength', 'info', f"{t['sessions'] - len(chosen)} strength session(s) left out: no day free "
+                                            'that isn\'t the day before a hard session, next to another strength '
+                                            'day, or in the last days before the event.')
+    why = strength_mod.STAGE_WHY[t['stage']] + (' Recovery week: half the sets, the same load.' if w['recovery'] else '')
+    out = []
+    if chosen:
+        cfg['_last'] = chosen[-1][2]['date']
+    for rank, _i, d, s, slot in chosen:
+        lim, names = periodise.limits_on(d['date'], events)
+        extra = f" {', '.join(names)}: bodyweight only." if lim.get('strength') == 'bodyweight' else ''
+        out.append(dict(s, date=d['date'], slot=slot, pinned=0,
+                        why=(('After the key session: hard days hard. ' if rank == 0 else '') + why + extra)))
+    return out
 
 
 def _take(zones, used):

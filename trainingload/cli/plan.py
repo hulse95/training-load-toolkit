@@ -63,7 +63,7 @@ def print_targets(s):
     ctl = {w['week']: w['ctl_end'] for w in s['plan_weeks']}
     for w in s['weeks']:
         ss = by_week.get(w['week'], [])
-        hours = sum(x['hours'] for x in ss if not x['name'].startswith('RACE'))
+        hours = sum(x['hours'] for x in ss if not x['name'].startswith(('RACE', 'TEST')))
         tss = sum(x['planned_tss'] for x in ss)
         main = [x['name'] for x in ss if x['key'] or x['name'].startswith(('Long', 'Back-to-back', 'Overnight', 'Durability'))]
         print(f"{w['week']:>3} {w['start']:<10} {w['phase'] + (' R' if w['recovery'] else ''):<10} {hours:>5.1f} {tss:>4} "

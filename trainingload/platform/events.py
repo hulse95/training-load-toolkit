@@ -39,11 +39,13 @@ DISCIPLINES = ('crit', 'road_race', 'time_trial', 'hill_climb', 'gran_fondo', 'g
 # limits: what a clinician (or you) allowed until the event ends or until cleared, or what you can do while away.
 # Tokens separated by ; or spaces: no:<sport> (none of that sport), only:<sport> (of bike, run and swim, only that one;
 # repeat it for two; strength and other sessions are unaffected), cap:z1..z6 (nothing above that zone), max_h:<hours>
-# (per day), cleared:<YYYY-MM-DD> (the limits hold until that date, even past the event's end)
+# (per day), cleared:<YYYY-MM-DD> (the limits hold until that date, even past the event's end); for strength
+# (ADR 0035): no:strength, strength:bodyweight (no external load), equipment:bodyweight|dumbbells|gym (what is there)
 MEDICAL_TYPES = ('illness', 'injury', 'medical')                      # a break in training (ADR 0027)
 LIMIT_TYPES = MEDICAL_TYPES + ('travel', 'holiday', 'camp', 'block')   # rows that may carry limits
 ENDURANCE = ('bike', 'run', 'swim')                                    # what only: chooses between
 ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
+EQUIPMENT = ('bodyweight', 'dumbbells', 'gym')                         # plan/strength.EQUIPMENT
 HEADER_HELP = 'id,name,start,end,type,priority,...'
 ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
 
@@ -149,7 +151,13 @@ def parse_limits(text):
         if not tok:
             continue
         key, _, val = tok.partition(':')
-        if key == 'no' and val in SPORTS:
+        if key == 'no' and val == 'strength':
+            out['strength'] = 'none'
+        elif key == 'strength' and val in ('none', 'bodyweight'):
+            out['strength'] = val if out.get('strength') != 'none' else 'none'
+        elif key == 'equipment' and val in EQUIPMENT:
+            out['equipment'] = val
+        elif key == 'no' and val in SPORTS:
             out.setdefault('no', []).append(val)
         elif key == 'only' and val in ENDURANCE:
             out.setdefault('only', []).append(val)
@@ -161,7 +169,8 @@ def parse_limits(text):
             out['cleared'] = val
         else:
             return {}, (f'{tok!r} is not a limit; use no:<sport>, only:<bike|run|swim>, cap:z1..z6, '
-                        'max_h:<hours per day> or cleared:<YYYY-MM-DD>, separated by ; or spaces')
+                        'max_h:<hours per day>, cleared:<YYYY-MM-DD>, no:strength, strength:bodyweight or '
+                        'equipment:bodyweight|dumbbells|gym, separated by ; or spaces')
     return out, None
 
 

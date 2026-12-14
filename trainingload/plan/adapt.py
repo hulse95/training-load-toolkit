@@ -27,7 +27,7 @@ structured return, AI Endurance's propose-then-apply):
 from datetime import date, timedelta
 from typing import Any
 
-from trainingload.plan import demand, library, periodise
+from trainingload.plan import demand, library, periodise, strength as strength_mod
 
 DONE = 0.85                  # of planned hours and TSS: done as planned
 HORIZON_DAYS = 14            # changes reach this far ahead
@@ -127,7 +127,7 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
 
     def replace(s, new, rule, reason, sport=None):
         """True if made (or already so); False if it would add load."""
-        done = library.finish(sport or s['sport'], new, th)
+        done = strength_mod.finish(new) if strength_mod.is_strength(new) else library.finish(sport or s['sport'], new, th)
         new = dict(s)
         new.update(done, key=bool(done.get('key')) and sport is not None, session=done['name'], pinned=1, adapted=True)
         if new['hours'] > s['hours'] + 1e-9 or new['planned_tss'] > (s['planned_tss'] or 0) + 0.5:
@@ -209,7 +209,9 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
             i = (s['date'] - ramp_from).days
             if 0 <= i < len(RAMP) and s['family'] != 'race':
                 h = round(s['hours'] * RAMP[i] * 4) / 4
-                if h < 0.25:
+                if strength_mod.is_strength(s):
+                    drop(s, 'return_ramp', f'{why_ramp}: day {i + 1} of a gradual return, no strength yet.')
+                elif h < 0.25:
                     drop(s, 'return_ramp', f'{why_ramp}: day {i + 1} of a gradual return, rest.')
                 else:
                     replace(s, library.easy(s['sport'], h), 'return_ramp',
@@ -219,6 +221,27 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
     for s in fresh(date.max):
         lim, names = periodise.limits_on(s['date'], events)
         if not names or s['family'] == 'race':
+            continue
+        if strength_mod.is_strength(s) and lim.get('strength') == 'none':
+            drop(s, 'limit', f"{', '.join(names)}: no strength.")
+            continue
+        if strength_mod.is_strength(s) and (lim.get('strength') == 'bodyweight' or lim.get('equipment')):
+            ids = [x[1]['e'] for x in s['steps']]
+            equip, level = lim.get('equipment') or 'gym', lim.get('strength')
+            if all(strength_mod.allowed(x[1]['e'], equip, level) and not (
+                    level == 'bodyweight' and strength_mod.EXERCISES[x[1]['e']]['load'] == 'added' and not x[1].get('bw'))
+                   for x in s['steps']):
+                continue   # already fits what the day allows
+            stage = (s.get('template') or '').replace('strength_', '')
+            try:
+                new = strength_mod.custom(ids, stage if stage in strength_mod.STAGES else 'max', equip, level,
+                                          most_min=round(s['hours'] * 60))
+            except ValueError:
+                drop(s, 'limit', f"{', '.join(names)}: none of its exercises can be done there.")
+                continue
+            if not replace(s, dict(new, template=s.get('template') or new['template']), 'limit',
+                           f"{', '.join(names)}: " + ('bodyweight only.' if level == 'bodyweight' else f'{equip} only.')):
+                drop(s, 'limit', f"{', '.join(names)}: its {level or equip} version would add load.")
             continue
         if s['sport'] in lim.get('no', ()):
             alt = next((x for x in ('run', 'bike', 'swim') if x in (lim.get('only') or ())), None)

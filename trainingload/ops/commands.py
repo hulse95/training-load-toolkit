@@ -4,7 +4,7 @@ the operations decide everything else. call(paths, "plan.move", {"date": "thu", 
 import math
 
 from trainingload import ops
-from trainingload.ops import dates, events as op_events, plan as op_plan, thresholds as op_thresholds
+from trainingload.ops import dates, events as op_events, plan as op_plan, strength as op_strength, thresholds as op_thresholds
 from trainingload.platform import clock, config, events as events_mod
 from trainingload.platform.errors import DataError, ToolkitError
 
@@ -86,7 +86,19 @@ def plan_new(paths, q, apply, today):
                        start=dates.parse(q['start'], today) if q.get('start') else None,
                        hours_min=_num(q.get('hours_min'), 'hours a week, least'), approach=q.get('approach') or 'balanced',
                        sports=sports, long_day=q.get('long_day') or 'Sat', working=working, apply=apply, today=today,
-                       run_minimum=q.get('run_minimum') is not False)
+                       run_minimum=q.get('run_minimum') is not False, strength=_strength_count(q.get('strength')),
+                       equipment=q.get('equipment') or 'dumbbells')
+
+
+def _strength_count(v):
+    if v in (None, ''):
+        return 'auto'
+    if v in ('auto', 'off'):
+        return v
+    x = _num(v, 'strength')
+    if x not in (0, 1, 2):
+        raise DataError(f'strength: auto, off, 1 or 2 sessions a week, got {v!r}')
+    return x
 
 
 def plan_move(paths, q, apply, today):
@@ -99,13 +111,24 @@ def plan_skip(paths, q, apply, today):
                         apply=apply, today=today)
 
 
+def _ids(v, what='exercises'):
+    if v in (None, '', []):
+        return None
+    v = v.split(',') if isinstance(v, str) else v
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        raise DataError(f'{what}: a list of exercise ids, e.g. ["back_squat", "single_leg_rdl"]')
+    return v
+
+
 def plan_add(paths, q, apply, today):
     hours = _num(q.get('hours'), 'hours')
-    if hours is None:
-        raise DataError('hours: required')
-    return op_plan.add(paths, _day(q.get('date'), today, 'date'), q.get('sport') or '', q.get('session') or '', hours,
-                       planned_tss=_num(q.get('planned_tss'), 'planned TSS'), key=q.get('key') is True,
-                       note=q.get('note') or '', apply=apply, today=today)
+    ex = _ids(q.get('exercises'))
+    if hours is None and not ex:
+        raise DataError('hours: required (or exercises, for a strength session)')
+    return op_plan.add(paths, _day(q.get('date'), today, 'date'), q.get('sport') or ('other' if ex else ''),
+                       q.get('session') or '', hours, planned_tss=_num(q.get('planned_tss'), 'planned TSS'),
+                       key=q.get('key') is True, note=q.get('note') or '', apply=apply, today=today, exercises=ex,
+                       stage=q.get('stage') or 'max')
 
 
 def plan_edit(paths, q, apply, today):
@@ -117,7 +140,13 @@ def plan_edit(paths, q, apply, today):
     return op_plan.edit(paths, [_day(d, today, 'date') for d in days], session=q.get('session') or None,
                         sport=q.get('sport') or None, hours=_num(q.get('hours'), 'hours'),
                         planned_tss=_num(q.get('planned_tss'), 'planned TSS'), key=key, slot=_slot(q.get('slot')),
-                        note=q.get('note') or '', apply=apply, today=today)
+                        note=q.get('note') or '', apply=apply, today=today, exercises=_ids(q.get('exercises')),
+                        stage=q.get('stage') or 'max')
+
+
+def strength_set(paths, q, apply, today):
+    maxes = _object(q.get('maxes'), 'maxes')
+    return op_strength.set_(paths, _day(q.get('from') or 'today', today, 'from'), maxes, apply=apply)
 
 
 def plan_adapt(paths, q, apply, today):
@@ -125,7 +154,7 @@ def plan_adapt(paths, q, apply, today):
 
 
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
-       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'plan.adapt': plan_adapt}
+       'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt}
 
 
 def call(paths, name, q, today=None):

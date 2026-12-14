@@ -35,6 +35,9 @@ Thresholds
   tl thresholds              the dated thresholds you've recorded (config.json -> thresholds.history)
   tl thresholds set [--from D] --ftp-w 280 [--lthr 172 --run-threshold-pace 4:20 ...]
                              record a new value from a date (a test, a race); sessions from then are rescored
+  tl strength                the exercise library and your strength maxes (config.json -> strength.history)
+  tl strength set [--from D] back_squat=100 single_leg_rdl=8x20
+                             record maxes in kg, or estimate one from a set (reps x kg); plans show kilograms
 
 Analysis and plans
   tl analyse [--as-of DATE]  a new analysis run, then the dashboard
@@ -44,6 +47,7 @@ Analysis and plans
   tl plan skip <day> [--slot N]            take a session out of the plan
   tl plan add <day> --sport S --session "..." --hours H [--tss N]   put a session into the plan
   tl plan edit <day> [<day> ...] [--session "..."] [--hours H] [--tss N] [--sport S]   change what a session is
+  tl plan add|edit <day> --exercises back_squat,single_leg_rdl [--stage max]   a strength session of those exercises
   tl plan <folder> [--json]  build a training plan, then refresh the dashboard
   tl plan adapt [<folder>] [--apply] [--json]
                              what you did against the plan, and changes it proposes (written with --apply)
@@ -64,7 +68,7 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
-from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, cmd_plan_change, cmd_thresholds
+from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, cmd_plan_change, cmd_strength, cmd_thresholds
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
@@ -257,6 +261,12 @@ def parser():
                     help='remove this field from the entry dated --from')
     th.set_defaults(f=cmd_thresholds)
 
+    sg = sp.add_parser('strength', parents=[no_open, as_json, apply], help='the exercise library and your strength maxes')
+    sg.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
+    sg.add_argument('values', nargs='*', metavar='EXERCISE=KG', help='back_squat=100, or back_squat=8x80 (reps x kg)')
+    sg.add_argument('--from', dest='date', metavar='DATE', help='the date the maxes hold from (default today)')
+    sg.set_defaults(f=cmd_strength)
+
     pn = sp.add_parser('plan', parents=[no_open, as_json, apply],
                        help='make, build, change or adapt a training plan')
     pn.add_argument('args', nargs='+', metavar='folder',
@@ -272,6 +282,10 @@ def parser():
     pn.add_argument('--tss', help='add/edit: its planned TSS (add\'s default: an easy session\'s for its sport and hours)')
     pn.add_argument('--key', action='store_true', default=None, help='add/edit: a key (hard) session')
     pn.add_argument('--not-key', dest='key', action='store_false', help='edit: no longer a key session')
+    pn.add_argument('--exercises', metavar='IDS', help='add/edit: a strength session of these exercises (tl strength '
+                                                       'lists them), e.g. back_squat,single_leg_rdl')
+    pn.add_argument('--stage', choices=op_plan.STAGES, help='add/edit with --exercises: adapt, max (default), power or '
+                                                            'maintain')
     pn.add_argument('--event', metavar='ID', help='new: the race (default: your next A race)')
     pn.add_argument('--start', metavar='DATE', help='new: a Monday (default: the next one)')
     pn.add_argument('--approach', default='balanced', choices=op_plan.APPROACHES, help='new: how fast load may rise')
@@ -279,6 +293,10 @@ def parser():
     pn.add_argument('--long-day', default='Sat', choices=('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'))
     pn.add_argument('--no-run-minimum', action='store_true',
                     help='new: no minimum of easy running when the race is not a run (ADR 0031)')
+    pn.add_argument('--strength', default='auto', choices=('auto', 'off', '1', '2'),
+                    help='new: strength sessions a week (default auto: 2 in Base and Build, 1 later; ADR 0035)')
+    pn.add_argument('--equipment', default='dumbbells', choices=('bodyweight', 'dumbbells', 'gym'),
+                    help='new: what you have for strength sessions (default dumbbells)')
     pn.add_argument('--working', action='append', metavar='FIELD=VALUE',
                     help='new: a threshold the sessions are written for, e.g. ftp_w=245 (default: your current ones)')
     pn.set_defaults(f=cmd_plan)

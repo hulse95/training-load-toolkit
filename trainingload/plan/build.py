@@ -16,11 +16,11 @@ from typing import Any
 from trainingload.analysis import charts, runs
 from trainingload.analysis.runs import latest_run
 from trainingload.domain import schema, thresholds as thr
-from trainingload.platform import events as events_mod, files
+from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import demand, guard, periodise, place, projection, workout
+from trainingload.plan import demand, guard, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.11'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.12'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -93,8 +93,12 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     state = dict(ctl=ctl0, atl=atl0, **recent(acts, as_of))
     th = {**run.metrics.get('thresholds', {}), **meta['working_values']}
     avail = read_availability(folder)
+    st = None
+    if meta['strength']:
+        st = dict(meta['strength'], profile=strength_mod.profile_for(prof['discipline']),
+                  maxes=config.strength_history(paths))
     plan = periodise.targets(start, event, prof, meta['approach'], meta['weekly_hours'], sports, state, avail,
-                             meta['long_day'], evs, run_minimum=meta['run_minimum'])
+                             meta['long_day'], evs, run_minimum=meta['run_minimum'], strength=st)
     rows = [[w['week'], w['start'], w['phase'], int(w['recovery']), s, sp['hours'], sp['long_h']]
             + [sp['zones'].get(z, 0) for z in demand.ZONES] + [sp['tss'], w['ctl_end'], '; '.join(w['limits'])]
             for w in plan['weeks'] for s, sp in w['sports'].items()]
@@ -111,13 +115,16 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         profile={k: v for k, v in prof.items() if k != 'dist'}, distribution=prof['dist'],
         approach=meta['approach'], weekly_hours=meta['weekly_hours'], sports=sports, long_day=meta['long_day'],
         run_minimum=meta['run_minimum'] and prof['sport'] != 'run',
+        strength=dict(st, maxes=len(st['maxes'])) if st else None,
         state=dict(state, ctl=round(ctl0, 1), atl=round(atl0, 1)),
         zones={s: demand.zone_table(s, th) for s in sports if s in ('bike', 'run')},
         phases=phases, summary=plan['summary'], decisions=plan['decisions'], weeks=plan['weeks'])
     # sessions: placed on days, checked, then projected as any plan is
     pinned = read_pinned(folder, start)
     sessions, placing = place.plan_weeks(plan, prof, event, evs, avail, th, meta['approach'], meta['max_key_sessions'],
-                                         meta['long_day'], pinned, state)
+                                         meta['long_day'], pinned, state, strength=st)
+    if st:
+        placing += strength_notes(sessions, st['maxes'])
     sessions, guarding = guard.check(sessions, plan, state, meta['weekly_hours'], evs, th)
     srows = [[s['week'], s['phase'], periodise.DAYS[s['date'].weekday()], s['slot'], str(s['date']), s['sport'], s['name'],
               s['hours'], s['planned_tss'], int(bool(s.get('key'))), s.get('template', ''), s.get('structure', ''),
@@ -138,6 +145,31 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     return srows, dict(decisions, goal=goal, goal_date=goal_date, start_ctl=ctl0, sessions=[_brief(s) for s in sessions],
                        plan_weeks=weeks_out,
                        out=os.path.join(folder, 'sessions.csv'))
+
+
+def strength_notes(sessions, maxes):
+    """Decisions about the strength sessions' loads: lifts prescribed by % of a max the athlete hasn't recorded, and
+    maxes older than 12 weeks (ADR 0035)."""
+    out, missing, old = [], set(), set()
+    for s in sessions:
+        for step in s.get('steps') or ():
+            if step[0] != 'exercise' or not step[1].get('pct'):
+                continue
+            ex = step[1]['e']
+            kg, _ = strength_mod.max_on(maxes, ex, s['date'])
+            if not kg:
+                missing.add(ex)
+            elif strength_mod.stale(maxes, ex, s['date']):
+                old.add(ex)
+    if missing:
+        out.append(dict(week=None, rule='strength_max', severity='info', message=(
+            'Strength loads are by reps in reserve (RIR); record a max to see kilograms too: tl strength set '
+            + ' '.join(f'{e}=<kg or reps x kg>' for e in sorted(missing)[:3]) + '.')))
+    if old:
+        out.append(dict(week=None, rule='strength_max', severity='info', message=(
+            f"Your max for {', '.join(sorted(old))} is over 12 weeks old by then: the kilograms are about; re-estimate it "
+            'from a recent set (tl strength set <exercise>=<reps>x<kg>).')))
+    return out
 
 
 def _ctl_on(sched, day):
@@ -183,8 +215,8 @@ def pick_event(evs, event_id, start):
         e = next((e for e in evs if e['id'] == event_id), None)
         if not e:
             raise DataError(f'plan.json goal.event_id {event_id!r} is not in events.csv (tl events lists the ids).')
-        if e['type'] != 'race':
-            raise DataError(f"plan.json goal.event_id {event_id!r} is a {e['type']}, not a race.")
+        if e['type'] not in ('race', 'test'):   # a test as the goal: "raise my FTP" (ADR 0035)
+            raise DataError(f"plan.json goal.event_id {event_id!r} is a {e['type']}, not a race or a test.")
         return e
     races = sorted((e for e in evs if e['type'] == 'race' and e['priority'] == 'A' and e['start'] >= str(start)),
                    key=lambda e: e['start'])
@@ -246,8 +278,9 @@ def read_plan_json(folder):
 
 
 def check_generate_keys(meta):
-    """mode, and for "generate": goal {event_id, ctl}, approach, weekly_hours {min, max}, sports, long_day, run_minimum. Fills in
-    the defaults. Returns problems."""
+    """mode, and for "generate": goal {event_id, ctl}, approach, weekly_hours {min, max}, sports, long_day, run_minimum,
+    strength ({"sessions": "auto" or 0-2, "equipment": "bodyweight" | "dumbbells" | "gym"}, or false). Fills in the
+    defaults. Returns problems."""
     problems = []
     meta['mode'] = meta.get('mode') or 'manual'
     if meta['mode'] not in MODES:
@@ -273,6 +306,21 @@ def check_generate_keys(meta):
     if not isinstance(meta['run_minimum'], bool):
         problems.append(f"run_minimum: true (a minimum of easy running, ADR 0031) or false, got {meta['run_minimum']!r}")
         meta['run_minimum'] = True
+    st = meta.get('strength', {})
+    if st is False:
+        meta['strength'] = None
+    elif not isinstance(st, dict):
+        problems.append(f'strength: {{"sessions": "auto", "equipment": "dumbbells"}} or false, got {st!r}')
+        meta['strength'] = None
+    else:
+        sessions, equip = st.get('sessions', 'auto'), st.get('equipment', 'dumbbells')
+        if sessions != 'auto' and (not isinstance(sessions, int) or isinstance(sessions, bool) or not 0 <= sessions <= 2):
+            problems.append(f'strength.sessions: "auto" or 0, 1 or 2 a week, got {sessions!r}')
+            sessions = 'auto'
+        if equip not in strength_mod.EQUIPMENT:
+            problems.append(f"strength.equipment: one of {', '.join(strength_mod.EQUIPMENT)}, got {equip!r}")
+            equip = 'dumbbells'
+        meta['strength'] = dict(sessions=sessions, equipment=equip) if sessions != 0 else None
     sports = meta.get('sports') or []
     if not isinstance(sports, list) or any(x not in schema.GROUPS for x in sports):
         problems.append(f"sports: a list of {', '.join(schema.GROUPS)}, got {meta.get('sports')!r}")
