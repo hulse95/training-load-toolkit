@@ -119,11 +119,12 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
         n += 1
     rev = os.path.join(rev_root, f'{today}_{n}')
     os.makedirs(rev)
-    for f in ('sessions.csv', 'plan_schedule.csv', 'plan_meta.json', 'progression.json'):
+    for f in REVISION_FILES:
         if os.path.exists(os.path.join(folder, f)):
             shutil.copy2(os.path.join(folder, f), os.path.join(rev, f))
     files.write_json(os.path.join(rev, 'changes.json'), dict(today=str(today), readiness=proposal['readiness'],
-                                                             changes=proposal['changes']))
+                                                             changes=proposal['changes'],
+                                                             summary=proposal.get('summary') or ''))
     new = adapt.apply(sessions, changes)
     why = {(c['to_date'] or c['date'], (c['after'] or {}).get('slot', c['slot'])): c['reason']
            for c in changes if c['after'] is not None}
@@ -190,3 +191,77 @@ def _brief_match(x):
 def _brief_change(c):
     return dict(action=c['action'], rule=c['rule'], date=str(c['date']), to_date=str(c['to_date']) if c['to_date'] else None,
                 before=_brief_session(c['before']), after=_brief_session(c['after']), reason=c['reason'])
+
+
+REVISION_FILES = ('sessions.csv', 'plan_schedule.csv', 'plan_meta.json', 'progression.json', 'plan.json',
+                  'availability.csv')
+REV_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})_(\d+)$')
+
+
+def _describe(changes):
+    """A line for a revision kept before summaries were: what its changes did, e.g. "drop 2026-12-16 Strength 45 min"."""
+    acts = [c for c in changes if isinstance(c, dict) and c.get('action')]
+    if not acts:
+        return ''
+    c = acts[0]
+    first = f"{c['action']} {c.get('date', '')} {(c.get('before') or c.get('after') or {}).get('session', '')}".strip()
+    return first + (f' and {len(acts) - 1} more' if len(acts) > 1 else '')
+
+
+def revisions(folder):
+    """The plan's kept versions, newest first: [{name, path, today, summary, n_changes, undo_of}]. Each holds the
+    plan as it was before the change it is named for."""
+    root = os.path.join(folder, 'revisions')
+    out = []
+    for name in os.listdir(root) if os.path.isdir(root) else []:
+        m = REV_RE.match(name)
+        if not m or not os.path.exists(os.path.join(root, name, 'sessions.csv')):
+            continue
+        info = files.read_json(os.path.join(root, name, 'changes.json')) or {}
+        out.append(dict(name=name, path=os.path.join(root, name), today=m.group(1),
+                        summary=info.get('summary') or _describe(info.get('changes') or []),
+                        n_changes=len(info.get('changes') or []), undo_of=info.get('undo_of'),
+                        _key=(m.group(1), int(m.group(2)))))
+    out.sort(key=lambda r: r['_key'], reverse=True)
+    for r in out:
+        del r['_key']
+    return out
+
+
+def keep_version(folder, today, summary, undo_of=None):
+    """Copy the plan's current files to a new revisions/<today>_<n>/ with changes.json; returns that folder."""
+    root = os.path.join(folder, 'revisions')
+    n = 1
+    while os.path.exists(os.path.join(root, f'{today}_{n}')):
+        n += 1
+    keep = os.path.join(root, f'{today}_{n}')
+    os.makedirs(keep)
+    for f in REVISION_FILES:
+        if os.path.exists(os.path.join(folder, f)):
+            shutil.copy2(os.path.join(folder, f), os.path.join(keep, f))
+    files.write_json(os.path.join(keep, 'changes.json'), dict(today=str(today), readiness=None, changes=[],
+                                                              summary=summary, undo_of=undo_of))
+    return keep
+
+
+def restore(paths, folder, meta, start, rev, today, summary):
+    """Put a kept version back: the current one is kept first as a new revision (so this can be undone too), then the
+    version's files are copied in and the schedule projected again. Returns the new revision folder."""
+    keep = keep_version(folder, today, summary, undo_of=os.path.basename(rev))
+    try:
+        for f in REVISION_FILES:
+            if os.path.exists(os.path.join(rev, f)):
+                shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+            elif os.path.exists(os.path.join(folder, f)) and (
+                    f == 'progression.json' or f == 'availability.csv' and os.path.exists(os.path.join(rev, 'plan.json'))):
+                os.remove(os.path.join(folder, f))   # the version had none (an older revision keeps no availability)
+        meta = build.read_plan_json(folder)
+        run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
+        build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    except Exception:   # put the current version back, keep nothing of this attempt
+        for f in os.listdir(keep):
+            if f != 'changes.json':
+                shutil.copy2(os.path.join(keep, f), os.path.join(folder, f))
+        shutil.rmtree(keep, ignore_errors=True)
+        raise
+    return keep

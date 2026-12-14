@@ -49,6 +49,12 @@ def show_change(host, r, brief=False):
             if r['op'] == 'strength.set':
                 af = af or {}
                 host.say('  ' + ', '.join(f'{k} {v}' for k, v in af.items()))
+            elif r['op'] in ('plan.settings', 'plan.availability'):
+                pass   # the weeks below say it better than every session
+            elif r['op'] == 'plan.undo':
+                def one(x):
+                    return f"{x['session']} ({x['sport']}, {x['hours']:g} h, {x['planned_tss']} TSS)" if x else '(none)'
+                host.say(f"  {(b or af)['date']} {one(b)}\n{'':>13}-> {one(af)}")
             elif r['op'].startswith('plan.') and r['op'] != 'plan.new':
                 if r['op'] == 'plan.edit':
                     host.say(f"  {b['date']} {b['session']} ({b['sport']}, {b['hours']:g} h, {b['planned_tss']} TSS)"
@@ -59,6 +65,11 @@ def show_change(host, r, brief=False):
                 else:
                     host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
                              + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
+        if r['op'] in ('plan.settings', 'plan.availability'):
+            for w in r['weeks']:
+                if (w['hours'], w['tss']) != (w['hours_before'], w['tss_before']):
+                    host.say(f"  wk {w['week']:>2} {w['start']}  {w['hours_before']:>5.1f} h {w['tss_before']:>4} TSS"
+                             f"  ->  {w['hours']:>5.1f} h {w['tss']:>4} TSS")
         if r['op'] == 'plan.new':
             ph = ', '.join(f"{x['phase']} wk {x['weeks'][0]}-{x['weeks'][1]}" for x in r['phases'])
             host.say(f'  Phases: {ph}' + (f" (CTL ramp at most {r['ramp_cap']:g}/week)" if r.get('ramp_cap') else ''))
@@ -148,9 +159,24 @@ def cmd_plan_change(p, a, host):
         start = op_dates.parse(a.start, today) if a.start else None
         sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
         return run_change(p, a, host, lambda apply: op_plan.new(
-            p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach, sports=sports,
-            long_day=a.long_day, working=working, apply=apply, today=today, run_minimum=not a.no_run_minimum,
-            strength=a.strength if a.strength in ('auto', 'off') else int(a.strength), equipment=a.equipment))
+            p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach or 'balanced', sports=sports,
+            long_day=a.long_day or 'Sat', working=working, apply=apply, today=today, run_minimum=not a.no_run_minimum,
+            strength=int(a.strength) if a.strength in ('1', '2') else a.strength or 'auto',
+            equipment=a.equipment or 'dumbbells'))
+    if act == 'settings':
+        if rest:
+            raise DataError('Usage: tl plan settings [--hours 8-11] [--approach A] [--long-day Sun] [--sports bike,run] '
+                            '[--strength auto|off|1|2] [--equipment E] [--max-key N] [--run-minimum|--no-run-minimum]')
+        values = _setting_values(p, a, today)
+        if not values:
+            return _show_settings(p, a, host, today)
+        return run_change(p, a, host, lambda apply: op_plan.set_settings(p, values, folder=a.plan, apply=apply, today=today))
+    if act == 'availability':
+        if not rest:
+            return _show_settings(p, a, host, today)
+        days = dict(_availability(kv) for kv in rest)
+        return run_change(p, a, host, lambda apply: op_plan.set_availability(p, days, folder=a.plan, apply=apply,
+                                                                             today=today))
     if act == 'move':
         if len(rest) != 2:
             raise DataError('Usage: tl plan move <day> <to day> [--slot N], e.g. tl plan move thu sat')
@@ -180,11 +206,86 @@ def cmd_plan_change(p, a, host):
         return run_change(p, a, host, lambda apply: op_plan.edit(
             p, days, session=a.session, sport=a.sport, hours=hours, planned_tss=tss, key=a.key, slot=a.slot,
             folder=a.plan, note=a.note or '', apply=apply, today=today, exercises=ex, stage=a.stage or 'max'))
+    if act == 'undo':
+        if rest:
+            raise DataError('Usage: tl plan undo [--to REVISION] [--list] [--plan FOLDER]')
+        if a.list:
+            return _list_revisions(p, a, host, today)
+        return run_change(p, a, host, lambda apply: op_plan.undo(p, to=a.to, folder=a.plan, apply=apply, today=today))
     if len(rest) != 1:
         raise DataError('Usage: tl plan skip <day> [--slot N], e.g. tl plan skip tomorrow')
     day = op_dates.parse(rest[0], today)
     return run_change(p, a, host, lambda apply: op_plan.skip(p, day, slot=a.slot, folder=a.plan, note=a.note or '',
                                                             apply=apply, today=today))
+
+
+def _setting_values(p, a, today):
+    values = {}
+    if a.hours:
+        lo, _, hi = a.hours.partition('-')
+        values['weekly_hours'] = dict(min=_number(lo, 'hours'), max=_number(hi, 'hours')) if hi else dict(max=_number(lo, 'hours'))
+    for k, v in (('approach', a.approach), ('long_day', a.long_day)):
+        if v:
+            values[k] = v
+    if a.sports:
+        values['sports'] = [] if a.sports.strip().lower() == 'none' else [x.strip() for x in a.sports.split(',')]
+    if a.no_run_minimum or a.run_minimum:
+        values['run_minimum'] = bool(a.run_minimum)
+    if a.max_key is not None:
+        values['max_key_sessions'] = a.max_key
+    if a.strength or a.equipment:
+        cur = op_plan.settings(p, a.plan, today)[1].get('strength')
+        cur = cur if isinstance(cur, dict) else {}
+        if a.strength == 'off':
+            values['strength'] = False
+        else:
+            values['strength'] = dict(sessions=int(a.strength) if a.strength in ('1', '2') else
+                                      'auto' if a.strength == 'auto' else cur.get('sessions', 'auto'),
+                                      equipment=a.equipment or cur.get('equipment', 'dumbbells'))
+    return values
+
+
+def _availability(kv):
+    """mon=0, sat=4, sat=4:bike, thu=1.5/1 (one session), 2026-12-24=off, thu=clear -> (day, dict or None)."""
+    k, sep, v = kv.partition('=')
+    if not sep or not k.strip():
+        raise DataError(f'{kv!r}: day=hours, e.g. mon=0 (a day off), sat=4, sat=4:bike, thu=1.5/1 (one session), '
+                        'thu=clear (back to the usual)')
+    v = v.strip().lower()
+    if v in ('clear', 'usual', 'none', ''):
+        return k, None
+    v, _, slots = v.partition('/')
+    h, _, sport = v.partition(':')
+    if slots not in ('', '1', '2'):
+        raise DataError(f'{kv!r}: sessions a day after / is 1 or 2')
+    return k, dict(max_h=0.0 if h == 'off' else _number(h, 'hours'), sport=sport or '', slots=slots)
+
+
+def _show_settings(p, a, host, today):
+    name, st, avail = op_plan.settings(p, a.plan, today)
+    if a.json:
+        return emit_json(dict(ok=True, folder=name, settings=st, availability=avail))
+    host.say(f'{name}:')
+    for k, v in st.items():
+        host.say(f'  {k:<17} {op_plan.show_value(v)}')
+    host.say('  availability      ' + ('; '.join(
+        f"{r.get('day_or_date')} {r.get('max_h')} h" + (f" {r['sport']}" if r.get('sport') else '')
+        + (f" ({r['slots']} session)" if r.get('slots') == '1' else '') for r in avail) or 'every day as long as needed'))
+    host.say('Change them with tl plan settings --hours 8-11 ... or tl plan availability mon=0 sat=4; each previews a '
+             'rebuild from today first.')
+
+
+def _list_revisions(p, a, host, today):
+    folder, revs = op_plan.revisions(p, a.plan, today)
+    if a.json:
+        return emit_json(dict(ok=True, folder=folder, revisions=revs))
+    if not revs:
+        return host.say(f'{folder} has no earlier versions.')
+    host.say(f'Versions of {folder} kept, newest first (each is the plan before that change):')
+    for r in revs:
+        what = r['summary'] or '{} change(s)'.format(r['n_changes'])
+        host.say(f"  {r['name']:<14} {what}")
+    host.say('Put one back with tl plan undo --to <name>; tl plan undo alone undoes the last change.')
 
 
 def cmd_strength(p, a, host):
