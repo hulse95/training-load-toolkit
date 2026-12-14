@@ -165,14 +165,14 @@ def parser():
     r.add_argument('--source', action='append', metavar='CONNECTOR', help='only this connector (repeatable)')
     r.set_defaults(f=cmd_refresh)
 
-    sp.add_parser('status', parents=[as_json], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
+    sp.add_parser('status', parents=[no_open, as_json], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
     o = sp.add_parser('open', parents=[no_open], help='rebuild the dashboard for a run (default: the latest) and open it')
     o.add_argument('run', nargs='?')
     o.set_defaults(f=cmd_open)
     mc = sp.add_parser('mcp', help='an MCP server on stdio for AI assistants (Claude, ChatGPT desktop, VS Code, Cursor)')
     mc.add_argument('--print-config', action='store_true', help="print the settings to add to an MCP client, and stop")
     mc.set_defaults(f=cmd_mcp)
-    tt = sp.add_parser('tools', help='the assistant tools as definitions for any model API, or run one')
+    tt = sp.add_parser('tools', parents=[no_open], help='the assistant tools as definitions for any model API, or run one')
     tt.add_argument('action', nargs='?', choices=['list', 'call'], default='list')
     tt.add_argument('args', nargs='*', help='for call: the tool name')
     tt.add_argument('--format', default='mcp', choices=assist_formats.FORMATS)
@@ -202,7 +202,7 @@ def parser():
     i.add_argument('--analyse', action='store_true', help='analyse afterwards')
     i.set_defaults(f=cmd_ingest)
 
-    sp.add_parser('sources', help='list connectors and readable formats').set_defaults(f=cmd_sources)
+    sp.add_parser('sources', parents=[no_open], help='list connectors and readable formats').set_defaults(f=cmd_sources)
     ch = sp.add_parser('changes', parents=[no_open, as_json],
                        help='what was changed in your files, and what is proposed and waiting for your yes')
     ch.add_argument('action', nargs='?', choices=['pending', 'apply', 'discard'],
@@ -218,14 +218,14 @@ def parser():
                     help='show which API paths answer the stored credentials, with field names only (e.g. garmin)')
     cn.add_argument('--json', action='store_true', help='with --check: one JSON object on stdout')
     cn.set_defaults(f=cmd_connect)
-    pr = sp.add_parser('prune', help='list or delete old analysis runs')
+    pr = sp.add_parser('prune', parents=[no_open], help='list or delete old analysis runs')
     pr.add_argument('--keep', type=int, default=runs.KEEP_LAST, help=f'newest runs always kept (default {runs.KEEP_LAST})')
     pr.add_argument('--delete', action='store_true', help='delete the runs listed as "could go" (default: only list them)')
     pr.add_argument('--yes', action='store_true', help='with --delete: don\'t ask (on a terminal it asks once)')
     pr.set_defaults(f=cmd_prune)
     d = sp.add_parser('data', help='extract management: status, window, rebuild, verify, backup, retire, deleted, forget, private, migrate')
     d.add_argument('args', nargs=argparse.REMAINDER)
-    d.set_defaults(f=lambda p, a, host: ingest_cli.main(a.args or ['--help']))
+    d.set_defaults(f=lambda p, a, host: ingest_cli.main([x for x in a.args if x != '--no-open'] or ['--help']))
 
     an = sp.add_parser('analyse', parents=[no_open], help='a new analysis run')
     an.add_argument('--as-of', help='YYYY-MM-DD (default today)')

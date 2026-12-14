@@ -146,6 +146,13 @@ class Cli(unittest.TestCase):
         _, said = self.tl('sources')
         self.assertIn('unattended', said)
 
+    def test_every_command_an_agent_runs_accepts_no_open(self):
+        # CLAUDE.md tells agents to always pass --no-open, so no command may refuse it
+        for argv in (['status'], ['status', '--json'], ['sources'], ['prune'], ['tools'], ['data', 'status']):
+            with self.subTest(argv=argv), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.tl(*argv, '--no-open')
+
     def test_data_commands(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
