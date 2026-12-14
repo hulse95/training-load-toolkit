@@ -129,6 +129,18 @@ TOOLS = [
          'nothing: returns a change_id.',
          'propose', {'date': DATE, 'slot': {'type': 'integer', 'minimum': 1}, 'note': {'type': 'string'}}, ('date',),
          run=_propose('plan.skip')),
+    Tool('propose_add_session', 'Propose adding a session',
+         'Preview putting a session into the plan on a day (today or later), after any the day has. planned_tss '
+         "defaults to an easy (Z2) session's for its sport and hours; give it for anything harder. Adds load, so only "
+         'when the athlete asks. Warns about two hard days together or a trip\'s limits. Writes nothing: returns a '
+         'change_id.',
+         'propose', {'date': DATE, 'sport': {'type': 'string', 'enum': ['bike', 'run', 'swim', 'other']},
+                     'session': {'type': 'string', 'description': 'What it is, e.g. "Easy run 40 min"'},
+                     'hours': {'type': 'number', 'minimum': 0.1, 'description': 'Up to 12'},
+                     'planned_tss': {'type': 'number', 'minimum': 0},
+                     'key': {'type': 'boolean', 'description': 'A key (hard) session'},
+                     'note': {'type': 'string', 'description': 'Why, kept with the change'}},
+         ('date', 'sport', 'session', 'hours'), run=_propose('plan.add')),
     Tool('propose_adapt_plan', 'Propose adapting the plan',
          "Compare the plan with what was done and today's readiness and preview the changes the toolkit's rules make "
          '(a missed key session moved, a hard session eased after poor recovery, a trip or illness respected). It never '

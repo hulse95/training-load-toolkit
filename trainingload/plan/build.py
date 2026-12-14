@@ -20,7 +20,7 @@ from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, periodise, place, projection, workout
 
-PLAN_VERSION = '1.10'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.11'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']

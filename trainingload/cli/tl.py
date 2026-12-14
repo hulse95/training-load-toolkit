@@ -42,6 +42,7 @@ Analysis and plans
                              a plan generated for a race (default: your next A race) and the hours you have
   tl plan move <day> <to day> [--slot N]   move a session (days: 2026-12-17, today, tomorrow, thu)
   tl plan skip <day> [--slot N]            take a session out of the plan
+  tl plan add <day> --sport S --session "..." --hours H [--tss N]   put a session into the plan
   tl plan <folder> [--json]  build a training plan, then refresh the dashboard
   tl plan adapt [<folder>] [--apply] [--json]
                              what you did against the plan, and changes it proposes (written with --apply)
@@ -88,10 +89,10 @@ def cmd_analyse(p, a, host):
 def cmd_plan(p, a, host):
     if a.args[0] == 'adapt':
         return cmd_plan_adapt(p, a, host)
-    if a.args[0] in ('new', 'move', 'skip') and not os.path.isdir(a.args[0]):
+    if a.args[0] in ('new', 'move', 'skip', 'add') and not os.path.isdir(a.args[0]):
         return cmd_plan_change(p, a, host)
     if len(a.args) != 1 or a.apply:
-        raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply] | tl plan new|move|skip ...')
+        raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply] | tl plan new|move|skip|add ...')
     a.folder = a.args[0]
     if not a.json:
         plan_cli.main([a.folder])
@@ -259,11 +260,16 @@ def parser():
                        help='make, build, change or adapt a training plan')
     pn.add_argument('args', nargs='+', metavar='folder',
                     help='<folder>: build it. adapt [<folder>]: propose changes from what was done and readiness '
-                         '(default: the plan in force). new: a generated plan. move <day> <to day>. skip <day>.')
+                         '(default: the plan in force). new: a generated plan. move <day> <to day>. skip <day>. '
+                         'add <day>.')
     pn.add_argument('--slot', type=int, help='move/skip: which session of the day (when it has two)')
-    pn.add_argument('--note', help='move/skip: why, kept with the change')
-    pn.add_argument('--plan', metavar='FOLDER', help='move/skip: a plan folder other than the one in force')
-    pn.add_argument('--hours', help='new: hours a week, min-max (6-10) or a max (8)')
+    pn.add_argument('--note', help='move/skip/add: why, kept with the change')
+    pn.add_argument('--plan', metavar='FOLDER', help='move/skip/add: a plan folder other than the one in force')
+    pn.add_argument('--hours', help='new: hours a week, min-max (6-10) or a max (8). add: the session\'s hours (0.75)')
+    pn.add_argument('--sport', choices=op_plan.SPORTS, help='add: the session\'s sport (strength: other)')
+    pn.add_argument('--session', help='add: what it is, e.g. "Easy run 40 min"')
+    pn.add_argument('--tss', help='add: its planned TSS (default: an easy session\'s for its sport and hours)')
+    pn.add_argument('--key', action='store_true', help='add: a key (hard) session')
     pn.add_argument('--event', metavar='ID', help='new: the race (default: your next A race)')
     pn.add_argument('--start', metavar='DATE', help='new: a Monday (default: the next one)')
     pn.add_argument('--approach', default='balanced', choices=op_plan.APPROACHES, help='new: how fast load may rise')

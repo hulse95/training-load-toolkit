@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.11 · assistant tools 1.2.0
+- **Added:** `tl plan add <day> --sport bike|run|swim|other --session "..." --hours H [--tss N] [--key]` puts a session into the plan in force, after any the day already has. Like move and skip it previews first, keeps the previous version in `revisions/`, pins the row with why ("Changed <date>: added by you") and warns about two hard days together or a trip's limits. Without `--tss` its load is an easy (Z2) session's for its sport and hours. The same operation is `plan.add` for `tl serve` and the assistant tool `propose_add_session`. `tl plan adapt` still never adds load.
+
 ## 2026-12-14 · v0.13.1 (pre-release)
 
 > **Upgrading:** nothing to do. No change to your data.

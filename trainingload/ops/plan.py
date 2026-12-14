@@ -1,6 +1,6 @@
-"""Change the plan (ADR 0028): start a generated plan for a race, move a session, skip one.
+"""Change the plan (ADR 0028): start a generated plan for a race, move a session, skip one, add one.
 
-Moves and skips go through plan/revise.write, as tl plan adapt does: the previous sessions.csv, schedule and meta
+Moves, skips and adds go through plan/revise.write, as tl plan adapt does: the previous sessions.csv, schedule and meta
 are kept in the plan's revisions/<date>_<n>/ with changes.json, the changed rows are pinned with why ("Changed
 <date>: ..."), and the schedule is projected again. A new plan is built by plan/build from a plan.json written here.
 """
@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from trainingload.ops import changes, result
 from trainingload.platform import clock, events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import build, periodise, revise
+from trainingload.plan import build, library, periodise, revise
 
 APPROACHES = tuple(periodise.APPROACHES)
 
@@ -52,7 +52,7 @@ def _apply(paths, folder, meta, start, records, sessions, change, today, summary
     prog = files.read_json(os.path.join(folder, 'progression.json')) or {}
     proposal = dict(readiness=None, changes=[dict(action=change['action'], date=str(change['date']),
                                                   to_date=str(change['to_date']) if change['to_date'] else None,
-                                                  before=_brief(change['before']),
+                                                  before=_brief(change['before']) if change['before'] else None,
                                                   after=_brief(change['after']) if change['after'] else None,
                                                   reason=change['reason'])], summary=summary)
     return revise.write(paths, folder, meta, start, records, sessions, [change], today, prog.get('levels') or {},
@@ -126,6 +126,59 @@ def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
     rev = _apply(paths, folder, meta, start, records, sessions, change, today, summary) if apply else None
     return result('plan.skip', summary, changes=[dict(before=_brief(s), after=None, reason=reason)], warnings=warnings,
                   applied=apply, written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [],
+                  follow_up=['dashboard'], folder=folder, revision=rev)
+
+
+SPORTS = ('bike', 'run', 'swim', 'other')
+
+
+@changes
+def add(paths, day, sport, session, hours, planned_tss=None, key=False, structure='', folder=None, note='',
+        apply=False, today=None):
+    """Put a session into the plan on `day` (today or later, within the plan), after any the day already has. Its
+    load is planned_tss, or an easy (Z2) session's for its sport and hours. Unlike tl plan adapt, which never adds
+    load, this is the athlete's own choice, so it warns rather than refuses when it makes a day or week big."""
+    today = today or clock.today(paths)
+    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    sport = str(sport or '').strip().lower()
+    if sport not in SPORTS:
+        raise DataError(f"sport: one of {', '.join(SPORTS)} (strength and the like are other), got {sport!r}")
+    session = ' '.join(str(session or '').split())
+    if not session:
+        raise DataError('session: say what it is, e.g. "Easy run 40 min"')
+    if not (isinstance(hours, (int, float)) and 0 < hours <= 12):
+        raise DataError(f'hours: more than 0 and at most 12, got {hours!r}')
+    if planned_tss is not None and not (isinstance(planned_tss, (int, float)) and 0 <= planned_tss <= 1000):
+        raise DataError(f'planned TSS: 0 to 1000, got {planned_tss!r}')
+    if day < today:
+        raise DataError(f'{day:%a %d %b} has passed: a session can be added for today or later.')
+    last = max((x['date'] for x in sessions), default=start)
+    end = start + timedelta(days=7 * max(x['week'] for x in sessions) - 1) if sessions else start + timedelta(days=6)
+    if not start <= day <= max(end, last):
+        raise DataError(f'{day:%a %d %b} is outside the plan ({start:%d %b} to {max(end, last):%d %b}).')
+    estimated = planned_tss is None
+    tss = library.planned_tss(sport, [(hours * 60, 'z2', '')]) if estimated else planned_tss
+    week = (day - start).days // 7 + 1
+    phase = next((x['row'].get('phase') for x in sessions if x['week'] == week and x['row'].get('phase')), '')
+    slot = 1 + max((x['slot'] for x in sessions if x['date'] == day), default=0)
+    after = dict(date=day, slot=slot, week=week, day=periodise.DAYS[day.weekday()], sport=sport, session=session,
+                 name=session, hours=float(hours), planned_tss=tss, key=bool(key), template='',
+                 family='easy' if not key else 'key', structure=structure or '', zones={}, steps=[], pinned=True,
+                 why='', row=dict(phase=phase) if phase else {}, adapted=False)
+    reason = 'added by you' + (f': {note}' if note else '')
+    change = dict(action='add', rule='you', date=day, slot=slot, to_date=None, before=None, after=after, reason=reason)
+    evs, _ = events_mod.read(paths)
+    warnings = _warnings(sessions, after, day, evs)
+    if estimated:
+        warnings.append(f'Planned load estimated as an easy (Z2) {library.NOUN.get(sport, "session")}: {tss} TSS. '
+                        'Give the TSS if it is harder.')
+    wk = [x for x in sessions if x['week'] == week]
+    wk_h, wk_tss = sum(x['hours'] for x in wk) + hours, sum(x['planned_tss'] or 0 for x in wk) + tss
+    summary = (f"{'Added' if apply else 'Add'} {session} ({sport}, {hours:g} h, {tss:.0f} TSS) on {day:%a %d %b}; "
+               f"week {week} becomes {wk_h:.1f} h / {wk_tss:.0f} TSS.")
+    rev = _apply(paths, folder, meta, start, records, sessions, change, today, summary) if apply else None
+    return result('plan.add', summary, changes=[dict(before=None, after=_brief(after), reason=reason)],
+                  warnings=warnings, applied=apply, written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [],
                   follow_up=['dashboard'], folder=folder, revision=rev)
 
 

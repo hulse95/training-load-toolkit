@@ -316,6 +316,8 @@ def apply(sessions, changes):
         elif c['action'] == 'move':
             plan.pop(key, None)
             plan[(c['to_date'], c['after']['slot'])] = c['after']
+        elif c['action'] == 'add':   # the athlete's own (ops/plan.add); the rules here never add load
+            plan[(c['date'], c['after']['slot'])] = c['after']
     return sorted(plan.values(), key=lambda s: (s['date'], s['slot']))
 
 
