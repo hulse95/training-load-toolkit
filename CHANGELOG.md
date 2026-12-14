@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-14 · v0.13.1 (pre-release)
+
+> **Upgrading:** nothing to do. No change to your data.
+
 ### Toolkit · --no-open everywhere
 - **Fixed:** `tl status`, `tl sources`, `tl prune`, `tl tools` and `tl data …` refused `--no-open`, which agents are told to always pass. They accept it now (they never open anything).
 
