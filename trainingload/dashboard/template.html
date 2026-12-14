@@ -1586,7 +1586,11 @@ function renderEvents() {
       const f = formIn(e), dist = e.distance_km ?? e.act_km, elev = e.elevation_m ?? e.act_elev_m;
       const date = fmtD(e.t, { day: 'numeric', month: 'short', year: 'numeric' }) + (e.t1 > e.t ? ' – ' + fmtD(e.t1, { day: 'numeric', month: 'short' }) : '');
       const name = h('span', { textContent: e.name }); if (e.notes) name.title = e.notes;
-      if (LIVE && !e.legacy) { const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Edit', title: `Edit ${e.name}` }); b.addEventListener('click', () => openEventForm(e)); name.append(' ', b); }
+      if (LIVE && !e.legacy) {
+        const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Edit', title: `Edit ${e.name}` }); b.addEventListener('click', () => openEventForm(e));
+        const x = h('button', { type: 'button', className: 'tl-ed', textContent: 'Remove', title: `Remove ${e.name}` }); x.addEventListener('click', () => openRemoveEvent(e));
+        name.append(' ', b, ' ', x);
+      }
       const result = e.result || (e.status === 'dnf' ? 'DNF' : e.status === 'dns' ? 'DNS' : e.status === 'finished' ? 'finished' : '');
       const cells = [date, whenText(e), name, e.type, e.type === 'race' ? priBadge(e.priority) : '', e.sport ? (e.sport === 'multi' ? 'multisport' : sportName(e.sport)) : '',
         dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', e.target || '', result || (e.t <= AS_OF && (e.type === 'race' || e.type === 'test') && !e.act_n ? 'no session found' : ''),
@@ -1948,10 +1952,17 @@ function tlResult(r) {
     box.push(h('div', { className: 'muted', textContent: 'Phases: ' + r.phases.map((x) => `${x.phase} wk ${x.weeks[0]}–${x.weeks[1]}`).join(', ') }));
     box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'Phase', 'h', 'TSS'].map((c) => h('th', { textContent: c })))),
       h('tbody', {}, ...r.weeks.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), w.phase + (w.recovery ? ' (recovery)' : ''), fmtN(w.hours, 1), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
+  } else if ((r.op === 'plan.settings' || r.op === 'plan.availability') && r.weeks) {
+    const ch = r.weeks.filter((w) => w.hours !== w.hours_before || w.tss !== w.tss_before);
+    if (ch.length) box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'h before', 'h after', 'TSS before', 'TSS after'].map((c) => h('th', { textContent: c })))),
+      h('tbody', {}, ...ch.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), fmtN(w.hours_before, 1), fmtN(w.hours, 1), fmtN(w.tss_before), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
+  } else if (r.op === 'strength.set' && r.changes[0]) {
+    box.push(h('ul', {}, ...Object.entries(r.changes[0].after || {}).filter(([k]) => k !== 'from').map(([k, v]) => h('li', { textContent: `${k}: ${v ?? 'removed'}` }))));
   } else if (r.op.startsWith('plan.')) {
     box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent:
       `${fmtD(t(c.before?.date || c.after?.date || c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${c.before ? c.before.session : '+ ' + (c.after?.session || '')}`
-      + (c.after && c.before && c.after.date !== c.before.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.before && c.after.session !== c.before.session ? ` → ${c.after.session}` : !c.after ? ' → skipped' : '')
+      + (c.after && c.before && c.after.date !== c.before.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.before && c.after.session !== c.before.session ? ` → ${c.after.session}` : !c.after ? ' → skipped'
+        : c.before && (c.after.hours !== c.before.hours || c.after.planned_tss !== c.before.planned_tss || c.after.sport !== c.before.sport) ? ` → ${c.after.sport}, ${fmtN(c.after.hours, 2)} h, ${fmtN(c.after.planned_tss)} TSS` : '')
       + (c.reason ? `. ${c.reason}` : '') }))));
   } else if (r.op === 'events.edit' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
@@ -1959,7 +1970,7 @@ function tlResult(r) {
   return box;
 }
 // One dialog for every change: fill in, Preview (nothing written), then Apply (written; the page reloads).
-function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false }) {
+function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, prep = null }) {
   const dlg = $('#tl-dlg'), form = h('form', { className: 'tl-form', method: 'dialog' }, ...fields.map(tlField));
   const out = h('div', { className: 'tl-out' }), status = h('span', { className: 'status' });
   const cancel = h('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
@@ -1974,7 +1985,7 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false }) {
   };
   const run = async () => {
     if (!form.reportValidity()) return;
-    body = { ...tlCollect(form), ...extra }; status.textContent = 'Checking…'; preview.disabled = true;
+    body = { ...tlCollect(form), ...extra }; if (prep) body = prep(body); status.textContent = 'Checking…'; preview.disabled = true;
     show(await tlCall(op, { ...body, apply: false })); status.textContent = ''; preview.disabled = false;
   };
   preview.addEventListener('click', run);
@@ -2039,6 +2050,92 @@ function openNewPlan() {
 function openAdapt() {
   tlDialog({ title: 'Adapt the plan to what you did', intro: 'Compares the plan with your activities and today’s readiness. It never adds load; the previous version is kept.', op: 'plan.adapt', auto: true });
 }
+const STAGES = [['max', 'Heavy (4–6 reps)'], ['adapt', 'Adaptation (10–12 reps)'], ['power', 'Power'], ['maintain', 'Maintenance']];
+const KEY_OPTS = [['', 'as it is'], ['true', 'yes'], ['false', 'no']];
+function sessionPrep(b) {
+  if (b.key === '') delete b.key; else b.key = b.key === 'true';
+  if (!b.exercises) { delete b.exercises; delete b.stage; } else delete b.sport;   // a strength session is sport other
+  return b;
+}
+function openAddSession(ms) {
+  tlDialog({ title: 'Add a session', intro: 'Goes after any session the day has. Without a planned TSS it gets an easy session’s load. For a strength session give exercise ids instead (e.g. single_leg_rdl, bulgarian_split_squat).', op: 'plan.add', prep: sessionPrep, fields: [
+    { name: 'date', label: 'Day', type: 'date', value: isoDay(ms ?? TODAY_MS), min: isoDay(TODAY_MS), required: true },
+    { name: 'sport', label: 'Sport', type: 'select', value: 'run', options: [['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
+    { name: 'session', label: 'Session', placeholder: 'e.g. Easy run 40 min', wide: true },
+    { name: 'hours', label: 'Hours', type: 'number', step: '0.05', placeholder: '0.75' },
+    { name: 'planned_tss', label: 'Planned TSS (optional)', type: 'number' },
+    { name: 'key', label: 'Key session', type: 'select', value: '', options: [['', 'no'], ['true', 'yes']] },
+    { name: 'exercises', label: 'Or strength: exercise ids', placeholder: 'single_leg_rdl, bulgarian_split_squat', wide: true },
+    { name: 'stage', label: 'Strength stage', type: 'select', value: 'max', options: STAGES },
+    { name: 'note', label: 'Why (optional)', wide: true }] });
+}
+function openEditSession(s, ms) {
+  tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
+    { name: 'session', label: 'Session', placeholder: s.session, wide: true },
+    { name: 'sport', label: 'Sport', type: 'select', value: '', options: [['', 'as it is'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
+    { name: 'hours', label: 'Hours', type: 'number', step: '0.05', placeholder: s.hours != null ? `now ${fmtN(s.hours, 2)}` : '' },
+    { name: 'planned_tss', label: 'Planned TSS', type: 'number', placeholder: s.planned_tss != null ? `now ${fmtN(s.planned_tss)}` : '' },
+    { name: 'key', label: 'Key session', type: 'select', value: '', options: KEY_OPTS },
+    { name: 'exercises', label: 'Or strength: exercise ids', placeholder: 'single_leg_rdl, bulgarian_split_squat', wide: true },
+    { name: 'stage', label: 'Strength stage', type: 'select', value: 'max', options: STAGES },
+    { name: 'note', label: 'Why (optional)', wide: true }] });
+}
+function openRemoveEvent(e) {
+  tlDialog({ title: `Remove ${e.name}`, intro: 'Deletes the event and its links to activities. Analysis runs already written keep what they said. The analysis runs again when you apply.', op: 'events.remove', extra: { id: e.id }, auto: true });
+}
+async function openStrength() {
+  const res = await tlCall('info/strength', {});
+  if (!res.ok) return tlDialog({ title: 'Record strength maxes', intro: res.error, op: 'strength.set' });
+  const ex = res.result.exercises;
+  tlDialog({ title: 'Record strength maxes', intro: 'Your one-rep max in kg, or a recent set as reps x kg (8x80) to estimate it. Plans show kilograms beside % of max when they are next built. Leave the rest blank.', op: 'strength.set',
+    prep: (b) => ({ from: b.from, maxes: Object.fromEntries(ex.filter((x) => b['m_' + x.id]).map((x) => [x.id, /^\d+(\.\d+)?$/.test(b['m_' + x.id]) ? Number(b['m_' + x.id]) : b['m_' + x.id]])) }),
+    fields: [{ name: 'from', label: 'From', type: 'date', value: isoDay(TODAY_MS), required: true },
+      ...ex.map((x) => ({ name: 'm_' + x.id, label: `${x.name} (${x.equipment})`, placeholder: x.max ? `now ${x.max} kg` : 'kg or 8x80' }))] });
+}
+async function openSettings() {
+  const res = await tlCall('info/plan-settings', {});
+  const r = res.ok ? res.result : null;
+  if (!r || !r.generated) return tlDialog({ title: 'Plan settings', intro: r && r.folder ? `${r.folder} was written by hand, so it has no settings: edit, add, move or skip its sessions instead.` : (r ? 'No plan in force: make one first.' : res.error), op: 'plan.settings' });
+  const st = r.settings, wh = st.weekly_hours || {}, sg = st.strength === false || st.strength == null ? null : st.strength;
+  tlDialog({ title: `Plan settings · ${r.folder}`, intro: 'The plan is rebuilt from today with these; what is before today stays as planned. Preview it week by week first.', op: 'plan.settings',
+    prep: (b) => {
+      const v = {};
+      if (+b.hours_max !== wh.max || (b.hours_min ? +b.hours_min : undefined) !== wh.min) v.weekly_hours = { min: b.hours_min ? +b.hours_min : null, max: +b.hours_max };
+      for (const k of ['approach', 'long_day']) if (b[k] && b[k] !== (st[k] || (k === 'approach' ? 'balanced' : 'Sat'))) v[k] = b[k];
+      if (b.max_key !== '' && +b.max_key !== st.max_key_sessions) v.max_key_sessions = +b.max_key;
+      if ((b.run_minimum === 'true') !== (st.run_minimum !== false)) v.run_minimum = b.run_minimum === 'true';
+      const sessions = b.strength === 'off' ? null : b.strength === 'auto' ? 'auto' : +b.strength;
+      const cur = sg ? `${sg.sessions ?? 'auto'}|${sg.equipment || 'dumbbells'}` : 'off';
+      const now = sessions === null ? 'off' : `${sessions}|${b.equipment}`;
+      if (now !== cur) v.strength = sessions === null ? false : { sessions, equipment: b.equipment };
+      return v;
+    },
+    fields: [
+      { name: 'hours_min', label: 'Hours a week, least', type: 'number', value: wh.min ?? '' },
+      { name: 'hours_max', label: 'Hours a week, most', type: 'number', value: wh.max ?? '', required: true },
+      { name: 'approach', label: 'How fast load may rise', type: 'select', value: st.approach || 'balanced', options: [['conservative', 'Conservative'], ['moderate', 'Moderate'], ['balanced', 'Balanced'], ['demanding', 'Demanding'], ['aggressive', 'Aggressive']] },
+      { name: 'long_day', label: 'Long session on', type: 'select', value: st.long_day || 'Sat', options: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => [d, d]) },
+      { name: 'max_key', label: 'Hard sessions a week, most', type: 'number', min: '0', value: st.max_key_sessions ?? '' },
+      { name: 'run_minimum', label: 'Minimum of easy running', type: 'select', value: st.run_minimum === false ? 'false' : 'true', options: [['true', 'yes'], ['false', 'no']] },
+      { name: 'strength', label: 'Strength sessions a week', type: 'select', value: sg ? String(sg.sessions ?? 'auto') : 'off', options: [['auto', 'Auto (2, then 1)'], ['1', '1'], ['2', '2'], ['off', 'None']] },
+      { name: 'equipment', label: 'Strength equipment', type: 'select', value: (sg && sg.equipment) || 'dumbbells', options: [['bodyweight', 'Bodyweight'], ['dumbbells', 'Dumbbells'], ['gym', 'Gym']] }] });
+}
+async function openAvailability() {
+  const res = await tlCall('info/plan-settings', {});
+  const r = res.ok ? res.result : null;
+  if (!r || !r.generated) return tlDialog({ title: 'Training availability', intro: r && r.folder ? `${r.folder} was written by hand: availability is for a generated plan.` : (r ? 'No plan in force: make one first.' : res.error), op: 'plan.availability' });
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const cur = Object.fromEntries((r.availability || []).map((a) => [a.day_or_date, a]));
+  tlDialog({ title: 'Training availability', intro: 'The most hours you have each day (0 for a day off; blank for no limit). Add one date that differs. The plan is rebuilt from today; what is before today stays.', op: 'plan.availability',
+    prep: (b) => {
+      const out = {};
+      for (const d of days) { const was = cur[d] ? cur[d].max_h : ''; if (b['d_' + d] !== String(was ?? '')) out[d] = b['d_' + d] === '' ? null : { max_h: +b['d_' + d], sport: cur[d]?.sport || '', slots: cur[d]?.slots || '' }; }
+      if (b.on_date) out[b.on_date] = b.date_h === '' ? null : { max_h: +b.date_h };
+      return { days: out };
+    },
+    fields: [...days.map((d) => ({ name: 'd_' + d, label: d, type: 'number', min: '0', step: '0.25', value: cur[d] ? cur[d].max_h : '', placeholder: 'no limit' })),
+      { name: 'on_date', label: 'A date', type: 'date', min: isoDay(TODAY_MS) }, { name: 'date_h', label: 'Hours that day (blank: as usual)', type: 'number', min: '0', step: '0.25' }] });
+}
 function openUndo() {
   tlDialog({ title: 'Undo the last plan change', intro: 'Puts back the plan as it was before its last change. The current version is kept, so this can be undone too.', op: 'plan.undo', auto: true });
 }
@@ -2055,14 +2152,18 @@ function sessTools(s, ms) {
   const mv = h('button', { type: 'button', textContent: 'Move', title: 'Move this session to another day' });
   const sk = h('button', { type: 'button', textContent: 'Skip', title: 'Take this session out of the plan' });
   mv.addEventListener('click', (ev) => { ev.stopPropagation(); openMove(ms, s.slot ?? null); });
+  const ed = h('button', { type: 'button', textContent: 'Edit', title: 'Change what this session is' });
   sk.addEventListener('click', (ev) => { ev.stopPropagation(); openSkip(ms, s.slot ?? null); });
-  return h('div', { className: 'tl-tools' }, mv, sk);
+  ed.addEventListener('click', (ev) => { ev.stopPropagation(); openEditSession(s, ms); });
+  return h('div', { className: 'tl-tools' }, ed, mv, sk);
 }
 if (LIVE) {
   $('#tl-edit-wrap').hidden = false;
   const btn = $('#tl-edit'), menu = $('#tl-menu');
   const items = [['Add an event', 'race, test, trip, illness', () => openEventForm()], ['Record a threshold', 'after a test or race', openThresholds],
+    ['Record strength maxes', 'kg, or a set to estimate them', openStrength], ['Add a session', 'to the plan', () => openAddSession()],
     ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Undo a plan change', 'the last move, skip, edit or adapt', openUndo],
+    ['Plan settings', 'hours, long day, strength', openSettings], ['Training availability', 'hours you have each day', openAvailability],
     ['Make a new plan', 'for a race', openNewPlan]];
   menu.replaceChildren(...items.map(([lab, sub, fn]) => { const b = h('button', { type: 'button', role: 'menuitem' }, lab, h('small', { textContent: sub }));
     b.addEventListener('click', () => { close(); fn(); }); return b; }));

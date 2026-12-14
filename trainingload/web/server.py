@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from trainingload.platform import changelog
 from trainingload.platform.errors import ToolkitError
-from trainingload.ops import commands, pending
+from trainingload.ops import commands, pending, queries
 
 MAX_BODY = 64 * 1024
 
@@ -59,6 +59,11 @@ class App:
         raise ToolkitError(f'No operation {name!r}.', code='not_found')
 
     def run(self, name, q):
+        if name in READS:   # what a form needs to show; writes nothing
+            try:
+                return 200, dict(ok=True, result=READS[name](self.paths, self.today))
+            except ToolkitError as e:
+                return 200, dict(ok=False, **e.as_dict())
         if not self.busy.acquire(blocking=False):
             return 409, dict(ok=False, code='busy', error='Another change is still running; try again when it has finished.')
         try:
@@ -72,6 +77,9 @@ class App:
             return 200, dict(ok=False, **e.as_dict())
         finally:
             self.busy.release()
+
+
+READS = {'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings}
 
 
 def handler(app, port):
