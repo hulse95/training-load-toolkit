@@ -22,7 +22,8 @@ Lifecycle (nothing is ever deleted; each is recorded in the manifest and can be 
 
 Sources: a canonical bundle (schema 2, see SCHEMA.md) from anywhere, e.g. an agent using an MCP connector,
 or a raw export with an adapter in trainingload/sources/: garmin (garmin_pull.js bundle), strava (Strava API JSON),
-strava_export (Strava account-export zip), whoop_export (WHOOP data-export zip), file (one FIT / TCX / GPX file). --source forces the adapter;
+strava_export (Strava account-export zip), whoop_export (WHOOP data-export zip),
+apple_health_export (Apple Health export.zip), file (one FIT / TCX / GPX file). --source forces the adapter;
 otherwise it's detected. --option passes adapter settings (tz=Europe/London, files=no, source=wahoo).
 
 The master keeps every source side by side. Which record represents a session or a night is decided at

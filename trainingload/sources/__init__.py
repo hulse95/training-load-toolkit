@@ -18,10 +18,11 @@ options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They a
 import ast, gzip, hashlib, json, os
 
 from trainingload.domain import metrics, schema
-from trainingload.sources import activity_files, garmin, garmin_api, strava_api, strava_export, whoop_export
+from trainingload.sources import (activity_files, apple_health, garmin, garmin_api, strava_api, strava_export,
+                                  whoop_export)
 
 JSON_ADAPTERS = {m.KEY: m for m in (garmin_api, garmin, strava_api)}   # garmin_api first: garmin would match it too
-FILE_ADAPTERS = {m.KEY: m for m in (whoop_export, strava_export, activity_files)}
+FILE_ADAPTERS = {m.KEY: m for m in (apple_health, whoop_export, strava_export, activity_files)}
 ADAPTERS = {**JSON_ADAPTERS, **FILE_ADAPTERS}
 
 
@@ -95,7 +96,7 @@ def reads_in_parallel(adapter):
 
 def trimmer(path, adapter=None):
     """The adapter module that stores a cut-down copy of this input (trim(src, dest)), or None to store it as is.
-    An unzipped export folder (Strava, WHOOP) counts as that export; a JSON bundle, the adapter that reads it (Garmin:
+    An unzipped export folder (Strava, WHOOP, Apple Health) counts as that export; a JSON bundle, the adapter that reads it (Garmin:
     locations removed, ADR 0030)."""
     key = adapter or folder_adapter(path) or _file_adapter_for(path) or _json_adapter_for(path)
     m = ADAPTERS.get(key)
