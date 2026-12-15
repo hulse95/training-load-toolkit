@@ -61,6 +61,7 @@ The code that defines the format is `trainingload/domain/schema.py`. If this pag
 | `meta.pulled_at` | recommended | An ISO date-time, e.g. `2026-12-07T08:00:00`. Its date names the extract folder. |
 | `meta.mode` | optional | `full`, `incremental` or absent. A `full` bundle makes ingest list any activities from this source that the master holds but the bundle lacks (they're kept, never deleted). |
 | `meta.since` | optional | The first date this pull asked for (`YYYY-MM-DD`). |
+| `meta.<dataset>_since`, `meta.complete` | optional | The first date asked for per daily dataset; `complete` lists the datasets read in full from that date to the pull date (e.g. `["weight"]`). A row of this source the master holds in such a window, observed earlier and missing from the bundle, was deleted at the source and is removed (ADR 0037). Leave `complete` out unless every request for the window succeeded. |
 | `activities` | yes | Can be an empty list, e.g. for a bundle that holds only sleep data. |
 | `hrv`, `rhr`, `sleep`, `weight` | optional | One row per date. |
 | `thresholds` | optional | One snapshot, or `null`. |

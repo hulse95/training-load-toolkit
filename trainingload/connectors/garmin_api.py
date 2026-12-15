@@ -272,6 +272,7 @@ PROFILE = {   # thresholds snapshot: the first path that answers, per item
     'ftp_running': ('/biometric-service/biometric/latestFunctionalThresholdPower/RUNNING',),
 }
 NAME_PATH = '/userprofile-service/socialProfile'
+COMPLETE = ('weight',)   # datasets whose window, fetched without a failure, is everything Garmin holds (meta.complete)
 WEIGHT_PATH = '/weight-service/weight/range/{start}/{end}'   # when the settings carry no weight (the Personal API's)
 WEIGHT_DAYS = 365
 
@@ -500,6 +501,10 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
                 failed_windows=p.failed, unavailable=p.unavailable, partial=bool(stopped), error=stopped or None,
                 calls=p.api.calls, backfill=backfill, n_streams=len(p.streams), streams_left=p.left,
                 backfilled=[f"garmin:{a['activityId']}" for a in carried],
+                # a weigh-in deleted in Garmin Connect is deleted here too: only when its whole window was read
+                complete=[] if stopped or backfill else
+                [k for k in COMPLETE if k not in p.unavailable and window.get(f'{k}_since')
+                 and not any(f['path'].startswith(v.name + '/') for v in DATASETS[k] for f in p.failed)],
                 **{f'{k}_since': window.get(f'{k}_since') for k in DATASETS})
     raw = dict(schema=1, meta=meta, activities=acts, profile=profile, streams=p.streams, **daily)
     folder = tempfile.mkdtemp(prefix='trainingload-garmin-')

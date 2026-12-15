@@ -22,11 +22,23 @@ browser pull read only the profile's weight, which the Personal API doesn't carr
 - **The thresholds snapshot takes its weight from the newest weigh-in of the pull**, then the profile's own, then
   (a backfill pull, which fetches no daily data) the one extra call as before.
 - Days without a weigh-in have no row. Nothing is interpolated in the master.
+- **A weigh-in deleted in Garmin Connect is deleted here too.** A pull that read every weight window without a
+  failure says so (`meta.complete: ["weight"]`). The master keeps each such check (`master/checked.json`: dataset,
+  source, since, until, when observed), and a row of that source and dataset observed earlier inside a later check,
+  but missing from it, is gone: removed when the check is merged, and left out if the older row is merged after (a
+  rebuild in any order agrees). An incremental pull re-reads only the last week; `tl pull garmin --full` re-reads all
+  ten years after older deletions. Only weight is declared complete for now: a missing night of HRV or sleep is as
+  likely a late sync as a deletion.
+- **The analysis (3.22) uses it**: `weight.csv` in each run; `metrics.json → weight` with the newest weigh-in, the
+  last 28 days' average, and each FTP in force per kg, with today's weight (the newest weigh-in if no more than 90
+  days old) and with the weigh-in nearest the date that FTP took effect (within 30 days); a test event's implied
+  FTP per kg likewise. The dashboard (1.23.0) has a *Weight* card (each weigh-in and the 28-day average of
+  weigh-ins, since they are sparse) and W/kg beside FTP and in the tests table.
 
 ## Consequences
 - An existing data folder needs no migration: a missing `weight.csv` reads as empty, and the next pull fetches the
   history. The manifest gains `weight_since` and `n_weight` per extract.
-- The analysis and dashboard don't use weight yet. A weight trend and W/kg next to FTP (using the weight nearest
-  the test) can now be built on the dataset, each with its own version bump.
+- W/kg is only as good as the weigh-ins near the date: one wrong entry shows. Delete it in Garmin Connect and pull
+  with `--full`.
 - Other sources (Strava's athlete weight, a WHOOP export, a canonical bundle from an agent) can supply `weight` rows
   in the same shape.

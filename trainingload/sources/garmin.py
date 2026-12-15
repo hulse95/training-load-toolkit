@@ -69,7 +69,7 @@ def validate_raw(raw):
     fw = meta.get('failed_windows') or []
     if fw:
         warns.append(f'{len(fw)} API windows failed during the pull (data gap; listed in manifest, re-pull those dates): '
-                     + ', '.join(x['path'].rsplit('/', 2)[-2] for x in fw[:5]))
+                     + ', '.join(window_name(x['path']) for x in fw[:5]))
     leaked = sorted({k for a in acts for k in PII_FIELDS if k in a})
     if leaked:
         warns.append(f'stripping owner fields at ingest: {leaked}')
@@ -104,6 +104,13 @@ def activity(a, st=None):
         streams=streams(st),   # API pulls: power samples where Garmin gave no power curve (domain.metrics fills it)
     )
     return {k: v for k, v in out.items() if v is not None}
+
+
+def window_name(path):
+    """A failed window's start date ('hrv_daily/2026-12-01/2026-12-31' -> '2026-12-01'), or a path without one
+    as it is ('weight', 'fit/123')."""
+    parts = str(path).rsplit('/', 2)
+    return parts[-2] if len(parts) == 3 else str(path)
 
 
 def thresholds(p):

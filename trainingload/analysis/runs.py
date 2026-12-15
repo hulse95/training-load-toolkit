@@ -49,6 +49,9 @@ ACTIVITY_COLUMNS = ['uid', 'start', 'name', 'type', 'sport', 'hours', 'moving_ho
 # event_activities.csv (Analysis 3.11+): which sessions each event was, one row per (event_id, uid) pair. matched_by:
 # linked (event_activities.csv in the project folder) or how compute.race_matches found it.
 EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']
+# weight.csv (Analysis 3.22+, ADR 0037): one row per day with a weigh-in, from the preferred source. Optional like the
+# tables above: older runs lack it.
+WEIGHT_COLUMNS = ['date', 'weight_kg', 'min_kg', 'max_kg', 'body_fat_pct', 'muscle_mass_kg']
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
@@ -59,6 +62,7 @@ TABLES = {   # name -> file: every table a reader may ask for (rule 14: only tra
     'daily': 'daily_load.csv', 'weekly': 'weekly_summary.csv', 'ef': 'ef.csv', 'hrv': 'hrv.csv', 'rhr': 'rhr.csv',
     'sleep': 'sleep.csv', 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
     'events': 'events.csv', 'activities': 'activities.csv', 'event_links': 'event_activities.csv',
+    'weight': 'weight.csv',
 }
 CONFIG_USED = 'config_used.json'
 

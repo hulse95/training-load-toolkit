@@ -27,6 +27,9 @@ class Master:
     activities: dict = field(default_factory=dict)                       # uid -> activity
     daily: dict = field(default_factory=lambda: {k: {} for k in COLS})   # dataset -> {(date, source): row}
     thresholds: tuple = ()                                               # snapshots in ingest order
+    # windows a source said it checked completely (meta.complete, ADR 0037): {dataset, source, since, until,
+    # observed}. A row of that source and dataset observed earlier, inside one, no longer exists at the source.
+    checked: tuple = ()
 
 
 def schema_version(paths):
@@ -55,7 +58,7 @@ def built_from(man):
 def without(m, uids):
     """m with the activities in uids left out (forgotten). Returns (new Master, how many were dropped)."""
     keep = {u: a for u, a in m.activities.items() if u not in uids}
-    return Master(keep, m.daily, m.thresholds), len(m.activities) - len(keep)
+    return Master(keep, m.daily, m.thresholds, m.checked), len(m.activities) - len(keep)
 
 
 def require_in_step(paths):
@@ -82,7 +85,8 @@ def _read(paths):
     acts = {a['uid']: a for a in files.read_json(os.path.join(paths.master, 'activities.json'), [])}
     daily = {k: {(r['date'], r['source']): r for r in files.read_csv(os.path.join(paths.master, f'{k}.csv'))}
              for k in COLS}
-    return Master(acts, daily, tuple(files.read_json(os.path.join(paths.master, 'thresholds.json'), [])))
+    return Master(acts, daily, tuple(files.read_json(os.path.join(paths.master, 'thresholds.json'), [])),
+                  tuple(files.read_json(os.path.join(paths.master, 'checked.json'), [])))
 
 
 def save(paths, m, built):
@@ -93,6 +97,7 @@ def save(paths, m, built):
     for k, cols in COLS.items():   # always written: a dataset emptied by retire/forget must not keep its old rows
         files.write_dict_csv(os.path.join(paths.master, f'{k}.csv'), cols, [m.daily[k][key] for key in sorted(m.daily[k])])
     files.write_json(os.path.join(paths.master, 'thresholds.json'), list(m.thresholds))
+    files.write_json(os.path.join(paths.master, 'checked.json'), list(m.checked))
     files.write_json(os.path.join(paths.master, 'master_meta.json'),
                      {'schema': schema.MASTER_SCHEMA, 'written_at': clock.now().isoformat(timespec='seconds'),
                       'built_from': built})
@@ -166,10 +171,20 @@ def merge(m, bundle, extract_id, observed):
             upd += 1
         acts[a['uid']] = a
     counts = {}
+    meta = bundle['meta']
+    until = (meta.get('pulled_at') or observed)[:10]
+    mine = [dict(dataset=k, source=src, since=meta[f'{k}_since'], until=until, observed=observed)
+            for k in meta.get('complete') or [] if k in schema.DAILY and meta.get(f'{k}_since')]
+    checked = list(m.checked) + mine
+    gone = lambda k, day, seen: any(c['dataset'] == k and c['source'] == src and c['since'] <= day <= c['until']
+                                    and c['observed'] > seen for c in checked)
     for k, cols in schema.DAILY.items():
         n = 0
         for r in bundle.get(k) or []:
             if not r.get('date'):
+                continue
+            if gone(k, r['date'], observed):   # a later complete check of this source no longer has it
+                older_rows += 1
                 continue
             old = daily[k].get((r['date'], src))
             row = _row(dict(r, source=src, extract_id=extract_id, observed_at=observed), COLS[k])
@@ -188,11 +203,20 @@ def merge(m, bundle, extract_id, observed):
             daily[k][(r['date'], src)] = row
             n += 1
         counts[f'{k}_rows_written'] = n
+        # this bundle checked a window completely: rows observed earlier there that it lacks were deleted at the source
+        held = {r.get('date') for r in bundle.get(k) or []}
+        drop = [key for key, row in daily[k].items() if key[1] == src and key[0] not in held
+                and any(c['dataset'] == k and c['since'] <= key[0] <= c['until'] for c in mine)
+                and row.get('observed_at', '') < observed]
+        for key in drop:
+            del daily[k][key]
+        if drop:
+            counts[f'{k}_rows_removed'] = len(drop)
     th = list(m.thresholds)
     t = bundle.get('thresholds') or {}
     if any(t.get(f) for f in ('ftp_w', 'lthr', 'resting_hr')):
         th.append(dict(t, source=src, extract_id=extract_id, pulled_at=bundle['meta'].get('pulled_at'), observed_at=observed))
-    return Master(acts, daily, tuple(th)), dict(activities_new=new, activities_updated=upd, activities_unchanged=same,
+    return Master(acts, daily, tuple(th), tuple(checked)), dict(activities_new=new, activities_updated=upd, activities_unchanged=same,
                                                 activities_superseded=older, daily_rows_superseded=older_rows, **counts)
 
 

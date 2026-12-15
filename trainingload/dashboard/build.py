@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.22.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.23.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -46,6 +46,7 @@ def read_run(run_dir):
         hrv=[[r['date'], num(r['last_night_avg']), num(r['weekly_avg']), num(r['baseline_low']), num(r['baseline_high'])]
              for r in rows('hrv')],
         rhr=[[r['date'], num(r['resting_hr'])] for r in rows('rhr')],
+        weight=[[r['date'], num(r['weight_kg'])] for r in rows('weight') if num(r['weight_kg'])],   # Analysis 3.22+
         sleep=[[r['date'], num(r['sleep_score']), num(r['total_min']), num(r['deep_min']), num(r['light_min']), num(r['rem_min']),
                 num(r['awake_min']), num(r['need_min']), r['bedtime'], r['wake_time'], num(r['avg_hr']), num(r['respiration']),
                 num(r['body_battery_change']), r['quality']] for r in rows('sleep')],
@@ -191,6 +192,7 @@ def capabilities(m, s):
         hrv=bool(hrv), hrv_band=any(r[3] is not None and r[4] is not None for r in hrv),
         hrv_band_source=label((m.get('hrv_latest') or {}).get('baseline_source')), hrv_source=by_source('hrv'),
         rhr=bool(s['rhr']), rhr_source=by_source('rhr'),
+        weight=bool(s.get('weight')), weight_source=top(src.get('weight')),
         sleep=bool(sleep), sleep_source=top(src.get('sleep')), sleep_sources=by_source('sleep'), sleep_stages=any(r[3] is not None for r in sleep),
         sleep_score=any(r[1] is not None for r in sleep), sleep_need=any(r[7] for r in sleep),
         power=any(v for p in s['pc'] for v in p['values']), ef=bool(s['ef']),
@@ -248,6 +250,8 @@ def build(paths, run_dir):
                    and (m['thresholds'].get('sources', {}).get(f) == 'estimate' or not c.get('in_use'))},
         best20_recent=next((p['values'][3] for p in pc if p['sport'] == 'bike' and p['name'].startswith('Last 28')), None),
         last28=m['last_28d'], baseline=m['baseline'],
+        # today's weight (the newest weigh-in, if recent), for W/kg beside FTP (Analysis 3.22+, ADR 0037)
+        weight_now=dict(zip(('date', 'kg'), (m.get('weight') or {}).get('current') or ())) or None,
     )
     hrv, rhr, sleep = s['hrv'], s['rhr'], s['sleep']
     cal = read_events(run_dir, cfg)
@@ -265,6 +269,7 @@ def build(paths, run_dir):
         readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
         readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},
         tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,
+        weight=s['weight'], weight_summary=m.get('weight'),
         sleep_summary=m.get('sleep'),
         ef_baseline=m['baseline']['ef_median'], rhr_baseline=(m.get('rhr') or {}).get('baseline_avg'),
         # per sport (Analysis 3.8+); older runs: cycling only
@@ -274,7 +279,8 @@ def build(paths, run_dir):
         plan=plan, plan_info=plan_info, sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,
-                      sleep=[sleep[0][0], sleep[-1][0]] if sleep else None),
+                      sleep=[sleep[0][0], sleep[-1][0]] if sleep else None,
+                      weight=[s['weight'][0][0], s['weight'][-1][0]] if s['weight'] else None),
     )
     payload = json.dumps(data, separators=(',', ':'), default=str).replace('</', '<\\/')
     html = files.read_text(TEMPLATE).replace('/*__DATA__*/null', payload)

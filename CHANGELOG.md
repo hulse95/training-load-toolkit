@@ -20,8 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-### Pipeline · weigh-ins from Garmin (ADR 0037)
+### Pipeline · analysis 3.22 · dashboard 1.23.0 · weigh-ins from Garmin (ADR 0037)
 - **Added:** every weigh-in is kept, as a fifth daily dataset `weight` (`master/weight.csv`): the day's latest weight, its lowest and highest, how many weigh-ins, and BMI and body composition where a scale reports them (kg and %). Every Garmin pull, API or browser, checks for weigh-ins from a week before the newest one held; the first asks for ten years, in yearly windows. The manifest records `weight_since` and `n_weight`; `tl ingest` reports weigh-in days. No migration: the next pull fills in the history.
+- **Added:** a weigh-in deleted in Garmin Connect is deleted from the master too. A pull that read its whole weight window says so (`meta.complete`); the master keeps those checks (`master/checked.json`) and drops older rows of that source the check no longer has, whatever order the extracts are merged in. `tl pull garmin --full` re-reads ten years after older deletions. `tl ingest` reports weigh-in days removed.
+- **Added (analysis 3.22):** `weight.csv` in each run; `metrics.json → weight` (newest weigh-in, last 28 days' average, FTP and run FTP per kg with today's weight and with the weight when that FTP took effect); `w_per_kg` on test benchmarks; weigh-ins in `summary.md` and in `sources`/`spans`.
+- **Added (dashboard 1.23.0):** a *Weight* card (weigh-ins and their 28-day average), W/kg beside FTP and run FTP, and W/kg in the tests table.
+- **Fixed:** a failed Garmin call recorded without dates (the profile's weight) crashed the ingest's failed-windows warning.
 - **Changed:** the thresholds snapshot's weight is the newest weigh-in of the pull (before: the newest in the last year, found with a separate call; the browser pull used the profile's weight).
 
 ### Analysis 3.21 · dashboard 1.22.0 · assistant tools 1.6.0 · correcting activities (ADR 0036)

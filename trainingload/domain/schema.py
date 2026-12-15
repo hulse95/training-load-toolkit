@@ -170,6 +170,10 @@ def validate(bundle):
     for k in ('since', *(f'{d}_since' for d in DAILY)):
         if meta.get(k) is not None and not _is_date(meta[k]):
             errs.append(f'meta.{k} {meta[k]!r}: expected "YYYY-MM-DD" or null')
+    # daily datasets this pull checked completely from <name>_since to its pull date: rows it lacks there are gone
+    done = meta.get('complete')
+    if done is not None and not (isinstance(done, list) and all(d in DAILY and meta.get(f'{d}_since') for d in done)):
+        errs.append(f'meta.complete {done!r}: expected a list of daily datasets, each with its meta.<name>_since')
     if not isinstance(acts, list):
         errs.append('activities missing or not a list')
         return errs, warns

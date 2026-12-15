@@ -70,6 +70,8 @@ class Result:
     event_links: list = field(default_factory=list)         # [(event id, uid, matched_by)]: each event's sessions
     link_problems: list = field(default_factory=list)       # event_activities.csv rows that couldn't be used
     corrections: dict = field(default_factory=dict)         # activity_corrections.csv: applied, problems, redundant
+    weight: list = field(default_factory=list)              # [(date, kg)]: the day's latest weigh-in (ADR 0037)
+    weight_rows: list = field(default_factory=list)         # the same days' rows from the master, for weight.csv
 
     @property
     def by_date(self):
@@ -166,6 +168,8 @@ def analyse(master, cfg, as_of):
         raise DataError(f'No activities on or before {as_of}; nothing to analyse.')
     rhr = [(d(r['date']), float(r['resting_hr'])) for r in daily_rows(master, cfg, 'rhr')
            if r['resting_hr'] and d(r['date']) <= as_of]
+    weight_rows = [r for r in daily_rows(master, cfg, 'weight') if r['weight_kg'] and d(r['date']) <= as_of]
+    weight = [(d(r['date']), float(r['weight_kg'])) for r in weight_rows]
     cal = cfg['calendar'] if 'calendar' in cfg else events_mod.merged([], events_mod.from_config(cfg))
     gaps = breaks(cal)
     rides, runs_ = curves(acts, group, 'bike'), curves(acts, group, 'run')
@@ -201,9 +205,10 @@ def analyse(master, cfg, as_of):
     ef_base = {g: [v for x, v in e if blo <= x <= bhi] for g, e in ef.items()}
     ef_recent = {g: [(str(x), round(v, 2)) for x, v in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
+    res.weight, res.weight_rows = weight, weight_rows
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
-    res.benchmarks = benchmarks(res.events, res.event_links, rows, th)
+    res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight)
     res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
     report['problems'] = list(cfg.get('activity_correction_problems') or []) + report['problems']
     res.corrections = report
@@ -432,13 +437,13 @@ def event_results(cal, rows, P, as_of, links=()):
 BENCH_FIELD = {'run': 'run_ftp_w', 'bike': 'ftp_w'}
 
 
-def benchmarks(events, pairs, rows, th):
+def benchmarks(events, pairs, rows, th, weight=()):
     """Each past test event (events.csv type test) with its session (linked, or the hardest in its sport that day:
     test_matches), measured the same way every time, so tests at the start of each block compare:
     duration, distance, pace, power, the FTP it implies (95% of its best 20-minute equivalent, run; 95% of its best
     20 minutes, ride), heart rate (average, and over the closing 10 minutes: at or just above LTHR in a hard
     15-30 minute effort), the FTP and LTHR in force that day, form going in, and the change in implied FTP since
-    the previous test of the sport."""
+    the previous test of the sport, and the implied FTP per kg where a weigh-in is near the test (weight_near)."""
     idx, out, last = by_uid(rows), [], {}
     sess = defaultdict(list)
     for eid, uid, _ in pairs:
@@ -466,10 +471,51 @@ def benchmarks(events, pairs, rows, th):
             avg_hr=a.get('avg_hr'), hr_close_10min=a.get('hr_close_10min'), max_hr=a.get('max_hr'),
             lthr_in_force=th.series[lthr_f].on(r['date'])[0] or th.series['lthr'].on(r['date'])[0],
             ctl_before=e.get('ctl_before'), tsb_before=e.get('tsb_before'),
-            change=round(implied / prev - 1, 3) if implied and prev else None))
+            change=round(implied / prev - 1, 3) if implied and prev else None,
+            **per_kg(implied, weight_near(weight, r['date']), 'weight')))
         if implied:
             last[g] = implied
     return out
+
+
+WEIGHT_NEAR_DAYS = 30      # a weigh-in this close to a day stands for the weight that day (a test, an FTP's start)
+WEIGHT_CURRENT_DAYS = 90   # the newest weigh-in stands for today's weight if it is no older than this
+
+
+def weight_near(weight, day, within=WEIGHT_NEAR_DAYS):
+    """The weigh-in nearest day, either side, within `within` days: (date, kg), or None. A tie: the earlier."""
+    best = min(weight, key=lambda w: (abs((w[0] - day).days), w[0]), default=None)
+    return best if best and abs((best[0] - day).days) <= within else None
+
+
+def per_kg(watts, w, prefix):
+    """{prefix_kg, prefix_date, w_per_kg} for a power and a weigh-in (date, kg); {} without either."""
+    if not watts or not w:
+        return {}
+    return {f'{prefix}_kg': w[1], f'{prefix}_date': str(w[0]), 'w_per_kg': round(watts / w[1], 2)}
+
+
+def weight_metrics(weight, th, as_of):
+    """metrics.json -> weight (ADR 0037): the newest weigh-in, the last 28 days' average, and each FTP in force per
+    kg, with today's weight (the newest weigh-in, if recent) and with the weight when that FTP took effect."""
+    if not weight:
+        return None
+    last = weight[-1]
+    recent = [kg for dd, kg in weight if dd > as_of - timedelta(days=28)]
+    current = last if (as_of - last[0]).days <= WEIGHT_CURRENT_DAYS else None
+    wkg = {}
+    for f in ('ftp_w', 'run_ftp_w'):
+        v, _, e = th.series[f].on(as_of)
+        if not v:
+            continue
+        start = e.start if e is not None and e.start != date.min else None
+        wkg[f] = dict(ftp_w=v, ftp_from=str(start) if start else None,
+                      now=per_kg(v, current, 'weight') or None,
+                      at_ftp=per_kg(v, weight_near(weight, start), 'weight') or None if start else None)
+    return dict(latest=[str(last[0]), last[1]], current=[str(current[0]), current[1]] if current else None,
+                first=str(weight[0][0]), weigh_ins=len(weight),
+                last_28d_avg=round(statistics.mean(recent), 1) if recent else None, weigh_ins_28d=len(recent),
+                per_kg=wkg)
 
 
 def next_race(events, priority=None):
@@ -611,7 +657,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
     longest_gap = max(((b - a).days - 1, str(a), str(b)) for a, b in zip(gap, gap[1:])) if len(gap) > 1 else None
     goal = cfg['goal']
     # recovery rows per source up to as_of: counts, and each source's first and last date (a card can mix devices)
-    recovery = {name: [r for r in daily_rows(master, cfg, name) if d(r['date']) <= as_of] for name in ('hrv', 'rhr', 'sleep')}
+    recovery = {name: [r for r in daily_rows(master, cfg, name) if d(r['date']) <= as_of] for name in ('hrv', 'rhr', 'sleep', 'weight')}
     spans = {name: {} for name in recovery}
     for name, rs in recovery.items():
         for r in rs:
@@ -668,6 +714,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         rhr=dict(last_7d_avg=rhr_mean(wk, as_of)[0],
                  baseline_avg=rhr_mean(blo, bhi)[0], last_365d_avg=rhr_mean(as_of - timedelta(days=364), as_of)[0],
                  latest=[str(rhr[-1][0]), rhr[-1][1]]) if rhr else None,
+        **({'weight': weight_metrics(res.weight, th, as_of)} if res.weight else {}),   # only with weigh-ins (ADR 0037)
         sleep=dict(last_7d_hours=round((sleep_mean('total_min', wk, as_of)[0] or 0) / 60, 2) or None,
                    last_7d_score=sleep_mean('sleep_score', wk, as_of)[0],
                    nights_7d=sleep_mean('total_min', wk, as_of)[1],
