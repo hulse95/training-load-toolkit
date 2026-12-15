@@ -26,14 +26,14 @@ from trainingload.platform.errors import DataError
 KEY = 'garmin'
 NAME = 'Garmin Connect'
 KIND = 'browser'   # without a key; kind() says which applies now
-SUMMARY = ('activities, HRV, resting HR, sleep and thresholds: from the Garmin Personal API (tl connect garmin '
+SUMMARY = ('activities, HRV, resting HR, sleep, weigh-ins and thresholds: from the Garmin Personal API (tl connect garmin '
            'once), else from your signed-in Garmin Connect tab')
 KEY_PAGE = garmin_api.KEY_PAGE
 METHODS = ('auto', 'api', 'browser')
 URL = 'https://connect.garmin.com/'   # the site root: Garmin moves its app paths (/modern/ now redirects)
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'garmin_pull.js')
 PLACEHOLDERS = {'__SINCE__': 'since', '__HRV_SINCE__': 'hrv_since', '__RHR_SINCE__': 'rhr_since',
-                '__SLEEP_SINCE__': 'sleep_since'}
+                '__SLEEP_SINCE__': 'sleep_since', '__WEIGHT_SINCE__': 'weight_since'}
 
 
 def script(window):

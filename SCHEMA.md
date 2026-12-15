@@ -15,8 +15,8 @@ You can get data into this format in two ways:
 
 | Adapter (`--source`) | Input | Source key | Notes |
 |---|---|---|---|
-| `garmin` | `garmin_bundle_*.json` from `tl pull garmin` (`trainingload/connectors/garmin_pull.js`); stored without activity locations (ADR 0030) | `garmin` | Activities, HRV, resting HR, sleep, thresholds |
-| `garmin_api` | the same bundle layout, written by `tl pull garmin` with a Personal API key (`trainingload/connectors/garmin_api.py`; `meta.source` = `Garmin Connect Personal API`; `streams`: `{"<activity id>": {"time", "watts", "heartrate", "cadence", "velocity_smooth", "distance", "altitude", "temp"}}` from FIT files; stored as `.json.gz`) | `garmin` | Activities (with per-second samples), HRV, resting HR, sleep, thresholds |
+| `garmin` | `garmin_bundle_*.json` from `tl pull garmin` (`trainingload/connectors/garmin_pull.js`); stored without activity locations (ADR 0030) | `garmin` | Activities, HRV, resting HR, sleep, weigh-ins, thresholds |
+| `garmin_api` | the same bundle layout, written by `tl pull garmin` with a Personal API key (`trainingload/connectors/garmin_api.py`; `meta.source` = `Garmin Connect Personal API`; `streams`: `{"<activity id>": {"time", "watts", "heartrate", "cadence", "velocity_smooth", "distance", "altitude", "temp"}}` from FIT files; stored as `.json.gz`) | `garmin` | Activities (with per-second samples), HRV, resting HR, sleep, weigh-ins, thresholds |
 | `strava` | Strava API JSON (below), e.g. saved from a Strava connector | `strava` | Activities, optional streams, athlete FTP and weight |
 | `strava_export` | The account-export zip from strava.com, or the folder it unzips to | `strava` | `activities.csv` plus each activity's FIT/TCX/GPX file. `--option files=no` reads summaries only. Stored cut down to those (ADR 0016) |
 | `whoop_export` | The data-export zip from the WHOOP app, or the folder it unzips to | `whoop` | `physiological_cycles.csv` (resting HR, HRV, sleep, dated by the morning) and `workouts.csv` (summaries; uid `whoop:<UTC start>`). Stored cut down to those two: no journal (ADR 0016) |
@@ -49,6 +49,7 @@ The code that defines the format is `trainingload/domain/schema.py`. If this pag
   "hrv":   [ ... ],
   "rhr":   [ ... ],
   "sleep": [ ... ],
+  "weight": [ ... ],
   "thresholds": { ... }
 }
 ```
@@ -61,7 +62,7 @@ The code that defines the format is `trainingload/domain/schema.py`. If this pag
 | `meta.mode` | optional | `full`, `incremental` or absent. A `full` bundle makes ingest list any activities from this source that the master holds but the bundle lacks (they're kept, never deleted). |
 | `meta.since` | optional | The first date this pull asked for (`YYYY-MM-DD`). |
 | `activities` | yes | Can be an empty list, e.g. for a bundle that holds only sleep data. |
-| `hrv`, `rhr`, `sleep` | optional | One row per date. |
+| `hrv`, `rhr`, `sleep`, `weight` | optional | One row per date. |
 | `thresholds` | optional | One snapshot, or `null`. |
 
 ### What ingest checks
@@ -158,6 +159,7 @@ if those differ. Threshold snapshots are ordered the same way.
 | `hrv` | `last_night_avg`, `weekly_avg`, `baseline_low`, `baseline_high`, `status` (ms). Only `last_night_avg` is needed: a missing 7-day average and band are computed (RUNBOOK → Method). |
 | `rhr` | `resting_hr`, `min_avg_hr`, `max_avg_hr` |
 | `sleep` | `sleep_score`, `quality`, `total_min`, `deep_min`, `light_min`, `rem_min`, `awake_min`, `need_min`, `bedtime`, `wake_time`, `avg_hr`, `respiration`, `body_battery_change` |
+| `weight` | `weight_kg` (the day's latest weigh-in), `min_kg`, `max_kg`, `entries` (weigh-ins that day), `bmi`, `body_fat_pct`, `body_water_pct`, `muscle_mass_kg`, `bone_mass_kg` (ADR 0037). Days without a weigh-in have no row. |
 
 Sleep rows without `total_min` are ignored by the analysis.
 

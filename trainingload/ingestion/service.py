@@ -22,7 +22,7 @@ class AlreadyIngested(DataError):
 
 LOOKBACK_DAYS = 14   # re-pull overlap: catches late syncs and edits to recent activities
 DAILY_REPULL_DAYS = 7   # overnight values can finalise late
-DAILY_FIRST_PULL_DAYS = {'hrv': 365, 'rhr': 3650, 'sleep': 730}   # history requested when a dataset is new
+DAILY_FIRST_PULL_DAYS = {'hrv': 365, 'rhr': 3650, 'sleep': 730, 'weight': 3650}   # history requested when a dataset is new
 
 
 def parse_options(pairs):
@@ -150,9 +150,8 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
             'source': meta['source'], 'adapter': key, 'adapter_options': options, 'source_detail': meta.get('source_detail'),
             'pulled_at': meta.get('pulled_at'), 'ingested_at': ingested_at,
             'mode': meta.get('mode'), 'since': meta.get('since'),
-            'hrv_since': meta.get('hrv_since'), 'rhr_since': meta.get('rhr_since'), 'sleep_since': meta.get('sleep_since'),
-            'n_activities': len(bundle['activities']), 'n_hrv': len(bundle.get('hrv') or []),
-            'n_rhr': len(bundle.get('rhr') or []), 'n_sleep': len(bundle.get('sleep') or []),
+            **{f'{k}_since': meta.get(f'{k}_since') for k in schema.DAILY},
+            'n_activities': len(bundle['activities']), **{f'n_{k}': len(bundle.get(k) or []) for k in schema.DAILY},
             'activity_coverage': master.coverage(bundle['activities']), 'merge': res,
             'master_after': {'activities': len(m1.activities), 'sha256': master.activities_sha256(paths)},
             'failed_windows': meta.get('failed_windows', []), 'partial': bool(meta.get('partial')),

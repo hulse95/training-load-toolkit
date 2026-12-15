@@ -69,6 +69,32 @@ def parse_rhr_wellness(j):
     return [dict(date=x['calendarDate'], resting_hr=x['value']) for x in rows if x.get('value') and x.get('calendarDate')]
 
 
+def _kg(v):
+    """Garmin stores masses in grams; a value under 1000 is taken as kilograms already. Rounded to 0.01 kg."""
+    v = num(v)
+    if not v or v <= 0:
+        return ''
+    return round(v / 1000 if v >= 1000 else v, 2)
+
+
+def parse_weight(j):
+    """Weigh-ins ({"dailyWeightSummaries": [{summaryDate, numOfWeightEntries, minWeight, maxWeight, latestWeight:
+    {weight, bmi, bodyFat, bodyWater, boneMass, muscleMass}}]}): one row per day with a weigh-in, its latest
+    weigh-in plus the day's lowest and highest. Masses in kg, body fat and water in %."""
+    out = []
+    for x in (j or {}).get('dailyWeightSummaries') or []:
+        w = x.get('latestWeight') if isinstance(x.get('latestWeight'), dict) else {}
+        date = (x.get('summaryDate') or w.get('calendarDate') or '')[:10]
+        kg = _kg(w.get('weight'))
+        if not date or kg == '':
+            continue
+        out.append(dict(date=date, weight_kg=kg, min_kg=_kg(x.get('minWeight')), max_kg=_kg(x.get('maxWeight')),
+                        entries=_blank(num(x.get('numOfWeightEntries'))), bmi=_blank(num(w.get('bmi'))),
+                        body_fat_pct=_blank(num(w.get('bodyFat'))), body_water_pct=_blank(num(w.get('bodyWater'))),
+                        muscle_mass_kg=_kg(w.get('muscleMass')), bone_mass_kg=_kg(w.get('boneMass'))))
+    return out
+
+
 RHR_FIELDS = ('restingHeartRate', 'restingHeartRateValue', 'restingHR', 'currentDayRestingHeartRate')
 
 
