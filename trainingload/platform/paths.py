@@ -2,9 +2,9 @@
 
 Pass a Paths built on another root (Paths('/tmp/x')) to run the toolkit against a different tree; tests do this.
 Only trainingload.store may use the raw-data attributes (raw, extracts, master, manifest), only
-trainingload.platform.config may use config_file, and only trainingload.platform.events may use events_file and
-event_links_file:
-tools/check_architecture.py enforces all three.
+trainingload.platform.config may use config_file, only trainingload.platform.events may use events_file (and
+event_links its event_links_file), and only trainingload.platform.activity_corrections may use activity_corrections_file:
+tools/check_architecture.py enforces them.
 """
 import os
 from dataclasses import dataclass
@@ -53,6 +53,10 @@ class Paths:
 
     @property
     def event_links_file(self): return os.path.join(self.root, 'event_activities.csv')
+
+    # ---- the athlete's corrections to activities (ADR 0036): owned by trainingload.platform.activity_corrections
+    @property
+    def activity_corrections_file(self): return os.path.join(self.root, 'activity_corrections.csv')
 
     # ---- every change written to the files above or a plan, one line each: owned by trainingload.platform.changelog
     @property

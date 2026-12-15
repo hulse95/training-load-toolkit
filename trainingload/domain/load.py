@@ -23,7 +23,10 @@ HR_TSS_MIN_ABOVE_RHR = 10      # below resting HR + 10 bpm the HR is too low to 
 PACE_MAX_CLIMB_M_PER_KM = 20   # pace says little about effort on hilly runs (no grade adjustment): use HR there
 PACE_SPORTS_EXCLUDED = {'trail_run'}
 SOURCE_TSS_GROUPS = {'bike', 'run', 'swim'}   # groups whose source TSS (power- or pace-based) is used as given
-TSS_METHODS = ('power', 'np', 'pace', 'hr', 'est')
+TSS_METHODS = ('power', 'np', 'pace', 'hr', 'est', 'manual', 'rpe')   # manual, rpe: the athlete's own (ADR 0036)
+# session RPE -> an IF-like intensity, so effort scores on the same hours x IF^2 x 100 scale as everything else.
+# The plan's strength sessions (plan/strength.py) and done sessions given an RPE (ADR 0036) both use it.
+RPE_IF = {0: 0.0, 3: 0.50, 4: 0.55, 5: 0.65, 6: 0.70, 7: 0.75, 8: 0.80, 9: 0.88, 10: 0.95}
 
 
 class Score(NamedTuple):
@@ -69,6 +72,23 @@ def pace_tss(seconds, speed, threshold_speed, exponent=2):
     return seconds / 3600 * i_f ** exponent * 100, i_f
 
 
+def rpe_intensity(rpe):
+    """RPE (0-10) -> an IF-like intensity, interpolated in RPE_IF."""
+    keys = sorted(RPE_IF)
+    rpe = max(keys[0], min(keys[-1], rpe))
+    lo = max(k for k in keys if k <= rpe)
+    hi = min(k for k in keys if k >= rpe)
+    if lo == hi:
+        return RPE_IF[lo]
+    return RPE_IF[lo] + (RPE_IF[hi] - RPE_IF[lo]) * (rpe - lo) / (hi - lo)
+
+
+def rpe_tss(seconds, rpe):
+    """Hours x IF^2 x 100 with IF from the session's RPE. Returns (tss, if)."""
+    i_f = rpe_intensity(rpe)
+    return seconds / 3600 * i_f * i_f * 100, i_f
+
+
 def lthr_for(group, th):
     """The LTHR field that scores this group from heart rate: a run-specific one when known."""
     return 'run_lthr' if group == 'run' and th.get('run_lthr') else 'lthr'
@@ -78,6 +98,8 @@ def tss_for(a, group, th, tss_from_np=True):
     """TSS for one canonical activity, given th = {threshold field: value in force that day}. Returns a Score.
 
     Methods (TSS_METHODS), tried in order:
+      manual the athlete's own TSS for the session (manual_tss: a correction or a manual activity, ADR 0036)
+      rpe    the athlete's session RPE (rpe, 0-10) over its time, on the RPE_IF scale
       power  the source's own TSS (bike, run, swim; Garmin gives it only from power)
       np     NP and the FTP for the sport: ftp_w (bike) or run_ftp_w (run)
       pace   speed against threshold pace: run_threshold_pace (s/km; flat, road and treadmill runs only, as
@@ -86,6 +108,11 @@ def tss_for(a, group, th, tss_from_np=True):
       est    a flat rate per hour for the group"""
     secs = a.get('moving_s') or a.get('duration_s') or 0
     hours = secs / 3600
+    if a.get('manual_tss') is not None:
+        return Score(float(a['manual_tss']), 'manual')
+    if a.get('rpe') is not None:
+        t, i_f = rpe_tss(secs, a['rpe'])
+        return Score(t, 'rpe', (), i_f)
     if group in SOURCE_TSS_GROUPS and a.get('vendor_tss'):
         return Score(a['vendor_tss'], 'power', (), a.get('intensity_factor'))
     ftp_field = {'bike': 'ftp_w', 'run': 'run_ftp_w'}.get(group)

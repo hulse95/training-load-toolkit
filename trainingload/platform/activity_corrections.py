@@ -1,0 +1,143 @@
+"""activity_corrections.csv: the athlete's corrections to activities (ADR 0036). The only module that reads or writes it.
+
+One row per activity, keyed by its uid in the master ("garmin:123"). Each correctable column is empty when the source's
+value stands:
+  sport  a canonical sport (domain/schema.SPORTS; checked where corrections are applied, as platform imports nothing)
+  tss    the session's load: a number (TSS), or rpe:<0-10> (scored from the session's time and effort)
+  race   yes / no
+  name   text
+then a note (why) and when it was written. Corrections never touch the extracts or the master: the analysis overlays
+them (analysis/compute.corrected). A row with nothing left to correct is dropped.
+"""
+import csv, io, os, re
+
+from trainingload.platform import files
+from trainingload.platform.errors import ConfigError
+
+COLUMNS = ['uid', 'sport', 'tss', 'race', 'name', 'note', 'at']
+FIELDS = ('sport', 'tss', 'race', 'name')          # what can be corrected
+UID_RE = re.compile(r'^[a-z][a-z0-9_]*:\S+$')
+SPORT_RE = re.compile(r'^[a-z][a-z_]*$')
+YES, NO = ('yes', 'true', 'y', '1'), ('no', 'false', 'n', '0')
+
+
+def file_path(paths):
+    return paths.activity_corrections_file
+
+
+def parse_tss(text):
+    """'45' -> dict(manual_tss=45.0); 'rpe:7' -> dict(rpe=7.0). Raises ValueError with what is wrong."""
+    t = str(text).strip().lower()
+    if t.startswith('rpe:'):
+        v = float(t[4:])
+        if not 0 <= v <= 10:
+            raise ValueError('an RPE is from 0 to 10')
+        return dict(rpe=v)
+    v = float(t)
+    if not 0 <= v <= 1000:
+        raise ValueError('a TSS is from 0 to 1000')
+    return dict(manual_tss=v)
+
+
+def tss_text(c):
+    """The tss column for a correction: '45', 'rpe:7' or ''."""
+    if c.get('rpe') is not None:
+        return f"rpe:{c['rpe']:g}"
+    if c.get('manual_tss') is not None:
+        return f"{c['manual_tss']:g}"
+    return ''
+
+
+def parse_race(text):
+    t = str(text).strip().lower()
+    if t in YES:
+        return True
+    if t in NO:
+        return False
+    raise ValueError('race is yes or no')
+
+
+def _row(r, i, problems):
+    """One parsed correction from a CSV row, or None (with the problem appended)."""
+    uid = r.get('uid', '')
+    where = f'activity_corrections.csv line {i}'
+    if not UID_RE.match(uid):
+        problems.append(f'{where}: uid {uid!r} is not an activity id like garmin:123')
+        return None
+    c = dict(uid=uid, sport=r.get('sport') or None, manual_tss=None, rpe=None, race=None, name=r.get('name') or None,
+             note=r.get('note', ''), at=r.get('at', ''))
+    if c['sport'] and not SPORT_RE.match(c['sport']):
+        problems.append(f"{where}: sport {c['sport']!r} is not a sport name like strength")
+        return None
+    try:
+        if r.get('tss'):
+            c.update(parse_tss(r['tss']))
+        if r.get('race'):
+            c['race'] = parse_race(r['race'])
+    except ValueError as e:
+        problems.append(f'{where}: {e}')
+        return None
+    return c
+
+
+def read(paths):
+    """([correction], problems). A correction: {uid, sport, manual_tss, rpe, race, name, note, at}, None where the
+    source's value stands. A uid repeated: the later row wins, and it's reported. No file: ([], [])."""
+    path = paths.activity_corrections_file
+    if not os.path.exists(path):
+        return [], []
+    with open(path, newline='', encoding='utf-8-sig') as f:
+        rd = csv.DictReader(io.StringIO(f.read()))
+        head = [h.strip().lower() for h in (rd.fieldnames or [])]
+        if 'uid' not in head:
+            return [], [f"activity_corrections.csv: the first line must name the columns ({','.join(COLUMNS)})"]
+        rows = list(rd)
+    out, problems = {}, []
+    for i, r in enumerate(rows, start=2):
+        r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
+        if not any(r.values()) or r.get('uid', '').startswith('#'):
+            continue
+        c = _row(r, i, problems)
+        if c is None:
+            continue
+        if c['uid'] in out:
+            problems.append(f"activity_corrections.csv line {i}: {c['uid']} is corrected twice; this row is used")
+        out[c['uid']] = c
+    return list(out.values()), problems
+
+
+def corrected_fields(c):
+    """The fields a correction changes, in FIELDS order: ['sport', 'tss']."""
+    has = dict(sport=c.get('sport'), tss=tss_text(c) or None, race=c.get('race'), name=c.get('name'))
+    return [f for f in FIELDS if has[f] is not None]
+
+
+def write(paths, corrections):
+    rows = sorted((c for c in corrections if corrected_fields(c)), key=lambda c: c['uid'])
+    files.write_csv(paths.activity_corrections_file, COLUMNS,
+                    [[c['uid'], c.get('sport') or '', tss_text(c),
+                      '' if c.get('race') is None else ('yes' if c['race'] else 'no'), c.get('name') or '',
+                      c.get('note') or '', c.get('at') or ''] for c in rows], encoding='utf-8-sig')
+
+
+def _require(paths):
+    have, problems = read(paths)
+    if problems:
+        raise ConfigError(f'activity_corrections.csv has {len(problems)} problem(s); fix them first:', problems)
+    return have
+
+
+def put(paths, correction):
+    """Write one activity's correction in place of any it had (its other rows untouched). A correction with nothing
+    to correct removes the row."""
+    have = [c for c in _require(paths) if c['uid'] != correction['uid']]
+    write(paths, have + [correction])
+
+
+def remove(paths, uid):
+    """Remove an activity's row; returns whether it had one."""
+    have = _require(paths)
+    keep = [c for c in have if c['uid'] != uid]
+    if len(keep) != len(have):
+        write(paths, keep)
+    return len(keep) != len(have)

@@ -265,6 +265,13 @@ def _rebuild(paths, progress=None):
     return m, len(extracts.active(man)), master.remove_stale(paths)
 
 
+def activities(paths):
+    """The master's activities (uid -> activity) and the uids forgotten: for the operations that correct activities
+    or add one by hand (ADR 0036), which read the store only through here."""
+    master.require_current(paths)
+    return dict(master.load(paths).activities), set(extracts.tombstones(extracts.load_manifest(paths)))
+
+
 def window(paths, source, today=None, full=False):
     """The since-dates a puller should request for source: incremental with an overlap, or a full backfill.
     full=True asks for everything again (activity history, and the first-pull span of each daily dataset), e.g. to

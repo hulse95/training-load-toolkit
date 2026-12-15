@@ -76,7 +76,8 @@ def activities(paths, start=None, end=None, sport=None, today=None):
         out.append(dict(uid=a['uid'], start=a['start'], name=a['name'], sport=a['sport'], type=a['type'],
                         hours=_num(a['hours']), km=_num(a['km'], 1), elevation_m=_num(a['elev_m'], 0),
                         tss=_num(a['tss'], 0), np_w=_num(a['np'], 0), avg_hr=_num(a['avg_hr'], 0),
-                        intensity_factor=_num(a['if']), race=bool(a.get('race'))))
+                        intensity_factor=_num(a['if']), race=bool(a.get('race')), tss_method=a.get('tss_method'),
+                        corrected=(a.get('corrected') or '').split()))
     out.sort(key=lambda a: a['start'], reverse=True)
     return dict(start=str(start), end=str(end), sport=sport, count=len(out), truncated=len(out) > MAX_ACTIVITIES,
                 activities=out[:MAX_ACTIVITIES])

@@ -42,6 +42,8 @@ ACTIVITY_FIELDS = {
     'mean_max_power':   (dict,  False),  # {"<seconds>": watts}, best average power per duration
     'calories':         (float, False),
     'race':             (bool,  False),  # true when the source marks it as a race (Garmin event type, Strava workout type)
+    'rpe':              (float, False),  # the athlete's session RPE, 0-10: scores the session when no TSS is given (ADR 0036)
+    'manual_tss':       (float, False),  # the athlete's own TSS for the session: scores it ahead of everything (ADR 0036)
     'streams':          (dict,  False),  # optional raw samples, reduced at ingest (see STREAM_KEYS), never stored
 }
 # streams: equal-length lists. "time" = seconds from start (omit for 1 Hz samples). At ingest the toolkit computes
@@ -197,6 +199,10 @@ def validate(bundle):
             v = a.get(k)
             if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' '))):
                 issues.append(f"{k} must be 'YYYY-MM-DD HH:MM:SS'")
+        if _is_num(a.get('rpe')) and not 0 <= a['rpe'] <= 10:
+            issues.append('rpe must be from 0 to 10')
+        if _is_num(a.get('manual_tss')) and not 0 <= a['manual_tss'] <= 1000:
+            issues.append('manual_tss must be from 0 to 1000')
         if a.get('sport') and a['sport'] not in SPORTS:
             issues.append(f"sport '{a['sport']}' is not canonical; use one of schema.SPORTS or 'unknown' "
                           "(keep the source's name in sport_raw)")

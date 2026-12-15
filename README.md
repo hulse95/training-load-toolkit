@@ -138,11 +138,44 @@ right one with `tl events link <id> <uid>`.
 The links live in `event_activities.csv` beside `events.csv`, one row per event and activity, which you can also edit
 by hand. Any event can have them, a test or a camp as well as a race.
 
+## Correcting activities
+
+Sometimes a source gets a session wrong: a strength session saved as "other", a hike saved as a ride, a ride with a
+faulty power meter, a race it didn't tag. Correct it, and the analysis uses your version; the source's data is kept as
+it was, so a pull or a rebuild never undoes it.
+
+```bash
+tl activities                                            # the last 30 days, with ids, load and how it was scored
+tl activities correct 2026-12-14 --sport strength --rpe 7 --note "gym"   # or the id: garmin:123; a day's 2nd: 2026-12-14#2
+tl activities correct garmin:123 --tss 85                # your own TSS, e.g. when the power meter dropped out
+tl activities correct garmin:123 --race yes --name "Club 10"
+tl activities uncorrect garmin:123 [--field sport]       # take it back: the source's values stand again
+```
+
+`--rpe` (0-10, how hard the session felt) scores it over its time on the same scale as the plan's strength sessions:
+45 minutes at RPE 7 is about 42 TSS, where a flat rate gives a strength session far less. A corrected sport changes
+how the session is scored, which volume bar it counts in, and which planned session it matches. Corrections live in
+`activity_corrections.csv` in the project folder (one row per activity, readable and editable), are in
+`tl data backup`, and are marked **CORRECTED** in the dashboard's activities table. Times, distance, heart rate and
+power can't be corrected: fix those at the source, or leave the activity out with `tl data forget`. If the source
+later says the same as your correction, `tl status` says the correction can go.
+
+**A session your watch didn't record** (strength without starting it, a run with a flat battery):
+
+```bash
+tl activities add yesterday --sport strength --minutes 45 --rpe 7 --time 18:30
+tl activities remove manual:2026-12-14-1830              # take it out again (tl data unforget brings it back)
+```
+
+It is stored like an import, from the source `manual`, counts in the analysis and matches your plan. Each command
+shows what it will write first; elsewhere `--apply` writes, then the analysis runs again. With `tl serve`, the
+dashboard has *Correct* on each activity and *Add a session you did* in its *Change* menu.
+
 ## Reading the numbers
 
 | Term | Meaning |
 |---|---|
-| **TSS** | Training stress of one session: duration × intensity². One hour at your threshold (FTP) = 100. From power where available, otherwise heart rate, otherwise an estimate from duration |
+| **TSS** | Training stress of one session: duration × intensity². One hour at your threshold (FTP) = 100. Your own figure or RPE where you gave one (Correcting activities), else from power where available, otherwise heart rate, otherwise an estimate from duration |
 | **CTL, fitness** | Your average daily TSS over about the last 6 weeks (42-day weighted average). Rises slowly with consistent training |
 | **ATL, fatigue** | The same over the last week (7-day). Rises quickly after hard days and drops quickly with rest |
 | **TSB, form** | Yesterday's fitness minus fatigue. Negative while you're building: *Productive* from −10 to −30, *Overreaching risk* below −30. Positive when you're fresh: *Fresh* above +5, *Transition* above +25, where fitness starts to fade |

@@ -41,3 +41,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0033](0033-private-safe-writes-error-codes-layout.md) | Owner-only, all-or-nothing writes; error codes; a data-folder format version; `tl` the only entry script | Accepted |
 | [0034](0034-steps-run-reader-pending-result-contract.md) | Sessions stored as steps; one reader for analysis runs; pending changes shared by every front-end; a typed result contract; optional matplotlib | Accepted |
 | [0035](0035-strength-sessions.md) | Strength sessions from an exercise library, tailored to the goal, prescribed against maxes or reps in reserve, scored by effort | Accepted |
+| [0036](0036-activity-corrections.md) | Activities corrected in a file the athlete owns and applied by the analysis; unrecorded sessions added as manual extracts | Accepted |

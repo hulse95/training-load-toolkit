@@ -4,7 +4,7 @@ the operations decide everything else. call(paths, "plan.move", {"date": "thu", 
 import math
 
 from trainingload import ops
-from trainingload.ops import dates, events as op_events, plan as op_plan, strength as op_strength, thresholds as op_thresholds
+from trainingload.ops import activities as op_activities, dates, events as op_events, plan as op_plan, strength as op_strength, thresholds as op_thresholds
 from trainingload.platform import clock, config, events as events_mod
 from trainingload.platform.errors import DataError, ToolkitError
 
@@ -177,13 +177,48 @@ def strength_set(paths, q, apply, today):
     return op_strength.set_(paths, _day(q.get('from') or 'today', today, 'from'), maxes, apply=apply)
 
 
+def activities_correct(paths, q, apply, today):
+    """{"activity": uid or date[#n], "sport"?, "tss"? (number or "rpe:7"), "rpe"?, "race"?, "name"?, "note"?}: a field
+    given as null or "" goes back to the source's value."""
+    fields = {k: q[k] for k in ('sport', 'tss', 'race', 'name') if k in q}
+    if q.get('rpe') not in (None, ''):
+        if 'tss' in fields and fields['tss'] not in (None, ''):
+            raise DataError('give tss or rpe, not both')
+        fields['tss'] = f"rpe:{_num(q['rpe'], 'rpe')}"
+    elif 'tss' in fields and fields['tss'] not in (None, '') and not str(fields['tss']).lower().startswith('rpe:'):
+        fields['tss'] = _num(fields['tss'], 'tss')
+    return op_activities.correct(paths, q.get('activity') or '', fields, note=q.get('note'), apply=apply, today=today)
+
+
+def activities_uncorrect(paths, q, apply, today):
+    fields = q.get('fields') or None
+    if fields is not None and not isinstance(fields, list):
+        raise DataError('fields: a list such as ["sport"], or leave it out for the whole correction')
+    return op_activities.uncorrect(paths, q.get('activity') or '', fields, apply=apply, today=today)
+
+
+def activities_add(paths, q, apply, today):
+    minutes = _num(q.get('minutes'), 'minutes')
+    if minutes is None:
+        raise DataError('minutes: required')
+    return op_activities.add(paths, _day(q.get('date'), today, 'date'), q.get('sport') or '', minutes,
+                             rpe=_num(q.get('rpe'), 'rpe'), tss=_num(q.get('tss'), 'tss'), name=q.get('name') or '',
+                             time=q.get('time') or '12:00', note=q.get('note') or '', apply=apply, today=today)
+
+
+def activities_remove(paths, q, apply, today):
+    return op_activities.remove(paths, q.get('activity') or '', apply=apply)
+
+
 def plan_adapt(paths, q, apply, today):
     return op_plan.adapt(paths, apply=apply)
 
 
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
-       'plan.undo': plan_undo, 'plan.settings': plan_settings, 'plan.availability': plan_availability}
+       'plan.undo': plan_undo, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
+       'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
+       'activities.add': activities_add, 'activities.remove': activities_remove}
 
 
 def call(paths, name, q, today=None):

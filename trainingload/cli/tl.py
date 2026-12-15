@@ -32,6 +32,14 @@ Races and events
   tl events edit <id> [--start D --end D --result ... ]   change an event (its id stays)
   tl events remove <id>      delete an event (a duplicate, a cancelled trip) and its links to activities
 
+Activities
+  tl activities [--days 30]  recent sessions, with their ids, load and any correction
+  tl activities correct <id|date[#n]> [--sport strength --rpe 7 | --tss 40 --race yes|no --name "..."]
+                             correct a session the source got wrong (the source's data is kept as it was)
+  tl activities uncorrect <id|date[#n]> [--field sport]   take a correction back
+  tl activities add <date> --sport strength --minutes 45 [--rpe 7 | --tss 40] [--time 18:30]
+                             a session no device recorded; tl activities remove manual:<id> takes it out
+
 Thresholds
   tl thresholds              the dated thresholds you've recorded (config.json -> thresholds.history)
   tl thresholds set [--from D] --ftp-w 280 [--lthr 172 --run-threshold-pace 4:20 ...]
@@ -76,6 +84,7 @@ from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, cmd_plan_chang
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
+from trainingload.cli.activities import cmd_activities
 from trainingload.cli.events import cmd_events
 from trainingload.cli.pull import cmd_ingest, cmd_pull, cmd_refresh
 from trainingload.cli.serve import cmd_mcp, cmd_serve, cmd_tools
@@ -255,6 +264,24 @@ def parser():
                               'limits': 'e.g. only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01',
                               'priority': 'A (the goal), B or C'}.get(f))
     ev.set_defaults(f=cmd_events)
+
+    ac = sp.add_parser('activities', parents=[no_open, as_json, apply],
+                       help='recent sessions; correct one, or add one no device recorded')
+    ac.add_argument('action', nargs='?', choices=['list', 'correct', 'uncorrect', 'add', 'remove'], default='list')
+    ac.add_argument('args', nargs='*', help='correct/uncorrect: the activity id or date[#n]; add: the date; '
+                                            'remove: the manual:... id')
+    ac.add_argument('--days', type=int, default=30, help='list: how many days back (default 30)')
+    ac.add_argument('--sport', help='correct/add: a sport (strength, ride, run, hike, ...); correct: clear for the source\'s')
+    ac.add_argument('--tss', help='correct/add: the session\'s TSS (correct: clear for the source\'s score)')
+    ac.add_argument('--rpe', type=float, help='correct/add: how hard it was, 0-10; scored over its time')
+    ac.add_argument('--race', help='correct: yes or no (clear for the source\'s)')
+    ac.add_argument('--name', help='correct/add: its name')
+    ac.add_argument('--note', help='correct/add: why, kept with it')
+    ac.add_argument('--minutes', type=float, help='add: how long it took')
+    ac.add_argument('--time', help='add: when it started, HH:MM (default 12:00)')
+    ac.add_argument('--field', action='append', choices=['sport', 'tss', 'race', 'name'],
+                    help='uncorrect: only this field (repeatable)')
+    ac.set_defaults(f=cmd_activities)
 
     th = sp.add_parser('thresholds', parents=[no_open, as_json, apply], help='list or record dated thresholds')
     th.add_argument('action', nargs='?', choices=['list', 'set'], default='list')

@@ -44,7 +44,8 @@ EVENT_COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'dis
 # activities.csv (Analysis 3.11+): one row per session analysed, keyed by uid. source_ids: the uid and those of
 # duplicates from other sources merged into it (each has a web page, schema.activity_url).
 ACTIVITY_COLUMNS = ['uid', 'start', 'name', 'type', 'sport', 'hours', 'moving_hours', 'km', 'elev_m', 'tss',
-                    'tss_method', 'np', 'avg_power', 'avg_hr', 'if', 'race', 'source', 'source_ids']
+                    'tss_method', 'np', 'avg_power', 'avg_hr', 'if', 'race', 'source', 'source_ids', 'corrected']
+# corrected (Analysis 3.21+): the fields the athlete corrected (activity_corrections.csv, ADR 0036), e.g. "sport tss"
 # event_activities.csv (Analysis 3.11+): which sessions each event was, one row per (event_id, uid) pair. matched_by:
 # linked (event_activities.csv in the project folder) or how compute.race_matches found it.
 EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']

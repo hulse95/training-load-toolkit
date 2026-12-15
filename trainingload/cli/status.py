@@ -215,6 +215,14 @@ def health(p, src, latest, cfg=None):
             if n and b / n >= BACKFILL_SHARE_NOTE:
                 add('info', 'analysis', f'{b} of {n} sessions scored with {label} use a back-filled value (none known '
                     'for their date)', 'add dated test results to config.json -> thresholds.history')
+        fixes = m.get('corrections') or {}
+        if fixes.get('problems'):
+            x = fixes['problems']
+            add('warn', 'activities', f"{len(x)} correction(s) left out of the last analysis, e.g. {x[0]}",
+                'tl activities uncorrect <uid> (or fix activity_corrections.csv)')
+        for r in fixes.get('redundant') or []:
+            add('info', 'activities', f"{r['uid']}: the source now says the same {' and '.join(r['fields'])} as your "
+                'correction', f"tl activities uncorrect {r['uid']}")
         sugg = (m.get('races') or {}).get('suggestions') or []
         unused = [x for x in (m.get('races') or {}).get('link_problems') or [] if 'analysed activities' in x]
         if unused:

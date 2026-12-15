@@ -6,12 +6,13 @@ Optional keys get their defaults here, so the rest of the code never has to gues
 load() also reads events.csv (platform/events.py) and adds the merged list as cfg["calendar"]. cfg["events"] and
 cfg["markers"] then become views of it (shaded spans and labelled dates), so code written for the old config keys
 keeps working, now fed by events.csv as well. cfg["event_links"] is event_activities.csv (event id -> activity uid),
-and cfg["event_link_problems"] what was wrong with it (reported, not fatal).
+and cfg["event_link_problems"] what was wrong with it (reported, not fatal). cfg["activity_corrections"] is
+activity_corrections.csv (ADR 0036), and cfg["activity_correction_problems"] what was wrong with it.
 """
 import copy, json, os, re, shutil
 from datetime import datetime
 
-from trainingload.platform import event_links, events as events_mod, files
+from trainingload.platform import activity_corrections, event_links, events as events_mod, files
 from trainingload.platform.errors import ConfigError
 
 GROUPS = ('bike', 'run', 'swim', 'low', 'other')
@@ -285,7 +286,9 @@ def load(paths):
     problem in config.json, or else in events.csv."""
     cfg = load_config(paths)
     calendar = events_mod.load(paths, cfg)
-    return with_calendar(cfg, calendar, *event_links.load_links(paths, calendar))
+    corrections, problems = activity_corrections.read(paths)
+    return {**with_calendar(cfg, calendar, *event_links.load_links(paths, calendar)),
+            'activity_corrections': corrections, 'activity_correction_problems': problems}
 
 
 def with_calendar(cfg, calendar, links=(), link_problems=()):

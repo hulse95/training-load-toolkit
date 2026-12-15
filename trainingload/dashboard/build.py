@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.21.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.22.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -49,8 +49,15 @@ def read_run(run_dir):
         sleep=[[r['date'], num(r['sleep_score']), num(r['total_min']), num(r['deep_min']), num(r['light_min']), num(r['rem_min']),
                 num(r['awake_min']), num(r['need_min']), r['bedtime'], r['wake_time'], num(r['avg_hr']), num(r['respiration']),
                 num(r['body_battery_change']), r['quality']] for r in rows('sleep')],
-        recent=[dict(r, links=activity_links(r.get('source_ids', ''))) for r in rows('recent')],
+        recent=[dict(r, links=activity_links(r.get('source_ids', '')), **fixed(r, corrected))
+                for corrected in [{a['uid']: a.get('corrected', '') for a in rows('activities')}] for r in rows('recent')],
     )
+
+
+def fixed(r, corrected):
+    """A recent session's uid and the fields the athlete corrected (Analysis 3.21+, ADR 0036), for the table."""
+    uid = (r.get('source_ids') or '').split(' ')[0]
+    return dict(uid=uid, corrected=(corrected.get(uid) or '').split()) if uid else {}
 
 
 def by_sport(week):
@@ -264,7 +271,7 @@ def build(paths, run_dir):
         ef_info=m.get('ef') or {'bike': {'unit': 'W per bpm', 'baseline_median': m['baseline']['ef_median']}},
         sports=m.get('sports') or [{'group': 'bike', 'hours': None, 'share': 1}],
         recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent']],   # the last 90 days; the table shows 20 until asked
-        plan=plan, plan_info=plan_info,
+        plan=plan, plan_info=plan_info, sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,
                       sleep=[sleep[0][0], sleep[-1][0]] if sleep else None),

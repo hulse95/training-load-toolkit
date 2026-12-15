@@ -49,7 +49,8 @@ ALLOWED = {
     'analysis': {'domain', 'platform'},
     'dashboard': {'analysis', 'domain', 'platform'},
     'plan': {'analysis', 'domain', 'platform'},
-    'ops': {'analysis', 'dashboard', 'plan', 'domain', 'platform'},   # ADR 0028: every change, for any front-end
+    'ops': {'analysis', 'dashboard', 'plan', 'ingestion', 'domain', 'platform'},   # ADR 0028: every change, for any
+    #   front-end; ingestion since ADR 0036 (a session added by hand is ingested as an extract)
     'web': {'ops', 'platform'},   # ADR 0028: tl serve, a front-end like cli
     'assist': {'ops', 'platform'},   # ADR 0029: tools for AI assistants (MCP and others), a front-end like cli
     'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources', 'domain',
@@ -77,10 +78,12 @@ RUN_NAME_ELSEWHERE = ('trainingload.platform.paths', 'trainingload.sources', 'tr
 WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
-          'event_links_file': 'trainingload.platform.event_links'}
+          'event_links_file': 'trainingload.platform.event_links',
+          'activity_corrections_file': 'trainingload.platform.activity_corrections'}
 # rule 9: outbound network modules, and where they may be imported; local servers, and where
 OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
             'requests', 'httpx', 'urllib3', 'aiohttp'}
+USER_FILES = ('config_file', 'events_file', 'event_links_file', 'activity_corrections_file')
 OUTBOUND_OWNERS = ('trainingload.connectors',)
 SERVERS = {'http.server', 'socketserver', 'xmlrpc.server'}
 SERVER_OWNERS = ('trainingload.web', 'trainingload.cli.oauth')
@@ -197,8 +200,8 @@ def check():
                 if isinstance(e, ast.Name) and e.id == 'SystemExit' and not waived('output', mod, problems):
                     problems.append(f'output: {mod} raises SystemExit (line {node.lineno}); raise ToolkitError')
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ('paths', 'p') \
-                    and (node.attr in RAW_ATTRS or node.attr in ('config_file', 'events_file', 'event_links_file')):
-                owner = OWNERS[node.attr if node.attr in ('config_file', 'events_file', 'event_links_file') else 'raw']
+                    and (node.attr in RAW_ATTRS or node.attr in USER_FILES):
+                owner = OWNERS[node.attr if node.attr in USER_FILES else 'raw']
                 if not mod.startswith(owner) and not mod.startswith('trainingload.platform.paths') \
                         and not waived('ownership', mod, problems):
                     problems.append(f'ownership: {mod} uses paths.{node.attr} (line {node.lineno}); only {owner} may')
