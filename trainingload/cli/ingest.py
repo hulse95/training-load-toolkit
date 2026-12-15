@@ -53,7 +53,8 @@ def merge_summary(m):
     parts = [f"{m[k]} {label}" for k, label in (('activities_new', 'new activities'), ('activities_updated', 'updated activities'),
                                                   ('hrv_rows_written', 'HRV nights'), ('rhr_rows_written', 'resting HR days'),
                                                   ('sleep_rows_written', 'sleep nights'),
-                                                  ('weight_rows_written', 'weigh-in days')) if m.get(k)]
+                                                  ('weight_rows_written', 'weigh-in days'),
+                                                  ('weight_rows_removed', 'weigh-in days removed (deleted at the source)')) if m.get(k)]
     same = m.get('activities_unchanged', 0)
     acts = f"{same} {'activity' if same == 1 else 'activities'}"
     if not parts:

@@ -8,11 +8,12 @@ from datetime import timedelta
 
 from trainingload.analysis import charts
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS
-from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT
+from trainingload.analysis.runs import (ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT,
+                                       WEIGHT_COLUMNS)
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.21'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.22'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -33,13 +34,31 @@ def bench_lines(bs):
         bits = [f"implied FTP {b['implied_ftp_w']} W" if b.get('implied_ftp_w') else None,
                 f"FTP in force {b['ftp_in_force_w']:.0f} W ({pct(b['vs_in_force'])})" if b.get('vs_in_force') is not None else None,
                 f"{pct(b['change'])} since the previous test" if b.get('change') is not None else None,
-                f"closing HR {b['hr_close_10min']:.0f} (LTHR {b['lthr_in_force']:.0f})" if b.get('hr_close_10min') and b.get('lthr_in_force') else None]
+                f"closing HR {b['hr_close_10min']:.0f} (LTHR {b['lthr_in_force']:.0f})" if b.get('hr_close_10min') and b.get('lthr_in_force') else None,
+                f"{b['w_per_kg']} W/kg at {b['weight_kg']} kg ({b['weight_date']})" if b.get('w_per_kg') else None]
         bits = [x for x in bits if x]
         if not bits:   # no power or closing HR (a swim, a short run): what it was
             secs = round(b['hours'] * 3600)
             bits = [f"{secs // 60}:{secs % 60:02d}" + (f" for {b['km']} km" if b.get('km') else '')]
         out.append(f"- **Benchmark ({b['sport']}):** {b['name']}, {b['date']}: " + '; '.join(bits) + '.')
     return out
+
+def weight_lines(w):
+    """summary.md headline rows: the newest weigh-in and FTP per kg (ADR 0037); none without weigh-ins."""
+    if not w:
+        return []
+    avg = f", last 28 days {w['last_28d_avg']} kg ({w['weigh_ins_28d']} weigh-ins)" if w.get('last_28d_avg') else ''
+    out = [f"| Weight | {w['latest'][1]} kg on {w['latest'][0]}{avg} |"]
+    for f, p in (w.get('per_kg') or {}).items():
+        name = 'FTP' if f == 'ftp_w' else 'Running FTP'
+        bits = [f"{p['now']['w_per_kg']} W/kg now ({p['now']['weight_kg']} kg)" if p.get('now') else None,
+                f"{p['at_ftp']['w_per_kg']} W/kg when set ({p['at_ftp']['weight_kg']} kg, {p['at_ftp']['weight_date']})"
+                if p.get('at_ftp') else None]
+        bits = [b for b in bits if b]
+        if bits:
+            out.append(f"| {name} per kg | {p['ftp_w']} W: {'; '.join(bits)} |")
+    return out
+
 
 def code_sha256():
     """One hash over the toolkit's code (every .py and .html in the package, so the dashboard template too),
@@ -86,6 +105,8 @@ def write_data(res, out):
                     [(h[0], *['' if v is None else v for v in h[1:]]) for h in res.hrv])
     files.write_csv(os.path.join(out, 'rhr.csv'), COLUMNS['rhr.csv'], res.rhr)
     files.write_csv(os.path.join(out, 'sleep.csv'), SLEEP_COLS, [[r[c] for c in SLEEP_COLS] for r in res.sleep])
+    files.write_csv(os.path.join(out, 'weight.csv'), WEIGHT_COLUMNS,   # weigh-ins (ADR 0037); runs before 3.22 lack it
+                    [[r.get(c, '') for c in WEIGHT_COLUMNS] for r in res.weight_rows])
     recent = sorted((r for r in res.rows if r['date'] > as_of - timedelta(days=90)),
                     key=lambda r: r['a']['start_local'], reverse=True)
     files.write_csv(os.path.join(out, 'recent_activities.csv'),
@@ -193,6 +214,7 @@ def write_summary(res, cfg, out):
              f"- **Daily resting HR:** {len(rhr)} days, {rhr[0][0] if rhr else '-'} – {rhr[-1][0] if rhr else '-'}.",
              f"- **Nightly sleep (summary: score, duration, stages, timing):** {len(sleep)} nights, "
              f"{sleep[0]['date'] if sleep else '-'} – {sleep[-1]['date'] if sleep else '-'}.",
+             *([f"- **Weigh-ins:** {len(res.weight)} days, {res.weight[0][0]} – {res.weight[-1][0]}."] if res.weight else []),
              f"- **Thresholds:** each session is scored with its sport's thresholds in force on its day "
              f"({scored_with(m['thresholds']['scored_with'])}).",
              *[f"- **{thr.LABELS[f]} estimated:** {c['estimate']} ({c['estimate_rule']})"
@@ -221,6 +243,7 @@ def write_summary(res, cfg, out):
              f"| Resting HR, 7-day avg | {m['rhr']['last_7d_avg'] if rhr else '-'} bpm (baseline window {m['rhr']['baseline_avg'] if rhr else '-'}, last 365 d {m['rhr']['last_365d_avg'] if rhr else '-'}) |",
              f"| Sleep, 7-day avg | {m['sleep']['last_7d_hours'] if sleep else '-'} h, score {m['sleep']['last_7d_score'] if sleep else '-'} (baseline window {m['sleep']['baseline_hours'] if sleep else '-'} h, score {m['sleep']['baseline_score'] if sleep else '-'}) |",
              f"| HRV 7-day avg | {m['hrv_latest']['weekly_avg'] if hrv else '-'} ms (baseline {m['hrv_latest']['baseline'] if hrv else '-'}) |",
+             *weight_lines(m.get('weight')),
              f"| Thresholds used | FTP {f'{th.ftp} W' if th.ftp else 'none'}, LTHR {th.lthr}, RHR {th.rhr}"
              f"{', ' + sport_th if sport_th else ''} on {as_of} ({used_from}) |",
              '']

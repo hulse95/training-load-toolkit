@@ -316,6 +316,36 @@
    45.0
   ]
  },
+ "weight": {
+  "latest": [
+   "2026-03-25",
+   71.5
+  ],
+  "current": [
+   "2026-03-25",
+   71.5
+  ],
+  "first": "2026-01-04",
+  "weigh_ins": 9,
+  "last_28d_avg": 71.8,
+  "weigh_ins_28d": 3,
+  "per_kg": {
+   "ftp_w": {
+    "ftp_w": 250,
+    "ftp_from": "2026-02-01",
+    "now": {
+     "weight_kg": 71.5,
+     "weight_date": "2026-03-25",
+     "w_per_kg": 3.5
+    },
+    "at_ftp": {
+     "weight_kg": 73.0,
+     "weight_date": "2026-02-03",
+     "w_per_kg": 3.42
+    }
+   }
+  }
+ },
  "sleep": {
   "last_7d_hours": 7.1,
   "last_7d_score": 76.0,
@@ -405,6 +435,9 @@
   "sleep": {
    "garmin": 90
   },
+  "weight": {
+   "garmin": 9
+  },
   "spans": {
    "hrv": {
     "garmin": [
@@ -422,6 +455,12 @@
     "garmin": [
      "2026-01-01",
      "2026-03-31"
+    ]
+   },
+   "weight": {
+    "garmin": [
+     "2026-01-04",
+     "2026-03-25"
     ]
    }
   }

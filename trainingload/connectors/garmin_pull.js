@@ -147,6 +147,8 @@ const __prog = (step) => { window.__garminPull.step = step; };
     lactate_threshold_speed: us.lactateThresholdSpeed ?? null };
 
   meta.hrv_since = hs.toISOString().slice(0,10); meta.rhr_since = rs.toISOString().slice(0,10); meta.sleep_since = ss.toISOString().slice(0,10); meta.weight_since = ws.toISOString().slice(0,10);
+  // every weigh-in window read: a weigh-in deleted in Garmin Connect is deleted from the master too (ADR 0037)
+  meta.complete = failed.some((f) => f.path.startsWith('/weight-service/')) ? [] : ['weight'];
   return save(null);
   } catch (err) {
     meta.hrv_since = meta.hrv_since || HRV_SINCE; meta.rhr_since = meta.rhr_since || RHR_SINCE; meta.sleep_since = meta.sleep_since || SLEEP_SINCE; meta.weight_since = meta.weight_since || WEIGHT_SINCE;

@@ -38,7 +38,8 @@ class Reader(unittest.TestCase):
         for name, f in runs.TABLES.items():
             self.assertTrue(run.has(name), name)
             cols = runs.COLUMNS.get(f) or {'events.csv': runs.EVENT_COLUMNS, 'activities.csv': runs.ACTIVITY_COLUMNS,
-                                            'event_activities.csv': runs.EVENT_LINK_COLUMNS}.get(f)
+                                            'event_activities.csv': runs.EVENT_LINK_COLUMNS,
+                                            'weight.csv': runs.WEIGHT_COLUMNS}.get(f)
             rows = run.rows(name)
             if cols and rows:
                 self.assertTrue(set(cols) <= set(rows[0]), (name, set(cols) - set(rows[0])))

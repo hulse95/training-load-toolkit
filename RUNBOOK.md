@@ -71,6 +71,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │       ├── sleep.csv           nightly sleep summary, one row per night and source
 │       ├── weight.csv          weigh-ins: the day's latest, lowest and highest, and body composition, per day and source
 │       ├── thresholds.json     FTP / LTHR / resting HR / weight snapshot per extract
+│       ├── checked.json        windows a pull read completely (weigh-ins): older rows there it lacks were deleted at the source
 │       └── master_meta.json    master schema version, and the manifest state it was built from
 ├── 02_Fitness analysis/
 │   └── <YYYY_MM_DD> analysis/  one self-contained folder per run (see "What a run contains")
@@ -248,6 +249,7 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
 | `charts/` | PMC (recent and long-term), weekly hours, power curve, EF, HRV |
 | `dashboard.html` | Interactive dashboard for this run: readiness, KPI tiles, PMC with plan projection and race flags, weekly volume, plan week, HRV, resting HR, sleep, power curve, EF, races and events, recent activities, coverage and provenance |
 | `events.csv` | Your events (from `events.csv` and any legacy `config.json` events/markers), each with `days_to_go`, the form going in (`ctl_before`, `atl_before` the day before, `tsb_before` on the day) and, for past races, the sessions that were the race (`act_n`, `act_hours`, `act_km`, `act_elev_m`, `act_tss`, `act_uids`). Optional in the run format: runs before Analysis 3.10 lack it (ADR 0014) |
+| `weight.csv` | Weigh-ins (Analysis 3.22+): the day's latest, lowest and highest, body fat and muscle mass. `metrics.json → weight` has the newest, the last 28 days' average, and FTP per kg with today's weight (the newest weigh-in, if within 90 days) and with the weigh-in nearest the date that FTP took effect (within 30 days). Test events get W/kg the same way |
 | `ef.csv`, `hrv.csv`, `rhr.csv`, `recent_activities.csv` | The series behind the dashboard. `recent_activities.csv → source_ids` lists every source record behind a row (e.g. `garmin:123 strava:456`); the dashboard links each to its Garmin Connect or Strava page |
 | `events.csv`, `activities.csv`, `event_activities.csv` | Three related tables (Analysis 3.11+): every event keyed by `id` with its totals and form going in; every session analysed keyed by `uid` (its TSS, method and source ids); and which sessions each event was, one row per pair, with `matched_by` (`linked` by you, or `race_tag`, `longest`, `part`, `multi` from the automatic match). ADR 0015 |
 | `run_meta.json`, `config_used.json` | Provenance. `run_meta.json → run_format` versions the files above and their columns: the dashboard checks it before reading a run, and an older or broken run gets a clear "run `tl analyse`" message (ADR 0009) |

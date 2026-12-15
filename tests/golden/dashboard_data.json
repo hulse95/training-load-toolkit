@@ -214,7 +214,9 @@
   "sleep_score": true,
   "sleep_source": "Garmin",
   "sleep_sources": "Garmin",
-  "sleep_stages": true
+  "sleep_stages": true,
+  "weight": true,
+  "weight_source": "Garmin"
  },
  "coverage": {
   "activities": [
@@ -232,6 +234,10 @@
   "sleep": [
    "2026-01-01",
    "2026-03-31"
+  ],
+  "weight": [
+   "2026-01-04",
+   "2026-03-25"
   ]
  },
  "daily": [
@@ -6308,7 +6314,11 @@
    "tss": 1578
   },
   "tsb": -5.2,
-  "tsb_zone": "Neutral"
+  "tsb_zone": "Neutral",
+  "weight_now": {
+   "date": "2026-03-25",
+   "kg": 71.5
+  }
  },
  "tss_counts": {
   "est": 10,
@@ -6606,5 +6616,73 @@
     ]
    }
   ]
- ]
+ ],
+ "weight": [
+  [
+   "2026-01-04",
+   73.9
+  ],
+  [
+   "2026-01-14",
+   73.6
+  ],
+  [
+   "2026-01-24",
+   73.3
+  ],
+  [
+   "2026-02-03",
+   73.0
+  ],
+  [
+   "2026-02-13",
+   72.7
+  ],
+  [
+   "2026-02-23",
+   72.4
+  ],
+  [
+   "2026-03-05",
+   72.1
+  ],
+  [
+   "2026-03-15",
+   71.8
+  ],
+  [
+   "2026-03-25",
+   71.5
+  ]
+ ],
+ "weight_summary": {
+  "current": [
+   "2026-03-25",
+   71.5
+  ],
+  "first": "2026-01-04",
+  "last_28d_avg": 71.8,
+  "latest": [
+   "2026-03-25",
+   71.5
+  ],
+  "per_kg": {
+   "ftp_w": {
+    "at_ftp": {
+     "w_per_kg": 3.42,
+     "weight_date": "2026-02-03",
+     "weight_kg": 73.0
+    },
+    "ftp_from": "2026-02-01",
+    "ftp_w": 250,
+    "now": {
+     "w_per_kg": 3.5,
+     "weight_date": "2026-03-25",
+     "weight_kg": 71.5
+    }
+   }
+  },
+  "weigh_ins": 9,
+  "weigh_ins_28d": 3
+ }
 }

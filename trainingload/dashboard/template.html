@@ -412,6 +412,10 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
     <div class="card" id="card-rhr"><h2>Resting heart rate</h2><p class="desc">Daily resting HR and its 7-day average against your baseline-window average. Lower is fitter and better recovered.</p><div class="legend" id="rhr-legend"></div><div id="rhr"></div></div>
   </section>
 
+  <section class="grid g-2 section anchor solo" id="sec-weight" data-nav="Weight">
+    <div class="card" id="card-weight"><h2>Weight</h2><p class="desc" id="weight-desc">Each day you weighed in (the day’s last weigh-in), and the average of the weigh-ins over the 28 days before each one. Day-to-day changes of a kilo or two are mostly water and food.</p><div class="legend" id="weight-legend"></div><div id="weight"></div></div>
+  </section>
+
   <section class="grid g-2 section anchor" id="sec-sleep" data-nav="Sleep">
     <div class="card" id="card-sl-stages"><h2>Sleep duration and stages</h2><p class="desc">Time asleep each night split into deep, REM and light sleep, with time awake on top.</p><div class="legend" id="sl-legend"></div><div id="sl-stages"></div>
       <details><summary>View data table</summary><div class="scroll" id="sl-table"></div></details></div>
@@ -520,6 +524,8 @@ function sportThresholds(th) {
     ['run_threshold_pace', 'run threshold pace', U.runPace], ['swim_css', 'swim CSS', U.swimPace]]
     .filter(([k]) => th[k]).map(([k, n, f]) => `${n} ${f(th[k])}, `).join('');
 }
+// " · 3.57 W/kg (70.0 kg)": a power per kg of today's weight, when a recent weigh-in gives one (ADR 0037)
+const perKg = (w) => { const k = (DATA.tiles || {}).weight_now; return w && k ? ` · ${fmtN(w / k.kg, 2)} W/kg (${fmtN(k.kg, 1)} kg)` : ''; };
 const CAPS = DATA.caps || { hrv: true, rhr: true, sleep: true, sleep_need: true, power: true, ef: true, activity_sources: {} };
 const NEED_TXT = CAPS.sleep_need ? ' The dashed line is the sleep need your device estimates.' : '';
 const STATUS = { good: ['--good', '✓'], warning: ['--warning', '!'], serious: ['--serious', '▲'], critical: ['--critical', '✕'], neutral: ['--neutral', '•'] };
@@ -871,6 +877,10 @@ const priBadge = (p) => p ? h('span', { className: 'pri ' + p, textContent: p, t
 const rhr = DATA.rhr.map((r) => [t(r[0]), r[1]]);
 const rhr7 = rhr.map((r, i) => { const w = rhr.filter((q) => q[0] > r[0] - 7 * DAY && q[0] <= r[0]); return [r[0], w.reduce((s, q) => s + q[1], 0) / w.length]; });
 const rIdx = new Map(rhr.map((r, i) => [r[0], [r[1], rhr7[i][1]]]));
+// weigh-ins (ADR 0037): sparse, so the trend is the average of the weigh-ins in the 28 days up to each one
+const wt = (DATA.weight || []).map((r) => [t(r[0]), r[1]]);
+const wt28 = wt.map((r) => { const w = wt.filter((q) => q[0] > r[0] - 28 * DAY && q[0] <= r[0]); return [r[0], w.reduce((s, q) => s + q[1], 0) / w.length, w.length]; });
+const wIdx = new Map(wt.map((r, i) => [r[0], [r[1], wt28[i][1], wt28[i][2]]]));
 const hrv = DATA.hrv.map((r) => [t(r[0]), r[1], r[2], r[3], r[4]]);
 const hIdx = new Map(hrv.map((r) => [r[0], r]));
 const ef = DATA.ef.map((r) => [t(r[0]), r[1], r[2] || 'bike']);
@@ -951,7 +961,7 @@ function renderStatic() {
   // a threshold tile for each of your main sports (cycling and running), most-trained first
   function sportTiles() {
     const th = DATA.thresholds, out = [];
-    const bike = () => (T.ftp_working ?? T.ftp_source_w) == null ? tile('LTHR', th.lthr, 'bpm', 'No FTP: rides are scored from heart rate') : tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${(T.estimates || {}).ftp_w ? `${T.ftp_working ? T.ftp_source_w + ' W ' : ''}${T.estimates.ftp_w}` : `${T.ftp_source} ${T.ftp_source_w} W`}${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null);
+    const bike = () => (T.ftp_working ?? T.ftp_source_w) == null ? tile('LTHR', th.lthr, 'bpm', 'No FTP: rides are scored from heart rate') : tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${(T.estimates || {}).ftp_w ? `${T.ftp_working ? T.ftp_source_w + ' W ' : ''}${T.estimates.ftp_w}` : `${T.ftp_source} ${T.ftp_source_w} W`}${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}${perKg(T.ftp_working ?? T.ftp_source_w)}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null);
     const run = () => {
       const w = (P && P.working) || {};   // the plan's working values, when it sets them, come first
       if (w.run_threshold_pace) return tile('Threshold pace', U.runPaceV(w.run_threshold_pace), U.runPaceUnit(), `working estimate · ${th.run_threshold_pace ? 'source ' + U.runPace(th.run_threshold_pace) : 'no source value'}`);
@@ -960,7 +970,7 @@ function renderStatic() {
       const est = (T.estimates || {}).run_ftp_w;   // a run FTP estimate (used or compared): run FTP leads, as it scores runs with power
       if (est && th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', [est, th.run_lthr ? `run LTHR ${th.run_lthr}` : null].filter(Boolean).join(' · '));
       if (th.run_threshold_pace) return tile('Threshold pace', U.runPaceV(th.run_threshold_pace), U.runPaceUnit(), others || 'Runs on the flat are scored from pace');
-      if (th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', others);
+      if (th.run_ftp_w) return tile('Run FTP', th.run_ftp_w, 'W', others + perKg(th.run_ftp_w));
       return tile('Run LTHR', th.run_lthr ?? th.lthr, 'bpm', th.run_lthr ? 'Runs are scored from heart rate' : 'No running threshold: runs use your general LTHR');
     };
     for (const s of (DATA.sports || []).filter((s) => s.share >= 0.1)) {   // sports with at least 10% of your hours
@@ -1371,6 +1381,23 @@ function renderRHR() {
       { value: fmtN(r[1], 1) + ' bpm', label: '7-day average', color: B }, { value: fmtN(r[0]) + ' bpm', label: 'that day' },
       ...(DATA.rhr_baseline ? [{ value: (r[1] - DATA.rhr_baseline > 0 ? '+' : '') + fmtN(r[1] - DATA.rhr_baseline, 1), label: 'vs baseline' }] : [])] }; } });
 }
+function renderWeight() {
+  const x0 = lo(), x1 = AS_OF, B = css('--s1');
+  const sel = wt.filter((r) => r[0] >= x0), sel28 = wt28.filter((r) => r[0] >= x0);
+  legend($('#weight-legend'), [['Weigh-in', css('--neutral'), 'dotk'], ['28-day average', B]]);
+  if (!sel.length) {
+    const last = wt[wt.length - 1];
+    $('#weight').textContent = `No weigh-ins in this range. The last: ${fmtN(last[1], 1)} kg on ${fmtD(last[0], { day: 'numeric', month: 'short', year: 'numeric' })}.`;
+    return;
+  }
+  const v = sel.map((r) => r[1]);
+  timeChart($('#weight'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v)) - 1, Math.ceil(Math.max(...v)) + 1], fmt: (x) => x, layers: [
+      { type: 'dots', values: sel, color: css('--neutral'), r: 2.8 },
+      { type: 'line', values: sel28.map((r) => [r[0], r[1]]), color: B, width: 2.2 } ] }],
+    tooltip: (ms) => { const r = wIdx.get(ms); if (!r) return null; return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
+      { value: fmtN(r[0], 1) + ' kg', label: 'weigh-in' },
+      { value: fmtN(r[1], 1) + ' kg', label: `28-day average (${r[2]} weigh-in${r[2] > 1 ? 's' : ''})`, color: B }] }; } });
+}
 // ---------------- sleep
 const hm = (min) => min == null ? '–' : `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, '0')}m`;
 const sleepRows = (DATA.sleep || []).map((r) => ({ t: t(r[0]), score: r[1], total: r[2], deep: r[3], light: r[4], rem: r[5], awake: r[6], need: r[7],
@@ -1626,7 +1653,7 @@ function renderBench() {
     const cells = !b.found ? [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, sport(b.sport), 'no session found on its date', '', '', '', '', '', '', '', '', '']
       : [fmtD(t(b.date), { day: 'numeric', month: 'short', year: 'numeric' }), b.name, sport(b.sport), mmss(b.hours), b.km ? U.dist(b.km, 2) : '–',
         b.pace_s_per_km ? U.runPace(b.pace_s_per_km) : '–', b.avg_power_w ? `${fmtN(b.avg_power_w)} / ${fmtN(b.np_w)} W` : '–',
-        b.implied_ftp_w ? `${b.implied_ftp_w} W` : '–', b.ftp_in_force_w ? `${fmtN(b.ftp_in_force_w)} W (${pct(b.vs_in_force)})` : '–', pct(b.change),
+        b.implied_ftp_w ? `${b.implied_ftp_w} W${b.w_per_kg ? ` · ${fmtN(b.w_per_kg, 2)} W/kg` : ''}` : '–', b.ftp_in_force_w ? `${fmtN(b.ftp_in_force_w)} W (${pct(b.vs_in_force)})` : '–', pct(b.change),
         b.avg_hr ? `${fmtN(b.avg_hr)} / ${b.hr_close_10min ? fmtN(b.hr_close_10min) : '–'}` : '–', b.lthr_in_force ? fmtN(b.lthr_in_force) : '–',
         b.ctl_before != null ? `${fmtN(b.ctl_before)} / ${b.tsb_before != null ? (b.tsb_before > 0 ? '+' : '') + fmtN(b.tsb_before) : '–'}` : '–'];
     return h('tr', {}, ...cells.map((c, i) => h('td', { className: num.includes(i) ? 'n' : '', textContent: c })));
@@ -1738,6 +1765,7 @@ function renderFoot() {
       li(`Sources: ${Object.entries(CAPS.activity_sources).map(([k, v]) => `${k} ${v} activities`).join(', ') || 'none'}`
         + (CAPS.merged ? `. ${CAPS.merged} session${CAPS.merged > 1 ? 's' : ''} recorded by more than one source ${CAPS.merged > 1 ? 'were' : 'was'} counted once (config.json → source_priority).` : '.')),
       li(c.hrv ? `Overnight HRV (${CAPS.hrv_source}) and baseline band (${CAPS.hrv_band ? CAPS.hrv_band_source : 'none yet'}): ${fmtD(t(c.hrv[0]))} – ${fmtD(t(c.hrv[1]))}.` : 'Overnight HRV: no source provides it, so the card is hidden.'),
+      ...(c.weight ? [li(`Weigh-ins (${CAPS.weight_source}): ${fmtD(t(c.weight[0]))} – ${fmtD(t(c.weight[1]))}.`)] : []),
       li(c.rhr ? `Daily resting HR (${CAPS.rhr_source}): ${fmtD(t(c.rhr[0]))} – ${fmtD(t(c.rhr[1]))}.` : 'Daily resting HR: no source provides it, so the card is hidden.'),
       li(c.sleep ? `Nightly sleep (${CAPS.sleep_sources || CAPS.sleep_source}, summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Nights before config.json → dashboard_sleep_start are kept in the data but not shown.` : 'Nightly sleep: no source provides it, so the section is hidden.'),
       ...(CAPS.garmin ? [li('Not pulled from Garmin: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second activity files. See RUNBOOK.md → Foreword.')] : []),
@@ -1761,6 +1789,7 @@ function renderCharts() {
   renderPMC(); renderWhatIf(); renderWeekly();
   if (CAPS.hrv) renderHRV();
   if (CAPS.rhr) renderRHR();
+  if (CAPS.weight) renderWeight();
   if (CAPS.sleep) renderSleep();
   if (CAPS.ef) renderEF();
   if (CAPS.power) renderPC();
@@ -2246,10 +2275,10 @@ const ICONS = {
 // ---------------- capabilities: hide what no source provides; a section left with one card goes full width
 function applyCaps() {
   const show = (id, on) => { $(id).hidden = !on; };
-  show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr);
+  show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef);
-  for (const id of ['#sec-recovery', '#sec-sleep', '#sec-power']) {
+  for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
     const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
     sec.hidden = visible === 0; sec.classList.toggle('solo', visible === 1);
   }
