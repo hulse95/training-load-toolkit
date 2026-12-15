@@ -244,6 +244,7 @@ th.n button.sort { flex-direction: row-reverse; }
 .race-tag { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; padding: 0 5px; border-radius: 4px;
   background: var(--ink); color: var(--surface); vertical-align: 1px; }
 .test-tag { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.fix-tag { background: transparent; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--ink2); font-weight: 600; }
 tr.div td { padding: 4px 8px; font-size: 11.5px; font-weight: 600; color: var(--ink2); background: var(--wash); border-bottom: 1px solid var(--axis); }
 tr.past td { color: var(--ink2); } tr.past td:nth-child(3) { color: var(--ink); }
 #events td.when { white-space: nowrap; color: var(--ink2); }
@@ -1670,8 +1671,12 @@ function renderRecent() {
   // [id, header, cell, sort value, numeric]
   const cols = [
     ['date', 'Date', (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), (a) => a.start, false],
-    ['name', 'Activity', (a) => isRace(a) || isTest(a) ? h('span', {}, a.name || sportName(a.group), h('span', { className: 'race-tag' + (isRace(a) ? '' : ' test-tag'), textContent: isRace(a) ? 'RACE' : 'TEST' })) : a.name,
-      (a) => a.name.toLowerCase(), false],
+    ['name', 'Activity', (a) => {
+      const tags = [];
+      if (isRace(a) || isTest(a)) tags.push(h('span', { className: 'race-tag' + (isRace(a) ? '' : ' test-tag'), textContent: isRace(a) ? 'RACE' : 'TEST' }));
+      if ((a.corrected || []).length) tags.push(h('span', { className: 'race-tag fix-tag', textContent: 'CORRECTED', title: `You corrected its ${a.corrected.join(' and ').replace('tss', 'load')} (activity_corrections.csv); the source's data is kept as it was` }));
+      return tags.length ? h('span', {}, a.name || sportName(a.group), ...tags) : a.name;
+    }, (a) => a.name.toLowerCase(), false],
     ['type', 'Type', (a) => a.type.replace(/_/g, ' '), (a) => a.type, false],
     ['time', 'Time', (a) => `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, (a) => num(a.hours), true],
     ['km', U.distUnit(), (a) => Number(a.km) ? U.dist(a.km) : '–', (a) => num(a.km) || null, true],
@@ -1682,7 +1687,8 @@ function renderRecent() {
     ['np', 'NP', (a) => a.np || '–', (a) => num(a.np) || null, true],
     ['hr', 'Avg HR', (a) => a.avg_hr || '–', (a) => num(a.avg_hr) || null, true],
     ['if', 'IF', (a) => a.if || '–', (a) => num(a.if) || null, true],
-    ...(multi ? [['src', 'Source', sourceCell, (a) => a.source || '', false]] : [])];
+    ...(multi ? [['src', 'Source', sourceCell, (a) => a.source || '', false]] : []),
+    ...(LIVE ? [['fix', '', (a) => { if (!a.uid) return ''; const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Correct', title: 'Correct its sport, load, race or name' }); b.addEventListener('click', () => openCorrect(a)); return b; }, () => null, false]] : [])];
   const host = $('#recent');
   if (!DATA.recent.length) { host.textContent = 'No activities in the last 90 days.'; return; }
   const [, , , key] = cols.find((c) => c[0] === actSort.col) || cols[0];
@@ -1728,7 +1734,7 @@ function renderFoot() {
   const li = (txt) => h('li', { textContent: txt });
   $('#foot').replaceChildren(
     h('h3', { textContent: 'Data coverage' }),
-    h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from the source ${tc.power}, from NP and FTP ${tc.np ?? 0}${tc.pace ? `, from pace ${tc.pace}` : ''}, from HR ${tc.hr}, flat-rate estimate ${tc.est}.`),
+    h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from the source ${tc.power}, from NP and FTP ${tc.np ?? 0}${tc.pace ? `, from pace ${tc.pace}` : ''}, from HR ${tc.hr}, flat-rate estimate ${tc.est}${tc.manual || tc.rpe ? `, your own (a TSS or an RPE you gave) ${(tc.manual || 0) + (tc.rpe || 0)}` : ''}.`),
       li(`Sources: ${Object.entries(CAPS.activity_sources).map(([k, v]) => `${k} ${v} activities`).join(', ') || 'none'}`
         + (CAPS.merged ? `. ${CAPS.merged} session${CAPS.merged > 1 ? 's' : ''} recorded by more than one source ${CAPS.merged > 1 ? 'were' : 'was'} counted once (config.json → source_priority).` : '.')),
       li(c.hrv ? `Overnight HRV (${CAPS.hrv_source}) and baseline band (${CAPS.hrv_band ? CAPS.hrv_band_source : 'none yet'}): ${fmtD(t(c.hrv[0]))} – ${fmtD(t(c.hrv[1]))}.` : 'Overnight HRV: no source provides it, so the card is hidden.'),
@@ -2080,6 +2086,40 @@ function openEditSession(s, ms) {
     { name: 'stage', label: 'Strength stage', type: 'select', value: 'max', options: STAGES },
     { name: 'note', label: 'Why (optional)', wide: true }] });
 }
+const sportOptions = () => [['', 'as it is'], ...(DATA.sport_names || []).map((x) => [x, x.replace(/_/g, ' ')])];
+function loadPrep(b) {   // blank fields are left alone; a TSS or an RPE, not both (the operation says so)
+  for (const k of Object.keys(b)) if (b[k] === '') delete b[k];
+  return b;
+}
+function openCorrect(a) {
+  const fixedNow = (a.corrected || []).length;
+  tlDialog({ title: `Correct ${a.name || a.type.replace(/_/g, ' ')}`, intro: `${fmtD(t(a.start), { weekday: 'long', day: 'numeric', month: 'long' })} ${a.start.slice(11, 16)} · ${a.uid}. Fill in only what the source got wrong; its own data is kept, and the analysis runs again when you apply.`
+      + (fixedNow ? ` Already corrected: ${a.corrected.join(', ')}.` : ''), op: 'activities.correct', extra: { activity: a.uid }, prep: (b) => {
+      b = loadPrep(b); if (b.race) b.race = b.race === 'yes'; return b; },
+    fields: [
+      { name: 'sport', label: 'Sport', type: 'select', value: '', options: sportOptions() },
+      { name: 'rpe', label: 'How hard, RPE 0–10', type: 'number', min: '0', step: '0.5', placeholder: 'scores it over its time' },
+      { name: 'tss', label: 'Or its TSS', type: 'number', min: '0', placeholder: `now ${a.tss} (${a.tss_method})` },
+      { name: 'race', label: 'A race', type: 'select', value: '', options: [['', 'as it is'], ['yes', 'yes'], ['no', 'no']] },
+      { name: 'name', label: 'Name', placeholder: a.name || '', wide: true },
+      { name: 'note', label: 'Why (optional)', wide: true }] });
+  if (fixedNow) {
+    const undo = h('button', { type: 'button', className: 'btn', textContent: 'Take back the correction' });
+    undo.addEventListener('click', () => tlDialog({ title: `Take back the correction to ${a.name || a.uid}`, intro: 'The source’s values stand again. The analysis runs again when you apply.', op: 'activities.uncorrect', extra: { activity: a.uid }, auto: true }));
+    $('#tl-dlg .tl-acts').prepend(undo);
+  }
+}
+function openAddDone() {
+  tlDialog({ title: 'Add a session you did', intro: 'For a session no device recorded, such as strength without your watch. Its load comes from the RPE (or the TSS) you give; it then counts in the analysis and matches your plan. It can be removed again.', op: 'activities.add', prep: loadPrep, fields: [
+    { name: 'date', label: 'Day', type: 'date', value: isoDay(TODAY_MS), required: true },
+    { name: 'time', label: 'Started', type: 'time', value: '18:00' },
+    { name: 'sport', label: 'Sport', type: 'select', value: 'strength', options: sportOptions().slice(1) },
+    { name: 'minutes', label: 'Minutes', type: 'number', min: '1', required: true, placeholder: '45' },
+    { name: 'rpe', label: 'How hard, RPE 0–10', type: 'number', min: '0', step: '0.5', placeholder: '7' },
+    { name: 'tss', label: 'Or its TSS', type: 'number', min: '0' },
+    { name: 'name', label: 'Name (optional)', placeholder: 'e.g. Strength: RDL + split squat', wide: true },
+    { name: 'note', label: 'Note (optional)', wide: true }] });
+}
 function openRemoveEvent(e) {
   tlDialog({ title: `Remove ${e.name}`, intro: 'Deletes the event and its links to activities. Analysis runs already written keep what they said. The analysis runs again when you apply.', op: 'events.remove', extra: { id: e.id }, auto: true });
 }
@@ -2162,6 +2202,7 @@ if (LIVE) {
   const btn = $('#tl-edit'), menu = $('#tl-menu');
   const items = [['Add an event', 'race, test, trip, illness', () => openEventForm()], ['Record a threshold', 'after a test or race', openThresholds],
     ['Record strength maxes', 'kg, or a set to estimate them', openStrength], ['Add a session', 'to the plan', () => openAddSession()],
+    ['Add a session you did', 'that no device recorded', openAddDone],
     ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Undo a plan change', 'the last move, skip, edit or adapt', openUndo],
     ['Plan settings', 'hours, long day, strength', openSettings], ['Training availability', 'hours you have each day', openAvailability],
     ['Make a new plan', 'for a race', openNewPlan]];

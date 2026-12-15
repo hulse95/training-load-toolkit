@@ -12,9 +12,10 @@ from trainingload.analysis.runs import ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS,
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.20'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.21'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TSS_METHOD = ('Per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
+TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
+              'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
               '(bike, run, swim); NP x FTP (bike: ftp_w; run: run_ftp_w); pace vs threshold pace (flat runs: '
               'run_threshold_pace; swims: swim_css, IF cubed); hrTSS from HR reserve vs LTHR (run_lthr for runs when '
               'known), capped for low-intensity sessions; else a flat rate per hour for the sport group')
@@ -113,7 +114,7 @@ def activity_row(r):
             round(r['tss'], 1), r['method'], r['np'] or '', a.get('avg_power_w') or '', r['hr'] or '',
             round(r['if_'], 2) if r['if_'] else '', 'true' if a.get('race') else '',
             '+'.join([a['source']] + sorted({u.split(':', 1)[0] for u in a.get('merged_from', [])})),
-            ' '.join([a['uid']] + sorted(a.get('merged_from', [])))]
+            ' '.join([a['uid']] + sorted(a.get('merged_from', []))), ' '.join(a.get('_corrected') or [])]
 
 
 def scored_with(counts):
@@ -160,6 +161,18 @@ def races_summary(res):
                      + ', '.join(f"{s['date']} {s['name'] or s['sport']}" for s in sugg[-5:])
                      + (f" (and {len(sugg) - 5} more)" if len(sugg) > 5 else ''))
     lines += [f'- Not used: {x}' for x in res.link_problems]
+    return lines + ['']
+
+
+def corrections_summary(res):
+    """## Corrections: how many sessions the athlete corrected, and corrections that couldn't be used (ADR 0036)."""
+    c = res.corrections or {}
+    if not (c.get('applied') or c.get('problems') or c.get('redundant')):
+        return []
+    lines = ['## Corrections', '', f"- {c.get('applied', 0)} session(s) corrected in activity_corrections.csv"]
+    lines += [f'- Not used: {x}' for x in c.get('problems') or []]
+    lines += [f"- {x['uid']}: the source now says the same {' and '.join(x['fields'])}; the correction can go "
+              f"(tl activities uncorrect {x['uid']})" for x in c.get('redundant') or []]
     return lines + ['']
 
 
@@ -212,6 +225,7 @@ def write_summary(res, cfg, out):
              f"{', ' + sport_th if sport_th else ''} on {as_of} ({used_from}) |",
              '']
     lines += races_summary(res)
+    lines += corrections_summary(res)
     for g, pcs in pc.items():
         name = 'Power' if g == 'bike' else SPORT_NAMES[g].capitalize() + ' power'
         lines += [f"## {name} curve (best W)", '', '| Window | ' + ' | '.join(LBL[s] for s in DUR) + ' |',

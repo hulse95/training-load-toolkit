@@ -14,6 +14,8 @@ import math
 from datetime import date, timedelta
 from typing import Any
 
+from trainingload.domain import load
+
 EQUIPMENT = ('bodyweight', 'dumbbells', 'gym')   # each includes what comes before it
 LIMIT_LEVELS = ('none', 'bodyweight')            # strength: limits, most restrictive first
 
@@ -124,8 +126,7 @@ TRUNK = {'adapt': dict(sets=[3], reps=[10], sec=[30], rpe=5, rest=30),
 PLYO = {'power': dict(sets=[3], reps=[6, 8], rpe=7, rest=60), 'maintain': dict(sets=[2], reps=[8], rpe=7, rest=60)}
 BODYWEIGHT_REPS = 12   # a lift done at bodyweight only (a limit): at least this many reps, a moderate effort
 WARM_MIN, WARM_RPE = 8, 4
-# session RPE -> an IF-like intensity, so strength scores on the same hours x IF^2 x 100 scale as everything else
-RPE_IF = {0: 0.0, 3: 0.50, 4: 0.55, 5: 0.65, 6: 0.70, 7: 0.75, 8: 0.80, 9: 0.88, 10: 0.95}
+RPE_IF = load.RPE_IF   # session RPE -> an IF-like intensity: one table with the analysis (domain/load.py, ADR 0036)
 
 
 def profile_for(discipline):
@@ -276,15 +277,7 @@ def minutes(steps):
     return int(math.ceil((WARM_MIN + sec / 60) / 5) * 5)
 
 
-def intensity(rpe):
-    """RPE (0-10) -> an IF-like intensity, interpolated in RPE_IF."""
-    keys = sorted(RPE_IF)
-    rpe = max(keys[0], min(keys[-1], rpe))
-    lo = max(k for k in keys if k <= rpe)
-    hi = min(k for k in keys if k >= rpe)
-    if lo == hi:
-        return RPE_IF[lo]
-    return RPE_IF[lo] + (RPE_IF[hi] - RPE_IF[lo]) * (rpe - lo) / (hi - lo)
+intensity = load.rpe_intensity
 
 
 def planned_tss(steps):

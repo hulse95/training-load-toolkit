@@ -2456,6 +2456,7 @@
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2475,11 +2476,13 @@
    "start": "2026-03-30 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:88"
   },
   {
    "avg_hr": "147",
    "avg_power": "197",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.8",
@@ -2499,11 +2502,13 @@
    "start": "2026-03-29 07:00",
    "tss": "101",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:87"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2523,11 +2528,13 @@
    "start": "2026-03-27 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:85"
   },
   {
    "avg_hr": "144",
    "avg_power": "194",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.5",
@@ -2547,11 +2554,13 @@
    "start": "2026-03-26 07:00",
    "tss": "81",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:84"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -2571,11 +2580,13 @@
    "start": "2026-03-25 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:83"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2595,11 +2606,13 @@
    "start": "2026-03-24 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:82"
   },
   {
    "avg_hr": "141",
    "avg_power": "191",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.9",
@@ -2619,11 +2632,13 @@
    "start": "2026-03-23 07:00",
    "tss": "100",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:81"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2643,11 +2658,13 @@
    "start": "2026-03-21 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:79"
   },
   {
    "avg_hr": "138",
    "avg_power": "188",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.6",
@@ -2667,11 +2684,13 @@
    "start": "2026-03-20 07:00",
    "tss": "122",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:78"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2691,11 +2710,13 @@
    "start": "2026-03-18 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:76"
   },
   {
    "avg_hr": "135",
    "avg_power": "185",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.0",
@@ -2715,11 +2736,13 @@
    "start": "2026-03-17 07:00",
    "tss": "148",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:75"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -2739,11 +2762,13 @@
    "start": "2026-03-16 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:74"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2763,11 +2788,13 @@
    "start": "2026-03-15 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:73"
   },
   {
    "avg_hr": "147",
    "avg_power": "182",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.7",
@@ -2787,11 +2814,13 @@
    "start": "2026-03-14 07:00",
    "tss": "122",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:72"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2811,11 +2840,13 @@
    "start": "2026-03-12 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:70"
   },
   {
    "avg_hr": "144",
    "avg_power": "179",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.1",
@@ -2835,11 +2866,13 @@
    "start": "2026-03-11 07:00",
    "tss": "147",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:69"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2859,11 +2892,13 @@
    "start": "2026-03-09 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:67"
   },
   {
    "avg_hr": "141",
    "avg_power": "176",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.8",
@@ -2883,11 +2918,13 @@
    "start": "2026-03-08 07:00",
    "tss": "122",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:66"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -2907,11 +2944,13 @@
    "start": "2026-03-07 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:65"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2931,11 +2970,13 @@
    "start": "2026-03-06 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:64"
   },
   {
    "avg_hr": "138",
    "avg_power": "173",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.5",
@@ -2955,11 +2996,13 @@
    "start": "2026-03-05 07:00",
    "tss": "99",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:63"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -2979,11 +3022,13 @@
    "start": "2026-03-03 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:61"
   },
   {
    "avg_hr": "135",
    "avg_power": "170",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.9",
@@ -3003,11 +3048,13 @@
    "start": "2026-03-02 07:00",
    "tss": "122",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:60"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3027,11 +3074,13 @@
    "start": "2026-02-28 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:58"
   },
   {
    "avg_hr": "147",
    "avg_power": "197",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.6",
@@ -3051,11 +3100,13 @@
    "start": "2026-02-27 07:00",
    "tss": "99",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:57"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -3075,11 +3126,13 @@
    "start": "2026-02-26 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:56"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3099,11 +3152,13 @@
    "start": "2026-02-25 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:55"
   },
   {
    "avg_hr": "144",
    "avg_power": "194",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.0",
@@ -3123,11 +3178,13 @@
    "start": "2026-02-24 07:00",
    "tss": "120",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:54"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3147,11 +3204,13 @@
    "start": "2026-02-22 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:52"
   },
   {
    "avg_hr": "141",
    "avg_power": "191",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.7",
@@ -3171,11 +3230,13 @@
    "start": "2026-02-21 07:00",
    "tss": "99",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:51"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3195,11 +3256,13 @@
    "start": "2026-02-19 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:49"
   },
   {
    "avg_hr": "138",
    "avg_power": "188",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.1",
@@ -3219,11 +3282,13 @@
    "start": "2026-02-18 07:00",
    "tss": "119",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:48"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -3243,11 +3308,13 @@
    "start": "2026-02-17 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:47"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3267,11 +3334,13 @@
    "start": "2026-02-16 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:46"
   },
   {
    "avg_hr": "135",
    "avg_power": "185",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.8",
@@ -3291,11 +3360,13 @@
    "start": "2026-02-15 07:00",
    "tss": "99",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:45"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3315,11 +3386,13 @@
    "start": "2026-02-13 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:43"
   },
   {
    "avg_hr": "147",
    "avg_power": "182",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.5",
@@ -3339,11 +3412,13 @@
    "start": "2026-02-12 07:00",
    "tss": "79",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:42"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3363,11 +3438,13 @@
    "start": "2026-02-10 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:40"
   },
   {
    "avg_hr": "144",
    "avg_power": "179",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.9",
@@ -3387,11 +3464,13 @@
    "start": "2026-02-09 07:00",
    "tss": "146",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:39"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -3411,11 +3490,13 @@
    "start": "2026-02-08 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:38"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3435,11 +3516,13 @@
    "start": "2026-02-07 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:37"
   },
   {
    "avg_hr": "141",
    "avg_power": "176",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.6",
@@ -3459,11 +3542,13 @@
    "start": "2026-02-06 07:00",
    "tss": "119",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:36"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3483,11 +3568,13 @@
    "start": "2026-02-04 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:34"
   },
   {
    "avg_hr": "138",
    "avg_power": "173",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.0",
@@ -3507,11 +3594,13 @@
    "start": "2026-02-03 07:00",
    "tss": "145",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:33"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3531,11 +3620,13 @@
    "start": "2026-02-01 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:31"
   },
   {
    "avg_hr": "135",
    "avg_power": "170",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.7",
@@ -3555,11 +3646,13 @@
    "start": "2026-01-31 07:00",
    "tss": "120",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:30"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -3579,11 +3672,13 @@
    "start": "2026-01-30 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:29"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3603,11 +3698,13 @@
    "start": "2026-01-29 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:28"
   },
   {
    "avg_hr": "147",
    "avg_power": "197",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.1",
@@ -3627,11 +3724,13 @@
    "start": "2026-01-28 07:00",
    "tss": "144",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:27"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3651,11 +3750,13 @@
    "start": "2026-01-26 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:25"
   },
   {
    "avg_hr": "144",
    "avg_power": "194",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.8",
@@ -3675,11 +3776,13 @@
    "start": "2026-01-25 07:00",
    "tss": "120",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:24"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3699,11 +3802,13 @@
    "start": "2026-01-23 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:22"
   },
   {
    "avg_hr": "141",
    "avg_power": "191",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.5",
@@ -3723,11 +3828,13 @@
    "start": "2026-01-22 07:00",
    "tss": "97",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:21"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -3747,11 +3854,13 @@
    "start": "2026-01-21 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:20"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3771,11 +3880,13 @@
    "start": "2026-01-20 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:19"
   },
   {
    "avg_hr": "138",
    "avg_power": "188",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.9",
@@ -3795,11 +3906,13 @@
    "start": "2026-01-19 07:00",
    "tss": "119",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:18"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3819,11 +3932,13 @@
    "start": "2026-01-17 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:16"
   },
   {
    "avg_hr": "135",
    "avg_power": "185",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.6",
@@ -3843,11 +3958,13 @@
    "start": "2026-01-16 07:00",
    "tss": "97",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:15"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3867,11 +3984,13 @@
    "start": "2026-01-14 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:13"
   },
   {
    "avg_hr": "147",
    "avg_power": "182",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.0",
@@ -3891,11 +4010,13 @@
    "start": "2026-01-13 07:00",
    "tss": "118",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:12"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -3915,11 +4036,13 @@
    "start": "2026-01-12 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:11"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3939,11 +4062,13 @@
    "start": "2026-01-11 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:10"
   },
   {
    "avg_hr": "144",
    "avg_power": "179",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.7",
@@ -3963,11 +4088,13 @@
    "start": "2026-01-10 07:00",
    "tss": "97",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:9"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -3987,11 +4114,13 @@
    "start": "2026-01-08 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:7"
   },
   {
    "avg_hr": "141",
    "avg_power": "176",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "2.1",
@@ -4011,11 +4140,13 @@
    "start": "2026-01-07 07:00",
    "tss": "116",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:6"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -4035,11 +4166,13 @@
    "start": "2026-01-05 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:4"
   },
   {
    "avg_hr": "138",
    "avg_power": "173",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.8",
@@ -4059,11 +4192,13 @@
    "start": "2026-01-04 07:00",
    "tss": "96",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:3"
   },
   {
    "avg_hr": "",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "low",
    "hours": "1.0",
@@ -4083,11 +4218,13 @@
    "start": "2026-01-03 20:00",
    "tss": "20",
    "tss_method": "est",
-   "type": "yoga"
+   "type": "yoga",
+   "uid": "garmin:2"
   },
   {
    "avg_hr": "150",
    "avg_power": "",
+   "corrected": [],
    "elev_m": "0",
    "group": "run",
    "hours": "0.75",
@@ -4107,11 +4244,13 @@
    "start": "2026-01-02 18:00",
    "tss": "53",
    "tss_method": "hr",
-   "type": "run"
+   "type": "run",
+   "uid": "garmin:1"
   },
   {
    "avg_hr": "135",
    "avg_power": "170",
+   "corrected": [],
    "elev_m": "0",
    "group": "bike",
    "hours": "1.5",
@@ -4135,7 +4274,8 @@
    "start": "2026-01-01 07:00",
    "tss": "78",
    "tss_method": "np",
-   "type": "ride"
+   "type": "ride",
+   "uid": "garmin:0"
   }
  ],
  "rhr": [
@@ -5968,6 +6108,37 @@
   "need_hours": 8.0,
   "nights_7d": 7
  },
+ "sport_names": [
+  "alpine_ski",
+  "breathwork",
+  "climb",
+  "ebike_ride",
+  "elliptical",
+  "gravel_ride",
+  "hike",
+  "horse_riding",
+  "indoor_ride",
+  "mtb_ride",
+  "nordic_ski",
+  "open_water_swim",
+  "other",
+  "pilates",
+  "racket",
+  "ride",
+  "row",
+  "run",
+  "snowshoe",
+  "strength",
+  "swim",
+  "track_run",
+  "trail_run",
+  "treadmill_run",
+  "unknown",
+  "virtual_ride",
+  "virtual_run",
+  "walk",
+  "yoga"
+ ],
  "sports": [
   {
    "group": "bike",

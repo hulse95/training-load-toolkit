@@ -69,6 +69,7 @@ class Result:
     benchmarks: list = field(default_factory=list)          # each past test event's session, measured (benchmarks)
     event_links: list = field(default_factory=list)         # [(event id, uid, matched_by)]: each event's sessions
     link_problems: list = field(default_factory=list)       # event_activities.csv rows that couldn't be used
+    corrections: dict = field(default_factory=dict)         # activity_corrections.csv: applied, problems, redundant
 
     @property
     def by_date(self):
@@ -155,7 +156,11 @@ def analyse(master, cfg, as_of):
 
     # one record per real session: the same ride from two sources is counted once (config.json -> source_priority)
     acts_all = list(master.activities.values())
-    kept, merges = combine.dedupe(acts_all, cfg, group)
+    # the athlete's corrections (ADR 0036) first, so a corrected sport also decides which records are one session
+    fixes = {c['uid']: c for c in cfg.get('activity_corrections') or []}
+    acts_fixed, report = corrected(acts_all, fixes)
+    kept, merges = combine.dedupe(acts_fixed, cfg, group)
+    kept = corrected_merges(kept, fixes, report)
     acts = [a for a in kept if d(a['start_local']) <= as_of]
     if not acts:
         raise DataError(f'No activities on or before {as_of}; nothing to analyse.')
@@ -200,8 +205,97 @@ def analyse(master, cfg, as_of):
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th)
     res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
+    report['problems'] = list(cfg.get('activity_correction_problems') or []) + report['problems']
+    res.corrections = report
     res.metrics = headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb)
     return res
+
+
+# ---------------------------------------------------------------- the athlete's corrections (ADR 0036)
+CORRECTABLE = (('sport', 'sport'), ('name', 'name'), ('race', 'race'))   # correction key -> activity field
+
+
+def _overlay(a, c):
+    """a copy of activity a with correction c applied, and the fields it changed. `_corrected` lists them and
+    `_source` holds the source's own values, for the run and the dashboard."""
+    out, changed, was = dict(a), [], {}
+    for key, f in CORRECTABLE:
+        if c.get(key) is not None:
+            was[key] = a.get(f)
+            out[f] = c[key]
+            changed.append(key)
+    if c.get('rpe') is not None or c.get('manual_tss') is not None:
+        was['tss'] = None   # the source's score is computed later; the run shows the method it replaced
+        out['rpe'], out['manual_tss'] = c.get('rpe'), c.get('manual_tss')
+        changed.append('tss')
+    if changed:
+        out['_corrected'] = changed
+        out['_source'] = {k: v for k, v in was.items() if v is not None}
+    return out, changed
+
+
+def corrected(acts, fixes):
+    """(activities with each one's own correction applied, report). report: applied (how many activities),
+    problems (a correction to no activity, an unknown sport) and redundant (a correction the source now agrees with).
+    A correction to a uid the data doesn't have is kept in the file and left out here."""
+    report = dict(applied=0, problems=[], redundant=[])
+    have = {a['uid'] for a in acts}
+    for uid, c in fixes.items():
+        if uid not in have:
+            report['problems'].append(f'activity_corrections.csv: {uid} is not in the data (forgotten, or not '
+                                      'ingested yet); its correction is left out')
+        elif c.get('sport') and c['sport'] not in schema.SPORTS:
+            report['problems'].append(f"activity_corrections.csv: {uid}: {c['sport']!r} is not a sport (SCHEMA.md -> Sports)")
+    out = []
+    for a in acts:
+        c = fixes.get(a['uid'])
+        if c is None or (c.get('sport') and c['sport'] not in schema.SPORTS):
+            out.append(a)
+            continue
+        same = [k for k, f in CORRECTABLE if c.get(k) is not None and a.get(f) == c[k]]
+        if same and len(same) == len([k for k, _ in CORRECTABLE if c.get(k) is not None]) \
+                and c.get('rpe') is None and c.get('manual_tss') is None:
+            report['redundant'].append(dict(uid=a['uid'], fields=same))
+        b, changed = _overlay(a, c)
+        report['applied'] += bool(changed)
+        out.append(b)
+    return out, report
+
+
+def corrected_merges(kept, fixes, report):
+    """A correction to a record that dedupe merged into another applies to the kept one, for the fields the kept
+    record's own correction leaves alone; where both correct a field differently, the kept one's wins (reported)."""
+    out = []
+    for a in kept:
+        extra = [fixes[u] for u in a.get('merged_from', []) if u in fixes]
+        if not extra:
+            out.append(a)
+            continue
+        b, own = dict(a), list(a.get('_corrected') or [])
+        for c in extra:
+            for f in ('sport', 'name', 'race', 'tss'):
+                theirs = _overlay({}, {k: c.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else (f,))})[0]
+                if not theirs.get('_corrected'):
+                    continue
+                if f in own:
+                    mine = {k: b.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else (f,))}
+                    if any(mine.get(k) != theirs.get(k) for k in mine):
+                        report['problems'].append(f"activity_corrections.csv: {c['uid']} and {a['uid']} are one session "
+                                                  f"and correct its {f} differently; {a['uid']}'s is used")
+                    continue
+                if f == 'sport' and theirs['sport'] not in schema.SPORTS:
+                    continue
+                src = dict(b.get('_source') or {})
+                if f != 'tss' and b.get(f) is not None:
+                    src[f] = b.get(f)
+                b.update({k: v for k, v in theirs.items() if not k.startswith('_')})
+                b['_source'] = src
+                own.append(f)
+                report['applied'] += not a.get('_corrected') and len(own) == 1
+        if own:
+            b['_corrected'] = own
+        out.append(b)
+    return out
 
 
 # ---------------------------------------------------------------- events and races (events.csv, ADR 0014)
@@ -591,5 +685,9 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
                         for name, rs in recovery.items()},
                      spans={name: {k: [str(a), str(b)] for k, (a, b) in sorted(sp.items(), key=lambda kv: str(kv[1][0]))}
                             for name, sp in spans.items()}),
-        tss_method_counts={mm: sum(1 for r in rows if r['method'] == mm) for mm in load.TSS_METHODS},
+        # manual and rpe (ADR 0036) only when some session uses them, so a run without corrections reads as before
+        tss_method_counts={mm: n for mm in load.TSS_METHODS
+                           for n in [sum(1 for r in rows if r['method'] == mm)] if n or mm not in ('manual', 'rpe')},
+        **({'corrections': res.corrections} if res.corrections.get('applied') or res.corrections.get('problems')
+           or res.corrections.get('redundant') else {}),
     )

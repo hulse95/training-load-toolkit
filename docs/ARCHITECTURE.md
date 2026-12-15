@@ -86,7 +86,7 @@ Imports point **inward**: cli → use cases → store/sources → domain, and ev
 | `analysis` | domain, platform (it receives the master as a value; it never opens the store) |
 | `dashboard`, `plan` | analysis (the run-folder contract), domain, platform |
 | `web`, `assist` | ops, platform (front-ends like cli; cli starts them and passes in the follow-ups) |
-| `ops` | analysis, dashboard, plan, domain, platform (changes go through the file owners: `platform/events`, `platform/config`, `plan/revise`) |
+| `ops` | analysis, dashboard, plan, ingestion, domain, platform (changes go through the file owners: `platform/events`, `platform/config`, `platform/activity_corrections`, `plan/revise`; a session added by hand is ingested through `ingestion`, ADR 0036) |
 | `cli` | everything |
 
 Contexts do not import each other sideways. The exception is the published run-folder contract
@@ -327,6 +327,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.5 | 2026-12-07 | Dated thresholds (`domain/thresholds.py`) and the versioned run format (`analysis/runs.py`); ADR 0009 |
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
+| 1.11 | 2026-12-15 | `ops` may use `ingestion` (a session added by hand is an extract); `platform/activity_corrections.py` owns `activity_corrections.csv`; ADR 0036 |
 | 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `platform/event_links.py`; ADRs 0032–0034 |
 | 1.9 | 2026-12-13 | `ops` package: the operations layer every front-end calls to change events, thresholds and the plan; `web` package: `tl serve`; `assist` package: tools for AI assistants over MCP; ADRs 0028, 0029 |
 | 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `platform.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |

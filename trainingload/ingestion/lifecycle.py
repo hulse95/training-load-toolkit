@@ -184,9 +184,10 @@ def trim_garmin(paths, progress=None):
     return out
 
 
-def forget(paths, uids, reason=''):
+def forget(paths, uids, reason='', record=True):
     """Leave activities out of the master, whichever extracts hold them (deleted at the source, or a bad
-    recording). Recorded as tombstones in the manifest; unforget() undoes it."""
+    recording). Recorded as tombstones in the manifest; unforget() undoes it. record=False: the caller records the
+    change itself (ops.activities.remove)."""
     uids = list(dict.fromkeys(uids))
     if not uids:
         raise DataError('No activities given.')
@@ -202,7 +203,7 @@ def forget(paths, uids, reason=''):
             ts[u] = {'at': _now(), 'reason': reason}
         return {'forgotten': added, 'already': [u for u in uids if u not in added]}
     r = _change_manifest(paths, change)
-    if r['forgotten']:
+    if r['forgotten'] and record:
         _record(paths, 'data.forget', f"Left {', '.join(r['forgotten'])} out of the analysis", reason)
     return r
 

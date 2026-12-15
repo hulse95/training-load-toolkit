@@ -252,9 +252,15 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
 | `run_meta.json`, `config_used.json` | Provenance. `run_meta.json → run_format` versions the files above and their columns: the dashboard checks it before reading a run, and an older or broken run gets a clear "run `tl analyse`" message (ADR 0009) |
 | *your commentary .md* | Optional narrative |
 
-## Method (analysis v3.8: volume, efficiency and power curves per sport; v3.7 each sport scored with its own thresholds; v3.6 each session scored with the thresholds in force on its day; v3.5 records every source behind each recent activity; v3.4 provenance covers the whole package; v3.2 combines sources, one record per session; v3.1 NP-based TSS and a fallback HRV band; v3.0 reads the canonical schema; v2.4 adds sleep; v2.3 the dashboard; v2.2 resting HR; v2.1 data-coverage foreword)
+## Method (analysis v3.21: the athlete's corrections and own scores; v3.8: volume, efficiency and power curves per sport; v3.7 each sport scored with its own thresholds; v3.6 each session scored with the thresholds in force on its day; v3.5 records every source behind each recent activity; v3.4 provenance covers the whole package; v3.2 combines sources, one record per session; v3.1 NP-based TSS and a fallback HRV band; v3.0 reads the canonical schema; v2.4 adds sleep; v2.3 the dashboard; v2.2 resting HR; v2.1 data-coverage foreword)
 
+- **Corrections first (ADR 0036):** `activity_corrections.csv` is applied to the master's activities before anything
+  else, so a corrected sport also decides which records from different sources are one session. A correction to a
+  record merged into another applies to the kept one. Unknown ids are reported (`tl status`, `summary.md`) and left out.
 - **TSS:** each session's sport group decides which thresholds apply, all as in force on the session's date. The first method that applies wins:
+  0. `manual`: the athlete's own TSS (a correction, or a session added by hand); `rpe`: their session RPE (0-10) over
+     its time, hours × IF² × 100 with IF from `domain/load.RPE_IF` (RPE 5 → 0.65, 7 → 0.75, 8 → 0.80, 9 → 0.88), the
+     table the plan's strength sessions use.
   1. `power`: the source's own TSS (rides, runs and swims; Garmin gives it only from power).
   2. `np`: hours × IF² × 100 with IF = NP ÷ FTP. Rides use `ftp_w`; runs use the running FTP `run_ftp_w` (running power such as Garmin's or Stryd's is on a different scale, so a cycling FTP never scores a run).
   3. `pace`: runs: hours × IF² × 100 with IF = speed ÷ threshold speed (`run_threshold_pace`), on flat runs only. Pace isn't grade-adjusted, so trail runs and runs climbing more than 20 m per km use heart rate. Swims: hours × IF³ × 100 against critical swim speed (`swim_css`).

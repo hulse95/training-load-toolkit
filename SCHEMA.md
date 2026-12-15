@@ -98,6 +98,8 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `vendor_tss` | number | | Power-based TSS as the source reports it. Only a bike activity with this value counts as "power TSS". |
 | `mean_max_power` | object | | Best average power per duration, keyed by seconds as a string: `{"5": 812, "60": 420, "300": 330, "1200": 285, "3600": 260}`. Drives the power curve. |
 | `calories` | number | | |
+| `rpe` | number | | The athlete's session RPE, 0–10. Scores the session (method `rpe`) when no `manual_tss` is given: a session added by hand (`tl activities add`), or a source that records perceived effort. |
+| `manual_tss` | number | | The athlete's own TSS for the session (method `manual`), ahead of every other method. |
 | `race` | true | | The source marks this activity as a race (Garmin's event type, Strava's workout type). Leave it out otherwise. Past races in `events.csv` prefer these sessions, and tagged sessions not in `events.csv` are suggested for it (ADR 0014). |
 | `streams` | object | | Raw samples. See below. They're reduced at ingest and never stored in the master. |
 
@@ -183,6 +185,28 @@ The master keeps every source's records side by side. The analysis decides which
 ```
 
 Sources not listed rank after listed ones. `tl data status` reports how many sessions are recorded by more than one source.
+
+## Activity corrections (`activity_corrections.csv`)
+
+The athlete's corrections to activities (ADR 0036), in the project folder beside `events.csv`. The extracts and the
+master keep what the sources said; the analysis applies these on top. Written by `tl activities correct`; editable by
+hand.
+
+| Column | What it holds |
+|---|---|
+| `uid` | The activity's id in the master, e.g. `garmin:123` (`tl activities` lists them) |
+| `sport` | A canonical sport (Sports above), or blank for the source's |
+| `tss` | A number (the session's TSS, method `manual`), `rpe:<0-10>` (scored over its time, method `rpe`), or blank |
+| `race` | `yes`, `no`, or blank |
+| `name` | Text, or blank |
+| `note`, `at` | Why, and when it was written |
+
+A uid the data doesn't have is reported by `tl status` and left out. The run's `activities.csv` lists the fields
+corrected per session in its `corrected` column (Analysis 3.21).
+
+**Sessions added by hand** are bundles from the source `manual` (`tl activities add`): one activity, uid
+`manual:<date>-<HHMM>`, with `sport_raw` `manual` and `rpe` or `manual_tss`. They are stored and rebuilt like any
+extract; `tl data forget` (or `tl activities remove`) leaves one out.
 
 ## Strava API format (`--source strava`)
 

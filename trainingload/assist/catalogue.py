@@ -89,8 +89,9 @@ TOOLS = [
          'read', {'start': DATE, 'end': DATE},
          run=_read(lambda ai, a, t: queries.plan(ai.paths, _d(a, 'start', t), _d(a, 'end', t), today=t))),
     Tool('get_activities', 'Recorded sessions',
-         'Sessions between two dates (default: the last 28 days), newest first: name, sport, start, hours, km, '
-         'elevation, TSS, normalised power, average HR, intensity factor. At most 400 days at a time.',
+         'Sessions between two dates (default: the last 28 days), newest first: id (uid), name, sport, start, hours, '
+         'km, elevation, TSS and how it was scored (tss_method: manual and rpe are the athlete\'s own), normalised '
+         'power, average HR, intensity factor, and the fields the athlete corrected. At most 400 days at a time.',
          'read', {'start': DATE, 'end': DATE, 'sport': {'type': 'string', 'enum': SPORTS}},
          run=_read(lambda ai, a, t: queries.activities(ai.paths, _d(a, 'start', t), _d(a, 'end', t), a.get('sport'), today=t))),
     Tool('get_fitness', 'Fitness, fatigue and form by day',
@@ -195,6 +196,41 @@ TOOLS = [
          'Writes nothing: returns a change_id.',
          'propose', {'from': DATE, 'maxes': {'type': 'object', 'description': '{"back_squat": 100, "single_leg_rdl": "8x20"}'}},
          ('maxes',), run=_propose('strength.set')),
+    Tool('propose_correct_activity', 'Propose correcting an activity',
+         'Preview correcting a recorded session the source got wrong: its sport (e.g. a strength session saved as '
+         '"other", a hike saved as a ride), its load (tss, or rpe 0-10 scored over its time), whether it was a race, '
+         'or its name. activity: its uid from get_activities, or a date with #2 for its second session. null or "" '
+         "puts a field back to the source's value. The source's data is kept; the analysis applies the correction. "
+         'Writes nothing: returns a change_id.',
+         'propose', {'activity': {'type': 'string'},
+                     'sport': {'type': 'string', 'description': 'A sport: ride, virtual_ride, mtb_ride, '
+                               'gravel_ride, run, trail_run, treadmill_run, swim, walk, hike, yoga, strength, row, '
+                               'alpine_ski, nordic_ski, other, ...'},
+                     'tss': {'type': 'number', 'minimum': 0, 'description': 'The session\'s TSS'},
+                     'rpe': {'type': 'number', 'minimum': 0, 'maximum': 10, 'description': 'How hard it was, 0-10 '
+                             '(instead of tss)'},
+                     'race': {'type': 'boolean'}, 'name': {'type': 'string'},
+                     'note': {'type': 'string', 'description': 'Why, kept with the correction'}},
+         ('activity',), run=_propose('activities.correct')),
+    Tool('propose_uncorrect_activity', 'Propose taking back a correction',
+         'Preview removing an activity\'s correction (all of it, or some fields), so the source\'s values stand '
+         'again. Writes nothing: returns a change_id.',
+         'propose', {'activity': {'type': 'string'},
+                     'fields': {'type': 'array', 'items': {'type': 'string', 'enum': ['sport', 'tss', 'race', 'name']}}},
+         ('activity',), run=_propose('activities.uncorrect')),
+    Tool('propose_add_activity', 'Propose adding a session no device recorded',
+         'Preview adding a session done without recording it (e.g. strength without the watch): its date, sport, '
+         'minutes, and its load as rpe (0-10) or tss. It then counts in the analysis and matches the plan. Not for '
+         'future sessions (those go in the plan). Writes nothing: returns a change_id.',
+         'propose', {'date': DATE, 'sport': {'type': 'string'}, 'minutes': {'type': 'number', 'minimum': 1},
+                     'rpe': {'type': 'number', 'minimum': 0, 'maximum': 10}, 'tss': {'type': 'number', 'minimum': 0},
+                     'time': {'type': 'string', 'description': 'HH:MM it started (default 12:00)'},
+                     'name': {'type': 'string'}, 'note': {'type': 'string'}},
+         ('date', 'sport', 'minutes'), run=_propose('activities.add')),
+    Tool('propose_remove_activity', 'Propose removing a session added by hand',
+         'Preview taking out a session added by hand (uid manual:...). It can be brought back with tl data unforget. '
+         'Recorded sessions are corrected instead. Writes nothing: returns a change_id.',
+         'propose', {'activity': {'type': 'string'}}, ('activity',), run=_propose('activities.remove')),
     Tool('propose_adapt_plan', 'Propose adapting the plan',
          "Compare the plan with what was done and today's readiness and preview the changes the toolkit's rules make "
          '(a missed key session moved, a hard session eased after poor recovery, a trip or illness respected). It never '
