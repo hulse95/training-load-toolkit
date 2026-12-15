@@ -5,7 +5,8 @@ it lasts 30, 90, 180 or 365 days and is shown once). `tl connect garmin` keeps i
 exchanges it for an access token (valid 24 hours), held only in memory, and fetches over HTTPS from
 personal.connectapi.garmin.com the same data the browser pull gets:
   - activities started in the pull window (the activity list: summaries with power, HR and Garmin's own TSS);
-  - HRV, resting HR and sleep summaries for the daily windows (ingestion.service.window);
+  - HRV, resting HR, sleep and weigh-ins for the daily windows (ingestion.service.window): every weigh-in from the
+    newest one held (less a week) to today, or ten years of them on the first pull (ADR 0037);
   - a thresholds snapshot: lactate threshold HR, HR zones, weight (Garmin doesn't offer FTP to a personal key);
   - per-second samples for every activity, from its original FIT file: power, heart rate, cadence, speed,
     distance, altitude and temperature (as Strava names its streams). Ingest computes the power curve from them
@@ -261,6 +262,8 @@ DATASETS = {
         Variant('sleep_summaries', 28, lambda s, e, n: '/sleep-service/sleep/dailySleepSummariesByDate',
                 lambda s, e: dict(startDate=_d(s), endDate=_d(e)), parse.parse_sleep),
     ],
+    'weight': [Variant('weight_range', 365, lambda s, e, n: f'/weight-service/weight/range/{_d(s)}/{_d(e)}',
+                       lambda s, e: dict(includeAll='true'), parse.parse_weight)],
 }
 PROFILE = {   # thresholds snapshot: the first path that answers, per item
     'settings': ('/userprofile-service/userprofile/user-settings', '/userprofile-service/userprofile/settings'),
@@ -432,7 +435,9 @@ class Pull:
         w = parse.num(max(days, key=lambda d: d.get('summaryDate') or '')['latestWeight'].get('weight'))
         return w * 1000 if w and w < 1000 else w   # Garmin stores grams; take a kg value as kg
 
-    def profile(self):
+    def profile(self, weighins=()):
+        """The thresholds snapshot. Weight: the newest of this pull's weigh-ins, else the profile's own, else one
+        call for the newest in the last year."""
         got = {k: self.first(paths) for k, paths in PROFILE.items()}
         self.unavailable += [f'profile.{k}' for k, v in got.items() if v is None]
         us = got['settings'] if isinstance(got['settings'], dict) else {}
@@ -443,7 +448,8 @@ class Pull:
         cyc = next((z for z in zones if z.get('sport') == 'CYCLING'), None) or \
             next((z for z in zones if z.get('sport') == 'DEFAULT'), {})
         run = next((z for z in zones if z.get('sport') == 'RUNNING'), {})
-        weight = parse.num(us.get('weight')) or self.latest_weight()
+        newest = max(weighins, key=lambda r: r['date'])['weight_kg'] * 1000 if weighins else None
+        weight = newest or parse.num(us.get('weight')) or self.latest_weight()
         return dict(
             ftp_w=parse.num(ftp.get('functionalThresholdPower')), ftp_date=(ftp.get('calendarDate') or '')[:10] or None,
             weight_kg=weight / 1000 if weight else None,
@@ -481,7 +487,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
             for name in DATASETS:
                 start = window.get(f'{name}_since')
                 daily[name] = p.dataset(name, datetime.strptime(start, '%Y-%m-%d').date() if start else today, today)
-            profile = p.profile()
+            profile = p.profile(daily['weight'])
     except RateLimited as e:
         stopped, wait_s = 'Garmin is rate limiting', e.args[0]
     except DataError as e:   # e.g. the key was refused mid-pull: keep what was fetched, say why it stopped

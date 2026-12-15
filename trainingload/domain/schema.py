@@ -7,7 +7,7 @@ Canonical bundle (schema 2)
   {"schema": 2,
    "meta": {"source": "strava", "adapter": "canonical", "pulled_at": ISO, "mode": "full|incremental", "since": date|null},
    "activities": [activity, ...],
-   "hrv": [row, ...], "rhr": [row, ...], "sleep": [row, ...],      # optional, rows keyed by "date"
+   "hrv": [row, ...], "rhr": [row, ...], "sleep": [row, ...], "weight": [row, ...],   # optional, keyed by "date"
    "thresholds": {...} | null}                                      # optional snapshot
 """
 import re
@@ -77,6 +77,9 @@ DAILY = {
     'rhr': ['date', 'resting_hr', 'min_avg_hr', 'max_avg_hr'],
     'sleep': ['date', 'sleep_score', 'quality', 'total_min', 'deep_min', 'light_min', 'rem_min', 'awake_min', 'need_min',
               'bedtime', 'wake_time', 'avg_hr', 'respiration', 'body_battery_change'],
+    # a day's latest weigh-in, and its lowest and highest when there were several (ADR 0037). kg, body fat/water in %
+    'weight': ['date', 'weight_kg', 'min_kg', 'max_kg', 'entries', 'bmi', 'body_fat_pct', 'body_water_pct',
+               'muscle_mass_kg', 'bone_mass_kg'],
 }
 DAILY_PROVENANCE = ['source', 'extract_id', 'observed_at']   # appended to each master CSV
 
@@ -97,7 +100,7 @@ def observed_at(pulled_at, fallback):
     return ''
 
 # text columns; every other daily column is a number (or blank)
-DAILY_TEXT = {'hrv': {'status'}, 'rhr': set(), 'sleep': {'quality', 'bedtime', 'wake_time'}}
+DAILY_TEXT = {'hrv': {'status'}, 'rhr': set(), 'sleep': {'quality', 'bedtime', 'wake_time'}, 'weight': set()}
 
 # ---------------------------------------------------------------- thresholds
 THRESHOLD_FIELDS = ('ftp_w', 'ftp_date', 'lthr', 'resting_hr', 'max_hr', 'weight_kg',
@@ -164,7 +167,7 @@ def validate(bundle):
         errs.append(f'meta.pulled_at {pa!r}: expected an ISO date-time, e.g. "2026-12-06T08:00:00"')
     if meta.get('mode') not in MODES:
         errs.append(f"meta.mode {meta.get('mode')!r}: expected \"full\", \"incremental\" or absent")
-    for k in ('since', 'hrv_since', 'rhr_since', 'sleep_since'):
+    for k in ('since', *(f'{d}_since' for d in DAILY)):
         if meta.get(k) is not None and not _is_date(meta[k]):
             errs.append(f'meta.{k} {meta[k]!r}: expected "YYYY-MM-DD" or null')
     if not isinstance(acts, list):

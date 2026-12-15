@@ -10,6 +10,7 @@ const SINCE = '__SINCE__';          // 'YYYY-MM-DD' or null
 const HRV_SINCE = '__HRV_SINCE__';  // 'YYYY-MM-DD'
 const RHR_SINCE = '__RHR_SINCE__';  // 'YYYY-MM-DD' (daily resting HR, pulled in 1-year windows)
 const SLEEP_SINCE = '__SLEEP_SINCE__';  // 'YYYY-MM-DD' (nightly sleep, pulled in 28-day windows)
+const WEIGHT_SINCE = '__WEIGHT_SINCE__';  // 'YYYY-MM-DD' (weigh-ins, pulled in 1-year windows)
 const NOTES = '';
 
 window.__garminPull = { status: 'running', step: 'starting', started: new Date().toISOString() };
@@ -38,20 +39,20 @@ const __prog = (step) => { window.__garminPull.step = step; };
   const today = new Date().toISOString().slice(0, 10);
   const since = (SINCE && !SINCE.startsWith('__')) ? SINCE : null;
   // collected data lives on window so nothing is lost if a later step fails; a partial bundle is still saved
-  const acts = [], hrv = [], rhr = [], sleep = [], meta = {};
+  const acts = [], hrv = [], rhr = [], sleep = [], weight = [], meta = {};
   let profile = null;
   const save = (partialError) => {
     const bundle = { schema: 1,
       meta: { source: 'Garmin Connect web API via logged-in browser session', pulled_at: new Date().toISOString(),
               mode: since ? 'incremental' : 'full', since, ...meta, n_activities: acts.length, failed_windows: failed,
               partial: !!partialError, error: partialError || null, notes: NOTES },
-      activities: acts, hrv, rhr, sleep, profile };
+      activities: acts, hrv, rhr, sleep, weight, profile };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
     a.download = `garmin_bundle_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}${partialError ? '_PARTIAL' : ''}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     return { file: a.download, mode: bundle.meta.mode, since, activities: acts.length, hrv_days: hrv.length,
-             rhr_days: rhr.length, rhr_first: rhr[0]?.date, sleep_days: sleep.length, sleep_first: sleep[0]?.date, failed_windows: failed.length, ftp: profile?.ftp_w, partial: !!partialError };
+             rhr_days: rhr.length, rhr_first: rhr[0]?.date, sleep_days: sleep.length, sleep_first: sleep[0]?.date, weight_days: weight.length, failed_windows: failed.length, ftp: profile?.ftp_w, partial: !!partialError };
   };
   window.__garminPull.save = save;
   try {
@@ -113,6 +114,22 @@ const __prog = (step) => { window.__garminPull.step = step; };
         avg_hr: v.avgHeartRate ?? '', respiration: v.respiration ?? '', body_battery_change: v.bodyBatteryChange ?? '' }); });
   }
 
+  // weigh-ins in 1-year windows: the day's latest, lowest and highest. Garmin stores masses in grams
+  const kg = (v) => (typeof v === 'number' && v > 0) ? Math.round((v >= 1000 ? v / 1000 : v) * 100) / 100 : '';
+  const ws = new Date((WEIGHT_SINCE && !WEIGHT_SINCE.startsWith('__')) ? WEIGHT_SINCE : today);
+  for (let s = ws; s <= new Date(today); s = new Date(+s + 365 * 864e5)) {
+    const e = new Date(Math.min(+s + 364 * 864e5, Date.now()));
+    __prog(`weight ${s.toISOString().slice(0,10)}`);
+    const j = await get(`/weight-service/weight/range/${s.toISOString().slice(0,10)}/${e.toISOString().slice(0,10)}?includeAll=true`, { optional: true });
+    (j?.dailyWeightSummaries || []).forEach(x => {
+      const w = x.latestWeight || {}, date = (x.summaryDate || w.calendarDate || '').slice(0, 10);
+      if (!date || kg(w.weight) === '') return;
+      weight.push({ date, weight_kg: kg(w.weight), min_kg: kg(x.minWeight), max_kg: kg(x.maxWeight),
+        entries: x.numOfWeightEntries ?? '', bmi: w.bmi ?? '', body_fat_pct: w.bodyFat ?? '', body_water_pct: w.bodyWater ?? '',
+        muscle_mass_kg: kg(w.muscleMass), bone_mass_kg: kg(w.boneMass) }); });
+  }
+  const newest = weight.reduce((a, r) => (!a || r.date > a.date) ? r : a, null);
+
   // thresholds snapshot
   const us = (await get('/userprofile-service/userprofile/user-settings', { optional: true }))?.userData || {};
   const ftp = (await get('/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING', { optional: true })) || {};
@@ -121,7 +138,7 @@ const __prog = (step) => { window.__garminPull.step = step; };
   const runz = zones.find(z => z.sport === 'RUNNING') || {};
   const runFtp = (await get('/biometric-service/biometric/latestFunctionalThresholdPower/RUNNING', { optional: true })) || {};
   profile = { ftp_w: ftp.functionalThresholdPower ?? null, ftp_date: ftp.calendarDate?.slice(0,10) ?? null,
-    weight_kg: us.weight ? us.weight / 1000 : null, lthr_cycling: cyc.lactateThresholdHeartRateUsed ?? us.lactateThresholdHeartRate ?? null,
+    weight_kg: newest ? newest.weight_kg : (us.weight ? us.weight / 1000 : null), lthr_cycling: cyc.lactateThresholdHeartRateUsed ?? us.lactateThresholdHeartRate ?? null,
     resting_hr: cyc.restingHeartRateUsed ?? null, max_hr: cyc.maxHeartRateUsed ?? null,
     vo2max_cycling: us.vo2MaxCycling ?? null, vo2max_running: us.vo2MaxRunning ?? null,
     hr_zone_floors_cycling: { z1: cyc.zone1Floor, z2: cyc.zone2Floor, z3: cyc.zone3Floor, z4: cyc.zone4Floor, z5: cyc.zone5Floor },
@@ -129,10 +146,10 @@ const __prog = (step) => { window.__garminPull.step = step; };
     run_ftp_w: runFtp.functionalThresholdPower ?? null, run_ftp_date: runFtp.calendarDate?.slice(0,10) ?? null,
     lactate_threshold_speed: us.lactateThresholdSpeed ?? null };
 
-  meta.hrv_since = hs.toISOString().slice(0,10); meta.rhr_since = rs.toISOString().slice(0,10); meta.sleep_since = ss.toISOString().slice(0,10);
+  meta.hrv_since = hs.toISOString().slice(0,10); meta.rhr_since = rs.toISOString().slice(0,10); meta.sleep_since = ss.toISOString().slice(0,10); meta.weight_since = ws.toISOString().slice(0,10);
   return save(null);
   } catch (err) {
-    meta.hrv_since = meta.hrv_since || HRV_SINCE; meta.rhr_since = meta.rhr_since || RHR_SINCE; meta.sleep_since = meta.sleep_since || SLEEP_SINCE;
+    meta.hrv_since = meta.hrv_since || HRV_SINCE; meta.rhr_since = meta.rhr_since || RHR_SINCE; meta.sleep_since = meta.sleep_since || SLEEP_SINCE; meta.weight_since = meta.weight_since || WEIGHT_SINCE;
     const r = save(String(err));   // never lose what was collected
     throw new Error(`${err} (partial bundle saved: ${r.file})`);
   }

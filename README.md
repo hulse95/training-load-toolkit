@@ -19,7 +19,7 @@ other bundle ┘   master dataset          summary, provenance)     sleep, plan)
                         your plan (CSV) ───────┘  projected fitness to your goal
 ```
 
-1. **Ingest** files each download or file as an extract that is never changed, and merges it into a master dataset of activities, HRV, resting HR, sleep and thresholds.
+1. **Ingest** files each download or file as an extract that is never changed, and merges it into a master dataset of activities, HRV, resting HR, sleep, weigh-ins and thresholds.
 2. **Analyse** turns the master into a dated run folder: fitness, fatigue and form for every day, weekly volume, power curve, efficiency, and recovery trends against a baseline period you choose.
 3. **The dashboard** puts the latest run on one offline page, with a readiness verdict for today and your plan's projection.
 

@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · weigh-ins from Garmin (ADR 0037)
+- **Added:** every weigh-in is kept, as a fifth daily dataset `weight` (`master/weight.csv`): the day's latest weight, its lowest and highest, how many weigh-ins, and BMI and body composition where a scale reports them (kg and %). Every Garmin pull, API or browser, checks for weigh-ins from a week before the newest one held; the first asks for ten years, in yearly windows. The manifest records `weight_since` and `n_weight`; `tl ingest` reports weigh-in days. No migration: the next pull fills in the history.
+- **Changed:** the thresholds snapshot's weight is the newest weigh-in of the pull (before: the newest in the last year, found with a separate call; the browser pull used the profile's weight).
+
 ### Analysis 3.21 · dashboard 1.22.0 · assistant tools 1.6.0 · correcting activities (ADR 0036)
 - **Added:** `tl activities` lists recent sessions with their ids, load and how each was scored. `tl activities correct <id or date[#n]> --sport … --rpe 7 | --tss 80 --race yes|no --name …` corrects what a source got wrong, after a preview; `tl activities uncorrect` takes it back. Corrections live in `activity_corrections.csv` (in `tl data backup`); the extracts and master are unchanged, and the analysis applies them before cross-source dedupe, so a corrected sport also corrects which records are one session.
 - **Added:** `tl activities add <date> --sport strength --minutes 45 --rpe 7` records a session no device recorded, as an extract from the source `manual`; `tl activities remove manual:<id>` leaves it out again (`tl data unforget` brings it back).

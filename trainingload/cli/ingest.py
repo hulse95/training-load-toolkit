@@ -52,7 +52,8 @@ def merge_summary(m):
     """What an ingest changed, in words: '2 new activities, 3 HRV nights' or 'nothing new (2 activities already held)'."""
     parts = [f"{m[k]} {label}" for k, label in (('activities_new', 'new activities'), ('activities_updated', 'updated activities'),
                                                   ('hrv_rows_written', 'HRV nights'), ('rhr_rows_written', 'resting HR days'),
-                                                  ('sleep_rows_written', 'sleep nights')) if m.get(k)]
+                                                  ('sleep_rows_written', 'sleep nights'),
+                                                  ('weight_rows_written', 'weigh-in days')) if m.get(k)]
     same = m.get('activities_unchanged', 0)
     acts = f"{same} {'activity' if same == 1 else 'activities'}"
     if not parts:
@@ -202,7 +203,7 @@ def cmd_status(p, a):
         m = e['merge']
         print(f"  {e['id']:<38} {e.get('adapter') or 'garmin':<9} {e['mode'] or '-':<11} since={e.get('since') or '-':<10} "
               f"acts={e['n_activities']:<5} new={m['activities_new']} upd={m['activities_updated']} "
-              f"same={m['activities_unchanged']} hrv={e['n_hrv']} rhr={e.get('n_rhr', 0)} sleep={e.get('n_sleep', 0)}"
+              f"same={m['activities_unchanged']} hrv={e['n_hrv']} rhr={e.get('n_rhr', 0)} sleep={e.get('n_sleep', 0)} weight={e.get('n_weight', 0)}"
               + (f"  RETIRED {e['retired']['at'][:10]}: {e['retired'].get('reason') or ''}" if e.get('retired') else ''))
     if s['forgotten']:
         print(f"Forgotten activities: {s['forgotten']} (left out of the master; tl data unforget <uid> brings one back)")
