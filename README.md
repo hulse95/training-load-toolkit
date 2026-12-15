@@ -1,6 +1,6 @@
 # training-load-toolkit
 
-Bring your own training data (Garmin Connect, Strava, FIT/TCX/GPX files or anything else), analyse it the way TrainingPeaks does, and view it all in one offline dashboard laid out like Whoop and TrainingPeaks.
+Bring your own training data (Garmin Connect, Strava, Apple Health, WHOOP, FIT/TCX/GPX files or anything else), analyse it the way TrainingPeaks does, and view it all in one offline dashboard laid out like Whoop and TrainingPeaks.
 
 It answers the questions an endurance athlete asks every week: *How fit am I, and is that going up? Am I recovered enough to train hard today? Will my plan get me to my goal in time?* Everything runs on your machine. Your data never leaves it, and git never sees it.
 
@@ -192,6 +192,7 @@ The analysis doesn't read Garmin's fields directly. Every source is converted to
 ```bash
 tl ingest ~/Downloads/export_12345.zip       # Strava account export (below), zipped or unzipped
 tl ingest ~/Downloads/my_whoop_data_<date>.zip     # WHOOP data export (below), zipped or unzipped
+tl ingest ~/Downloads/export.zip                   # Apple Health export (below), zipped or unzipped
 tl ingest strava_pull.json                   # Strava API JSON, e.g. saved from a Strava connector
 tl ingest ride.fit --option source=wahoo     # any FIT / TCX / GPX file
 tl ingest my_bundle.json                     # a canonical bundle from anything else
@@ -265,6 +266,23 @@ the folder it unzips to, into `01_Raw fitness files/inbox/` and run `tl refresh 
   it nothing (`config.json → fallback_sources`, default `["whoop"]`). WHOOP exports no second-by-second heart
   rate, so a WHOOP-only workout is scored from its average.
 - **Only cycles and workouts are kept.** Your journal answers and the duplicate sleep list never reach `extracts/`.
+
+### Your Apple Health history
+
+On your iPhone, open the **Health** app, tap your profile picture, then **Export All Health Data**, and send the
+`export.zip` to your computer (AirDrop, Files). Drop it, or the `apple_health_export` folder it unzips to, into
+`01_Raw fitness files/inbox/` and run `tl refresh --source inbox`, or `tl ingest` it. A large export takes a minute
+or two.
+
+- **Weigh-ins** from any scale app that writes to Health (Withings, Renpho, Eufy, Fitbit, Garmin Connect) or typed in
+  by hand, with body fat and BMI where recorded. The same weigh-in written by two apps counts once.
+- **Resting HR and sleep** (core, deep, REM, awake), dated by the morning. Where several apps write them, each date
+  comes from the app that recorded the most. **HRV isn't read**: Health stores SDNN, which reads differently from the
+  overnight HRV the readiness rules use.
+- **Workouts** with average and max heart rate, distance, energy and power. One session written by several apps
+  (Zwift, Strava, Garmin Connect) counts once; so does a workout also pulled from Garmin or Strava (`source_priority`).
+- **Only those are kept** (ADR 0038). Your profile (date of birth, sex), steps, heart-rate samples, routes, ECGs and
+  clinical records never reach `extracts/`.
 
 ## Documentation
 

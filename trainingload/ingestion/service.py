@@ -83,8 +83,8 @@ def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
     options = with_timezone(paths, src, options)
     trim_mod = sources.trimmer(src, adapter)
     if os.path.isdir(src) and not trim_mod:
-        raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Strava or WHOOP export (no '
-                        'activities.csv or physiological_cycles.csv at its top). Ingest the files in it one by one, '
+        raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Strava, WHOOP or Apple Health export '
+                        '(no activities.csv, physiological_cycles.csv or export.xml at its top). Ingest the files in it one by one, '
                         'or zip the export again.')
     with lock.held(paths):
         work = extracts.scratch(paths, '.ingest-') if trim_mod else None

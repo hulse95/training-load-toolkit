@@ -20,9 +20,9 @@ from trainingload.connectors.base import Pulled
 KEY = 'inbox'
 NAME = 'Inbox folder'
 KIND = 'folder'
-SUMMARY = 'any supported file dropped into 01_Raw fitness files/inbox/ (Strava export, FIT/TCX/GPX, JSON bundles)'
+SUMMARY = 'any supported file dropped into 01_Raw fitness files/inbox/ (Strava, WHOOP or Apple Health export, FIT/TCX/GPX, JSON bundles)'
 SKIP = ('.crdownload', '.part', '.download', '.tmp')   # downloads still in progress
-EXPORT_MARKERS = ('activities.csv', 'physiological_cycles.csv')   # an unzipped Strava / WHOOP export
+EXPORT_MARKERS = ('activities.csv', 'physiological_cycles.csv', 'export.xml')   # an unzipped Strava / WHOOP / Apple Health export
 
 
 def folder(ctx):
@@ -33,6 +33,6 @@ def pull(ctx):
     d = folder(ctx)
     os.makedirs(d, exist_ok=True)
     found = [os.path.join(d, n) for n in os.listdir(d) if not n.startswith('.') and not n.lower().endswith(SKIP)]
-    # files, and folders that are an unzipped Strava or WHOOP export; any other folder is the user's
+    # files, and folders that are an unzipped Strava, WHOOP or Apple Health export; any other folder is the user's
     found = [p for p in found if os.path.isfile(p) or any(os.path.isfile(os.path.join(p, f)) for f in EXPORT_MARKERS)]
     return [Pulled(p, remove_after_ingest=True) for p in sorted(found, key=lambda p: (os.path.getmtime(p), p))]   # oldest first

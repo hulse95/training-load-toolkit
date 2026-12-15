@@ -11,7 +11,7 @@ TSB_ZONES = [(25, 'Transition', 'Very fresh: fitness is fading. Fine after a bre
 VERDICTS = {'good': ('Green light', 'Do the planned session as written.'),
             'warning': ('Train, cap intensity', 'Train as planned but keep quality at tempo or sweet spot, below threshold, and keep an eye on recovery.'),
             'serious': ('Recovery first', 'Swap any hard session for Z1–Z2 or rest today.')}
-SOURCE_NAMES = {'garmin': 'Garmin', 'strava': 'Strava', 'config': 'config.json', 'computed': 'computed', 'file': 'activity files'}
+SOURCE_NAMES = {'garmin': 'Garmin', 'strava': 'Strava', 'apple_health': 'Apple Health', 'config': 'config.json', 'computed': 'computed', 'file': 'activity files'}
 
 
 def label(src):

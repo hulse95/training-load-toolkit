@@ -79,7 +79,7 @@ def superseded_exports(man):
     retiring the older one then leaves out too, as it should). [{id, mb, by}]."""
     files_read = lambda e: str((e.get('adapter_options') or {}).get('files', 'yes')).lower() not in ('no', 'false', '0')
     out = []
-    for adapter in ('strava_export', 'whoop_export'):
+    for adapter in ('strava_export', 'whoop_export', 'apple_health_export'):
         ex = [e for e in extracts.active(man) if e.get('adapter') == adapter and e.get('mode') == 'full']
         if len(ex) < 2:
             continue
@@ -105,8 +105,8 @@ def trim(paths, extract_id):
         p = extracts.path_of(paths, e)
         mod = sources.trimmer(p, e.get('adapter'))
         if mod is None:
-            raise DataError(f"Extract {extract_id} ({e.get('adapter')}) is stored as received; only Strava and WHOOP "
-                            'exports and Garmin pulls are trimmed.')
+            raise DataError(f"Extract {extract_id} ({e.get('adapter')}) is stored as received; only Strava, WHOOP and "
+                            'Apple Health exports and Garmin pulls are trimmed.')
         whole = getattr(mod, 'TRIM_CHECKS_BUNDLE', False)   # Garmin: locations out, everything else the same
         if whole and e.get('location_free'):
             raise DataError(f'Extract {extract_id} holds no locations already.')

@@ -97,7 +97,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
 │   ├── dashboard/              readiness verdict, page builder, template.html
 │   ├── plan/                   projection and plan files
-│   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, activity_files (FIT/TCX/GPX)
+│   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, apple_health, activity_files (FIT/TCX/GPX)
 │   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/
 │   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe)
 │   └── platform/               paths, config validation, errors, file helpers, the FIT reader
@@ -201,6 +201,7 @@ Other sources go through the inbox or `tl ingest`, and the analysis combines the
 | Strava, via Claude (Claude's Strava connector needs Strava premium) | Ask Claude: *"pull my new Strava activities with the Strava connector and ingest them"*. It follows `SCHEMA.md → Getting data from an MCP connector` and saves the API JSON as-is. | `tl ingest <file>` |
 | Any device's files | Export the FIT (preferred), TCX or GPX file. | `tl ingest ride.fit --option source=wahoo` |
 | WHOOP, full history | WHOOP app → App Settings → *Data Export*. WHOOP emails a zip. | As for Strava: the inbox, or `tl ingest ~/Downloads/my_whoop_data_<date>.zip` |
+| Apple Health, full history (weigh-ins, resting HR, sleep, workouts) | Health app → profile picture → *Export All Health Data* → `export.zip` | As for Strava: the inbox, or `tl ingest ~/Downloads/export.zip`. Stored cut down (ADR 0038); HRV not read |
 | Anything else (Oura, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `tl ingest bundle.json` |
 
 Only `01_Raw fitness files/inbox/` is read: a file put in `01_Raw fitness files/` itself is ignored. `tl refresh` runs every connector, so without a Garmin API key it also waits (up to 15 minutes) for a browser pull; `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.

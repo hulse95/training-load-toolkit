@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · Apple Health export (ADR 0038)
+- **Added:** the `apple_health_export` adapter reads the Health app's *Export All Health Data* zip, or the folder it unzips to (inbox or `tl ingest`): weigh-ins with body fat and BMI, resting HR, sleep (core, deep, REM, awake; a night per date, naps left out) and workouts with heart rate, distance, energy and power. Several apps' copies of one workout or weigh-in count once; resting HR and sleep come per date from the app that recorded the most. HRV isn't read (Health stores SDNN). The export is streamed, not loaded (about 30 s per GB), a document declaring entities is refused, and only what is read is stored: no profile, steps, heart-rate samples, routes, ECGs or clinical records. Older exports are flagged as superseded like Strava and WHOOP ones.
+
 ### Pipeline · analysis 3.22 · dashboard 1.23.0 · weigh-ins from Garmin (ADR 0037)
 - **Added:** every weigh-in is kept, as a fifth daily dataset `weight` (`master/weight.csv`): the day's latest weight, its lowest and highest, how many weigh-ins, and BMI and body composition where a scale reports them (kg and %). Every Garmin pull, API or browser, checks for weigh-ins from a week before the newest one held; the first asks for ten years, in yearly windows. The manifest records `weight_since` and `n_weight`; `tl ingest` reports weigh-in days. No migration: the next pull fills in the history.
 - **Added:** a weigh-in deleted in Garmin Connect is deleted from the master too. A pull that read its whole weight window says so (`meta.complete`); the master keeps those checks (`master/checked.json`) and drops older rows of that source the check no longer has, whatever order the extracts are merged in. `tl pull garmin --full` re-reads ten years after older deletions. `tl ingest` reports weigh-in days removed.

@@ -156,14 +156,14 @@ def health(p, src, latest, cfg=None):
             'delete "events" and "markers" from config.json')
     man = extracts.load_manifest(p)
     for x in lifecycle.superseded_exports(man):
-        add('info', 'data', f"Strava export {x['id']} ({x['mb']:.0f} MB) is superseded by the newer full export "
+        add('info', 'data', f"Export {x['id']} ({x['mb']:.0f} MB) is superseded by the newer full export "
             f"{x['by']}, which holds all its history", f"tl data retire {x['id']}")
     garmin = lifecycle.with_locations(man)
     if garmin:
         add('info', 'data', f"{len(garmin)} Garmin extract{'s' if len(garmin) > 1 else ''} from before v0.10.2 may hold "
             'where each activity started and ended (coordinates and place names the toolkit never reads); trimming '
             'takes them out and changes no data (ADR 0030)', 'tl data trim --garmin')
-    exports = {'strava_export': 'Strava export', 'whoop_export': 'WHOOP export'}   # ADR 0016
+    exports = {'strava_export': 'Strava export', 'whoop_export': 'WHOOP export', 'apple_health_export': 'Apple Health export'}   # ADR 0016
     for e in extracts.active(man):
         if e.get('adapter') in exports and not e.get('trimmed'):
             add('info', 'data', f"{exports[e['adapter']]} {e['id']} is stored whole ({(e.get('bytes') or 0) / 1e6:.0f} MB, with "
