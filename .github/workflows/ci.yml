@@ -10,8 +10,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # the official Python image: runner images drop end-of-life versions so the oldest supported version stays testable
-    container: python:${{ matrix.python }}-slim
+    # the official Python image, from Amazon's public copy (Docker Hub limits GitHub's downloads): runner images drop end-of-life versions so the oldest supported version stays testable
+    container: public.ecr.aws/docker/library/python:${{ matrix.python }}-slim
     strategy:
       fail-fast: false            # report every version, not just the first failure
       matrix:
@@ -54,7 +54,7 @@ jobs:
   # analysis/charts.py and the plan's projection image comes to need it.
   no-charts:
     runs-on: ubuntu-latest
-    container: python:3.15-slim
+    container: public.ecr.aws/docker/library/python:3.15-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -67,7 +67,7 @@ jobs:
   # dependencies. Settings in pyproject.toml, versions in requirements-dev.txt.
   static:
     runs-on: ubuntu-latest
-    container: python:3.15-slim
+    container: public.ecr.aws/docker/library/python:3.15-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
