@@ -8,12 +8,12 @@ from datetime import timedelta
 
 from trainingload.analysis import charts
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS
-from trainingload.analysis.runs import (ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT,
+from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT,
                                        WEIGHT_COLUMNS)
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.29'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.30'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -143,6 +143,8 @@ def write_data(res, out):
                     [[blank(e.get(c)) for c in EVENT_COLUMNS] for e in res.events])
     files.write_csv(os.path.join(out, 'activities.csv'), ACTIVITY_COLUMNS,
                     [activity_row(r) for r in sorted(res.rows, key=lambda r: r['a']['start_local'])])
+    files.write_csv(os.path.join(out, 'data_checks.csv'), CHECK_COLUMNS,
+                    [[f['id'], f['check'], f['date'], ' '.join(f['uids']), f['message']] for f in res.checks])
     files.write_csv(os.path.join(out, 'event_activities.csv'), EVENT_LINK_COLUMNS, res.event_links)
 
 

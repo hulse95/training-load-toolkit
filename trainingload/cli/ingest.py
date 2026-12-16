@@ -44,7 +44,8 @@ import argparse, json, os, sys
 
 from trainingload.cli import term
 from trainingload.ingestion import lifecycle, service
-from trainingload.platform import config, files, paths as paths_mod
+from trainingload.ops.checks import BACKUP_OP
+from trainingload.platform import changelog, config, files, paths as paths_mod
 from trainingload.store import layout, lock
 from trainingload.platform.errors import DataError
 
@@ -172,6 +173,7 @@ def cmd_unforget(p, a):
 def cmd_backup(p, a):
     from trainingload.ingestion import backup
     r = backup.backup(p, a.folder, a.with_runs)
+    changelog.record(p, BACKUP_OP, f"Backed up {r['files']} files to {os.path.basename(r['path'])}")   # tl status: when
     print(f"Backed up {r['files']} files ({r['extracts']} extracts verified against the manifest), "
           f"{r['bytes'] / 1e6:.1f} MB: {r['path']}")
     print('It holds personal health data and is readable only by you. Restore steps: BACKUP.txt inside it.')

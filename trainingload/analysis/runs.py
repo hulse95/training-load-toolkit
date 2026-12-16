@@ -55,6 +55,8 @@ EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']
 # weight.csv (Analysis 3.22+, ADR 0037): one row per day with a weigh-in, from the preferred source. Optional like the
 # tables above: older runs lack it.
 WEIGHT_COLUMNS = ['date', 'weight_kg', 'min_kg', 'max_kg', 'body_fat_pct', 'muscle_mass_kg']
+# data_checks.csv (Analysis 3.30+, ADR 0044): data that looks wrong (domain/checks.py). Optional like the tables above
+CHECK_COLUMNS = ['id', 'check', 'date', 'uids', 'message']
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
@@ -65,7 +67,7 @@ TABLES = {   # name -> file: every table a reader may ask for (rule 14: only tra
     'daily': 'daily_load.csv', 'weekly': 'weekly_summary.csv', 'ef': 'ef.csv', 'hrv': 'hrv.csv', 'rhr': 'rhr.csv',
     'sleep': 'sleep.csv', 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
     'events': 'events.csv', 'activities': 'activities.csv', 'event_links': 'event_activities.csv',
-    'weight': 'weight.csv',
+    'weight': 'weight.csv', 'checks': 'data_checks.csv',
 }
 CONFIG_USED = 'config_used.json'
 
@@ -141,6 +143,12 @@ def latest_run(paths):
     return max(runs, key=lambda r: (files.read_json(meta[r])['run_at'], os.stat(meta[r]).st_mtime_ns))
 
 
+def latest_before(paths, day):
+    """The newest run made before day ('YYYY-MM-DD'), as a Run, or None."""
+    made = [(meta['run_at'], name) for name, meta in _runs(paths) if str(meta.get('run_at') or '')[:10] and meta['run_at'][:10] < day]
+    return Run(os.path.join(paths.runs, max(made)[1])) if made else None
+
+
 def check(run_dir):
     """Raise DataError, saying what to do, unless run_dir is a run folder this toolkit can read. Runs written before
     the format was versioned count as format 1 when they have everything format 1 needs."""
@@ -175,7 +183,7 @@ def check(run_dir):
 # ---------------------------------------------------------------- pruning (ADR 0012)
 KEEP_LAST = 10
 WRITTEN = set(COLUMNS) | set(OTHER_FILES) | {'summary.md', 'dashboard.html', 'charts', 'events.csv', 'activities.csv',
-                                              'event_activities.csv'}   # what a run holds when we write it
+                                              'event_activities.csv', 'data_checks.csv'}   # what a run holds when we write it
 
 
 def _runs(paths):

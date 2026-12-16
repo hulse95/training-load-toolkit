@@ -49,3 +49,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0041](0041-one-ride-two-devices.md) | Recordings from one source that cover the same time are one session | Accepted (amended by 0043) |
 | [0042](0042-security-by-design.md) | Security by design: the athlete applies an assistant's changes, and input is limited at the edge | Accepted |
 | [0043](0043-what-a-recording-holds.md) | Keep what each recording holds, and use it: lost speed signals, speed-sensor copies, device | Accepted |
+| [0044](0044-data-checks.md) | Look for data that imported cleanly but can't be right; warn when a backup is overdue | Accepted |

@@ -5,6 +5,7 @@ from trainingload import connectors
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import ingest as ingest_cli, term
+from trainingload.cli.check import after_refresh
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.ingest import merge_summary
 from trainingload.cli.term import emit_json
@@ -134,13 +135,14 @@ def cmd_refresh(p, a, host):
         else:
             out = latest_run(p)
             ui.info(f'No new data, and today is already analysed ({os.path.basename(out)}).')
+        found = after_refresh(p, ui)
         summary = finish_with_dashboard(p, out, host, not a.no_open)
     except ToolkitError as e:
         if a.json:   # an agent still gets one parseable result
             emit_json(dict(ok=False, connectors=report, analysed=False, today=None, **e.as_dict()))
         raise
     if a.json:
-        emit_json(dict(ok=not failed, connectors=report, analysed=analysed, today=summary))
+        emit_json(dict(ok=not failed, connectors=report, analysed=analysed, today=summary, data_checks=found))
     if failed:
         raise ToolkitError(f'Refresh finished, but {", ".join(failed)} failed (see above). Fix it and run tl refresh again.')
 

@@ -160,6 +160,11 @@ how the session is scored, which volume bar it counts in, and which planned sess
 power can't be corrected: fix those at the source, or leave the activity out with `tl data forget`. If the source
 later says the same as your correction, `tl status` says the correction can go.
 
+**Data that looks wrong.** After each refresh the toolkit lists sessions that imported cleanly but can't be right: an
+impossible speed, a load heart rate contradicts, a ride counted twice, a long session scored on a guess, or past numbers
+that changed. `tl check` shows them. Correct or forget the wrong ones, and mark the others as fine with
+`tl check ok <id>`. `tl status` also warns when your last `tl data backup` is 30 days old.
+
 **A session your watch didn't record** (strength without starting it, a run with a flat battery):
 
 ```bash

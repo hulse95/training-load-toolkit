@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta
 
-from trainingload.domain import combine, load, metrics, schema, thresholds as thr
+from trainingload.domain import checks, combine, load, metrics, schema, thresholds as thr
 from trainingload.platform import events as events_mod
 from trainingload.platform.errors import ConfigError, DataError
 
@@ -77,6 +77,7 @@ class Result:
     corrections: dict = field(default_factory=dict)         # activity_corrections.csv: applied, problems, redundant
     doubles: list = field(default_factory=list)             # recordings left out: the same session on another device
     doubtful: list = field(default_factory=list)            # overlaps too small to call: both count
+    checks: list = field(default_factory=list)              # data that looks wrong (domain/checks.py, ADR 0044)
     across: dict = field(default_factory=dict)              # uid -> records other sources had of it
     weight: list = field(default_factory=list)              # [(date, kg)]: the day's latest weigh-in (ADR 0037)
     weight_rows: list = field(default_factory=list)         # the same days' rows from the master, for weight.csv
@@ -244,6 +245,7 @@ def analyse(master, cfg, as_of):
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
     res.weight, res.weight_rows = weight, weight_rows
     res.doubles, res.doubtful, res.across = doubles, doubtful, across
+    res.checks = checks.find(rows, lambda day: {f: th.series[f].on(day)[0] for f in thr.FIELDS})
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight)

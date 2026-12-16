@@ -12,7 +12,7 @@ from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import lifecycle, service
-from trainingload.ops import pending
+from trainingload.ops import checks as op_checks, pending
 from trainingload.ops.queries import run_summary
 from trainingload.platform import changelog, clock, config, event_links, events, files
 from trainingload.platform.errors import DataError
@@ -112,6 +112,9 @@ def health(p, src, latest, cfg=None):
     if not charts.available():
         add('info', 'charts', 'matplotlib is not installed, so runs have no chart images (the dashboard has its own)',
             charts.INSTALL)
+    due = op_checks.backup_due(p, clock.today(p), config.backup_warn_days(p)) if src else None
+    if due:
+        add('warn', 'backup', due, 'tl data backup <folder on another disk> (backup_warn_days in config.json: 0 turns this off)')
     for key, con in connectors.CONNECTORS.items():
         note = con.attention() if hasattr(con, 'attention') else None   # e.g. an API key about to expire
         if note:
@@ -202,6 +205,10 @@ def health(p, src, latest, cfg=None):
         if new or used - {e['id'] for e in extracts.active(man)}:
             add('warn', 'analysis', f"the latest analysis ({latest['run']}) doesn't reflect the current data"
                 + (f" ({len(new)} extract(s) ingested since)" if new else ' (extracts retired since)'), 'tl analyse')
+        odd = op_checks.open_findings(p)['findings']
+        if odd:
+            add('warn', 'data', f"{len(odd)} thing{'s' if len(odd) > 1 else ''} in your data look{'' if len(odd) > 1 else 's'} "
+                f"wrong, e.g. {odd[0]['message']}", 'tl check lists them; tl check ok <id> marks one as fine')
         tc = m.get('tss_method_counts') or {}
         total = sum(tc.values())
         if total and tc.get('est', 0) / total >= EST_SHARE_NOTE:
