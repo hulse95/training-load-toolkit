@@ -65,6 +65,18 @@ class Swimming(unittest.TestCase):
         self.assertAlmostEqual(s.tss, 100 * (100 / 120) ** 3)
         self.assertEqual(load.tss_for(activity(sport='swim', distance_m=3000), 'swim', BASE)[:2], (40.0, 'est'))
 
+    def test_an_impossibly_fast_swim_uses_total_time_then_heart_rate_or_the_flat_rate(self):
+        css = dict(BASE, swim_css=120)                    # 2:00/100m
+        score = lambda **kw: load.tss_for(dict(activity(sport='swim', distance_m=1000), **kw), 'swim', css)
+        ok = score(moving_s=1080, duration_s=1500)        # 1:48/100m, IF 1.11: fast, and believable
+        self.assertEqual((ok.method, round(ok.if_, 2)), ('pace', 1.11))
+        s = score(moving_s=500, duration_s=1200)          # moving 0:50/100m can't be right; total is 2:00/100m
+        self.assertEqual((s.method, round(s.tss, 1), round(s.if_, 2)), ('pace', 33.3, 1.0))
+        s = score(moving_s=500, duration_s=700)           # total 1:10/100m is too fast as well
+        self.assertEqual((s.method, round(s.tss, 1)), ('est', 5.6))
+        self.assertEqual(score(moving_s=500, duration_s=700, avg_hr=130).method, 'hr')
+        self.assertEqual(score(moving_s=500, duration_s=None).method, 'est')
+
 
 class Config(unittest.TestCase):
     def test_paces_as_min_sec_or_seconds(self):

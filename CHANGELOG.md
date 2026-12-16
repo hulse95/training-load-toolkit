@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.24 · implausible swim times
+- **Fixed:** with a `swim_css` set, a pool swim whose source undercounts moving time could score many times its real load, as swim intensity is cubed. A swim more than 20% faster than CSS is now scored on its total time, or from heart rate or the flat rate when that is too fast as well.
+
 ### Pipeline · sport variants
 - **Fixed:** variants of sports the toolkit has were imported as `unknown`, so they missed their sport's thresholds and volume. Now recognised: ultra, street, indoor and obstacle runs; track, recumbent, hand, downhill, enduro and BMX cycling, cyclocross (as gravel); snowboarding, skate and indoor cross-country skiing; racket sports; stair climbing; HIIT (as strength); mobility; and Garmin's reissued names (`rowing_v2`, `tennis_v2`, `..._ws`). FIT spin files count as indoor rides. Strava, WHOOP, Apple Health, TCX and GPX gain the variants they lacked. Generic cardio stays `unknown`, scored from heart rate. `tl data rebuild` applies this to activities already imported.
 

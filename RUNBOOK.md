@@ -267,7 +267,7 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
      table the plan's strength sessions use.
   1. `power`: the source's own TSS (rides, runs and swims; Garmin gives it only from power).
   2. `np`: hours × IF² × 100 with IF = NP ÷ FTP. Rides use `ftp_w`; runs use the running FTP `run_ftp_w` (running power such as Garmin's or Stryd's is on a different scale, so a cycling FTP never scores a run).
-  3. `pace`: runs: hours × IF² × 100 with IF = speed ÷ threshold speed (`run_threshold_pace`), on flat runs only. Pace isn't grade-adjusted, so trail runs and runs climbing more than 20 m per km use heart rate. Swims: hours × IF³ × 100 against critical swim speed (`swim_css`).
+  3. `pace`: runs: hours × IF² × 100 with IF = speed ÷ threshold speed (`run_threshold_pace`), on flat runs only. Pace isn't grade-adjusted, so trail runs and runs climbing more than 20 m per km use heart rate. Swims: hours × IF³ × 100 against critical swim speed (`swim_css`). A swim more than 20% faster than that for its whole length has a wrong moving time (common in the pool), so its total time is used; if that is too fast as well, heart rate or the flat rate scores it.
   4. `hr`: hrTSS = hours × 100 × ((avgHR − RHR)/(LTHR − RHR))². Runs use `run_lthr` when known, otherwise the general `lthr`. Yoga, walking and similar are capped at 30 TSS/h.
   5. `est`: duration × a flat rate (bike 50/h, run 60/h, swim and other 40/h, yoga/walk 20/h).
 - **Sleep:** Garmin's nightly summary. The dashboard compares the 7-day average score and hours with `readiness_rules` and with Garmin's sleep need, and shows the `baseline_window` average for context. Dates are the morning the night ended.
