@@ -883,7 +883,7 @@ const wt28 = wt.map((r) => { const w = wt.filter((q) => q[0] > r[0] - 28 * DAY &
 const wIdx = new Map(wt.map((r, i) => [r[0], [r[1], wt28[i][1], wt28[i][2]]]));
 const hrv = DATA.hrv.map((r) => [t(r[0]), r[1], r[2], r[3], r[4]]);
 const hIdx = new Map(hrv.map((r) => [r[0], r]));
-const ef = DATA.ef.map((r) => [t(r[0]), r[1], r[2] || 'bike']);
+const ef = DATA.ef.map((r) => [t(r[0]), r[1], r[2] || 'bike', r[3] || '']);   // r[3]: outdoor or indoor (rides, ADR 0039)
 const weekly = DATA.weekly.map((w) => ({ t: t(w[0]), hours: w[1], tss: w[3], n: w[5],
   by: w[6] || { bike: [w[2], w[4]], other: [Math.max(0, w[1] - w[2]), null] } }));
 // sport groups (trainingload/domain/schema.GROUPS): display name and colour, in reporting order
@@ -1484,20 +1484,28 @@ function renderEF() {
   const x0 = lo(), x1 = AS_OF, recent = AS_OF - 27 * DAY;
   const sel = ef.filter((r) => r[0] >= x0 && r[2] === g);
   const B = css('--s1'), O = css('--s2');
-  legend($('#ef-legend'), [[what, B, 'dotk'], ['Last 28 days', O, 'dotk'], ...(base != null ? [[`${DATA.baseline_window.name} median ${base}`, css('--ink2'), 'dash']] : [])]);
+  // rides split by setting, each with its own baseline (ADR 0039); runs and older analyses: one series
+  const split = info.by_setting && sel.some((r) => r[3] === 'indoor') ? ['outdoor', 'indoor'].filter((s) => info.by_setting[s] && sel.some((r) => r[3] === s)) : [];
+  const only = !split.length && info.by_setting ? info.by_setting.outdoor : null;
+  const parts = split.length ? split.map((s) => ({ name: s === 'indoor' ? 'Indoor' : 'Outdoor', color: s === 'indoor' ? css('--s3') : B, hot: s === 'indoor' ? css('--s3') : B, rows: sel.filter((r) => r[3] === s), base: info.by_setting[s].baseline_median, n: info.by_setting[s].baseline_sessions }))
+    : [{ name: what, color: B, hot: O, rows: sel, base: only ? only.baseline_median : base }];
+  const baseLabel = (p) => `${DATA.baseline_window.name} median ${split.length ? p.name.toLowerCase() + ' ' : ''}${p.base}${p.n ? ` (${p.n} ride${p.n === 1 ? '' : 's'})` : ''}`;
+  if (split.length) $('#ef-desc').textContent = `${desc} Indoor and outdoor rides have their own baselines: compare each with its own. Larger dots: last 28 days.`;
+  legend($('#ef-legend'), [...parts.map((p) => [p.name, p.color, 'dotk']), ...(split.length ? [] : [['Last 28 days', O, 'dotk']]),
+    ...parts.filter((p) => p.base != null).map((p) => [baseLabel(p), split.length ? p.color : css('--ink2'), 'dash'])]);
   if (!sel.length) { $('#ef').textContent = `No qualifying ${what.toLowerCase().replace('steady ', '')}s in this range.`; return; }
-  const v = sel.map((r) => r[1]).concat(base ?? []);
+  const v = sel.map((r) => r[1]).concat(parts.map((p) => p.base).filter((x) => x != null));
   const yr = [Math.floor(Math.min(...v) * 10) / 10 - 0.05, Math.ceil(Math.max(...v) * 10) / 10 + 0.05];
-  timeChart($('#ef'), { x0, x1, panels: [{ height: 190, y: yr, fmt: (x) => x.toFixed(yr[1] - yr[0] < 0.5 ? 2 : 1), layers: [
-      base != null ? { type: 'hline', y: base, color: css('--ink2') } : { type: 'none' },
-      { type: 'dots', values: sel.filter((r) => r[0] < recent), color: B, r: 3.5, alpha: 0.75 },
-      { type: 'dots', values: sel.filter((r) => r[0] >= recent), color: O, r: 5, ring: true } ] }],
+  timeChart($('#ef'), { x0, x1, panels: [{ height: 190, y: yr, fmt: (x) => x.toFixed(yr[1] - yr[0] < 0.5 ? 2 : 1), layers: parts.flatMap((p) => [
+      p.base != null ? { type: 'hline', y: p.base, color: split.length ? p.color : css('--ink2') } : { type: 'none' },
+      { type: 'dots', values: p.rows.filter((r) => r[0] < recent), color: p.color, r: 3.5, alpha: 0.75 },
+      { type: 'dots', values: p.rows.filter((r) => r[0] >= recent), color: p.hot, r: 5, ring: true } ]) }],
     tooltip: (ms) => { // nearest session within 10 days
       let best = null; for (const r of sel) if (!best || Math.abs(r[0] - ms) < Math.abs(best[0] - ms)) best = r;
       if (!best || Math.abs(best[0] - ms) > 10 * DAY) return null;
       const act = DATA.recent.find((a) => a.group === g && a.start.slice(0, 10) === new Date(best[0]).toISOString().slice(0, 10));
       return { x: best[0], title: fmtD(best[0], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
-        { value: best[1].toFixed(2), label: `EF (${info.unit || 'W per bpm'})`, color: best[0] >= recent ? O : B },
+        { value: best[1].toFixed(2), label: `EF${split.length ? ' ' + best[3] : ''} (${info.unit || 'W per bpm'})`, color: split.length ? (best[3] === 'indoor' ? css('--s3') : B) : best[0] >= recent ? O : B },
         ...(act ? [{ value: detail(act), label: act.name }] : [])] }; } });
 }
 function renderPC() {

@@ -134,7 +134,7 @@ The sport decides the **group**. The group decides which thresholds score the se
 | other | `row`, `strength`, `alpine_ski`, `nordic_ski`, `snowshoe`, `racket`, `elliptical`, `climb`, `unknown` |
 
 - Use `unknown` for a type you can't map, and keep the original name in `sport_raw`. Ingest lists unknown types as a warning.
-- The EF trend uses only `ride`, `virtual_ride` and `indoor_ride`, so mountain-bike and gravel noise stays out.
+- The EF trend uses only `ride`, `virtual_ride` and `indoor_ride`, so mountain-bike and gravel noise stays out. `virtual_ride` and `indoor_ride` count as indoor, with their own baseline (ADR 0039).
 - To move a sport into a different group for your own analysis, set `"sport_groups": {"strength": "low"}` in `config.json`. Groups: `bike`, `run`, `swim`, `low`, `other`.
 - For pace-based scoring, give runs and swims `distance_m` and `moving_s`; for running power, `np_w` from the watch or pod.
 

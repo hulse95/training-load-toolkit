@@ -19,6 +19,10 @@ LBL = {5: '5s', 60: '1min', 300: '5min', 1200: '20min', 3600: '60min'}
 #   run   speed (m/min, moving) / avg HR, flat runs of 30 min or more (pace isn't grade-adjusted)
 EF_RULES = {'bike': dict(sports=schema.EF_SPORTS, min_hours=1.25, unit='W per bpm'),
             'run': dict(sports=schema.EF_RUN_SPORTS, min_hours=0.5, unit='m/min per bpm')}
+# where a ride was done (ADR 0039). A trainer ride its source calls a plain ride counts as outdoor until its sport is
+# corrected. Kept here, not in domain/schema.py: that file is in every adapter's code_version.
+INDOOR_SPORTS = {'virtual_ride', 'indoor_ride'}
+SETTINGS = ('outdoor', 'indoor')
 EF_MIN_HOURS = EF_RULES['bike']['min_hours']
 POWER_GROUPS = ('bike', 'run')   # power-duration curves are kept per sport: running power is on another scale
 SPORTS_WINDOW_DAYS = 90          # which sports count as yours: hours in this window
@@ -44,6 +48,7 @@ class Thresholds:
     breaks: list = field(default_factory=list)   # [{start, end, name}]: breaks that restart FTP estimates (ADR 0027)
     high: dict = field(default_factory=dict)     # field -> the FTP in force, likely too high (thresholds.likely_high)
     all_out: dict = field(default_factory=dict)  # field -> dates of all-out efforts (thresholds.all_out)
+    ftp_settings: dict = field(default_factory=dict)   # the cycling FTP estimate's ride and setting (ftp_settings)
 
 
 @dataclass
@@ -57,7 +62,7 @@ class Result:
     pmc: list             # one dict per day: date, tss, ctl, atl, tsb, hours, by (sport group -> hours)
     weekly: dict          # Monday -> totals: tss, hours, n, h and km (sport group -> value)
     pc: dict              # sport group -> window name -> {seconds: best watts}; 'bike' always present
-    ef: dict              # sport group -> [(date, ef)]; 'bike' always present
+    ef: dict              # sport group -> [(date, ef, setting)] (setting: SETTINGS for rides, '' for runs); 'bike' always present
     ef_base: dict         # sport group -> [ef in the baseline window]
     ef_recent: dict       # sport group -> [(date, ef rounded)] in the last 28 days
     hrv: list             # [(date, last_night, weekly, low, high)]
@@ -123,6 +128,30 @@ def curves(acts, group, g):
             for a in acts if group(a['sport']) == g and a.get('mean_max_power')]
 
 
+def setting(sport):
+    """'indoor' or 'outdoor' for a ride's sport (INDOOR_SPORTS)."""
+    return 'indoor' if sport in INDOOR_SPORTS else 'outdoor'
+
+
+def ride_settings(acts, group):
+    """[(date, power curve, seconds, closing 10-minute HR, setting)] for rides (thresholds.behind, settings_apart)."""
+    return [(d(a['start_local']), a['mean_max_power'], a.get('moving_s') or a.get('duration_s'), a.get('hr_close_10min'),
+             setting(a['sport'])) for a in acts if group(a['sport']) == 'bike' and a.get('mean_max_power')]
+
+
+def ftp_settings(th, rides, as_of, cfg, gaps):
+    """{effort, settings_apart} for a cycling FTP estimate: the ride it rests on and whether it was indoors, and
+    all-out efforts that disagree by setting (ADR 0039). Empty without an estimate."""
+    e = th.series['ftp_w'].latest('estimate', as_of)
+    if not e:
+        return {}
+    window = dict(thr.WINDOW_DAYS, **(cfg['thresholds'].get('estimate_window_days') or {}))['ftp_w']
+    method = dict(thr.DEFAULT_METHOD, **(cfg['thresholds'].get('estimate_method') or {}))['ftp_w']
+    out = dict(effort=thr.behind(e, rides, window, method, gaps),
+               settings_apart=thr.settings_apart(rides, lambda x: th.series['lthr'].on(x)[0], as_of, window, method))
+    return {k: v for k, v in out.items() if v}
+
+
 def breaks(cal):
     """Illness, injury and medical events of thresholds.BREAK_MIN_DAYS or more: [{start, end, name}] (ADR 0027)."""
     out = []
@@ -178,6 +207,7 @@ def analyse(master, cfg, as_of):
     th.checks['run_ftp_w'] = thr.hr_check(steady_runs(acts, group), run_lthr, as_of)
     th.efforts = {'ftp_w': hard_efforts(acts, group, 'bike'), 'run_ftp_w': hard_efforts(acts, group, 'run')}
     th.breaks = gaps
+    th.ftp_settings = ftp_settings(th, ride_settings(acts, group), as_of, cfg, gaps)
     th.all_out = {f: [e[0] for e in es if thr.all_out(e[2], e[3], on(e[0]))]
                   for f, es, on in (('ftp_w', rides, lambda x: th.series['lthr'].on(x)[0]),
                                     ('run_ftp_w', runs_, lambda x: th.series['run_lthr'].on(x)[0] or th.series['lthr'].on(x)[0]))}
@@ -202,8 +232,8 @@ def analyse(master, cfg, as_of):
 
     bw = cfg['baseline_window']
     blo, bhi = d(bw['start']), d(bw['end'])
-    ef_base = {g: [v for x, v in e if blo <= x <= bhi] for g, e in ef.items()}
-    ef_recent = {g: [(str(x), round(v, 2)) for x, v in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
+    ef_base = {g: [v for x, v, _ in e if blo <= x <= bhi] for g, e in ef.items()}
+    ef_recent = {g: [(str(x), round(v, 2)) for x, v, _ in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
     res.weight, res.weight_rows = weight, weight_rows
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
@@ -567,18 +597,32 @@ def weekly_totals(rows):
 
 
 def efficiency(rows, group):
-    """[(date, ef)] for the group's steady, comparable sessions (EF_RULES)."""
+    """[(date, ef, setting)] for the group's steady, comparable sessions (EF_RULES); setting '' for runs."""
     rule, out = EF_RULES[group], []
     for r in rows:
         if r['group'] != group or not r['hr'] or r['hours'] < rule['min_hours'] or r['type'] not in rule['sports']:
             continue
         if group == 'bike' and r['np']:
-            out.append((r['date'], r['np'] / r['hr']))
+            out.append((r['date'], r['np'] / r['hr'], setting(r['type'])))
         elif group == 'run':
             a = r['a']
             secs, dist = a.get('moving_s') or a.get('duration_s'), a.get('distance_m')
             if secs and dist and (a.get('elev_gain_m') or 0) / (dist / 1000) <= load.PACE_MAX_CLIMB_M_PER_KM:
-                out.append((r['date'], dist / (secs / 60) / r['hr']))
+                out.append((r['date'], dist / (secs / 60) / r['hr'], ''))
+    return out
+
+
+def ef_by_setting(series, blo, bhi, as_of):
+    """{setting: {sessions, baseline_median, baseline_sessions, recent}} for the settings with rides: indoor rides are
+    steadier and cooled differently, so each setting is compared with its own baseline (ADR 0039)."""
+    out = {}
+    for s in SETTINGS:
+        e = [(x, v) for x, v, where in series if where == s]
+        base = [v for x, v in e if blo <= x <= bhi]
+        if e:
+            out[s] = dict(sessions=len(e), baseline_median=round(statistics.median(base), 2) if base else None,
+                          baseline_sessions=len(base),
+                          recent=[(str(x), round(v, 2)) for x, v in e if x > as_of - timedelta(days=28)])
     return out
 
 
@@ -674,7 +718,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
             # estimate and the source's own value, side by side, with any check on the estimate
             compared={f: compared(th.series[f], as_of, th.checks.get(f), th.efforts.get(f, ()), th.breaks,
                                   dict(thr.WINDOW_DAYS, **(cfg['thresholds'].get('estimate_window_days') or {})).get(f),
-                                  th.all_out.get(f, ()))
+                                  th.all_out.get(f, ())) | (th.ftp_settings if f == 'ftp_w' else {})
                       for f in thr.ESTIMATED
                       if f in (cfg['thresholds'].get('estimate') or []) + (cfg['thresholds'].get('compare') or [])},
             scored_with={f: dict(sorted(collections.Counter(r['basis'][f] for r in rows if f in r['basis']).items()))
@@ -706,7 +750,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         # aerobic efficiency per sport (EF_RULES): bike in W per bpm, run in m/min per bpm; not comparable across
         ef={g: dict(unit=EF_RULES[g]['unit'], sessions=len(res.ef[g]),
                     baseline_median=round(statistics.median(res.ef_base[g]), 2) if res.ef_base[g] else None,
-                    recent=res.ef_recent[g]) for g in res.ef},
+                    recent=res.ef_recent[g],
+                    **({'by_setting': ef_by_setting(res.ef[g], blo, bhi, as_of)} if g == 'bike' else {})) for g in res.ef},
         hrv_latest=dict(date=str(hrv[-1][0]), weekly_avg=hrv[-1][2], baseline=[hrv[-1][3], hrv[-1][4]],
                         source=hrv_row_src.get(hrv[-1][0]),
                         baseline_source=hrv_band_src.get(hrv[-1][0])) if hrv else None,

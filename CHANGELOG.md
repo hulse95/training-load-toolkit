@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.23 · dashboard 1.24.0 · indoor and outdoor rides (ADR 0039)
+- **Changed:** cycling efficiency (EF) is split into outdoor and indoor rides, each with its own baseline median and ride count: `ef.csv → setting`, `metrics.json → ef.bike.by_setting`, `summary.md`, the EF chart and the dashboard's EF card. The combined figures stay in `metrics.json`. TSS is unchanged.
+- **Added:** a cycling FTP estimate names the ride it rests on and whether it was indoors or outdoors (`metrics.json → thresholds.compared.ftp_w.effort`, `summary.md`, the FTP tile), and says when all-out efforts indoors and outdoors imply FTPs more than 8% apart (`settings_apart`).
+
 ### Pipeline · Apple Health export (ADR 0038)
 - **Added:** the `apple_health_export` adapter reads the Health app's *Export All Health Data* zip, or the folder it unzips to (inbox or `tl ingest`): weigh-ins with body fat and BMI, resting HR, sleep (core, deep, REM, awake; a night per date, naps left out) and workouts with heart rate, distance, energy and power. Several apps' copies of one workout or weigh-in count once; resting HR and sleep come per date from the app that recorded the most. HRV isn't read (Health stores SDNN). The export is streamed, not loaded (about 30 s per GB), a document declaring entities is refused, and only what is read is stored: no profile, steps, heart-rate samples, routes, ECGs or clinical records. Older exports are flagged as superseded like Strava and WHOOP ones.
 

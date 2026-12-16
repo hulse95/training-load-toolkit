@@ -44,3 +44,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0036](0036-activity-corrections.md) | Activities corrected in a file the athlete owns and applied by the analysis; unrecorded sessions added as manual extracts | Accepted |
 | [0037](0037-weigh-ins.md) | Weigh-ins are a daily dataset, checked on every pull | Accepted |
 | [0038](0038-apple-health-export.md) | An Apple Health export is read as a stream and stored cut down to weigh-ins, resting HR, sleep and workouts | Accepted |
+| [0039](0039-indoor-and-outdoor-rides.md) | Indoor and outdoor rides: one load, separate efficiency baselines, and an FTP estimate that names its ride | Accepted |

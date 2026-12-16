@@ -13,7 +13,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.22'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.23'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -42,6 +42,24 @@ def bench_lines(bs):
             bits = [f"{secs // 60}:{secs % 60:02d}" + (f" for {b['km']} km" if b.get('km') else '')]
         out.append(f"- **Benchmark ({b['sport']}):** {b['name']}, {b['date']}: " + '; '.join(bits) + '.')
     return out
+
+def ef_baseline_text(ef):
+    """The cycling EF baseline per setting ('1.50 outdoor (20 rides), 1.45 indoor (6)'), or None (ADR 0039)."""
+    parts = [f"{v['baseline_median']} {s} ({v['baseline_sessions']} ride{'' if v['baseline_sessions'] == 1 else 's'})"
+             for s, v in ef['by_setting'].items() if v['baseline_median'] is not None]
+    return ', '.join(parts) or None
+
+
+def ef_lines(res):
+    """summary.md rows: EF on recent steady sessions, rides split into outdoor and indoor."""
+    out = []
+    for g, e in res.metrics['ef'].items():
+        split = [(f'{s} rides', v['recent']) for s, v in (e.get('by_setting') or {}).items()]
+        for name, recent in split or [(EF_NAMES[g], e['recent'])]:
+            out.append(f"| EF on recent steady {name} ({e['unit']}) | "
+                       f"{', '.join(f'{v} ({x[5:]})' for x, v in recent) or 'none'} |")
+    return out
+
 
 def weight_lines(w):
     """summary.md headline rows: the newest weigh-in and FTP per kg (ADR 0037); none without weigh-ins."""
@@ -100,7 +118,7 @@ def write_data(res, out):
                     [[k] + [v[s] or '' for s in DUR] + [g] for g, pcs in res.pc.items() for k, v in pcs.items()])
     files.write_json(os.path.join(out, 'metrics.json'), res.metrics)
     files.write_csv(os.path.join(out, 'ef.csv'), COLUMNS['ef.csv'],
-                    sorted((x, round(v, 3), g) for g, e in res.ef.items() for x, v in e))
+                    sorted((x, round(v, 3), g, s) for g, e in res.ef.items() for x, v, s in e))
     files.write_csv(os.path.join(out, 'hrv.csv'), COLUMNS['hrv.csv'],
                     [(h[0], *['' if v is None else v for v in h[1:]]) for h in res.hrv])
     files.write_csv(os.path.join(out, 'rhr.csv'), COLUMNS['rhr.csv'], res.rhr)
@@ -217,7 +235,7 @@ def write_summary(res, cfg, out):
              *([f"- **Weigh-ins:** {len(res.weight)} days, {res.weight[0][0]} – {res.weight[-1][0]}."] if res.weight else []),
              f"- **Thresholds:** each session is scored with its sport's thresholds in force on its day "
              f"({scored_with(m['thresholds']['scored_with'])}).",
-             *[f"- **{thr.LABELS[f]} estimated:** {c['estimate']} ({c['estimate_rule']})"
+             *[f"- **{thr.LABELS[f]} estimated:** {c['estimate']} ({c['estimate_rule']}{', ' + thr.behind_text(c) if thr.behind_text(c) else ''})"
                + (f"; the source says {c['source_value']} ({c['source']})" if c['source_value'] else '')
                + ('' if th.sources.get(f) == 'estimate' else
                   '; shown for comparison, not used' if not c.get('in_use') else '; not in use (a config value applies)')
@@ -233,12 +251,11 @@ def write_summary(res, cfg, out):
              f"| CTL / ATL / TSB | {m['now']['ctl']} / {m['now']['atl']} / {m['now']['tsb']} |",
              f"| Goal CTL ({goal['name']}) | {goal['ctl']} (gap {m['gap_to_goal_ctl']}) |",
              f"| Baseline: {bw['name']} | avg CTL {m['baseline']['avg_ctl']}, {m['baseline']['weekly_hours']} h/wk, "
-             f"{m['baseline']['weekly_tss']} TSS/wk, EF {m['baseline']['ef_median']} |",
+             f"{m['baseline']['weekly_tss']} TSS/wk, EF {ef_baseline_text(m['ef']['bike'])} |",
              f"| Last 28 days | {m['last_28d']['sessions']} sessions, {m['last_28d']['hours']} h, {m['last_28d']['tss']} TSS"
              f"{' (' + hours_by_sport(m['last_28d']['hours_by_sport']) + ')' if len(m['last_28d']['hours_by_sport']) > 1 else ''} |",
              f"| Your sports, last {SPORTS_WINDOW_DAYS} days | {sports_line(m['sports'])} |"]
-    lines += [f"| EF on recent steady {EF_NAMES[g]} ({m['ef'][g]['unit']}) | "
-              f"{', '.join(f'{v} ({x[5:]})' for x, v in res.ef_recent[g]) or 'none'} |" for g in res.ef]
+    lines += ef_lines(res)
     lines += [
              f"| Resting HR, 7-day avg | {m['rhr']['last_7d_avg'] if rhr else '-'} bpm (baseline window {m['rhr']['baseline_avg'] if rhr else '-'}, last 365 d {m['rhr']['last_365d_avg'] if rhr else '-'}) |",
              f"| Sleep, 7-day avg | {m['sleep']['last_7d_hours'] if sleep else '-'} h, score {m['sleep']['last_7d_score'] if sleep else '-'} (baseline window {m['sleep']['baseline_hours'] if sleep else '-'} h, score {m['sleep']['baseline_score'] if sleep else '-'}) |",

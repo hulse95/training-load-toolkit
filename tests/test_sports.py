@@ -184,9 +184,32 @@ class OutputsPerSport(unittest.TestCase):
     def test_efficiency_per_sport(self):
         with TempRoot(self.CFG) as t:
             res = self.analyse(t)
-        self.assertEqual([round(v, 3) for _, v in res.ef['bike']], [round(220 / 140, 3)])
-        self.assertEqual([(str(x), round(v, 3)) for x, v in res.ef['run']], [('2026-01-06', round(200 / 150, 3))])
+        self.assertEqual([round(v, 3) for _, v, _ in res.ef['bike']], [round(220 / 140, 3)])
+        self.assertEqual([(str(x), round(v, 3)) for x, v, _ in res.ef['run']], [('2026-01-06', round(200 / 150, 3))])
         self.assertEqual(res.metrics['ef']['run']['unit'], 'm/min per bpm')
+
+    def test_indoor_and_outdoor_rides_have_their_own_efficiency_baseline(self):
+        """ADR 0039: riding indoors all winter must not move the outdoor baseline, or read as a change in fitness."""
+        ride = lambda n, day, sport, np_w: activity(f'garmin:{n}', f'{day} 07:00:00', sport=sport, hours=1.5, np_w=np_w, avg_hr=100)
+        acts = [ride(1, '2026-01-05', 'ride', 150), ride(2, '2026-01-06', 'ride', 160), ride(3, '2026-01-07', 'virtual_ride', 120),
+                ride(4, '2026-02-20', 'indoor_ride', 130)]
+        cfg = dict(self.CFG, baseline_window={'name': 'Base', 'start': '2026-01-01', 'end': '2026-01-31'})
+        with TempRoot(cfg) as t:
+            service.ingest(t.paths, t.write('a.json', bundle(acts)))
+            out, _ = analyse.run_analysis(t.paths, date(2026, 2, 28))
+            m = files.read_json(os.path.join(out, 'metrics.json'))
+            rows = files.read_csv(os.path.join(out, 'ef.csv'))
+            summary = files.read_text(os.path.join(out, 'summary.md'))
+            series = dash_build.read_run(out)['ef']
+        self.assertEqual(m['ef']['bike']['by_setting'], {
+            'outdoor': dict(sessions=2, baseline_median=1.55, baseline_sessions=2, recent=[]),
+            'indoor': dict(sessions=2, baseline_median=1.2, baseline_sessions=1, recent=[['2026-02-20', 1.3]])})
+        self.assertEqual([r['setting'] for r in rows], ['outdoor', 'outdoor', 'indoor', 'indoor'])
+        self.assertEqual([r[3] for r in series], ['outdoor', 'outdoor', 'indoor', 'indoor'])
+        # the page keeps the setting when it reads the rows; without it the card shows one mixed series
+        self.assertRegex(files.read_text(dash_build.TEMPLATE), r"const ef = DATA\.ef\.map\(.*r\[3\]")
+        self.assertIn('EF 1.55 outdoor (2 rides), 1.2 indoor (1 ride)', summary)
+        self.assertIn('| EF on recent steady indoor rides (W per bpm) | 1.3 (02-20) |', summary)
 
     def test_power_curves_are_kept_apart(self):
         with TempRoot(self.CFG) as t:

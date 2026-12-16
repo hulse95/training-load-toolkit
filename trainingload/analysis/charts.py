@@ -124,17 +124,24 @@ def draw(res, cfg, ch_dir):
     lo = AS_OF - timedelta(days=540)
     recent = AS_OF - timedelta(days=28)
     for g, series in ef.items():
-        e = [(x, v) for x, v in series if x >= lo]
+        e = [(x, v, s) for x, v, s in series if x >= lo]
+        groups = [s for s in ('outdoor', 'indoor', '') if any(r[2] == s for r in e)]   # rides by setting (ADR 0039)
+        split = len(groups) > 1
         what, axis, headline = EF_TEXT[g]
         fig, ax = plt.subplots(figsize=(11, 3.6))
-        ax.plot([x for x, v in e if x <= recent], [v for x, v in e if x <= recent], 'o', color=BLUE, ms=5, alpha=0.75,
-                label=what)
-        ax.plot([x for x, v in e if x > recent], [v for x, v in e if x > recent], 'o', color=ORANGE, ms=8, mec='white',
-                mew=1.2, label='Last 28 days')
-        if ef_base[g]:
-            med = statistics.median(ef_base[g])
-            ax.axhline(med, color=BLUE, lw=1, ls='--')
-            ax.text(lo, med + 0.03, f"  {cfg['baseline_window']['name']} median {med:.2f}", fontsize=9, color=INK2)
+        by = res.metrics['ef'][g].get('by_setting') or {}
+        for s in groups or ['']:
+            old, new = [r for r in e if r[2] == s and r[0] <= recent], [r for r in e if r[2] == s and r[0] > recent]
+            color = AQUA if split and s == 'indoor' else BLUE
+            ax.plot([r[0] for r in old], [r[1] for r in old], 'o', color=color, ms=5, alpha=0.75,
+                    label=s.capitalize() if split else what)
+            ax.plot([r[0] for r in new], [r[1] for r in new], 'o', color=color if split else ORANGE, ms=8, mec='white',
+                    mew=1.2, label=None if split else 'Last 28 days')
+            med = by[s]['baseline_median'] if s in by else statistics.median(ef_base[g]) if ef_base[g] else None
+            if med is not None:
+                ax.axhline(med, color=color, lw=1, ls='--')
+                ax.text(e[0][0] if e else lo, med + 0.03, f"  {cfg['baseline_window']['name']} median{' ' + s if split else ''} {med:.2f}",
+                        fontsize=9, color=INK2)
         ax.set_ylabel(axis); title(ax, headline)
         ax.legend(frameon=False, loc='upper left', bbox_to_anchor=(0.62, 1.16), ncol=2); shade(ax, lo)
         ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %y'))

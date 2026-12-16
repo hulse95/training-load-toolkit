@@ -333,6 +333,41 @@ def hr_check(runs, lthr, as_of, window=HR_CHECK_DAYS):
     return dict(out, value=round(mp + slope * (lthr - mh)), r2=round(1 - ss_res / ss_tot, 2) if ss_tot else None)
 
 
+def behind(entry, efforts, window, method='20min', breaks=()):
+    """The ride an FTP estimate rests on: dict(date, setting) for the effort that gave entry its value when it took
+    effect, or None (critical power is fitted to several efforts). efforts: [(date, power curve, seconds, closing
+    10-minute HR, setting)]; window, method, breaks as estimate_ftp had them (ADR 0039)."""
+    b = last_break(breaks, entry.start, window)
+    since = [e for e in efforts if entry.start - timedelta(days=window) <= e[0] < entry.start and (not b or e[0] > b['end'])]
+    hits = [e for e in since if implied_ftp(e[1], method) == entry.value]
+    if not hits or entry.ref.startswith('critical power'):
+        return None
+    last = max(hits, key=lambda e: e[0])
+    return dict(date=str(last[0]), setting=last[4])
+
+
+def settings_apart(efforts, lthr_on, as_of, window, method='20min'):
+    """{setting: dict(ftp, date)} when all-out efforts indoors and outdoors in the window imply FTPs more than DISAGREE
+    apart (the best of each setting), else None. Only all-out efforts: ordinary training differs for other reasons."""
+    best: dict[str, Any] = {}
+    for d, curve, secs, hr_close, setting in efforts:
+        if not (as_of - timedelta(days=window) < d <= as_of) or not all_out(secs, hr_close, lthr_on(d)):
+            continue
+        ftp = implied_ftp(curve, method)
+        if ftp and (setting not in best or ftp > best[setting]['ftp']):
+            best[setting] = dict(ftp=ftp, date=str(d))
+    if len(best) < 2:
+        return None
+    vals = [b['ftp'] for b in best.values()]
+    return dict(sorted(best.items())) if max(vals) - min(vals) > DISAGREE * max(vals) else None
+
+
+def behind_text(c):
+    """'from an indoor ride on 2026-03-05', or '' when the estimate's ride isn't known (older runs, critical power)."""
+    r = c.get('effort')
+    return f"from an {r['setting']} ride on {r['date']}" if r else ''
+
+
 def estimate_resting_hr(daily, as_of):
     """daily: [(date, bpm)]. Weekly entries: the median of the previous 28 days, given at least 7 days of data."""
     daily = sorted((d, v) for d, v in daily if v)
@@ -355,6 +390,10 @@ def check_text(c):
     held = c.get('held')
     if held:
         low = '; '.join(x for x in (low, held_text(held)) if x)
+    apart = c.get('settings_apart')
+    if apart:
+        low = '; '.join(x for x in (low, 'all-out efforts differ by setting: ' + ', '.join(
+            f"{k} implies {v['ftp']} W ({v['date']})" for k, v in apart.items())) if x)
     ck = c.get('hr_check')
     if not ck:
         return low
