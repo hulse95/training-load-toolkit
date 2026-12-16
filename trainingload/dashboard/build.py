@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.23.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.24.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -42,7 +42,7 @@ def read_run(run_dir):
         # runs before Analysis 3.8 have one curve and one EF series, both cycling
         pc=[{'name': r['window'], 'values': [num(r[k]) for k in PC_COLS], 'sport': r.get('sport') or 'bike'}
             for r in rows('power_curve')],
-        ef=[[r['date'], num(r['ef']), r.get('sport') or 'bike'] for r in rows('ef')],
+        ef=[[r['date'], num(r['ef']), r.get('sport') or 'bike', r.get('setting') or ''] for r in rows('ef')],   # setting: Analysis 3.23+
         hrv=[[r['date'], num(r['last_night_avg']), num(r['weekly_avg']), num(r['baseline_low']), num(r['baseline_high'])]
              for r in rows('hrv')],
         rhr=[[r['date'], num(r['resting_hr'])] for r in rows('rhr')],
@@ -211,11 +211,12 @@ def estimate_note(c):
     shown for comparison (thresholds.compare), the source the tile's value comes from and the estimate beside it."""
     check = thr.check_text(c)
     check = f' · {check}' if check else ''
+    rule = ', '.join(x for x in (c['estimate_rule'], thr.behind_text(c)) if x)   # ...from an indoor ride on <date> (ADR 0039)
     if not c.get('in_use'):
         src = f"{label(c['source'])} {c['source_value']} W · " if c.get('source_value') else ''
-        return f"{src}own estimate {c['estimate']} W ({c['estimate_rule']}){check}"
+        return f"{src}own estimate {c['estimate']} W ({rule}){check}"
     src = f" · {label(c['source'])} {c['source_value']} W" if c.get('source_value') else ''
-    return f"estimated ({c['estimate_rule']}){src}{check}"
+    return f"estimated ({rule}){src}{check}"
 
 def build(paths, run_dir):
     """Write <run>/dashboard.html and copy it to Dashboard.html at the root. Returns the run's page path."""

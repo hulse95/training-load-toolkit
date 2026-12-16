@@ -18,7 +18,7 @@ COLUMNS = {   # file -> columns, in the order written
                       + [f'{g}_hours' for g in OTHER_GROUPS],
     'weekly_summary.csv': ['week_start', 'activities', 'hours', 'bike_hours', 'bike_km', 'tss', 'ctl_end_of_week']
                           + [f'{g}_{u}' for g in OTHER_GROUPS for u in ('hours', 'km')],
-    'ef.csv': ['date', 'ef', 'sport'],   # sport: the group (EF is in that sport's own unit)
+    'ef.csv': ['date', 'ef', 'sport', 'setting'],   # sport: the group (EF is in its own unit); setting: indoor or outdoor (rides)
     'hrv.csv': ['date', 'last_night_avg', 'weekly_avg', 'baseline_low', 'baseline_high'],
     'rhr.csv': ['date', 'resting_hr'],
     'sleep.csv': SLEEP_COLS,
@@ -30,7 +30,7 @@ OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
     # recent_activities.csv: source_ids (Analysis 3.5), moving_hours (below)
     'daily_load.csv': {f'{g}_hours' for g in OTHER_GROUPS},                          # Analysis 3.8: volume per sport
     'weekly_summary.csv': {f'{g}_{u}' for g in OTHER_GROUPS for u in ('hours', 'km')},
-    'ef.csv': {'sport'},                                                             # older runs: bike only
+    'ef.csv': {'sport', 'setting'},                # older runs: bike only; setting from Analysis 3.23 (ADR 0039)
     # Analysis 3.9: time in motion, so pace and speed aren't diluted by stops
     'recent_activities.csv': {'source_ids', 'moving_hours'},
 }

@@ -210,6 +210,37 @@ class ScoringUsesTheDay(unittest.TestCase):
         self.assertIn('likely too low: 1 session of 30 min or more scored up to IF 1.06', text)
 
 
+class IndoorAndOutdoor(unittest.TestCase):
+    """ADR 0039: an FTP estimate names the ride it rests on, indoors or outdoors."""
+    def _ftp(self, acts, as_of=D(2026, 3, 31)):   # noqa: B008 - a date never changes
+        cfg = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': None, 'estimate': ['ftp_w']})
+        m, _ = master.merge(master.Master(), bundle(acts), 'e1', '2026-03-01T08:00:00Z')
+        return compute.analyse(m, cfg, as_of).metrics['thresholds']['compared']['ftp_w']
+
+    def _ride(self, n, day, sport, best20, hr_close=150):
+        return activity(f'garmin:{n}', f'{day} 07:00:00', sport=sport, hours=0.5, np_w=200, hr_close_10min=hr_close,
+                        mean_max_power={'1200': best20})
+
+    def test_the_estimate_names_its_ride(self):
+        c = self._ftp([self._ride(1, '2026-03-02', 'ride', 260), self._ride(2, '2026-03-05', 'virtual_ride', 280)])
+        self.assertEqual((c['estimate'], c['effort']), (266, dict(date='2026-03-05', setting='indoor')))
+        self.assertNotIn('settings_apart', c)                      # neither was all-out
+        self.assertIn('from an indoor ride on 2026-03-05', dashboard.estimate_note(c))
+        c = self._ftp([self._ride(1, '2026-03-02', 'ride', 290), self._ride(2, '2026-03-05', 'virtual_ride', 280)])
+        self.assertEqual(c['effort'], dict(date='2026-03-02', setting='outdoor'))
+
+    def test_a_later_stronger_ride_is_not_named_before_it_counts(self):
+        c = self._ftp([self._ride(1, '2026-03-02', 'ride', 260), self._ride(2, '2026-03-31', 'virtual_ride', 300)])
+        self.assertEqual((c['estimate'], c['effort']['date']), (247, '2026-03-02'))   # Tuesday's ride counts from Monday
+
+    def test_all_out_efforts_that_differ_by_setting_are_reported(self):
+        c = self._ftp([self._ride(1, '2026-03-02', 'ride', 300, 172), self._ride(2, '2026-03-05', 'virtual_ride', 260, 172)])
+        self.assertEqual(c['settings_apart'], dict(indoor=dict(ftp=247, date='2026-03-05'), outdoor=dict(ftp=285, date='2026-03-02')))
+        self.assertIn('indoor implies 247 W (2026-03-05), outdoor implies 285 W', thr.check_text(c))
+        c = self._ftp([self._ride(1, '2026-03-02', 'ride', 300, 172), self._ride(2, '2026-03-05', 'virtual_ride', 290, 172)])
+        self.assertNotIn('settings_apart', c)                      # within 8%
+
+
 class AfterABreak(unittest.TestCase):
     """ADR 0027: an FTP estimate restarts after a long illness, injury or medical event, and the FTP in force is
     flagged when an all-out effort implies a lower one."""
