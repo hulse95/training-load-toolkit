@@ -50,3 +50,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0042](0042-security-by-design.md) | Security by design: the athlete applies an assistant's changes, and input is limited at the edge | Accepted |
 | [0043](0043-what-a-recording-holds.md) | Keep what each recording holds, and use it: lost speed signals, speed-sensor copies, device | Accepted |
 | [0044](0044-data-checks.md) | Look for data that imported cleanly but can't be right; warn when a backup is overdue | Accepted |
+| [0045](0045-data-export.md) | One export of everything, described by the toolkit's own definitions | Accepted |

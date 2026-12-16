@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Export your data (ADR 0045)
+- **Added, `tl export <folder>`:** everything the toolkit holds about you in one zip: CSV tables of the analysis and of each source's records, second-by-second samples, the files you wrote, and the original imports (FIT files among them). `README.html` explains every column; `datapackage.json` does the same for software. `--tables-only` leaves out the samples and originals, which can hold GPS tracks.
+- The export follows the toolkit's own table and field definitions, so it grows with them; tests fail if new data isn't placed and described.
+
 ### Analysis 3.30 · data checks and overdue backups (ADR 0044)
 - **Added, `tl check`:** data that imported cleanly but looks wrong: impossible speeds, load that can't be held or that heart rate contradicts, sessions counted twice, long sessions scored on a guess, and past numbers that changed since an earlier day's analysis. `tl refresh` (and its `--json`, as `data_checks`) and `tl status` show new ones. `tl check ok <id>` marks one as fine, in `data_reviews.csv` (included in backups). Runs gain `data_checks.csv`.
 - **Added, `tl status`:** warns when no backup is on record or the last is 30 days old. `config.json → backup_warn_days` changes that; 0 turns it off.

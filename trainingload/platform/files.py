@@ -4,7 +4,9 @@ Every file the toolkit writes goes through atomic_write or append_line (tools/ch
 is never left half-done (a crash or a full disk leaves the old file), and the file is readable by its owner only (it
 is the athlete's health data). make_private() takes group and other access off what is already there.
 """
-import contextlib, csv, hashlib, json, os, stat, tempfile
+import contextlib, csv, hashlib, json, os, stat, tempfile, zipfile
+
+from trainingload.platform.errors import DataError
 
 PRIVATE_FILE = 0o600
 
@@ -34,6 +36,30 @@ def append_line(path, line):
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE)
     with os.fdopen(fd, 'a', encoding='utf-8') as f:
         f.write(line.rstrip('\n') + '\n')
+
+
+@contextlib.contextmanager
+def private_zip(path):
+    """A zip file to write, readable by its owner only from the moment it exists. It is checked after writing and only
+    then takes its name; a failed write leaves nothing behind."""
+    tmp = path + '.part'
+    old_umask = os.umask(0o077)
+    try:
+        try:
+            with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+                yield z
+        finally:
+            os.umask(old_umask)
+        with zipfile.ZipFile(tmp) as z:
+            bad = z.testzip()
+        if bad:
+            raise DataError(f'The zip was damaged while it was written ({bad}); nothing kept. Try again or another folder.')
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
 
 
 def open_lock(path):

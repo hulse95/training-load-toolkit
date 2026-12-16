@@ -33,7 +33,7 @@ keys or tokens in a public issue. This is a spare-time project: expect a reply i
 | **A compromised dependency or CI action** | The only runtime dependency is matplotlib, and it is optional; Actions are pinned to a commit, CI has a read-only token, and pip-audit, CodeQL and Dependabot look for known problems | Python packages are not pinned by hash |
 
 **Not protected against:** someone using your account, or malware running in it. Turn on disk encryption (FileVault,
-BitLocker) and lock your screen. Backups (`tl data backup`) are not encrypted: keep them on a drive that is.
+BitLocker) and lock your screen. Backups (`tl data backup`) and exports (`tl export`) are not encrypted: keep them on a drive that is.
 
 ### AI assistants
 
