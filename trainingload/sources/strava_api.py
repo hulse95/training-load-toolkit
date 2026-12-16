@@ -33,7 +33,7 @@ SPORT_MAP = {
 
 def sport(name, trainer=False):
     s = SPORT_MAP.get(re.sub(r'[^a-z]', '', (name or '').lower()), 'unknown')
-    return 'indoor_ride' if s == 'ride' and trainer else s
+    return {'ride': 'indoor_ride', 'run': 'treadmill_run'}.get(s, s) if trainer else s
 
 
 def detect(raw):
@@ -50,10 +50,15 @@ def validate_raw(raw):
     if not isinstance(acts, list):
         return ['activities missing or not a list'], warns
     for a in acts:
+        if not isinstance(a, dict):
+            errs.append(f'strava activity {a!r} is not an object')
+            break
         miss = [k for k in ('id', 'start_date_local', 'elapsed_time') if a.get(k) in (None, '')]
         if miss:
             errs.append(f"strava activity {a.get('id')} missing {miss}")
             break
+    if errs:
+        return errs, warns
     est = sum(1 for a in acts if a.get('average_watts') and a.get('device_watts') is False)
     if est:
         warns.append(f'{est} activities have Strava-estimated power (no power meter); their power is ignored')
@@ -92,18 +97,20 @@ def activity(a, st=None):
         avg_power_w=a.get('average_watts') if power else None,
         np_w=a.get('weighted_average_watts') if power else None,
         calories=a.get('calories'), streams=streams(st, power),
-        race=True if a.get('workout_type') in (1, 11) else None,   # Strava workout type: 1 = race (runs), 11 = race (rides)
+        # Strava workout type: 1 = race (runs), 11 = race (rides); given but neither: not a race, or no longer one
+        race=a['workout_type'] in (1, 11) if 'workout_type' in a else None,
     )
     return {k: v for k, v in out.items() if v not in (None, '')}
 
 
 def to_canonical(raw, options=None):
     st = {str(k): v for k, v in (raw.get('streams') or {}).items()}
+    acts = {a['id']: a for a in raw['activities']}.values()   # one listed twice while paging: the later copy counts
     ath = raw.get('athlete') or {}
     th = dict(ftp_w=ath.get('ftp'), weight_kg=ath.get('weight'))
     out = dict(schema=schema.CANONICAL_SCHEMA,
                meta=dict(source=KEY, adapter='strava_api', pulled_at=raw.get('pulled_at'), mode=raw.get('mode'),
                          since=raw.get('since'), source_detail='Strava API', backfilled=raw.get('backfilled') or []),
-               activities=[activity(a, st.get(str(a['id']))) for a in raw['activities']],
+               activities=[activity(a, st.get(str(a['id']))) for a in acts],
                thresholds={k: v for k, v in th.items() if v} or None)
     return out

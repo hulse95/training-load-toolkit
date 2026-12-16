@@ -1,7 +1,7 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
 Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; events.csv and event_activities.csv;
-your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+the change log; your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents you keep alongside (00_*/) are never included.
 
@@ -43,7 +43,7 @@ def members(paths, with_runs=False):
     raw = extracts.raw_folder_name(paths)
     out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)]
     for f in (config.file_path(paths), events.file_path(paths), event_links.links_path(paths),
-              activity_corrections.file_path(paths)):   # yours alone: nothing regenerates them
+              activity_corrections.file_path(paths), paths.change_log):   # yours alone: nothing regenerates them
         if os.path.isfile(f):
             out.append((f, os.path.relpath(f, paths.root)))
     notes = os.path.join(paths.root, 'LOCAL_NOTES.md')
@@ -55,12 +55,19 @@ def members(paths, with_runs=False):
     return out
 
 
+def _inside(folder, root):
+    try:
+        return os.path.commonpath([folder, root]) == root
+    except ValueError:   # Windows: on different drives
+        return False
+
+
 def backup(paths, dest_dir, with_runs=False, now=None):
     """Write <dest_dir>/training-load-backup_<date>_<time>.zip. Returns {path, files, bytes, extracts}."""
     dest_dir = os.path.abspath(os.path.expanduser(dest_dir))
     if not os.path.isdir(dest_dir):
         raise DataError(f'Backup folder not found: {dest_dir}', code='not_found')
-    if os.path.commonpath([dest_dir, os.path.abspath(paths.root)]) == os.path.abspath(paths.root):
+    if _inside(dest_dir, os.path.abspath(paths.root)):
         raise DataError('Put backups outside the toolkit folder (e.g. an external drive), so one mishap '
                         "can't take both.")
     now = now or clock.now()
@@ -71,7 +78,7 @@ def backup(paths, dest_dir, with_runs=False, now=None):
         items = members(paths, with_runs)
         if not items:
             raise DataError('Nothing to back up yet.')
-        what = 'extracts and manifest, connector state, inbox, config, events, plans, notes' + (', analysis runs' if with_runs else '')
+        what = 'extracts and manifest, connector state, inbox, config, events, change log, plans, notes' + (', analysis runs' if with_runs else '')
         old_umask = os.umask(0o077)   # health data: readable by you only, from the moment it exists
         try:
             try:

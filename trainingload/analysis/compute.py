@@ -89,7 +89,8 @@ class Result:
 # ---------------------------------------------------------------- inputs
 def thresholds(snapshots, cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()):
     """Dated threshold series (domain.thresholds), and the values in force on as_of."""
-    series = thr.build(snapshots, cfg['thresholds'], as_of, rides, daily_rhr, runs, breaks)
+    series = thr.build(snapshots, cfg['thresholds'], as_of, rides, daily_rhr, runs, breaks,
+                       rank=combine.priority(cfg, 'thresholds'))
     now = {f: series[f].on(as_of) for f in thr.FIELDS}
     missing = [thr.CONFIG_FIXED[f] for f in thr.REQUIRED if not now[f][0]]
     if missing:
@@ -115,7 +116,7 @@ def compared(series, day, check=None, efforts=(), breaks=(), window=None, all_ou
     if e and series.field in ('ftp_w', 'run_ftp_w'):
         out['likely_low'] = thr.likely_low(e.value, efforts, day, thr.LOW_WINDOW_DAYS)
         b = thr.last_break(breaks, day, window or thr.WINDOW_DAYS[series.field])
-        if b and e.start <= b['end']:   # the estimate from before the break is held until an all-out effort since
+        if b and (e.last or e.start) <= b['end']:   # the estimate from before the break is held until an all-out effort since
             since = [x for x in all_out if b['end'] < x <= day]
             out['held'] = dict(name=b['name'], ended=str(b['end']), **({'effort': str(max(since))} if since else {}))
     if check is not None:
@@ -570,7 +571,9 @@ def activity_rows(acts, th, group, tss_from_np):
         s = load.tss_for(a, g, {f: v[0] for f, v in on.items()}, tss_from_np,
                          ftp_known=on['run_ftp_w' if g == 'run' else 'ftp_w'][1] != 'backfill')
         set_aside = s.method == 'np' and bool(a.get('vendor_tss'))   # its IF rests on the wrong FTP too
-        rows.append(dict(date=day, type=a['sport'], if_=s.if_ if set_aside else a.get('intensity_factor') or s.if_, group=g,
+        # the source's IF belongs to the source's score: not to one set aside, or to a corrected sport or load
+        own_if = set_aside or {'sport', 'tss'} & set(a.get('_corrected') or ())
+        rows.append(dict(date=day, type=a['sport'], if_=s.if_ if own_if else a.get('intensity_factor') or s.if_, group=g,
                          set_aside=set_aside,
                          hours=(a.get('duration_s') or 0) / 3600,
                          # which thresholds this score rests on, and how each was known on that day

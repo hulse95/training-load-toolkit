@@ -10,8 +10,8 @@ Canonical bundle (schema 2)
    "hrv": [row, ...], "rhr": [row, ...], "sleep": [row, ...], "weight": [row, ...],   # optional, keyed by "date"
    "thresholds": {...} | null}                                      # optional snapshot
 """
-import re
-from datetime import datetime, timezone
+import math, re
+from datetime import date, datetime, timezone
 
 CANONICAL_SCHEMA = 2
 MASTER_SCHEMA = 4   # 3: daily rows keyed by (date, source); 4: every record carries when it was observed, and the
@@ -112,6 +112,7 @@ THRESHOLD_NUMBERS = ('ftp_w', 'lthr', 'resting_hr', 'max_hr', 'weight_kg', 'run_
 
 SOURCE_KEY = re.compile(r'^[a-z][a-z0-9_]*$')        # also names files and uids, so no separators or dots
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+CLOCK = re.compile(r'^\d{2}:\d{2}:\d{2}$')
 MODES = (None, 'full', 'incremental')
 
 
@@ -120,14 +121,29 @@ def sport_group(sport, overrides=None):
 
 
 def _is_num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 _SAMPLE_TYPES = frozenset((int, float, type(None)))   # a stream sample: a JSON number or null (bool is its own type)
 
 
 def _is_date(v):
-    return isinstance(v, str) and bool(DATE.match(v))
+    """'YYYY-MM-DD', and a day that exists."""
+    if not (isinstance(v, str) and DATE.match(v)):
+        return False
+    try:
+        date.fromisoformat(v)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_time(v):
+    """'HH:MM:SS', and a time that exists."""
+    try:
+        return bool(CLOCK.match(v)) and bool(datetime.strptime(v, '%H:%M:%S'))
+    except ValueError:
+        return False
 
 
 def _numeric(v):
@@ -135,8 +151,7 @@ def _numeric(v):
     if v is None or v == '' or _is_num(v):
         return True
     try:
-        float(v)
-        return isinstance(v, str)
+        return isinstance(v, str) and math.isfinite(float(v))
     except (TypeError, ValueError):
         return False
 
@@ -178,6 +193,9 @@ def validate(bundle):
     if not isinstance(acts, list):
         errs.append('activities missing or not a list')
         return errs, warns
+    if any(not isinstance(a, dict) for a in acts):
+        errs.append(f'{sum(not isinstance(a, dict) for a in acts)} activities are not objects')
+        return errs, warns
     uids = [a.get('uid') for a in acts]
     if len(uids) != len(set(uids)):
         errs.append(f'{len(uids) - len(set(uids))} duplicate activity uids inside bundle')
@@ -205,8 +223,8 @@ def validate(bundle):
                 issues.append('streams: samples must be numbers or null')
         for k in ('start_local', 'start_utc'):
             v = a.get(k)
-            if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' '))):
-                issues.append(f"{k} must be 'YYYY-MM-DD HH:MM:SS'")
+            if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' ' and _is_time(v[11:])))):
+                issues.append(f"{k} must be 'YYYY-MM-DD HH:MM:SS', a real date and time")
         if _is_num(a.get('rpe')) and not 0 <= a['rpe'] <= 10:
             issues.append('rpe must be from 0 to 10')
         if _is_num(a.get('manual_tss')) and not 0 <= a['manual_tss'] <= 1000:

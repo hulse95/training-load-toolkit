@@ -102,7 +102,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
     stored = src
     if trim_mod:   # store only what the analysis reads (ADR 0016); the same export always trims to the same bytes
         try:
-            dup = extracts.find_by_hash(man, source_sha)   # the very file again: known without trimming it
+            dup = held_already(man, options, source_sha)   # the very file again: known without trimming it
             if dup:
                 raise AlreadyIngested(dup)
             stored = os.path.join(work, trim_mod.stored_name(src) if hasattr(trim_mod, 'stored_name') else 'source.zip')
@@ -110,10 +110,10 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
         except ValueError as e:
             raise DataError(f'Rejected {os.path.basename(src)}; nothing written.', [str(e)])
         dup = same_contents(paths, man, trim_mod, trimmed['content_sha256'])   # whatever compressed it
-        if dup:
+        if dup and not reads_more(options, dup):
             raise AlreadyIngested(dup)
     src_hash = files.sha256(stored)
-    dup = extracts.find_by_hash(man, src_hash, source_sha)   # before reading it: a repeat costs a hash, not a parse
+    dup = held_already(man, options, src_hash, source_sha)   # before reading it: a repeat costs a hash, not a parse
     if dup:
         raise AlreadyIngested(dup)
     bundle, key, warns, options = load_bundle(stored, adapter, options, progress=progress)
@@ -130,7 +130,10 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
     if meta.get('mode') == 'full' and m0.activities:
         # full reconcile: activities from this source that it no longer returns (deleted/merged at the source)
         ids = {a['uid'] for a in bundle['activities']}
-        missing = sorted(u for u, a in m0.activities.items() if a['source'] == meta['source'] and u not in ids)
+        # (one seen since this pull was made is newer than it, not deleted: an older export ingested late)
+        seen = schema.observed_at(meta.get('pulled_at'), clock.now().isoformat(timespec='seconds'))
+        missing = sorted(u for u, a in m0.activities.items() if a['source'] == meta['source'] and u not in ids
+                         and a.get('_observed', '') <= seen)
         # (activities already forgotten aren't in m0, so they are never reported again)
         if missing:
             warns.append(f'{len(missing)} master activities absent from this full pull (kept; listed in manifest)')
@@ -182,6 +185,19 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
                 before=len(m0.activities), after=len(m1.activities), removed_input=removed)
 
 
+def reads_more(options, entry):
+    """True when this ingest reads an export's activity files and the extract held was read without them (files=no)."""
+    without = lambda o: str((o or {}).get('files', 'yes')).lower() in ('no', 'false', '0')
+    return entry.get('adapter') == 'strava_export' and without(entry.get('adapter_options')) and not without(options)
+
+
+def held_already(man, options, *shas):
+    """The extract already holding this input, unless every one that does was read with less of it (reads_more)."""
+    shas = {s for s in shas if s}
+    return next((e for e in man['extracts'] if not reads_more(options, e)
+                 and shas & {e['sha256'], e.get('source_sha256'), e.get('content_sha256')}), None)
+
+
 def same_contents(paths, man, trim_mod, digest):
     """The trimmed extract with these contents (content_sha256), if any. One trimmed before content_sha256 was
     recorded is fingerprinted from its stored file, so it too is recognised."""
@@ -220,6 +236,14 @@ def _convert(job):
     return load_bundle(*job)
 
 
+def as_pulled(bundle, entry):
+    """A bundle dated as the manifest recorded at ingest. A file adapter takes the date from the file, which copying
+    the data folder can change: an old export would then pass for the newest."""
+    if not entry.get('pulled_at') or bundle['meta'].get('pulled_at') == entry['pulled_at']:
+        return bundle
+    return dict(bundle, meta=dict(bundle['meta'], pulled_at=entry['pulled_at']))
+
+
 def _rebuild(paths, progress=None):
     man = extracts.load_manifest(paths)
     m, used = master.Master(), set()
@@ -255,7 +279,7 @@ def _rebuild(paths, progress=None):
         cache.put(paths, keys[e['id']], results[e['id']])
     # 3. merge in manifest order
     for e in active:
-        bundle = results[e['id']][0]
+        bundle = as_pulled(results[e['id']][0], e)
         used.add(keys[e['id']])
         m, _ = master.merge(m, bundle, e['id'], schema.observed_at(bundle['meta'].get('pulled_at'), e.get('ingested_at')))
     m, _ = master.without(m, extracts.tombstones(man))

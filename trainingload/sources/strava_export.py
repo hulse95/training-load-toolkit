@@ -123,6 +123,9 @@ def trim(src, dest):
                 content_sha256=content_digest(entries))
 
 
+INDOOR_VARIANTS = {'ride': ('indoor_ride', 'virtual_ride'), 'run': ('treadmill_run', 'virtual_run')}
+
+
 def _num(x):
     return to_float(x, thousands=True)   # Strava writes 1,234.5 in some locales
 
@@ -245,7 +248,7 @@ def _read(z, path, options, progress):
                 f = parsed[0]
                 if f.get('start_utc'):   # device clock and offset; a file with no date keeps activities.csv's time
                     a['start_utc'], a['start_local'] = f['start_utc'], f['start_local']
-                if a['sport'] == 'ride' and f.get('sport') in ('indoor_ride', 'virtual_ride'):
+                if f.get('sport') in INDOOR_VARIANTS.get(a['sport'], ()):
                     a['sport'] = f['sport']   # the export has no trainer flag; the device's file knows (ADR 0039)
                 for k in ('streams', 'vendor_tss', 'np_w', 'avg_power_w', 'intensity_factor', 'avg_hr', 'max_hr',
                           'elev_gain_m', 'moving_s'):

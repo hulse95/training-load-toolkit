@@ -89,6 +89,9 @@ def validate_raw(raw):
     if meta.get('n_activities') is not None and meta['n_activities'] != len(acts):
         errs.append(f"meta.n_activities={meta['n_activities']} but bundle holds {len(acts)} (truncated download?)")
     for a in acts:
+        if not isinstance(a, dict):
+            errs.append(f'activity {a!r} is not an object')
+            break
         miss = [k for k in REQUIRED if a.get(k) in (None, '')]
         if miss:
             errs.append(f"activity {a.get('activityId')} missing {miss}")
@@ -99,6 +102,8 @@ def validate_raw(raw):
     if fw:
         warns.append(f'{len(fw)} API windows failed during the pull (data gap; listed in manifest, re-pull those dates): '
                      + ', '.join(window_name(x['path']) for x in fw[:5]))
+    if errs:
+        return errs, warns
     leaked = sorted({k for a in acts for k in PII_FIELDS if k in a})
     if leaked:
         warns.append(f'stripping owner fields at ingest: {leaked}')
@@ -130,7 +135,8 @@ def activity(a, st=None):
         elev_gain_m=a.get('elevationGain'), avg_hr=a.get('averageHR'), max_hr=a.get('maxHR'),
         avg_power_w=a.get('avgPower'), np_w=a.get('normPower'), intensity_factor=a.get('intensityFactor'),
         vendor_tss=a.get('trainingStressScore'), mean_max_power=mmp or None, calories=a.get('calories'),
-        race=True if (a.get('eventType') or {}).get('typeKey') == 'race' else None,   # tagged as a race in Garmin Connect
+        # tagged as a race in Garmin Connect; False when Garmin gives another type, so a tag taken off goes here too
+        race=a['eventType']['typeKey'] == 'race' if (a.get('eventType') or {}).get('typeKey') else None,
         streams=streams(st),   # API pulls: power samples where Garmin gave no power curve (domain.metrics fills it)
     )
     return {k: v for k, v in out.items() if v is not None}
@@ -157,8 +163,10 @@ def thresholds(p):
 def to_canonical(raw, options=None):
     meta = dict(raw.get('meta') or {})
     meta.update(source=KEY, adapter=KEY, source_detail=meta.get('source'))
+    # a session synced while the list is being paged shifts the pages, and one comes twice: the later copy counts
+    acts = {a['activityId']: a for a in raw['activities']}.values()
     out = dict(schema=schema.CANONICAL_SCHEMA, meta=meta,
-               activities=[activity(a, (raw.get('streams') or {}).get(str(a['activityId']))) for a in raw['activities']],
+               activities=[activity(a, (raw.get('streams') or {}).get(str(a['activityId']))) for a in acts],
                thresholds=thresholds(raw.get('profile')))
     for k, cols in schema.DAILY.items():
         out[k] = [{c: r[c] for c in cols if c in r} for r in raw.get(k) or []]

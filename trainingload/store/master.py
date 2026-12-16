@@ -19,6 +19,7 @@ from trainingload.store import extracts, lock
 from trainingload.platform.errors import DataError
 
 COLS = {k: v + schema.DAILY_PROVENANCE for k, v in schema.DAILY.items()}
+HOLDS = tuple(f for f in schema.THRESHOLD_NUMBERS if f not in ('max_hr', 'weight_kg'))
 STALE_FILES = ('profile_history.json',)   # master files from schema 1, removed by rebuild
 
 
@@ -134,6 +135,19 @@ def _fill(newer, older, fields):
     return out, filled
 
 
+def _seen(a, k):
+    """When field k of a stored activity was observed: with the record, unless it came from an older one (_from)."""
+    return (a.get('_from') or {}).get(k, a.get('_observed', ''))
+
+
+def _backfill(held, a, observed):
+    """held with what an earlier-observed record a adds: fields held lacks, and those held has from a record older
+    still. Returns the record to store (held itself if nothing changed)."""
+    take = {k: a[k] for k in schema.ACTIVITY_FIELDS if not _empty(a.get(k))
+            and (_empty(held.get(k)) or (k in (held.get('_from') or {}) and _seen(held, k) < observed))}
+    return dict(held, **take, _from={**(held.get('_from') or {}), **dict.fromkeys(take, observed)}) if take else held
+
+
 def merge(m, bundle, extract_id, observed):
     """Returns (new Master, counts). The input Master is not modified.
     observed: schema.observed_at() of this bundle. The more recently observed record wins each field both hold;
@@ -153,20 +167,23 @@ def merge(m, bundle, extract_id, observed):
             new += 1
         elif observed < old.get('_observed', ''):
             older += 1
-            kept, filled = _fill(old, a, schema.ACTIVITY_FIELDS)
-            if filled:
-                acts[a['uid']] = kept
+            acts[a['uid']] = _backfill(old, a, observed)
             continue
         else:
             a['_first_seen'] = old.get('_first_seen', old.get('_extract_id'))
+            kept_from = {}
             for k, v in old.items():
                 if k in schema.ACTIVITY_FIELDS and _empty(a.get(k)) and not _empty(v):
-                    a[k] = v
+                    a[k], kept_from[k] = v, _seen(old, k)
+            kept_from = {k: t for k, t in kept_from.items() if t < observed}
+            if kept_from:
+                a['_from'] = kept_from   # so a record observed in between can still replace them
             public = lambda x: {k: v for k, v in x.items() if not k.startswith('_')}
             if public(old) == public(a):
                 same += 1
                 if observed > old.get('_observed', ''):   # confirmed later: an older pull ingested after can't win
-                    acts[a['uid']] = dict(old, _observed=observed)
+                    acts[a['uid']] = {**{k: v for k, v in old.items() if k != '_from'}, '_observed': observed,
+                                      **({'_from': kept_from} if kept_from else {})}
                 continue
             upd += 1
         acts[a['uid']] = a
@@ -214,7 +231,7 @@ def merge(m, bundle, extract_id, observed):
             counts[f'{k}_rows_removed'] = len(drop)
     th = list(m.thresholds)
     t = bundle.get('thresholds') or {}
-    if any(t.get(f) for f in ('ftp_w', 'lthr', 'resting_hr')):
+    if any(t.get(f) for f in HOLDS):   # weight or max HR alone is no threshold
         th.append(dict(t, source=src, extract_id=extract_id, pulled_at=bundle['meta'].get('pulled_at'), observed_at=observed))
     return Master(acts, daily, tuple(th), tuple(checked)), dict(activities_new=new, activities_updated=upd, activities_unchanged=same,
                                                 activities_superseded=older, daily_rows_superseded=older_rows, **counts)

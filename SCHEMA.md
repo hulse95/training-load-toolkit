@@ -104,7 +104,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `calories` | number | | |
 | `rpe` | number | | The athlete's session RPE, 0–10. Scores the session (method `rpe`) when no `manual_tss` is given: a session added by hand (`tl activities add`), or a source that records perceived effort. |
 | `manual_tss` | number | | The athlete's own TSS for the session (method `manual`), ahead of every other method. |
-| `race` | true | | The source marks this activity as a race (Garmin's event type, Strava's workout type). Leave it out otherwise. Past races in `events.csv` prefer these sessions, and tagged sessions not in `events.csv` are suggested for it (ADR 0014). |
+| `race` | true / false | | The source marks this activity as a race (Garmin's event type, Strava's workout type). `false` when it says it isn't, which also takes back an earlier tag; leave it out when the source doesn't say. Past races in `events.csv` prefer these sessions, and tagged sessions not in `events.csv` are suggested for it (ADR 0014). |
 | `streams` | object | | Raw samples. See below. They're reduced at ingest and never stored in the master. |
 
 ### Streams (optional)

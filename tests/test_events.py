@@ -343,10 +343,12 @@ class SourceRaceTags(unittest.TestCase):
     def test_garmin_event_type_and_strava_workout_type(self):
         g = dict(activityId=1, startTimeLocal='2026-03-14 07:00:00', activityType={'typeKey': 'running'}, duration=3600)
         self.assertTrue(garmin.activity(dict(g, eventType={'typeKey': 'race'}))['race'])
-        self.assertNotIn('race', garmin.activity(dict(g, eventType={'typeKey': 'uncategorized'})))
+        self.assertIs(garmin.activity(dict(g, eventType={'typeKey': 'uncategorized'}))['race'], False)   # or no longer one
+        self.assertNotIn('race', garmin.activity(g))
         s = dict(id=1, start_date_local='2026-03-14T07:00:00Z', sport_type='Run', elapsed_time=3600)
         self.assertTrue(strava_api.activity(dict(s, workout_type=1))['race'])
-        self.assertNotIn('race', strava_api.activity(dict(s, workout_type=3)))
+        self.assertIs(strava_api.activity(dict(s, workout_type=3))['race'], False)
+        self.assertNotIn('race', strava_api.activity(s))
 
 
 class Command(unittest.TestCase):

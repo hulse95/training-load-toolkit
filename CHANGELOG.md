@@ -20,6 +20,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · analysis 3.28 · fixes from the scoring and import review
+- **Fixed, readiness:** HRV or a single day's resting HR more than 2 days old no longer decides today's verdict; it is shown as out of date. Sleep can't read "7h 60m", nor a pace "4:60".
+- **Fixed, pulls:** an activity listed twice while Garmin or Strava is paged no longer fails the pull. Taking a race tag off at Garmin or Strava takes it off here.
+- **Fixed, inbox:** a JSON file of the wrong shape is skipped with a reason instead of stopping the refresh. Impossible dates, NaN and infinite values are refused.
+- **Fixed, history:** an older full export no longer makes newer activities look deleted. A rebuild dates files as the manifest recorded, so copying the data folder can't make an old export win. A field keeps its newest value whatever order extracts are ingested in. A Strava export read with `files=no` can be ingested again with its files.
+- **Fixed, thresholds:** a lower-priority source no longer overrides a better one's value. Swim-only and run-only snapshots are kept. A new test that gives the same FTP ends "held from before" a break.
+- **Fixed, scoring:** with corrections on both copies of a session, the kept copy's score stands alone. A corrected sport or load no longer shows the source's intensity. Apple Health football, hockey, basketball and mixed cardio aren't capped as light activity.
+- **Fixed, files:** TCX climbing is read; GPX climbing ignores rises under 3 m, which are mostly GPS noise. Strava runs on a treadmill are treadmill runs. Power that is all zeros counts as no power.
+- **Fixed, backups:** the change log is included, and backing up to another drive works on Windows.
+
 ### Pipeline · analysis 3.27 · one ride on two devices (ADR 0041)
 - **Fixed:** a ride recorded on a watch and a bike computer, both synced to Garmin, counted twice. Recordings from one source that cover the same time now count once: the one with power, then heart rate, when similar in length, else the longest. Parts of a split recording still all count. `summary.md`, `run_meta.json → same_source_recordings` and `metrics.json` say what was left out, and list overlaps too small to call.
 - **Added:** `elapsed_s` on activities (Garmin's elapsed time, stops included). `tl data rebuild` fills it in for activities already imported.

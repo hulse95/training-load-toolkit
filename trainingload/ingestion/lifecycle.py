@@ -8,6 +8,7 @@ patches service._rebuild patches it here too.
 import json, os, shutil, zipfile, zlib
 
 from trainingload import sources
+from trainingload.domain import schema
 from trainingload.ingestion import service
 from trainingload.platform import changelog, clock, files
 from trainingload.platform.errors import DataError
@@ -232,11 +233,13 @@ def deleted_at_source(paths):
     latest = {}
     for e in extracts.active(man):
         if e.get('mode') == 'full':
-            latest[service.source_of(e)] = e
+            k, seen = service.source_of(e), schema.observed_at(e.get('pulled_at'), e.get('ingested_at'))
+            if k not in latest or seen >= latest[k][1]:   # the newest pull, not the one ingested last
+                latest[k] = (e, seen)
     out = []
-    for src, e in latest.items():
+    for src, (e, seen) in latest.items():
         for u in (e.get('merge') or {}).get('missing_from_source') or []:
             a = m.activities.get(u)
-            if a:
+            if a and a.get('_observed', '') <= seen:   # seen at the source since: it's still there
                 out.append(dict(uid=u, start_local=a['start_local'], name=a.get('name', ''), source=src, reported_by=e['id']))
     return sorted(out, key=lambda r: r['start_local'])

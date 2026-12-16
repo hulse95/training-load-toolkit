@@ -59,8 +59,9 @@ SPORTS = {'Running': 'run', 'Cycling': 'ride', 'Walking': 'walk', 'Hiking': 'hik
           'SnowSports': 'alpine_ski', 'Tennis': 'racket', 'Squash': 'racket', 'Badminton': 'racket',
           'TableTennis': 'racket', 'Racquetball': 'racket', 'Stairs': 'elliptical',
           'StairClimbing': 'elliptical', 'StepTraining': 'elliptical', 'Barre': 'pilates', 'Pickleball': 'racket', 'MindAndBody': 'yoga', 'Flexibility': 'yoga',
-          'Cooldown': 'other', 'MixedCardio': 'other', 'Other': 'other', 'WheelchairRunPace': 'run',
-          'HandCycling': 'ride', 'Hockey': 'other', 'Soccer': 'other', 'Basketball': 'other'}
+          'Cooldown': 'other', 'Other': 'other', 'WheelchairRunPace': 'run',
+          # hard sports without a canonical name: scored from heart rate, where "other" would cap them as light
+          'HandCycling': 'ride', 'MixedCardio': 'unknown', 'Hockey': 'unknown', 'Soccer': 'unknown', 'Basketball': 'unknown'}
 NAMES = {'TraditionalStrengthTraining': 'Strength training', 'FunctionalStrengthTraining': 'Functional strength',
          'HighIntensityIntervalTraining': 'HIIT', 'CrossCountrySkiing': 'Cross-country skiing',
          'DownhillSkiing': 'Downhill skiing', 'MixedCardio': 'Mixed cardio', 'MindAndBody': 'Mind and body'}

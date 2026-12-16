@@ -96,7 +96,8 @@ def fmt(field, v):
     """For people: paces as m:ss, the rest as given."""
     if v is None or field not in PACES:
         return v
-    return f"{int(v // 60)}:{int(round(v % 60)):02d}" + ('/km' if field == 'run_threshold_pace' else '/100m')
+    v = int(round(v))
+    return f"{v // 60}:{v % 60:02d}" + ('/km' if field == 'run_threshold_pace' else '/100m')
 
 
 def working(plan):
@@ -436,10 +437,11 @@ def high_text(field, h):
 
 
 # ---------------------------------------------------------------- building the series
-def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()):
+def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=(), rank=None):
     """{field: Series} from master threshold snapshots (observed on/before as_of), config.json -> thresholds, and
     the data the estimates need (used only for fields named in thresholds.estimate). rides, runs: [(date, power
-    curve or best 20-minute power[, seconds, closing 10-minute HR])]; breaks: [{start, end, name}] (ADR 0027)."""
+    curve or best 20-minute power[, seconds, closing 10-minute HR])]; breaks: [{start, end, name}] (ADR 0027). rank: source -> its place in source_priority;
+    from the day a better-placed source gives a field, the others' values for it no longer count."""
     th_cfg = th_cfg or {}
     hist: dict[str, list[Any]] = {f: [] for f in FIELDS}
     for e in th_cfg.get('ftp_history') or []:
@@ -460,6 +462,9 @@ def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()):
                 start = _d(p[DATE_FIELD[f]]) if p.get(DATE_FIELD.get(f, '')) else seen
                 src[f].append(Entry(min(start, seen), value(f, p[f]), 'source', p.get('extract_id') or '',
                                     p.get('source') or ''))
+    if rank:
+        for f, es in src.items():
+            src[f] = [e for e in es if not any(rank(o.source) < rank(e.source) and o.start <= e.start for o in es)]
     want = set(th_cfg.get('estimate') or [])
     shown = set(th_cfg.get('compare') or []) - want   # estimated beside the source's value, not used
     win = dict(WINDOW_DAYS, **(th_cfg.get('estimate_window_days') or {}))
