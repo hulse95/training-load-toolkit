@@ -136,7 +136,9 @@ def latest_run(paths):
     runs = [r for r in runs if os.path.exists(os.path.join(r, 'run_meta.json'))]
     if not runs:
         raise DataError('No analysis runs yet: run `tl analyse` first.')
-    return max(runs, key=lambda r: files.read_json(os.path.join(r, 'run_meta.json'))['run_at'])
+    # run_at is to the second: of two runs written within one, the file written last
+    meta = {r: os.path.join(r, 'run_meta.json') for r in runs}
+    return max(runs, key=lambda r: (files.read_json(meta[r])['run_at'], os.stat(meta[r]).st_mtime_ns))
 
 
 def check(run_dir):

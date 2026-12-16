@@ -24,6 +24,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Added:** activities keep the data types they recorded and the device model, never its serial number. `tl activities`, the dashboard's activity table, `activities.csv` and `recent_activities.csv` show both. `tl data rebuild` fills in the data types for activities already imported, and the device where a Strava export has the file.
 - **Fixed, load:** a ride whose speed sensor dropped out was scored on a moving time far too short. Riding while the signal was lost now counts; stops still don't.
 - **Fixed, duplicates:** a speed sensor's own copy of a ride (speed and distance only) is recognised when its clock is up to 30 minutes off. A ride only the sensor recorded still counts.
+- **Fixed:** of two analyses finished within the same second, the later one is the latest.
 - **Fixed, dashboard:** power and heart rate are written with at most one decimal; NP from Garmin's API showed a dozen.
 
 ### Pipeline, dashboard 1.25.0, assistant tools 1.7.0 · security by design (ADR 0042, SECURITY.md)
