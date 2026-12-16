@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.30 · data checks and overdue backups (ADR 0044)
+- **Added, `tl check`:** data that imported cleanly but looks wrong: impossible speeds, load that can't be held or that heart rate contradicts, sessions counted twice, long sessions scored on a guess, and past numbers that changed since an earlier day's analysis. `tl refresh` (and its `--json`, as `data_checks`) and `tl status` show new ones. `tl check ok <id>` marks one as fine, in `data_reviews.csv` (included in backups). Runs gain `data_checks.csv`.
+- **Added, `tl status`:** warns when no backup is on record or the last is 30 days old. `config.json → backup_warn_days` changes that; 0 turns it off.
+
 ### Pipeline · analysis 3.29, dashboard 1.26.0 · what each recording holds (ADR 0043)
 - **Added:** activities keep the data types they recorded and the device model, never its serial number. `tl activities`, the dashboard's activity table, `activities.csv` and `recent_activities.csv` show both. `tl data rebuild` fills in the data types for activities already imported, and the device where a Strava export has the file.
 - **Fixed, load:** a ride whose speed sensor dropped out was scored on a moving time far too short. Riding while the signal was lost now counts; stops still don't.

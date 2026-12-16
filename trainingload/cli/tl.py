@@ -3,6 +3,8 @@
 Everyday
   tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
   tl status                  what you have, how fresh it is, today's numbers, and what to do next
+  tl check                   data that looks wrong: impossible speeds, sessions counted twice, load that doesn't fit,
+                             past numbers that changed (tl check ok <id> marks one as fine)
   tl open [run]              open the dashboard (default: the latest run)
   tl mcp                     an MCP server (stdio) for AI assistants: Claude, ChatGPT desktop, VS Code, Cursor, ...
                              (--print-config: the lines to add to a client's settings)
@@ -81,6 +83,7 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli import ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, cmd_plan_change, cmd_strength, cmd_thresholds
+from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
@@ -185,6 +188,12 @@ def parser():
     r.set_defaults(f=cmd_refresh)
 
     sp.add_parser('status', parents=[no_open, as_json], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
+    ck = sp.add_parser('check', parents=[no_open, as_json, apply], help='data that looks wrong; mark a finding as fine')
+    ck.add_argument('action', nargs='?', choices=['list', 'ok', 'reopen'], default='list')
+    ck.add_argument('ids', nargs='*', help='ok/reopen: the finding ids tl check shows')
+    ck.add_argument('--all', action='store_true', help='list: the whole history, not only the last 90 days')
+    ck.add_argument('--note', help='ok: why it is fine, kept with it')
+    ck.set_defaults(f=cmd_check)
     o = sp.add_parser('open', parents=[no_open], help='rebuild the dashboard for a run (default: the latest) and open it')
     o.add_argument('run', nargs='?')
     o.set_defaults(f=cmd_open)

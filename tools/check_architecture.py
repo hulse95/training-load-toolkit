@@ -68,7 +68,7 @@ ROOT_CHOOSERS = ('trainingload.cli',)   # rule 12
 WRITE_OWNERS = ('trainingload.platform.files',)   # rule 13
 RUN_FILES = {'metrics.json', 'run_meta.json', 'config_used.json', 'daily_load.csv', 'weekly_summary.csv', 'ef.csv',
              'hrv.csv', 'rhr.csv', 'sleep.csv', 'recent_activities.csv', 'power_curve.csv', 'activities.csv',
-             'events.csv', 'event_activities.csv'}   # rule 14
+             'events.csv', 'event_activities.csv', 'data_checks.csv'}   # rule 14
 RUN_OWNERS = ('trainingload.analysis',)
 # the same names for other files: the project's events.csv and event_activities.csv (platform.paths), a Strava
 # export's activities.csv (sources, connectors.inbox)
@@ -79,11 +79,12 @@ WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
           'event_links_file': 'trainingload.platform.event_links',
-          'activity_corrections_file': 'trainingload.platform.activity_corrections'}
+          'activity_corrections_file': 'trainingload.platform.activity_corrections',
+          'data_reviews_file': 'trainingload.platform.data_reviews'}
 # rule 9: outbound network modules, and where they may be imported; local servers, and where
 OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
             'requests', 'httpx', 'urllib3', 'aiohttp'}
-USER_FILES = ('config_file', 'events_file', 'event_links_file', 'activity_corrections_file')
+USER_FILES = ('config_file', 'events_file', 'event_links_file', 'activity_corrections_file', 'data_reviews_file')
 OUTBOUND_OWNERS = ('trainingload.connectors',)
 SERVERS = {'http.server', 'socketserver', 'xmlrpc.server'}
 SERVER_OWNERS = ('trainingload.web', 'trainingload.cli.oauth')

@@ -1,7 +1,7 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
 Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; events.csv and event_activities.csv;
-the change log; your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+activity_corrections.csv and data_reviews.csv; the change log; your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents you keep alongside (00_*/) are never included.
 
@@ -10,7 +10,7 @@ after writing, and made readable only by you: it holds health data.
 """
 import hashlib, os, zipfile
 
-from trainingload.platform import activity_corrections, clock, config, event_links, events
+from trainingload.platform import activity_corrections, clock, config, data_reviews, event_links, events
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock
 
@@ -43,7 +43,7 @@ def members(paths, with_runs=False):
     raw = extracts.raw_folder_name(paths)
     out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)]
     for f in (config.file_path(paths), events.file_path(paths), event_links.links_path(paths),
-              activity_corrections.file_path(paths), paths.change_log):   # yours alone: nothing regenerates them
+              activity_corrections.file_path(paths), data_reviews.file_path(paths), paths.change_log):   # yours alone: nothing regenerates them
         if os.path.isfile(f):
             out.append((f, os.path.relpath(f, paths.root)))
     notes = os.path.join(paths.root, 'LOCAL_NOTES.md')

@@ -27,7 +27,7 @@ RANGES = {'ftp_w': (50, 700), 'run_ftp_w': (50, 800), 'lthr': (90, 230), 'run_lt
 DEFAULTS = {
     'thresholds': {}, 'events': [], 'markers': [], 'readiness_rules': {}, 'dashboard_sleep_start': '',
     'tss_from_np': True, 'sport_groups': {}, 'source_priority': [], 'connectors': {},
-    'fallback_sources': ['whoop'], 'assistant': {},
+    'fallback_sources': ['whoop'], 'assistant': {}, 'backup_warn_days': 30,
     'power_curve_windows': [{'name': 'All-time', 'start': '2000-01-01', 'end': None}, {'name': 'Last 28 days', 'days': 28}],
 }
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -227,6 +227,9 @@ def validate(cfg):
     ai = cfg.get('assistant')   # ADR 0042
     if obj('assistant', ai) and not isinstance(ai.get('may_apply', False), bool):
         p.append('assistant.may_apply: expected true or false')
+    bd = cfg.get('backup_warn_days')   # ADR 0044
+    if not (isinstance(bd, int) and not isinstance(bd, bool) and bd >= 0):
+        p.append('backup_warn_days: expected a whole number of days (0 = never warn)')
     st = cfg.get('strength')   # ADR 0035: maxes, as kg per exercise from a date; which exercises: plan/strength.py
     if st is not None and obj('strength', st):
         sh = st.get('history') or []
@@ -317,6 +320,11 @@ def load_optional(paths):
 def assistant_may_apply(paths):
     """Whether an AI assistant may write a change itself (ADR 0042): only if config.json says so, and says it validly."""
     return (load_optional(paths).get('assistant') or {}).get('may_apply') is True
+
+
+def backup_warn_days(paths):
+    """tl status warns when the last tl data backup is this many days old (0: never)."""
+    return load_optional(paths).get('backup_warn_days', DEFAULTS['backup_warn_days'])
 
 
 def raw_text_sha256(paths):

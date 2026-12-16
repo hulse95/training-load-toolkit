@@ -216,6 +216,11 @@ corrected per session in its `corrected` column (Analysis 3.21).
 `manual:<date>-<HHMM>`, with `sport_raw` `manual` and `rpe` or `manual_tss`. They are stored and rebuilt like any
 extract; `tl data forget` (or `tl activities remove`) leaves one out.
 
+## Data reviews (`data_reviews.csv`)
+
+Data-check findings you've marked as fine (ADR 0044), one row each: `id` (as `tl check` shows it), `note` (why) and `at`
+(when). Delete a row, or run `tl check reopen <id>`, to have it raised again.
+
 ## Strava API format (`--source strava`)
 
 Save what the Strava API (or a connector built on it) returns. Don't map it yourself:
