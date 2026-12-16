@@ -245,6 +245,8 @@ def _read(z, path, options, progress):
                 f = parsed[0]
                 if f.get('start_utc'):   # device clock and offset; a file with no date keeps activities.csv's time
                     a['start_utc'], a['start_local'] = f['start_utc'], f['start_local']
+                if a['sport'] == 'ride' and f.get('sport') in ('indoor_ride', 'virtual_ride'):
+                    a['sport'] = f['sport']   # the export has no trainer flag; the device's file knows (ADR 0039)
                 for k in ('streams', 'vendor_tss', 'np_w', 'avg_power_w', 'intensity_factor', 'avg_hr', 'max_hr',
                           'elev_gain_m', 'moving_s'):
                     if a.get(k) is None and f.get(k) is not None:

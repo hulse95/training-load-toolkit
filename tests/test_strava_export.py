@@ -9,6 +9,7 @@ from trainingload.dashboard.build import activity_links
 from trainingload.ingestion import lifecycle, service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
+from trainingload.store import master
 
 # the real activities.csv header (2024-era export): 90-odd columns, several repeated
 HEAD = ('Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Max Heart Rate,'
@@ -45,6 +46,21 @@ def export(path, rows, members):
         z.writestr('profile.csv', 'Athlete ID\n1\n'); z.writestr('media/x.jpg', b'jpg')
     return path
 
+
+
+class TrainerRides(unittest.TestCase):
+    def test_a_plain_ride_whose_file_says_indoors_is_an_indoor_ride(self):
+        """Strava's export has no trainer flag, so a turbo session reads "Ride"; its FIT file knows (ADR 0039)."""
+        at = lambda day: datetime(2026, 1, day, 7, 0, 0, tzinfo=timezone.utc)
+        ride = lambda day, sub: fit_file(at(day), [200] * 60, [140] * 60, sub_sport=sub, local_offset_s=0)
+        rows = [row(str(i), f'Jan {i}, 2026, 7:00:00 AM', 'Ride', typ, 60, 500, f'activities/{i}.fit')
+                for i, typ in ((1, 'Ride'), (2, 'Ride'), (3, 'Ride'), (4, 'Mountain Bike Ride'))]
+        members = {f'activities/{i}.fit': ride(i, sub) for i, sub in ((1, 6), (2, 58), (3, 7), (4, 6))}
+        with TempRoot(CONFIG) as t:
+            service.ingest(t.paths, export(os.path.join(t.dir, 'export_1.zip'), rows, members), None, {'tz': 'UTC'})
+            acts = master.load(t.paths).activities
+        self.assertEqual([acts[f'strava:{i}']['sport'] for i in range(1, 5)],
+                         ['indoor_ride', 'virtual_ride', 'ride', 'mtb_ride'])   # a sport Strava names stands
 
 
 class StravaExportBesideGarmin(unittest.TestCase):

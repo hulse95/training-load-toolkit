@@ -22,12 +22,13 @@ therefore read as a change in fitness.
 - **One FTP, with its source named.** A cycling FTP estimate says which ride it rests on and whether it was indoors
   (`thresholds.compared.ftp_w.effort`). When all-out efforts in both settings within the estimate's window imply FTPs
   more than 8% apart, it says that too (`settings_apart`). Only all-out efforts count, as ordinary training differs
-  between settings for other reasons. Nothing is applied.
+  between settings for other reasons, and after a break (ADR 0027) only efforts since it. Nothing is applied.
 - `virtual_ride` and `indoor_ride` are indoor; every other cycling sport is outdoor. The rule lives in
   `analysis/compute.py`, not `domain/schema.py`, which is in every adapter's `code_version`.
 
 ## Consequences
-- A trainer ride its source calls a plain ride counts as outdoor; `tl activities correct <uid> --sport indoor_ride`
+- A Strava export has no trainer flag, so a plain ride whose activity file says indoor or virtual takes the file's
+  sport. Any other trainer ride its source calls a plain ride counts as outdoor; `tl activities correct <uid> --sport indoor_ride`
   moves it.
 - A setting with no qualifying ride in the baseline window has no baseline, and one with few shows how few.
 - Critical power is fitted to several efforts, so such an estimate names no ride.

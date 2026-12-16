@@ -138,6 +138,7 @@ def tss_for(a, group, th, tss_from_np=True):
                     t, i_f = pace_tss(s, dist / s, 100 / th['swim_css'], exponent=3)
                     if i_f <= SWIM_MAX_IF:
                         return Score(t, 'pace', ('swim_css',), i_f)
+            hours = (a.get('duration_s') or secs) / 3600   # the moving time was wrong: not for hr or est either
     hr, rhr, lthr_f = a.get('avg_hr'), th.get('resting_hr'), lthr_for(group, th)
     # an LTHR not above resting HR (a typo, a bad snapshot) can't scale anything: the estimate below applies
     if hr and rhr and th.get(lthr_f) and th[lthr_f] > rhr + HR_TSS_MIN_ABOVE_RHR and hr > rhr + HR_TSS_MIN_ABOVE_RHR:

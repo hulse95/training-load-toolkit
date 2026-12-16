@@ -148,7 +148,8 @@ def ftp_settings(th, rides, as_of, cfg, gaps):
     window = dict(thr.WINDOW_DAYS, **(cfg['thresholds'].get('estimate_window_days') or {}))['ftp_w']
     method = dict(thr.DEFAULT_METHOD, **(cfg['thresholds'].get('estimate_method') or {}))['ftp_w']
     out = dict(effort=thr.behind(e, rides, window, method, gaps),
-               settings_apart=thr.settings_apart(rides, lambda x: th.series['lthr'].on(x)[0], as_of, window, method))
+               settings_apart=thr.settings_apart(rides, lambda x: th.series['lthr'].on(x)[0], as_of, window, method,
+                                                  gaps))
     return {k: v for k, v in out.items() if v}
 
 
