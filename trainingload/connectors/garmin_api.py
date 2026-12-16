@@ -291,7 +291,7 @@ class Pull:
     def __init__(self, api, state):
         self.api, self.state = api, state
         self.failed, self.unavailable = [], []
-        self.streams, self.left = {}, 0
+        self.streams, self.devices, self.left = {}, {}, 0
         self._name = None
 
     def display_name(self):
@@ -397,12 +397,14 @@ class Pull:
                 self.failed.append(dict(path=f'fit/{aid}', error=str(err)))
                 continue
             try:
-                st = parse.fit_samples(blob)
+                st, device = parse.fit_contents(blob)
             except (zipfile.BadZipFile, fit.FitError, ValueError) as err:
                 self.failed.append(dict(path=f'fit/{aid}', error=f'unreadable FIT file: {err}'))
-                st = None   # it will be just as unreadable next time: counted as done, not fetched again
+                st = device = None   # it will be just as unreadable next time: counted as done, not fetched again
             if st:
                 self.streams[aid] = st
+            if device:
+                self.devices[aid] = device
             done.append(aid)
             self.left -= 1
         del done[:-KEEP_FIT_IDS]
@@ -507,7 +509,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
                 [k for k in COMPLETE if k not in p.unavailable and window.get(f'{k}_since')
                  and not any(f['path'].startswith(v.name + '/') for v in DATASETS[k] for f in p.failed)],
                 **{f'{k}_since': window.get(f'{k}_since') for k in DATASETS})
-    raw = dict(schema=1, meta=meta, activities=acts, profile=profile, streams=p.streams, **daily)
+    raw = dict(schema=1, meta=meta, activities=acts, profile=profile, streams=p.streams, devices=p.devices, **daily)
     folder = tempfile.mkdtemp(prefix='trainingload-garmin-')
     name = f"garmin_api_{time.strftime('%Y-%m-%dT%H-%M-%S')}"
     if p.streams:   # per-second samples: stored compressed (mtime 0, so the same pull gives the same bytes)

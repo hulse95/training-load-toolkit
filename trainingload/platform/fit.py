@@ -20,7 +20,8 @@ BASE = {0x00: ('B', 0xFF), 0x01: ('b', 0x7F), 0x02: ('B', 0xFF), 0x83: ('h', 0x7
 
 # global message number -> {field number: (name, scale, offset)}
 WANTED = {
-    0: {3: ('serial_number', 1, 0), 4: ('time_created', 1, 0)},
+    0: {1: ('manufacturer', 1, 0), 2: ('product', 1, 0), 4: ('time_created', 1, 0)},
+    # file_id field 3 (serial_number) is deliberately absent: it identifies one person's device (ADR 0043)
     18: {253: ('timestamp', 1, 0), 2: ('start_time', 1, 0), 5: ('sport', 1, 0), 6: ('sub_sport', 1, 0),
          7: ('total_elapsed_time', 1000, 0), 8: ('total_timer_time', 1000, 0), 9: ('total_distance', 100, 0),
          11: ('total_calories', 1, 0), 16: ('avg_heart_rate', 1, 0), 17: ('max_heart_rate', 1, 0),

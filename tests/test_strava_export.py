@@ -90,7 +90,7 @@ class StravaExportBesideGarmin(unittest.TestCase):
         self.assertEqual(len(acts), 4)                                   # 3 shared sessions counted once, 1 Strava-only
         ride = acts['2026-01-07']
         self.assertEqual((ride['uid'], ride['source'], ride['source_ids']), ('garmin:101', 'garmin+strava', 'garmin:101 strava:9002'))
-        self.assertEqual(ride['np'], '210.0')                           # power the Garmin record lacked, from Strava
+        self.assertEqual(ride['np'], '210')                           # power the Garmin record lacked, from Strava
         self.assertEqual([l['source'] for l in activity_links(ride['source_ids'])], ['garmin', 'strava'])
         self.assertEqual(acts['2026-01-05']['race'], 'true')            # Garmin's race tag survives the merge
         self.assertEqual(acts['2015-03-03']['uid'], 'strava:9004')      # history from before the Garmin

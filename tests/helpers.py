@@ -62,7 +62,7 @@ def _fit_ts(dt):
     return int((dt - fit.FIT_EPOCH).total_seconds())
 
 
-def fit_file(start, watts, hr, sport=2, sub_sport=0, local_offset_s=3600, cut_last=0):
+def fit_file(start, watts, hr, sport=2, sub_sport=0, local_offset_s=3600, cut_last=0, device=None):
     """FIT bytes: one session, 1 Hz records with power and heart rate, an activity message with local time.
     The activity message ends with a field the reader skips (num_sessions). cut_last > 0 truncates that many bytes
     off the end, as a file whose download stopped short."""
@@ -72,6 +72,8 @@ def fit_file(start, watts, hr, sport=2, sub_sport=0, local_offset_s=3600, cut_la
         return struct.pack('<BBBHB', 0x40 | local, 0, 0, glob, len(fields)) + b''.join(struct.pack('BBB', *f) for f in fields)
     t0 = _fit_ts(start)
     n = len(watts)
+    if device:   # (manufacturer, product), with a serial number the reader must skip
+        recs += define(3, 0, [(3, 4, 0x8C), (1, 2, 0x84), (2, 2, 0x84)]) + struct.pack('<BIHH', 3, 123456789, *device)
     recs += define(0, 18, [(253, 4, 0x86), (2, 4, 0x86), (5, 1, 0x00), (6, 1, 0x00), (7, 4, 0x86), (8, 4, 0x86)])
     recs += struct.pack('<BIIBBII', 0, t0 + n, t0, sport, sub_sport, n * 1000, n * 1000)
     recs += define(1, 20, [(253, 4, 0x86), (3, 1, 0x02), (7, 2, 0x84)])

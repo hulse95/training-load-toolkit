@@ -1,0 +1,62 @@
+"""What a recording holds, and the riding its moving time leaves out (ADR 0043). Samples are dicts of equal-length
+lists under Strava's stream names ("time", "watts", "heartrate", "velocity_smooth", "distance", ...), None = no sample."""
+from typing import Any
+
+# stream name -> data type, in the order shown (schema.RECORDED)
+CHANNELS = {'heartrate': 'hr', 'watts': 'power', 'cadence': 'cadence', 'velocity_smooth': 'speed',
+            'distance': 'distance', 'altitude': 'altitude', 'temp': 'temp'}
+ZERO_IS_DATA = {'altitude', 'temp'}   # elsewhere nothing but zeros is a sensor that sent nothing
+
+FROZEN_MIN_S = 60        # distance that stands still this long...
+JUMP_MIN_M = 100         # ...then moves on by this much between two samples...
+JUMP_MIN_MPS = 25.0      # ...faster than anyone rides: the signal came back, and the distance was covered meanwhile...
+TRAVEL_MPS = (1.0, 25.0)   # ...at a speed (over the whole stretch) that is neither a stop nor a position error
+LATE_START_MIN_S = 300   # a speed sensor that wakes late: no speed at all for this long from the start...
+LATE_HR_MARGIN = 5       # ...with a heart rate no more than this below the rest of the session (a wait is far lower)
+
+
+def channels(samples):
+    """The data types with at least one real sample, e.g. ['hr', 'speed', 'distance'], or None."""
+    def real(k, v):
+        return any(x is not None and (x or k in ZERO_IS_DATA) for x in v or ())
+    return [name for k, name in CHANNELS.items() if real(k, (samples or {}).get(k))] or None
+
+
+def signal_gap(samples):
+    """Seconds under way while the distance signal was lost, which a source's moving time leaves out; 0 when the
+    samples don't show it. A stop isn't a gap: distance goes on from where it stood, and heart rate falls."""
+    s = samples or {}
+    time, dist = s.get('time') or [], s.get('distance') or []
+    if not time or len(time) != len(dist):
+        return 0
+    total, whole_start = 0.0, False
+    at: Any = None
+    since = prev = time[0]   # the distance stood at `at` from `since`; prev: last sample
+    for t, x in zip(time, dist):
+        if x is None or t is None:
+            continue
+        if at is None or x < at:   # the first sample, or a counter that started again
+            at, since = x, t
+        elif x - at >= 1:
+            jump, waited = x - at, t - since
+            if (prev - since >= FROZEN_MIN_S and jump >= JUMP_MIN_M and jump > JUMP_MIN_MPS * max(t - prev, 1)
+                    and TRAVEL_MPS[0] <= jump / waited <= TRAVEL_MPS[1]):
+                total += waited
+                whole_start = whole_start or since == time[0]
+            at, since = x, t
+        prev = t
+    return round(total + (0 if whole_start else _late_start(s, time, dist)))
+
+
+def _late_start(s, time, dist):
+    """Seconds at the start without any speed or distance while heart rate was already at the session's level."""
+    speed, hr = s.get('velocity_smooth') or [], s.get('heartrate') or []
+    if not len(time) == len(speed) == len(hr):
+        return 0
+    n = next((i for i, v in enumerate(speed) if v is not None), 0)
+    if not n or time[n - 1] - time[0] < LATE_START_MIN_S or any(dist[:n]):
+        return 0
+    before, after = [v for v in hr[:n] if v], [v for v in hr[n:] if v]
+    if not before or not after or sum(before) / len(before) < sum(after) / len(after) - LATE_HR_MARGIN:
+        return 0
+    return time[n - 1] - time[0]

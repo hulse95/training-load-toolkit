@@ -11,7 +11,7 @@ Only training fields are read: names of people, maps, GPS points and gear never 
 """
 import re
 
-from trainingload.domain import schema
+from trainingload.domain import recording, schema
 
 KEY = 'strava'
 METHOD = 'api'   # how the data was got; part of the extract folder's name
@@ -85,6 +85,14 @@ def streams(st, use_power):
     return out if out and len(n) == 1 and set(out) != {'time'} else None
 
 
+def recorded(st, use_power):
+    """The data types in Strava's streams (recording.channels); estimated power was not recorded."""
+    if isinstance(st, list):
+        st = {s.get('type'): s for s in st}
+    st = {k: v.get('data') if isinstance(v, dict) else v for k, v in (st or {}).items()}
+    return recording.channels({k: v for k, v in st.items() if k != 'watts' or use_power})
+
+
 def activity(a, st=None):
     power = a.get('device_watts') is not False   # False = Strava estimated it; None/True = measured or unknown
     out = dict(
@@ -96,7 +104,7 @@ def activity(a, st=None):
         avg_hr=a.get('average_heartrate'), max_hr=a.get('max_heartrate'),
         avg_power_w=a.get('average_watts') if power else None,
         np_w=a.get('weighted_average_watts') if power else None,
-        calories=a.get('calories'), streams=streams(st, power),
+        calories=a.get('calories'), recorded=recorded(st, power), device=a.get('device_name'), streams=streams(st, power),
         # Strava workout type: 1 = race (runs), 11 = race (rides); given but neither: not a race, or no longer one
         race=a['workout_type'] in (1, 11) if 'workout_type' in a else None,
     )

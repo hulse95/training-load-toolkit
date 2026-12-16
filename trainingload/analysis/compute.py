@@ -20,8 +20,8 @@ LBL = {5: '5s', 60: '1min', 300: '5min', 1200: '20min', 3600: '60min'}
 EF_RULES = {'bike': dict(sports=schema.EF_SPORTS, min_hours=1.25, unit='W per bpm'),
             'run': dict(sports=schema.EF_RUN_SPORTS, min_hours=0.5, unit='m/min per bpm')}
 # where a ride was done (ADR 0039). A trainer ride its source calls a plain ride counts as outdoor until its sport is
-# corrected. Kept here, not in domain/schema.py: that file is in every adapter's code_version.
-INDOOR_SPORTS = {'virtual_ride', 'indoor_ride'}
+# corrected.
+INDOOR_SPORTS = schema.INDOOR_RIDES
 SETTINGS = ('outdoor', 'indoor')
 EF_MIN_HOURS = EF_RULES['bike']['min_hours']
 POWER_GROUPS = ('bike', 'run')   # power-duration curves are kept per sport: running power is on another scale
@@ -127,7 +127,7 @@ def compared(series, day, check=None, efforts=(), breaks=(), window=None, all_ou
 
 def curves(acts, group, g):
     """[(date, power curve {seconds: watts}, seconds, closing 10-minute HR, NP)] for one sport group."""
-    return [(d(a['start_local']), a.get('mean_max_power'), a.get('moving_s') or a.get('duration_s'),
+    return [(d(a['start_local']), a.get('mean_max_power'), load.moving_seconds(a),
              a.get('hr_close_10min'), a.get('np_w'))
             for a in acts if group(a['sport']) == g and a.get('mean_max_power')]
 
@@ -139,7 +139,7 @@ def setting(sport):
 
 def ride_settings(acts, group):
     """[(date, power curve, seconds, closing 10-minute HR, setting)] for rides (thresholds.behind, settings_apart)."""
-    return [(d(a['start_local']), a['mean_max_power'], a.get('moving_s') or a.get('duration_s'), a.get('hr_close_10min'),
+    return [(d(a['start_local']), a['mean_max_power'], load.moving_seconds(a), a.get('hr_close_10min'),
              setting(a['sport'])) for a in acts if group(a['sport']) == 'bike' and a.get('mean_max_power')]
 
 
@@ -170,13 +170,13 @@ def breaks(cal):
 
 def hard_efforts(acts, group, g):
     """[(date, NP, seconds)] for one sport group's sessions with NP (thresholds.likely_low)."""
-    return [(d(a['start_local']), a.get('np_w'), a.get('moving_s') or a.get('duration_s'))
+    return [(d(a['start_local']), a.get('np_w'), load.moving_seconds(a))
             for a in acts if group(a['sport']) == g and a.get('np_w')]
 
 
 def steady_runs(acts, group):
     """[(date, avg power, NP, avg HR, seconds)] for runs with power and heart rate (thresholds.hr_check)."""
-    return [(d(a['start_local']), a.get('avg_power_w'), a.get('np_w'), a.get('avg_hr'), a.get('moving_s') or a.get('duration_s'))
+    return [(d(a['start_local']), a.get('avg_power_w'), a.get('np_w'), a.get('avg_hr'), load.moving_seconds(a))
             for a in acts if group(a['sport']) == 'run' and a.get('avg_power_w') and a.get('avg_hr')]
 
 
@@ -494,7 +494,7 @@ def benchmarks(events, pairs, rows, th, weight=()):
         r = max(sess[e['id']], key=effort)   # several linked: the hardest
         a, g = r['a'], r['group']
         implied = implied_ftp(a, g)
-        hours = float(a.get('moving_s') or a['duration_s']) / 3600   # moving: a watch left running doesn't count
+        hours = float(load.moving_seconds(a)) / 3600   # moving: a watch left running doesn't count
         f = BENCH_FIELD.get(g)
         in_force = th.series[f].on(r['date'])[0] if f else None
         lthr_f = 'run_lthr' if g == 'run' else 'lthr'
@@ -619,7 +619,7 @@ def efficiency(rows, group):
             out.append((r['date'], r['np'] / r['hr'], setting(r['type'])))
         elif group == 'run':
             a = r['a']
-            secs, dist = a.get('moving_s') or a.get('duration_s'), a.get('distance_m')
+            secs, dist = load.moving_seconds(a), a.get('distance_m')
             if secs and dist and (a.get('elev_gain_m') or 0) / (dist / 1000) <= load.PACE_MAX_CLIMB_M_PER_KM:
                 out.append((r['date'], dist / (secs / 60) / r['hr'], ''))
     return out
@@ -795,7 +795,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         # sessions whose source TSS rested on an FTP far from ours, scored from NP instead (ADR 0040)
         **({'source_tss_set_aside': dict(sessions=len(aside), first=str(min(aside)), last=str(max(aside)))} if aside else {}),
         # several recordings of one session from one source (ADR 0041); only when there are any
-        **({'same_source_recordings': dict(left_out=len(res.doubles), doubtful=res.doubtful)}
+        **({'same_source_recordings': dict(left_out=len(res.doubles), doubtful=res.doubtful,
+                                           **({'speed_sensor': n} if (n := sum('why' in x for x in res.doubles)) else {}))}
            if res.doubles or res.doubtful else {}),
         tss_method_counts={mm: n for mm in load.TSS_METHODS
                            for n in [sum(1 for r in rows if r['method'] == mm)] if n or mm not in ('manual', 'rpe')},

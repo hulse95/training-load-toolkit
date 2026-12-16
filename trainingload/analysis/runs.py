@@ -23,7 +23,7 @@ COLUMNS = {   # file -> columns, in the order written
     'rhr.csv': ['date', 'resting_hr'],
     'sleep.csv': SLEEP_COLS,
     'recent_activities.csv': ['start', 'name', 'type', 'hours', 'km', 'tss', 'tss_method', 'np', 'avg_power', 'avg_hr',
-                              'if', 'elev_m', 'source', 'source_ids', 'moving_hours'],
+                              'if', 'elev_m', 'source', 'source_ids', 'moving_hours', 'recorded', 'device'],
     'power_curve.csv': None,   # 'window', one column per duration (compute.DUR), then 'sport' (Analysis 3.8+)
 }
 OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
@@ -32,7 +32,8 @@ OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
     'weekly_summary.csv': {f'{g}_{u}' for g in OTHER_GROUPS for u in ('hours', 'km')},
     'ef.csv': {'sport', 'setting'},                # older runs: bike only; setting from Analysis 3.23 (ADR 0039)
     # Analysis 3.9: time in motion, so pace and speed aren't diluted by stops
-    'recent_activities.csv': {'source_ids', 'moving_hours'},
+    # recorded, device: Analysis 3.29 (ADR 0043)
+    'recent_activities.csv': {'source_ids', 'moving_hours', 'recorded', 'device'},
 }
 # Three related tables, each optional (older runs lack them and readers fall back). Keys: an event's id, an
 # activity's uid (its key in the master, e.g. "garmin:123").
@@ -44,8 +45,10 @@ EVENT_COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'dis
 # activities.csv (Analysis 3.11+): one row per session analysed, keyed by uid. source_ids: the uid and those of
 # duplicates from other sources merged into it (each has a web page, schema.activity_url).
 ACTIVITY_COLUMNS = ['uid', 'start', 'name', 'type', 'sport', 'hours', 'moving_hours', 'km', 'elev_m', 'tss',
-                    'tss_method', 'np', 'avg_power', 'avg_hr', 'if', 'race', 'source', 'source_ids', 'corrected']
+                    'tss_method', 'np', 'avg_power', 'avg_hr', 'if', 'race', 'source', 'source_ids', 'corrected',
+                    'recorded', 'device']
 # corrected (Analysis 3.21+): the fields the athlete corrected (activity_corrections.csv, ADR 0036), e.g. "sport tss"
+# recorded, device (Analysis 3.29+, ADR 0043): the data types it holds, e.g. "hr speed distance", and the model
 # event_activities.csv (Analysis 3.11+): which sessions each event was, one row per (event_id, uid) pair. matched_by:
 # linked (event_activities.csv in the project folder) or how compute.race_matches found it.
 EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']
