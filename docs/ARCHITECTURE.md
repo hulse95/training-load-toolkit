@@ -327,6 +327,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.5 | 2026-12-07 | Dated thresholds (`domain/thresholds.py`) and the versioned run format (`analysis/runs.py`); ADR 0009 |
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
+| 1.13 | 2026-12-16 | Export: `domain/dictionary.py` (pure), `ingestion/takeout.py`, `ops/export.py`; `files.private_zip`; ADR 0045 |
 | 1.12 | 2026-12-16 | Data checks: `domain/checks.py` (pure), `ops/checks.py`; `platform/data_reviews.py` owns `data_reviews.csv`; ADR 0044 |
 | 1.11 | 2026-12-15 | `ops` may use `ingestion` (a session added by hand is an extract); `platform/activity_corrections.py` owns `activity_corrections.csv`; ADR 0036 |
 | 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `platform/event_links.py`; ADRs 0032–0034 |

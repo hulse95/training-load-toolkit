@@ -119,6 +119,10 @@ class Run:
         path = os.path.join(self.folder, TABLES[table])
         return files.read_csv(path) if os.path.exists(path) else []
 
+    def header(self, table):
+        """A table's column names, also when it has no rows."""
+        return files.read_csv_header(os.path.join(self.folder, TABLES[table]))
+
     def path(self, name):
         """Where a run file lives, for a writer (cli/analyse.py's config snapshot) or a page link."""
         return os.path.join(self.folder, name)

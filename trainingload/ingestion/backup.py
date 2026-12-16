@@ -41,7 +41,16 @@ def _tree(root, top):
 def members(paths, with_runs=False):
     """[(absolute path, name in the zip)], names relative to the toolkit root."""
     raw = extracts.raw_folder_name(paths)
-    out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)]
+    out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)] + own_files(paths)
+    if with_runs:
+        out += list(_tree(paths.root, paths.runs))
+    return out
+
+
+def own_files(paths):
+    """[(absolute path, name)] of what the athlete wrote or decided: settings, events, corrections, reviews, the change
+    log, plans and notes. A backup and an export (ADR 0045) both hold all of them."""
+    out = []
     for f in (config.file_path(paths), events.file_path(paths), event_links.links_path(paths),
               activity_corrections.file_path(paths), data_reviews.file_path(paths), paths.change_log):   # yours alone: nothing regenerates them
         if os.path.isfile(f):
@@ -49,10 +58,7 @@ def members(paths, with_runs=False):
     notes = os.path.join(paths.root, 'LOCAL_NOTES.md')
     if os.path.isfile(notes):
         out.append((notes, 'LOCAL_NOTES.md'))
-    out += list(_tree(paths.root, paths.plans))
-    if with_runs:
-        out += list(_tree(paths.root, paths.runs))
-    return out
+    return out + list(_tree(paths.root, paths.plans))
 
 
 def _inside(folder, root):
@@ -62,14 +68,20 @@ def _inside(folder, root):
         return False
 
 
-def backup(paths, dest_dir, with_runs=False, now=None):
-    """Write <dest_dir>/training-load-backup_<date>_<time>.zip. Returns {path, files, bytes, extracts}."""
+def destination(paths, dest_dir):
+    """The folder a copy of the data goes to: it must exist, outside the toolkit folder."""
     dest_dir = os.path.abspath(os.path.expanduser(dest_dir))
     if not os.path.isdir(dest_dir):
-        raise DataError(f'Backup folder not found: {dest_dir}', code='not_found')
-    if _inside(dest_dir, os.path.abspath(paths.root)):
-        raise DataError('Put backups outside the toolkit folder (e.g. an external drive), so one mishap '
+        raise DataError(f'Folder not found: {dest_dir}', code='not_found')
+    if _inside(os.path.realpath(dest_dir), os.path.realpath(paths.root)):
+        raise DataError('Choose a folder outside the toolkit folder (e.g. an external drive), so one mishap '
                         "can't take both.")
+    return dest_dir
+
+
+def backup(paths, dest_dir, with_runs=False, now=None):
+    """Write <dest_dir>/training-load-backup_<date>_<time>.zip. Returns {path, files, bytes, extracts}."""
+    dest_dir = destination(paths, dest_dir)
     now = now or clock.now()
     target = os.path.join(dest_dir, f"training-load-backup_{now.strftime('%Y-%m-%d_%H%M%S')}.zip")
     tmp = target + '.part'

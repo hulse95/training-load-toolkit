@@ -165,6 +165,12 @@ impossible speed, a load heart rate contradicts, a ride counted twice, a long se
 that changed. `tl check` shows them. Correct or forget the wrong ones, and mark the others as fine with
 `tl check ok <id>`. `tl status` also warns when your last `tl data backup` is 30 days old.
 
+**Take your data with you.** `tl export <folder>` writes one zip of everything: spreadsheets (CSV) of your sessions, load,
+sleep and recovery, second-by-second recordings, your own files, and the original FIT/GPX files, ready to upload elsewhere.
+Open `README.html` inside it first. It isn't encrypted, and the originals can hold GPS tracks: for a copy to share with a
+coach or an AI assistant, use `--tables-only`, and look through `your-files/`
+first: it has your notes and any illness or injury you recorded. To restore the toolkit itself, you need a backup, not an export.
+
 **A session your watch didn't record** (strength without starting it, a run with a flat battery):
 
 ```bash

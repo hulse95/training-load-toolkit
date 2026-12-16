@@ -24,6 +24,8 @@ Data
                              (--check: what Garmin offers the key; --disconnect: remove it)
   tl data <status|window|rebuild|verify|...>   extract management
   tl data <retire|restore|deleted|forget|unforget>   leave an extract or activities out, reversibly
+  tl export <folder> [--tables-only]   all your data in one zip to read or take elsewhere: CSV tables with a guide,
+                             second-by-second samples and the original files
   tl data backup <folder>    one verified zip of everything that can't be regenerated (keep it off this machine)
 
 Races and events
@@ -85,6 +87,7 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, cmd_plan_change, cmd_strength, cmd_thresholds
 from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
+from trainingload.cli.export import cmd_export
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
 from trainingload.cli.activities import cmd_activities
@@ -194,6 +197,10 @@ def parser():
     ck.add_argument('--all', action='store_true', help='list: the whole history, not only the last 90 days')
     ck.add_argument('--note', help='ok: why it is fine, kept with it')
     ck.set_defaults(f=cmd_check)
+    ex = sp.add_parser('export', parents=[no_open, as_json], help='all your data in one zip, to read or take elsewhere')
+    ex.add_argument('folder', help='where to put the zip (outside the toolkit folder)')
+    ex.add_argument('--tables-only', action='store_true', help='leave out the samples and the original files, which can hold GPS tracks')
+    ex.set_defaults(f=cmd_export)
     o = sp.add_parser('open', parents=[no_open], help='rebuild the dashboard for a run (default: the latest) and open it')
     o.add_argument('run', nargs='?')
     o.set_defaults(f=cmd_open)
