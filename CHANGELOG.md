@@ -20,8 +20,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.25 · review fixes to 3.23 and 3.24
+- **Fixed:** a swim whose times are both too fast is scored from heart rate or the flat rate over its total time, not the rejected moving time.
+- **Fixed:** an FTP estimate names the strongest ride in the window it rests on now: not a later, weaker one that rounds to the same FTP, nor one that has since left the window.
+- **Fixed:** the note that indoor and outdoor efforts disagree compares only efforts since an illness, injury or medical break, as the estimate does.
+
 ### Analysis 3.24 · implausible swim times
 - **Fixed:** with a `swim_css` set, a pool swim whose source undercounts moving time could score many times its real load, as swim intensity is cubed. A swim more than 20% faster than CSS is now scored on its total time, or from heart rate or the flat rate when that is too fast as well.
+
+### Pipeline · trainer rides in a Strava export
+- **Fixed:** a trainer ride in a Strava account export, where it reads as a plain *Ride*, counts as indoor when its activity file says so, as it already does through the Strava API. `tl data rebuild` applies this to an export already imported.
 
 ### Pipeline · sport variants
 - **Fixed:** variants of sports the toolkit has were imported as `unknown`, so they missed their sport's thresholds and volume. Now recognised: ultra, street, indoor and obstacle runs; track, recumbent, hand, downhill, enduro and BMX cycling, cyclocross (as gravel); snowboarding, skate and indoor cross-country skiing; racket sports; stair climbing; HIIT (as strength); mobility; and Garmin's reissued names (`rowing_v2`, `tennis_v2`, `..._ws`). FIT spin files count as indoor rides. Strava, WHOOP, Apple Health, TCX and GPX gain the variants they lacked. Generic cardio stays `unknown`, scored from heart rate. `tl data rebuild` applies this to activities already imported.

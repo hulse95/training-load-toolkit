@@ -29,7 +29,7 @@ Pure: no I/O.
 """
 import re
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
@@ -143,6 +143,7 @@ class Entry:
     basis: str      # config | source | estimate
     ref: str = ''   # extract id, 'config.json', or the estimate's rule
     source: str = ''   # the source key, for source entries
+    last: date | None = None   # the last day the same value was given again (_sorted), None if it wasn't
 
 
 class Series:
@@ -189,6 +190,8 @@ def _sorted(entries):
     for day in sorted(by_day):
         if not out or out[-1].value != by_day[day].value:
             out.append(by_day[day])
+        else:
+            out[-1] = replace(out[-1], last=day)
     return out
 
 
@@ -334,24 +337,36 @@ def hr_check(runs, lthr, as_of, window=HR_CHECK_DAYS):
 
 
 def behind(entry, efforts, window, method='20min', breaks=()):
-    """The ride an FTP estimate rests on: dict(date, setting) for the effort that gave entry its value when it took
-    effect, or None (critical power is fitted to several efforts). efforts: [(date, power curve, seconds, closing
-    10-minute HR, setting)]; window, method, breaks as estimate_ftp had them (ADR 0039)."""
-    b = last_break(breaks, entry.start, window)
-    since = [e for e in efforts if entry.start - timedelta(days=window) <= e[0] < entry.start and (not b or e[0] > b['end'])]
-    hits = [e for e in since if implied_ftp(e[1], method) == entry.value]
-    if not hits or entry.ref.startswith('critical power'):
+    """The ride an FTP estimate rests on: dict(date, setting) for the strongest effort in the window of the latest week
+    that gave entry its value (the later of two equals), or None when critical power was fitted to several efforts.
+    efforts: [(date, power curve, seconds, closing 10-minute HR, setting)]; window, method, breaks as estimate_ftp had
+    them (ADR 0039)."""
+    day = entry.last or entry.start
+    b = last_break(breaks, day, window)
+    hits: list[Any] = []
+    best: dict[int, float] = {}
+    for e in efforts:
+        if day - timedelta(days=window) <= e[0] < day and (not b or e[0] > b['end']):
+            c = _curve(e[1])
+            for t, w in c.items():
+                best[t] = max(best.get(t, 0), w)
+            eq = equiv_20min(c) if method in ('riegel', 'cp') else c.get(1200)
+            if eq:
+                hits.append((eq, e[0], e[4]))
+    if not hits or (method == 'cp' and fit_cp(best)):
         return None
-    last = max(hits, key=lambda e: e[0])
-    return dict(date=str(last[0]), setting=last[4])
+    _, on, setting = max(hits, key=lambda h: h[:2])
+    return dict(date=str(on), setting=setting)
 
 
-def settings_apart(efforts, lthr_on, as_of, window, method='20min'):
+def settings_apart(efforts, lthr_on, as_of, window, method='20min', breaks=()):
     """{setting: dict(ftp, date)} when all-out efforts indoors and outdoors in the window imply FTPs more than DISAGREE
-    apart (the best of each setting), else None. Only all-out efforts: ordinary training differs for other reasons."""
+    apart (the best of each setting), else None. Only all-out efforts: ordinary training differs for other reasons.
+    After a break in the window only efforts since it count, so fitness lost over it isn't taken for a setting."""
+    b = last_break(breaks, as_of, window)
     best: dict[str, Any] = {}
     for d, curve, secs, hr_close, setting in efforts:
-        if not (as_of - timedelta(days=window) < d <= as_of) or not all_out(secs, hr_close, lthr_on(d)):
+        if not (as_of - timedelta(days=window) < d <= as_of) or not all_out(secs, hr_close, lthr_on(d)) or (b and d <= b['end']):
             continue
         ftp = implied_ftp(curve, method)
         if ftp and (setting not in best or ftp > best[setting]['ftp']):

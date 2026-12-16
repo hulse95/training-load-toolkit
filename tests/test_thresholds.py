@@ -212,8 +212,9 @@ class ScoringUsesTheDay(unittest.TestCase):
 
 class IndoorAndOutdoor(unittest.TestCase):
     """ADR 0039: an FTP estimate names the ride it rests on, indoors or outdoors."""
-    def _ftp(self, acts, as_of=D(2026, 3, 31)):   # noqa: B008 - a date never changes
-        cfg = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': None, 'estimate': ['ftp_w']})
+    def _ftp(self, acts, as_of=D(2026, 3, 31), calendar=()):   # noqa: B008 - a date never changes
+        cfg = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': None, 'estimate': ['ftp_w']},
+                   calendar=list(calendar))
         m, _ = master.merge(master.Master(), bundle(acts), 'e1', '2026-03-01T08:00:00Z')
         return compute.analyse(m, cfg, as_of).metrics['thresholds']['compared']['ftp_w']
 
@@ -239,6 +240,22 @@ class IndoorAndOutdoor(unittest.TestCase):
         self.assertIn('indoor implies 247 W (2026-03-05), outdoor implies 285 W', thr.check_text(c))
         c = self._ftp([self._ride(1, '2026-03-02', 'ride', 300, 172), self._ride(2, '2026-03-05', 'virtual_ride', 290, 172)])
         self.assertNotIn('settings_apart', c)                      # within 8%
+
+    def test_fitness_lost_over_a_break_is_not_a_difference_between_settings(self):
+        flu = dict({c: '' for c in events_mod.COLUMNS}, id='ev-1', name='Flu', start='2026-02-01', end='2026-02-21', type='illness')
+        acts = [self._ride(1, '2026-01-20', 'ride', 300, 172), self._ride(2, '2026-03-05', 'virtual_ride', 260, 172)]
+        self.assertIn('settings_apart', self._ftp(acts))
+        c = self._ftp(acts, calendar=[flu])
+        self.assertEqual((c['estimate'], c['effort']['setting']), (247, 'indoor'))
+        self.assertNotIn('settings_apart', c)
+
+    def test_of_two_rides_rounding_to_the_same_ftp_the_stronger_is_named(self):
+        c = self._ftp([self._ride(1, '2026-03-02', 'ride', 260.4), self._ride(2, '2026-03-05', 'virtual_ride', 259.6)])
+        self.assertEqual((c['estimate'], c['effort']), (247, dict(date='2026-03-02', setting='outdoor')))
+
+    def test_a_ride_that_left_the_window_is_not_named(self):
+        c = self._ftp([self._ride(1, '2025-11-10', 'ride', 280), self._ride(2, '2026-01-12', 'virtual_ride', 280)])
+        self.assertEqual((c['estimate'], c['effort']), (266, dict(date='2026-01-12', setting='indoor')))
 
 
 class AfterABreak(unittest.TestCase):

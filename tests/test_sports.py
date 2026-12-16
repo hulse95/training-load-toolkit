@@ -73,8 +73,9 @@ class Swimming(unittest.TestCase):
         s = score(moving_s=500, duration_s=1200)          # moving 0:50/100m can't be right; total is 2:00/100m
         self.assertEqual((s.method, round(s.tss, 1), round(s.if_, 2)), ('pace', 33.3, 1.0))
         s = score(moving_s=500, duration_s=700)           # total 1:10/100m is too fast as well
-        self.assertEqual((s.method, round(s.tss, 1)), ('est', 5.6))
-        self.assertEqual(score(moving_s=500, duration_s=700, avg_hr=130).method, 'hr')
+        self.assertEqual((s.method, round(s.tss, 1)), ('est', 7.8))   # the rejected moving time isn't used here either
+        hr = score(moving_s=500, duration_s=700, avg_hr=130)
+        self.assertEqual((hr.method, hr.tss), ('hr', load.hr_tss(700 / 3600, 130, css['resting_hr'], css['lthr'])))
         self.assertEqual(score(moving_s=500, duration_s=None).method, 'est')
 
 
