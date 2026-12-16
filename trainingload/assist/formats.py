@@ -7,7 +7,7 @@ views of it.
              local runtimes (Gemini's OpenAI-compatible endpoint, Ollama, vLLM, ...) and agent frameworks accept
 """
 from trainingload import ops
-from trainingload.assist.catalogue import TOOLS
+from trainingload.assist import catalogue
 
 FORMATS = ('mcp', 'anthropic', 'openai')
 
@@ -37,7 +37,7 @@ def openai(t):
     return {'type': 'function', 'function': {'name': t.name, 'description': t.description, 'parameters': t.input_schema}}
 
 
-def tools(fmt='mcp'):
+def tools(fmt='mcp', may_apply=False):
     if fmt not in FORMATS:
         raise ValueError(f"format: one of {', '.join(FORMATS)}")
-    return [globals()[fmt](t) for t in TOOLS]
+    return [globals()[fmt](t) for t in catalogue.tools(may_apply)]

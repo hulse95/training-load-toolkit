@@ -8,7 +8,7 @@ stdout carries only protocol messages: the caller points everything else (logs, 
 import json
 
 from trainingload.assist import VERSION, formats
-from trainingload.assist.catalogue import BY_NAME, INSTRUCTIONS
+from trainingload.assist.catalogue import BY_NAME, UNTRUSTED, instructions
 
 PROTOCOLS = ('2025-06-18', '2025-03-26', '2024-11-05')
 PARSE, INVALID, NO_METHOD, BAD_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
@@ -33,7 +33,7 @@ class Server:
             if method == 'ping':
                 return _ok(mid, {})
             if method == 'tools/list':
-                return _ok(mid, {'tools': formats.tools('mcp')})
+                return _ok(mid, {'tools': formats.tools('mcp', self.ai.may_apply)})
             if method == 'tools/call':
                 return self.call(mid, params)
             if method in ('resources/list', 'prompts/list'):
@@ -50,7 +50,7 @@ class Server:
         self.log(f'mcp: {client} connected (protocol {self.protocol})')
         return {'protocolVersion': self.protocol, 'capabilities': {'tools': {'listChanged': False}},
                 'serverInfo': {'name': self.name, 'title': self.title, 'version': VERSION},
-                'instructions': INSTRUCTIONS}
+                'instructions': instructions(self.ai.may_apply)}
 
     def call(self, mid, params):
         name, args = params.get('name'), params.get('arguments') or {}
@@ -58,7 +58,8 @@ class Server:
             return _error(mid, BAD_PARAMS, f'Unknown tool: {name}')
         result, is_error = self.ai.call(name, args)
         self.log(f"mcp: {name}{' (error)' if is_error else ''}")
-        out = {'content': [{'type': 'text', 'text': json.dumps(result, indent=1, default=str)}], 'isError': is_error}
+        out = {'content': [{'type': 'text', 'text': json.dumps(result, indent=1, default=str)},
+                           {'type': 'text', 'text': UNTRUSTED}], 'isError': is_error}
         if self.protocol >= '2025-06-18':
             out['structuredContent'] = json.loads(json.dumps(result, default=str))
         return _ok(mid, out)

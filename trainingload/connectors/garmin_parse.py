@@ -5,7 +5,7 @@ fetches, this turns responses into rows. Split from garmin_api.py (ADR 0034).
 import io, zipfile
 from datetime import datetime, timezone
 
-from trainingload.platform import fit
+from trainingload.platform import fit, unpack
 
 # FIT record field -> stream name (Strava's names), and how to round it to keep the extract compact
 CHANNELS = (('power', 'watts', 0), ('heart_rate', 'heartrate', 0), ('cadence', 'cadence', 1),
@@ -188,7 +188,7 @@ def fit_samples(blob):
             names = [n for n in z.namelist() if n.lower().endswith('.fit')]
             if not names:
                 return None
-            data = z.read(names[0])
+            data = unpack.member(z, names[0])
     recs = [r for r in fit.read(data)['record'] if 'timestamp' in r]
     if not recs:
         return None

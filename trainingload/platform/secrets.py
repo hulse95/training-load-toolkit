@@ -8,7 +8,7 @@ TRAININGLOAD_KEYCHAIN=off (the test suite sets it) makes the keychain look empty
 Where secrets live is one swappable store (ADR 0032): get, put and delete by (service, account). use(store) puts
 another in place, e.g. a hosted key store, or one in memory for a test; connectors only ever call get/put/delete.
 """
-import os, shutil, subprocess, sys
+import os, shlex, shutil, subprocess, sys
 from typing import Optional, Protocol
 
 from trainingload.platform.errors import ToolkitError
@@ -53,13 +53,17 @@ class MacKeychain:
         return r.stdout.rstrip('\n') if r.returncode == 0 else None
 
     def put(self, service, account, value):
-        # -U updates an existing item. The value is passed as an argument: visible to this user's own processes for
-        # the moment the command runs, and never written to disk or a log.
-        r = subprocess.run(['security', 'add-generic-password', '-U', '-s', service, '-a', account,
-                            '-l', f'Training load toolkit: {service[len(PREFIX):]} {account}', '-w', value],
-                           capture_output=True, text=True, timeout=30, check=False)
-        if r.returncode != 0:
-            raise ToolkitError(f'Could not save the {service[len(PREFIX):]} {account} to the keychain: {r.stderr.strip()}')
+        # The command goes in on stdin (security -i), not as arguments: every account on the computer can list the
+        # arguments of running programs (ps). -X takes the value as hex, so nothing in it needs quoting; -U updates
+        # an existing item. security -i reports a failed command poorly, so the value is read back.
+        what = f'{service[len(PREFIX):]} {account}'
+        if not (value.isascii() and value.isprintable()):
+            raise ToolkitError(f'The {what} has characters a key never has (a line break, an accent): copy it again.')
+        line = shlex.join(['add-generic-password', '-U', '-s', service, '-a', account,
+                           '-l', f'Training load toolkit: {what}', '-X', value.encode().hex()])
+        r = subprocess.run(['security', '-i'], input=line + '\n', capture_output=True, text=True, timeout=30, check=False)
+        if r.returncode != 0 or self.get(service, account) != value:
+            raise ToolkitError(f'Could not save the {what} to the keychain: {r.stderr.strip() or "it was not kept"}')
 
     def delete(self, service, account):
         subprocess.run(['security', 'delete-generic-password', '-s', service, '-a', account],

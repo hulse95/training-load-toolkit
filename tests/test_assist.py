@@ -12,14 +12,14 @@ class Catalogue(unittest.TestCase):
         names = [t.name for t in catalogue.TOOLS]
         self.assertEqual(len(names), len(set(names)))
         for fmt in formats.FORMATS:
-            defs = formats.tools(fmt)
+            defs = formats.tools(fmt, may_apply=True)
             self.assertEqual(len(defs), len(names))
         for t in catalogue.TOOLS:
             self.assertIn(t.kind, ('read', 'propose', 'apply'))
             self.assertTrue(set(t.required) <= set(t.params), t.name)
             self.assertLessEqual(len(t.name), 64)
             self.assertTrue(t.name.replace('_', '').isalnum())   # every provider accepts these names
-        writes = [t['name'] for t in formats.tools('mcp') if not t['annotations']['readOnlyHint']]
+        writes = [t['name'] for t in formats.tools('mcp', may_apply=True) if not t['annotations']['readOnlyHint']]
         self.assertEqual(writes, ['apply_change'])   # only apply writes
         self.assertEqual(formats.tools('openai')[0]['function']['parameters']['type'], 'object')
         self.assertIn('input_schema', formats.tools('anthropic')[0])
@@ -38,7 +38,7 @@ class Flow(unittest.TestCase):
     def setUp(self):
         self.t = TempRoot(CONFIG).__enter__()
         self.changed = []
-        self.ai = catalogue.Assistant(self.t.paths, self.changed.append)
+        self.ai = catalogue.Assistant(self.t.paths, self.changed.append, may_apply=True)
 
     def tearDown(self):
         self.t.__exit__(None, None, None)
@@ -72,7 +72,7 @@ class Flow(unittest.TestCase):
 
     def test_proposals_last_a_day_then_expire(self):
         now = [1000.0]
-        ai = catalogue.Assistant(self.t.paths, pending=pending.Pending(self.t.paths, now=lambda: now[0]))
+        ai = catalogue.Assistant(self.t.paths, pending=pending.Pending(self.t.paths, now=lambda: now[0]), may_apply=True)
         r, _ = ai.call('propose_add_event', {'name': 'Fondo', 'start': '2027-04-17', 'type': 'race'})
         now[0] += 20 * 3600   # tonight's proposal, approved in the morning
         self.assertEqual([x['id'] for x in pending.Pending(self.t.paths, now=lambda: now[0]).list()], [r['change_id']])
@@ -95,7 +95,7 @@ class Flow(unittest.TestCase):
 class Protocol(unittest.TestCase):
     def setUp(self):
         self.t = TempRoot(CONFIG).__enter__()
-        self.srv = mcp.Server(catalogue.Assistant(self.t.paths))
+        self.srv = mcp.Server(catalogue.Assistant(self.t.paths, may_apply=True))
 
     def tearDown(self):
         self.t.__exit__(None, None, None)

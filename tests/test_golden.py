@@ -125,7 +125,7 @@ class Golden(unittest.TestCase):
             plan = write_plan(paths)
             plan_build.build(paths, plan)
             page = dashboard.build(paths, out)
-            payload = json.loads(re.search(r'const DATA = (\{.*?\});\n', files.read_text(page)).group(1).replace('<\\/', '</'))
+            payload = json.loads(re.search(r'const DATA = (\{.*?\});\n', files.read_text(page)).group(1))
             for k in VOLATILE:
                 payload.pop(k, None)
             produced = {f: files.read_text(os.path.join(out, f)) for f in sorted(os.listdir(out))

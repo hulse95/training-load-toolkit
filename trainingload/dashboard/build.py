@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.24.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.25.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -283,7 +283,7 @@ def build(paths, run_dir):
                       sleep=[sleep[0][0], sleep[-1][0]] if sleep else None,
                       weight=[s['weight'][0][0], s['weight'][-1][0]] if s['weight'] else None),
     )
-    payload = json.dumps(data, separators=(',', ':'), default=str).replace('</', '<\\/')
+    payload = json.dumps(data, separators=(',', ':'), default=str).replace('<', '\\u003c')   # no tag or comment can start inside the script
     html = files.read_text(TEMPLATE).replace('/*__DATA__*/null', payload)
     out = os.path.join(run_dir, 'dashboard.html')
     files.write_text(out, html)

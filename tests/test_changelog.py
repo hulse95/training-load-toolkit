@@ -36,7 +36,7 @@ class Log(unittest.TestCase):
         self.assertEqual(changelog.read(self.t.paths, last=1)[0]['op'], 'thresholds.set')
 
     def test_the_front_end_is_recorded(self):
-        ai = catalogue.Assistant(self.t.paths, lambda r: None)
+        ai = catalogue.Assistant(self.t.paths, lambda r: None, may_apply=True)
         r, _ = ai.call('propose_add_event', {'name': 'Fondo', 'start': '2027-04-17', 'type': 'race'})
         ai.call('apply_change', {'change_id': r['change_id']})
         with changelog.via('web'):

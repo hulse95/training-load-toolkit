@@ -8,13 +8,15 @@ Times: FIT files carry the device's local-time offset. TCX and GPX hold UTC only
 "tz" option (an IANA zone name), else this computer's time zone. The zone used is recorded in the manifest.
 GPS points are read only to total the distance and climbing; no position is stored.
 """
-import gzip, math, os, re
+import math, os, re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+# the scanner's warning about untrusted XML is answered in _check_prolog: it only looks for a document type to refuse
+from xml.parsers import expat   # nosec B407
 
 from trainingload.domain import schema
 from trainingload.platform.numbers import to_float as _num
-from trainingload.platform import fit
+from trainingload.platform import fit, unpack
 
 KEY = 'file'
 METHOD = 'file'   # how the data was got; part of the extract folder's name
@@ -148,14 +150,33 @@ def _utc(s):
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
-DECLARES = re.compile(rb'<!(DOCTYPE|ENTITY)', re.I)
+class _AtRoot(Exception):
+    pass
+
+
+def _check_prolog(data):
+    """Refuse a document type, which is where entities are declared. The XML parser itself looks for it, so no text
+    encoding hides it (a search of the bytes missed UTF-16). It can only come before the first element."""
+    def refuse(*_):
+        raise ValueError('declares a document type or entities, which TCX and GPX files never do; not read')
+
+    def root(*_):
+        raise _AtRoot
+
+    p = expat.ParserCreate()
+    p.StartDoctypeDeclHandler, p.StartElementHandler = refuse, root
+    try:
+        p.Parse(data, True)
+    except _AtRoot:
+        pass
+    except expat.ExpatError as e:
+        raise ValueError(f'not readable XML ({e})')
 
 
 def _xml(data):
     """Parse a TCX or GPX file. Neither format declares a document type or entities, and a file that does could be
     built to make the parser expand them without end, so such a file is refused before it is parsed."""
-    if DECLARES.search(data if isinstance(data, bytes) else data.encode()):
-        raise ValueError('declares a document type or entities, which TCX and GPX files never do; not read')
+    _check_prolog(data)
     # the scanner's warning about untrusted XML is answered by the check above
     return ET.fromstring(data)   # nosec B314
 
@@ -223,7 +244,7 @@ def parse(name, data, options, problems=None):
     """One file's bytes -> list of partial canonical activities (no uid/source yet). problems collects warnings."""
     n = name.lower()
     if n.endswith('.gz'):
-        data, n = gzip.decompress(data), n[:-3]
+        data, n = unpack.gunzip(data, name), n[:-3]
     tz = resolve_tz(options)
     if n.endswith('.fit'):
         return parse_fit(data, tz, problems)

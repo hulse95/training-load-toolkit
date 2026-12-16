@@ -8,6 +8,7 @@ from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.web import server as web_server
 from trainingload.assist import catalogue as assist_catalogue, formats as assist_formats, mcp as assist_mcp
+from trainingload.platform import config
 from trainingload.platform.errors import DataError
 
 
@@ -36,7 +37,7 @@ def cmd_mcp(p, a, host):
     real, sys.stdout = sys.stdout, sys.stderr   # anything printed by mistake goes to the log, not the protocol
     err = TerminalHost(out=sys.stderr, open_browser=False, clipboard=False)
     try:
-        ai = assist_catalogue.Assistant(p, follow_up(p, err))
+        ai = assist_catalogue.Assistant(p, follow_up(p, err), may_apply=config.assistant_may_apply(p))
         assist_mcp.Server(ai, log=err.say).serve(sys.stdin, real)
     finally:
         sys.stdout = real
@@ -45,7 +46,7 @@ def cmd_mcp(p, a, host):
 def cmd_tools(p, a, host):
     """The assistant tools as definitions for a model's API, or one tool run from a shell (ADR 0029)."""
     if a.action == 'list':
-        return emit_json(assist_formats.tools(a.format))
+        return emit_json(assist_formats.tools(a.format, config.assistant_may_apply(p)))
     if not a.args:
         raise DataError(f"Which tool? tl tools call <tool> [--args JSON]; tools: {', '.join(assist_catalogue.BY_NAME)}")
     name = a.args[0]
@@ -56,7 +57,8 @@ def cmd_tools(p, a, host):
     except ValueError as e:
         raise DataError(f'--args: not valid JSON ({e})')
     err = TerminalHost(out=sys.stderr, open_browser=False, clipboard=False)
-    result, is_error = assist_catalogue.Assistant(p, follow_up(p, err)).call(name, args)
+    ai = assist_catalogue.Assistant(p, follow_up(p, err), may_apply=config.assistant_may_apply(p))
+    result, is_error = ai.call(name, args)
     emit_json(dict(ok=not is_error, tool=name, result=result))
     if is_error:
         sys.exit(1)

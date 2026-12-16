@@ -34,7 +34,7 @@ class Contract(unittest.TestCase):
         self.assertNotIn('outputSchema', defs['get_today'])
         self.assertEqual(defs['propose_add_event']['outputSchema']['anyOf'][0], ops.RESULT_SCHEMA)
         with TempRoot(CONFIG) as t:
-            ai = catalogue.Assistant(t.paths)
+            ai = catalogue.Assistant(t.paths, may_apply=True)
             r, err = ai.call('propose_add_event', {'name': 'Fondo', 'start': '2027-04-17', 'type': 'race'})
             self.assertFalse(err)
             self.assertEqual(ops.problems(r), [])

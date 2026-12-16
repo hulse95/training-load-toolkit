@@ -210,7 +210,7 @@ class EndToEnd(unittest.TestCase):
         self.assertIn(' W', key['structure'])
         self.assertTrue(d['sessions'] and d['summary']['sessions'] == len(rows))
         page = dashboard.build(self.t.paths, self.run_dir)   # the dashboard shows a generated plan as any plan
-        data = json.loads(re.search(r'const DATA = (\{.*?\});\n', files.read_text(page)).group(1).replace('<\\/', '</'))
+        data = json.loads(re.search(r'const DATA = (\{.*?\});\n', files.read_text(page)).group(1))
         self.assertEqual(len(data['plan']), len(sched))
         self.assertTrue(any(r['session'].startswith('Long ride') for r in data['plan']))
 

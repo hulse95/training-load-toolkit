@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from trainingload.domain import schema
-from trainingload.platform import parallel
+from trainingload.platform import parallel, unpack
 from trainingload.platform.numbers import to_float
 from trainingload.sources import activity_files, strava_api
 
@@ -59,7 +59,7 @@ def _members(src):
     except (zipfile.BadZipFile, OSError) as e:
         raise ValueError(f'not a zip file: {e}')
     with z:
-        yield z.namelist(), z.read, os.path.getmtime(src)
+        yield z.namelist(), lambda n: unpack.member(z, n), os.path.getmtime(src)
 
 
 def content_digest(entries):
@@ -149,7 +149,7 @@ def _parse_from(z, name, options):
     member, a malformed file) fails alone; problems found before it failed are kept."""
     mine = []
     try:
-        return activity_files.parse(name, z.read(name), options, mine), mine, False
+        return activity_files.parse(name, unpack.member(z, name), options, mine), mine, False
     except Exception:   # noqa: BLE001 - a malformed file of any kind fails alone
         return [], mine, True
 
@@ -181,7 +181,7 @@ def _read(z, path, options, progress):
     if not csvs:
         return None, ['no activities.csv in the zip: is this a Strava account export?'], []
     root = csvs[0][:-len('activities.csv')]
-    rows = list(csv.reader(io.TextIOWrapper(z.open(csvs[0]), encoding='utf-8-sig')))
+    rows = list(csv.reader(io.StringIO(unpack.member(z, csvs[0]).decode('utf-8-sig'), newline=None)))
     if not rows:
         return None, ['activities.csv is empty'], []
     head, idx = rows[0], {}
