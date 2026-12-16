@@ -114,6 +114,17 @@ def parse_rhr_summaries(j):
     return [dict(date=k, resting_hr=v) for k, v in sorted(out.items())]
 
 
+
+def no_heart_rate(j):
+    """True for daily summaries that hold no heart rate at all: each day's heartRate is there but empty, as for days
+    before a watch that records it. Such a reply is read, and has nothing in it. Any value in heartRate that
+    parse_rhr_summaries didn't take, or no heartRate, means the shape has changed."""
+    days = j.get('data') if isinstance(j, dict) else None
+    return isinstance(days, list) and all(
+        isinstance(d, dict) and isinstance(d.get('calendarDate'), str) and isinstance(d.get('heartRate'), dict)
+        and all(v is None for v in d['heartRate'].values()) for d in days)
+
+
 def parse_sleep(j):
     """Nightly sleep summaries, from the web app's stats ({"individualStats": [{calendarDate, values}]}) or the
     Personal API's list of daily sleep records (sleepTimeSeconds, deepSleepSeconds, sleepScores.overall,

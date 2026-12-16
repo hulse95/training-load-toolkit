@@ -338,7 +338,7 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 | 404 from `/gc-api/…` | You're on the SSO page, not the app. Open `connect.garmin.com/modern/activities` first. |
 | `Bundle rejected … truncated download?` | The download was interrupted. Re-run the pull. |
 | `Garmin refused the API key` | The key expired or was deleted at Garmin. Create a new one on Garmin Connect's Personal API Key page, then `tl connect garmin`. |
-| A Garmin pull notes `response not recognised` | Garmin answered a path in a shape the toolkit doesn't read. Run `tl connect garmin --check` (field names only) and compare with `parse_sleep` / `parse_rhr_summaries` in `connectors/garmin_api.py`. |
+| A Garmin pull notes `response not recognised` | Garmin answered a path in a shape the toolkit doesn't read (days that simply have no resting HR aren't reported). Run `tl connect garmin --check` (field names only) and compare with `parse_sleep` / `parse_rhr_summaries` in `connectors/garmin_parse.py`. |
 | `No Garmin bundle arrived` though the console says `downloaded` | The browser saved it somewhere else, or is waiting for you to pick a folder ("Ask where to save each file"). Save or move it into `~/Downloads` (or set `connectors.garmin.downloads`), then re-run the pull. |
 | `Already ingested as extract …` | That exact file is already in the manifest. Nothing to do. |
 | `hash mismatch` on verify/rebuild | An extract was modified. Restore it from backup (it should be read-only), or re-pull that window. |
