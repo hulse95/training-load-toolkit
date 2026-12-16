@@ -55,6 +55,35 @@ class RunScoring(unittest.TestCase):
         self.assertEqual(load.tss_for(ride, 'bike', dict(BASE, ftp_w=None)).method, 'hr')   # no FTP: HR
 
 
+class SourceTssWithTheWrongFtp(unittest.TestCase):
+    """ADR 0040: the source's TSS rests on the FTP it held. NP / IF shows which, and one far from ours isn't used."""
+    def score(self, ftp=250, **kw):
+        a = dict(activity(hours=10, np_w=150, vendor_tss=42, intensity_factor=0.2, avg_hr=120), **kw)   # FTP 750
+        return load.tss_for(a, 'bike', dict(BASE, ftp_w=ftp))
+
+    def test_a_source_ftp_a_third_off_is_replaced_by_ours(self):
+        s = self.score()
+        self.assertEqual((s.method, round(s.tss), round(s.if_, 2)), ('np', 360, 0.6))
+        high = self.score(vendor_tss=600, intensity_factor=150 / 180)     # the source's 180 W is too low
+        self.assertEqual((high.method, round(high.tss)), ('np', 360))
+
+    def test_the_source_stands_when_it_is_close_or_ours_is_no_better(self):
+        self.assertEqual(self.score(vendor_tss=332, intensity_factor=150 / 260)[:2], (332, 'power'))   # 260 W, 250 W
+        self.assertEqual(self.score(ftp=None).method, 'power')                    # no FTP of ours to compare with
+        self.assertEqual(self.score(intensity_factor=None).method, 'power')       # the source's FTP isn't known
+        # ours would make ten hours an IF of 1.2: ours is the wrong one
+        self.assertEqual(self.score(ftp=125, vendor_tss=332, intensity_factor=150 / 260).method, 'power')
+
+    def test_not_judged_against_a_backfilled_ftp_and_the_table_shows_the_if_used(self):
+        acts = [activity('garmin:1', '2026-01-05 07:00:00', hours=10, np_w=150, vendor_tss=42, intensity_factor=0.2),
+                activity('garmin:2', '2026-02-05 07:00:00', hours=10, np_w=150, vendor_tss=42, intensity_factor=0.2)]
+        with TempRoot(dict(CONFIG, thresholds={'lthr': 165, 'resting_hr': 45, 'history': [{'from': '2026-02-01', 'ftp_w': 250}]})) as t:
+            service.ingest(t.paths, t.write('a.json', bundle(acts)))
+            res = compute.analyse(master.load(t.paths), config.load(t.paths), date(2026, 2, 28))
+        self.assertEqual([(r['method'], round(r['if_'], 2)) for r in res.rows], [('power', 0.2), ('np', 0.6)])
+        self.assertEqual(res.metrics['source_tss_set_aside'], dict(sessions=1, first='2026-02-05', last='2026-02-05'))
+
+
 class Swimming(unittest.TestCase):
     def test_swims_are_their_own_group_and_score_from_css(self):
         self.assertEqual(schema.sport_group('swim'), 'swim')

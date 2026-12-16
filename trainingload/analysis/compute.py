@@ -561,8 +561,11 @@ def activity_rows(acts, th, group, tss_from_np):
     for a in acts:
         day, g = d(a['start_local']), group(a['sport'])
         on = {f: th.series[f].on(day) for f in thr.FIELDS}
-        s = load.tss_for(a, g, {f: v[0] for f, v in on.items()}, tss_from_np)
-        rows.append(dict(date=day, type=a['sport'], if_=a.get('intensity_factor') or s.if_, group=g,
+        s = load.tss_for(a, g, {f: v[0] for f, v in on.items()}, tss_from_np,
+                         ftp_known=on['run_ftp_w' if g == 'run' else 'ftp_w'][1] != 'backfill')
+        set_aside = s.method == 'np' and bool(a.get('vendor_tss'))   # its IF rests on the wrong FTP too
+        rows.append(dict(date=day, type=a['sport'], if_=s.if_ if set_aside else a.get('intensity_factor') or s.if_, group=g,
+                         set_aside=set_aside,
                          hours=(a.get('duration_s') or 0) / 3600,
                          # which thresholds this score rests on, and how each was known on that day
                          basis={f: on[f][1] for f in s.uses},
@@ -709,6 +712,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
             sp = spans[name].setdefault(r.get('source'), [r['date'], r['date']])
             sp[0], sp[1] = min(sp[0], r['date']), max(sp[1], r['date'])
     wk = as_of - timedelta(days=6)
+    aside = [r['date'] for r in rows if r['set_aside']]
     return dict(
         as_of=str(as_of), thresholds=dict(
             ftp_w=th.ftp, lthr=th.lthr, resting_hr=th.rhr, source_extract=th.extract, sources=th.sources,
@@ -779,6 +783,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
                      spans={name: {k: [str(a), str(b)] for k, (a, b) in sorted(sp.items(), key=lambda kv: str(kv[1][0]))}
                             for name, sp in spans.items()}),
         # manual and rpe (ADR 0036) only when some session uses them, so a run without corrections reads as before
+        # sessions whose source TSS rested on an FTP far from ours, scored from NP instead (ADR 0040)
+        **({'source_tss_set_aside': dict(sessions=len(aside), first=str(min(aside)), last=str(max(aside)))} if aside else {}),
         tss_method_counts={mm: n for mm in load.TSS_METHODS
                            for n in [sum(1 for r in rows if r['method'] == mm)] if n or mm not in ('manual', 'rpe')},
         **({'corrections': res.corrections} if res.corrections.get('applied') or res.corrections.get('problems')
