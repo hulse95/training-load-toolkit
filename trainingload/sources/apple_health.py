@@ -57,7 +57,8 @@ SPORTS = {'Running': 'run', 'Cycling': 'ride', 'Walking': 'walk', 'Hiking': 'hik
           'CoreTraining': 'strength', 'HighIntensityIntervalTraining': 'strength', 'CrossTraining': 'strength',
           'CrossCountrySkiing': 'nordic_ski', 'DownhillSkiing': 'alpine_ski', 'Snowboarding': 'alpine_ski',
           'SnowSports': 'alpine_ski', 'Tennis': 'racket', 'Squash': 'racket', 'Badminton': 'racket',
-          'TableTennis': 'racket', 'Pickleball': 'racket', 'MindAndBody': 'yoga', 'Flexibility': 'yoga',
+          'TableTennis': 'racket', 'Racquetball': 'racket', 'Stairs': 'elliptical',
+          'StairClimbing': 'elliptical', 'StepTraining': 'elliptical', 'Barre': 'pilates', 'Pickleball': 'racket', 'MindAndBody': 'yoga', 'Flexibility': 'yoga',
           'Cooldown': 'other', 'MixedCardio': 'other', 'Other': 'other', 'WheelchairRunPace': 'run',
           'HandCycling': 'ride', 'Hockey': 'other', 'Soccer': 'other', 'Basketball': 'other'}
 NAMES = {'TraditionalStrengthTraining': 'Strength training', 'FunctionalStrengthTraining': 'Functional strength',

@@ -24,7 +24,16 @@ EXTENSIONS = ('.fit', '.fit.gz', '.tcx', '.tcx.gz', '.gpx', '.gpx.gz')
 TEXT_SPORT = {'biking': 'ride', 'cycling': 'ride', 'ride': 'ride', 'roadbiking': 'ride', 'virtualride': 'virtual_ride',
               'mountainbiking': 'mtb_ride', 'running': 'run', 'run': 'run', 'trailrunning': 'trail_run',
               'walking': 'walk', 'walk': 'walk', 'hiking': 'hike', 'hike': 'hike', 'swimming': 'swim',
-              'other': 'other', '1': 'ride', '9': 'run', '10': 'walk', '4': 'hike'}
+              'other': 'other',
+              # Garmin's and Strava's names for the variants, as their GPX files write them
+              'roadcycling': 'ride', 'trackcycling': 'ride', 'indoorcycling': 'indoor_ride', 'indoorride': 'indoor_ride',
+              'gravelcycling': 'gravel_ride', 'gravelride': 'gravel_ride', 'cyclocross': 'gravel_ride',
+              'mountainbikeride': 'mtb_ride', 'ebikeride': 'ebike_ride', 'ebikefitness': 'ebike_ride',
+              'trailrun': 'trail_run', 'trackrunning': 'track_run', 'treadmillrunning': 'treadmill_run',
+              'indoorrunning': 'treadmill_run', 'virtualrun': 'virtual_run', 'streetrunning': 'run', 'ultrarun': 'run',
+              'swim': 'swim', 'lapswimming': 'swim', 'openwaterswimming': 'open_water_swim', 'rowing': 'row',
+              'indoorrowing': 'row', 'crosscountryskiing': 'nordic_ski', 'skateskiing': 'nordic_ski', 'nordicski': 'nordic_ski',
+              '1': 'ride', '9': 'run', '10': 'walk', '4': 'hike'}
 
 
 def local_tz_name():

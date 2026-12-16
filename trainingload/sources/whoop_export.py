@@ -32,7 +32,13 @@ TRIM_NOTE = 'physiological_cycles.csv and workouts.csv; no journal entries (ADR 
 SPORTS = {'cycling': 'ride', 'running': 'run', 'walking': 'walk', 'hiking': 'hike', 'swimming': 'swim',
           'activity': 'other', 'functional fitness': 'strength', 'weightlifting': 'strength', 'squash': 'racket',
           'tennis': 'racket', 'rowing': 'row', 'yoga': 'yoga', 'skiing': 'alpine_ski', 'snowboarding': 'alpine_ski',
-          'mountain biking': 'mtb_ride', 'spin': 'indoor_ride', 'stationary bike': 'indoor_ride'}
+          'mountain biking': 'mtb_ride', 'spin': 'indoor_ride', 'stationary bike': 'indoor_ride',
+          # WHOOP's own names for variants (its developer docs' sport list); names Strava shares are found there
+          'assault bike': 'indoor_ride', 'hiking/rucking': 'hike', 'dog walking': 'walk', 'stroller walking': 'walk',
+          'stroller jogging': 'run', 'obstacle course racing': 'trail_run', 'cross country skiing': 'nordic_ski',
+          'powerlifting': 'strength', 'strength trainer': 'strength', 'hiit': 'strength', 'f45 training': 'strength',
+          'stairmaster': 'elliptical', 'stadium steps': 'elliptical', 'paddle tennis': 'racket', 'hot yoga': 'yoga',
+          'stretching': 'yoga', 'barre': 'pilates', 'barre3': 'pilates', 'meditation': 'breathwork'}
 
 
 def _name(n):

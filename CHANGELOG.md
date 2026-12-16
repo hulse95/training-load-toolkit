@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · sport variants
+- **Fixed:** variants of sports the toolkit has were imported as `unknown`, so they missed their sport's thresholds and volume. Now recognised: ultra, street, indoor and obstacle runs; track, recumbent, hand, downhill, enduro and BMX cycling, cyclocross (as gravel); snowboarding, skate and indoor cross-country skiing; racket sports; stair climbing; HIIT (as strength); mobility; and Garmin's reissued names (`rowing_v2`, `tennis_v2`, `..._ws`). FIT spin files count as indoor rides. Strava, WHOOP, Apple Health, TCX and GPX gain the variants they lacked. Generic cardio stays `unknown`, scored from heart rate. `tl data rebuild` applies this to activities already imported.
+
 ### Analysis 3.23 · dashboard 1.24.0 · indoor and outdoor rides (ADR 0039)
 - **Changed:** cycling efficiency (EF) is split into outdoor and indoor rides, each with its own baseline median and ride count: `ef.csv → setting`, `metrics.json → ef.bike.by_setting`, `summary.md`, the EF chart and the dashboard's EF card. The combined figures stay in `metrics.json`. TSS is unchanged.
 - **Added:** a cycling FTP estimate names the ride it rests on and whether it was indoors or outdoors (`metrics.json → thresholds.compared.ftp_w.effort`, `summary.md`, the FTP tile), and says when all-out efforts indoors and outdoors imply FTPs more than 8% apart (`settings_apart`).
