@@ -45,3 +45,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0037](0037-weigh-ins.md) | Weigh-ins are a daily dataset, checked on every pull | Accepted |
 | [0038](0038-apple-health-export.md) | An Apple Health export is read as a stream and stored cut down to weigh-ins, resting HR, sleep and workouts | Accepted |
 | [0039](0039-indoor-and-outdoor-rides.md) | Indoor and outdoor rides: one load, separate efficiency baselines, and an FTP estimate that names its ride | Accepted |
+| [0040](0040-source-tss-from-a-wrong-ftp.md) | A source's TSS isn't used when the FTP behind it is more than a third from the athlete's | Accepted |

@@ -23,9 +23,12 @@ HR_TSS_MIN_ABOVE_RHR = 10      # below resting HR + 10 bpm the HR is too low to 
 PACE_MAX_CLIMB_M_PER_KM = 20   # pace says little about effort on hilly runs (no grade adjustment): use HR there
 PACE_SPORTS_EXCLUDED = {'trail_run'}
 # a whole swim faster than this against CSS has a wrong time, not a fast swimmer: watches undercount moving time in the
-# pool, and the cube in swim TSS multiplies the error (a 1.05 km swim recorded as 9 minutes scored 180)
+# pool, and the cube in swim TSS multiplies the error (half the real time scores four times the load)
 SWIM_MAX_IF = 1.2
 SOURCE_TSS_GROUPS = {'bike', 'run', 'swim'}   # groups whose source TSS (power- or pace-based) is used as given
+# the source's TSS rests on the FTP it held, which can be wrong for weeks (NP / IF gives it). One more than a third from
+# ours isn't used, unless ours would put the session above SOURCE_FTP_MAX_IF: then ours is the doubtful one (ADR 0040)
+SOURCE_FTP_OFF, SOURCE_FTP_MAX_IF = 4 / 3, 1.05
 TSS_METHODS = ('power', 'np', 'pace', 'hr', 'est', 'manual', 'rpe')   # manual, rpe: the athlete's own (ADR 0036)
 # session RPE -> an IF-like intensity, so effort scores on the same hours x IF^2 x 100 scale as everything else.
 # The plan's strength sessions (plan/strength.py) and done sessions given an RPE (ADR 0036) both use it.
@@ -97,13 +100,23 @@ def lthr_for(group, th):
     return 'run_lthr' if group == 'run' and th.get('run_lthr') else 'lthr'
 
 
-def tss_for(a, group, th, tss_from_np=True):
+def source_ftp_wrong(a, ftp):
+    """True when the FTP behind the source's TSS (NP / its intensity factor) is far from ftp, and ftp is plausible."""
+    np_w, i_f = a.get('np_w'), a.get('intensity_factor')
+    if not (ftp and np_w and i_f):
+        return False
+    off = np_w / i_f / ftp
+    return not 1 / SOURCE_FTP_OFF <= off <= SOURCE_FTP_OFF and np_w / ftp <= SOURCE_FTP_MAX_IF
+
+
+def tss_for(a, group, th, tss_from_np=True, ftp_known=True):
     """TSS for one canonical activity, given th = {threshold field: value in force that day}. Returns a Score.
 
     Methods (TSS_METHODS), tried in order:
       manual the athlete's own TSS for the session (manual_tss: a correction or a manual activity, ADR 0036)
       rpe    the athlete's session RPE (rpe, 0-10) over its time, on the RPE_IF scale
-      power  the source's own TSS (bike, run, swim; Garmin gives it only from power)
+      power  the source's own TSS (bike, run, swim; Garmin gives it only from power), unless it rests on a wrong FTP
+             (source_ftp_wrong; not judged when ftp_known is False: ours is only back-filled)
       np     NP and the FTP for the sport: ftp_w (bike) or run_ftp_w (run)
       pace   speed against threshold pace: run_threshold_pace (s/km; flat, road and treadmill runs only, as
              pace without grade adjustment understates hills) or swim_css (s/100 m, IF cubed; a swim
@@ -117,9 +130,10 @@ def tss_for(a, group, th, tss_from_np=True):
     if a.get('rpe') is not None:
         t, i_f = rpe_tss(secs, a['rpe'])
         return Score(t, 'rpe', (), i_f)
-    if group in SOURCE_TSS_GROUPS and a.get('vendor_tss'):
-        return Score(a['vendor_tss'], 'power', (), a.get('intensity_factor'))
     ftp_field = {'bike': 'ftp_w', 'run': 'run_ftp_w'}.get(group)
+    if group in SOURCE_TSS_GROUPS and a.get('vendor_tss') and not (
+            ftp_field and tss_from_np and ftp_known and source_ftp_wrong(a, th.get(ftp_field))):
+        return Score(a['vendor_tss'], 'power', (), a.get('intensity_factor'))
     if ftp_field and tss_from_np and a.get('np_w') and th.get(ftp_field):
         t, i_f = power_tss(a['np_w'], th[ftp_field], secs)
         if t is not None:

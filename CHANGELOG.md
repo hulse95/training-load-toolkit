@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.26 · source TSS from a wrong FTP (ADR 0040)
+- **Fixed:** a source's own TSS was used even when the FTP behind it was far off (a ride scored a tenth of its load while Garmin held three times the real FTP). When the source's FTP is more than a third from yours, the session is scored from NP and your FTP. `summary.md` and `metrics.json → source_tss_set_aside` say how many.
+
 ### Analysis 3.25 · review fixes to 3.23 and 3.24
 - **Fixed:** a swim whose times are both too fast is scored from heart rate or the flat rate over its total time, not the rejected moving time.
 - **Fixed:** an FTP estimate names the strongest ride in the window it rests on now: not a later, weaker one that rounds to the same FTP, nor one that has since left the window.

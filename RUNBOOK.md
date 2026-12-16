@@ -265,7 +265,7 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
   0. `manual`: the athlete's own TSS (a correction, or a session added by hand); `rpe`: their session RPE (0-10) over
      its time, hours × IF² × 100 with IF from `domain/load.RPE_IF` (RPE 5 → 0.65, 7 → 0.75, 8 → 0.80, 9 → 0.88), the
      table the plan's strength sessions use.
-  1. `power`: the source's own TSS (rides, runs and swims; Garmin gives it only from power).
+  1. `power`: the source's own TSS (rides, runs and swims; Garmin gives it only from power). It rests on the FTP the source held: when that (NP ÷ its IF) is more than a third from yours, the session is scored by `np` instead, unless yours is back-filled or would put the session above IF 1.05 (ADR 0040).
   2. `np`: hours × IF² × 100 with IF = NP ÷ FTP. Rides use `ftp_w`; runs use the running FTP `run_ftp_w` (running power such as Garmin's or Stryd's is on a different scale, so a cycling FTP never scores a run).
   3. `pace`: runs: hours × IF² × 100 with IF = speed ÷ threshold speed (`run_threshold_pace`), on flat runs only. Pace isn't grade-adjusted, so trail runs and runs climbing more than 20 m per km use heart rate. Swims: hours × IF³ × 100 against critical swim speed (`swim_css`). A swim more than 20% faster than that for its whole length has a wrong moving time (common in the pool), so its total time is used; if that is too fast as well, heart rate or the flat rate scores it.
   4. `hr`: hrTSS = hours × 100 × ((avgHR − RHR)/(LTHR − RHR))². Runs use `run_lthr` when known, otherwise the general `lthr`. Yoga, walking and similar are capped at 30 TSS/h.
