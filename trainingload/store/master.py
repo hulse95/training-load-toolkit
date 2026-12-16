@@ -18,7 +18,8 @@ from trainingload.platform import clock, files
 from trainingload.store import extracts, lock
 from trainingload.platform.errors import DataError
 
-COLS = {k: v + schema.DAILY_PROVENANCE for k, v in schema.DAILY.items()}
+# filled: the columns a row has from an older one, and when those were observed (_ages)
+COLS = {k: v + schema.DAILY_PROVENANCE + ['filled'] for k, v in schema.DAILY.items()}
 HOLDS = tuple(f for f in schema.THRESHOLD_NUMBERS if f not in ('max_hr', 'weight_kg'))
 STALE_FILES = ('profile_history.json',)   # master files from schema 1, removed by rebuild
 
@@ -125,14 +126,13 @@ def _row(r, cols):
     return {c: '' if r.get(c) is None else str(r[c]) for c in cols}
 
 
-def _fill(newer, older, fields):
-    """newer with its blank fields filled from older; (record, whether anything was filled)."""
-    out, filled = dict(newer), False
-    for k in fields:
-        if _empty(out.get(k)) and not _empty(older.get(k)):
-            out[k] = older[k]
-            filled = True
-    return out, filled
+def _ages(row):
+    """{column: when observed} for the values a daily row has from an older one ('filled': "rem_min@<time> ...")."""
+    return dict(x.split('@', 1) for x in (row.get('filled') or '').split())
+
+
+def _filled(ages):
+    return ' '.join(f'{c}@{t}' for c, t in sorted(ages.items()))
 
 
 def _seen(a, k):
@@ -207,15 +207,18 @@ def merge(m, bundle, extract_id, observed):
             row = _row(dict(r, source=src, extract_id=extract_id, observed_at=observed), COLS[k])
             if old is not None and observed < old.get('observed_at', ''):
                 older_rows += 1
-                kept, filled = _fill(old, row, cols)
-                if filled:
-                    daily[k][(r['date'], src)] = kept
+                ages = _ages(old)   # it fills blanks, and replaces what came from a row older still
+                take = {c: row[c] for c in cols if not _empty(row[c]) and (_empty(old.get(c)) or ages.get(c, observed) < observed)}
+                if take:
+                    daily[k][(r['date'], src)] = dict(old, **take, filled=_filled({**ages, **dict.fromkeys(take, observed)}))
                 continue
             if old is not None:
-                row, _ = _fill(row, old, cols)
+                ages, lent = _ages(old), [c for c in cols if _empty(row[c]) and not _empty(old.get(c))]
+                seen = {c: ages.get(c, old.get('observed_at', '')) for c in lent}
+                row.update({c: old[c] for c in lent}, filled=_filled({c: t for c, t in seen.items() if t and t < observed}))
                 if all(old.get(c, '') == row[c] for c in cols if c != 'date'):
                     if observed > old.get('observed_at', ''):   # confirmed later: keep the newer observation time
-                        daily[k][(r['date'], src)] = dict(old, observed_at=observed)
+                        daily[k][(r['date'], src)] = dict(old, observed_at=observed, filled=row['filled'])
                     continue
             daily[k][(r['date'], src)] = row
             n += 1
