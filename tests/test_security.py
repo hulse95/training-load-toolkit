@@ -138,7 +138,7 @@ class ServerHardening(test_web.Served):
         csp = head['Content-Security-Policy']
         nonce = re.search(r"script-src 'nonce-([^']+)'", csp).group(1)
         self.assertEqual(code, 200)
-        self.assertEqual(re.findall(r'<script[^>]*>', html), [f'<script nonce="{nonce}">'])
+        self.assertEqual(re.findall(r'<script[^>]*>', html, re.I), [f'<script nonce="{nonce}">'])
         self.assertIn("frame-ancestors 'none'", csp)
         self.assertNotIn("script-src 'unsafe-inline'", csp)
         self.assertNotIn(nonce, self.raw('GET', '/?t=' + self.app.token)[1]['Content-Security-Policy'])   # new each time
@@ -161,7 +161,7 @@ class DashboardPage(unittest.TestCase):
     def test_the_template_allows_nothing_from_elsewhere(self):
         html = files.read_text(build.TEMPLATE)
         self.assertIn("default-src 'none'", html)
-        self.assertEqual(re.findall(r'<script[^>]+>', html), [])   # tl serve marks plain <script> tags as its own
+        self.assertEqual(re.findall(r'<script[^>]+>', html, re.I), [])   # tl serve marks plain <script> tags as its own
         self.assertEqual(re.findall(r'innerHTML|insertAdjacentHTML|outerHTML|document\.write|\seval\(|\son\w+="', html), [])
 
 
