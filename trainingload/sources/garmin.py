@@ -1,4 +1,6 @@
 """Garmin Connect adapter: bundles from the Garmin pull script (tl pull garmin; schema 1) -> canonical bundle (schema 2)."""
+import re
+
 from trainingload.domain import schema
 from trainingload.sources import locations
 
@@ -9,7 +11,9 @@ REQUIRED = ('activityId', 'startTimeLocal', 'activityType', 'duration')
 PII_FIELDS = ('ownerDisplayName', 'ownerFullName', 'ownerProfileImageUrlSmall', 'ownerProfileImageUrlMedium',
               'ownerProfileImageUrlLarge', 'userRoles', 'ownerId')
 
-# Garmin activityType.typeKey -> canonical sport (see schema.SPORTS). Unlisted types become "unknown".
+# Garmin activityType.typeKey -> canonical sport (see schema.SPORTS), from Garmin Connect's own list of type names
+# (web-translations/activity_types, checked 2026-12-16). Only variants of a canonical sport are listed: the rest become
+# "unknown", which is scored from heart rate. That suits generic cardio too: "other" would cap it as light activity.
 SPORT_MAP = {
     'cycling': 'ride', 'road_biking': 'ride', 'virtual_ride': 'virtual_ride', 'indoor_cycling': 'indoor_ride',
     'mountain_biking': 'mtb_ride', 'gravel_cycling': 'gravel_ride', 'e_bike_fitness': 'ebike_ride',
@@ -23,7 +27,32 @@ SPORT_MAP = {
     'cross_country_skiing_ws': 'nordic_ski', 'skate_skiing_ws': 'nordic_ski', 'backcountry_skiing': 'alpine_ski',
     'snow_shoe_ws': 'snowshoe', 'pickleball': 'racket', 'tennis': 'racket', 'padel': 'racket',
     'elliptical': 'elliptical', 'indoor_climbing': 'climb', 'bouldering': 'climb', 'rock_climbing': 'climb',
+    # cyclocross is off-road like gravel, so it stays out of the efficiency trend
+    'road_cycling': 'ride', 'track_cycling': 'ride', 'recumbent_cycling': 'ride', 'hand_cycling': 'ride',
+    'indoor_bike': 'indoor_ride', 'indoor_hand_cycling': 'indoor_ride', 'cyclocross': 'gravel_ride',
+    'unbound_gravel_cycling': 'gravel_ride', 'downhill_biking': 'mtb_ride', 'enduro_mtb': 'mtb_ride', 'bmx': 'mtb_ride',
+    'e_enduro_mtb': 'ebike_ride',
+    # obstacle races and canicross are trail runs: pace says little about the effort
+    'street_running': 'run', 'ultra_run': 'run', 'indoor_running': 'treadmill_run', 'treadmill': 'treadmill_run',
+    'indoor_track': 'track_run', 'obstacle_run': 'trail_run', 'canicross': 'trail_run', 'wheelchair_push_run': 'run',
+    'casual_walking': 'walk', 'speed_walking': 'walk', 'indoor_walking': 'walk', 'indoor_walk': 'walk',
+    'wheelchair_push_walk': 'walk', 'rucking': 'hike', 'mountaineering': 'hike', 'swimming': 'swim',
+    'mobility': 'yoga', 'meditation': 'breathwork', 'hiit': 'strength',
+    'cross_country_skiing': 'nordic_ski', 'cross_country_indoor_skiing': 'nordic_ski', 'skate_skiing': 'nordic_ski',
+    'resort_skiing_snowboarding': 'alpine_ski', 'resort_snowboarding': 'alpine_ski', 'snowboarding': 'alpine_ski',
+    'snow_skiing': 'alpine_ski', 'backcountry_snowboarding': 'alpine_ski',
+    'backcountry_skiing_snowboarding': 'alpine_ski', 'snow_shoe': 'snowshoe',
+    'badminton': 'racket', 'squash': 'racket', 'racquetball': 'racket', 'table_tennis': 'racket',
+    'platform_tennis': 'racket', 'paddelball': 'racket', 'racket_sports': 'racket', 'racquet_sports': 'racket',
+    'stair_climbing': 'elliptical', 'floor_climbing': 'elliptical',
 }
+
+
+def sport(type_key):
+    """The canonical sport of a typeKey. Garmin reissues types with a suffix (rowing_v2, skate_skiing_ws)."""
+    return SPORT_MAP.get(type_key) or SPORT_MAP.get(re.sub(r'_(v\d+|ws)$', '', type_key or ''), 'unknown')
+
+
 PROFILE_VENDOR = ('vo2max_cycling', 'vo2max_running', 'hr_zone_floors_cycling', 'lactate_threshold_speed')
 # a converted running threshold pace outside the range a user may enter (config.RANGES; a test keeps them equal) is
 # dropped, not trusted. Not imported: the adapter's conversion cache is keyed by the code it imports.
@@ -95,7 +124,7 @@ def activity(a, st=None):
     out = dict(
         uid=f"{KEY}:{a['activityId']}", source=KEY, source_id=str(a['activityId']),
         start_local=_ts(a['startTimeLocal']), start_utc=_ts(a.get('startTimeGMT')),
-        sport=SPORT_MAP.get(tk, 'unknown'), sport_raw=tk, name=a.get('activityName'),
+        sport=sport(tk), sport_raw=tk, name=a.get('activityName'),
         duration_s=a.get('duration'), moving_s=a.get('movingDuration'), distance_m=a.get('distance'),
         elev_gain_m=a.get('elevationGain'), avg_hr=a.get('averageHR'), max_hr=a.get('maxHR'),
         avg_power_w=a.get('avgPower'), np_w=a.get('normPower'), intensity_factor=a.get('intensityFactor'),

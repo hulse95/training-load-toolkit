@@ -27,6 +27,7 @@ SPORT_MAP = {
     'alpineski': 'alpine_ski', 'backcountryski': 'alpine_ski', 'snowboard': 'alpine_ski', 'nordicski': 'nordic_ski',
     'rollerski': 'nordic_ski', 'snowshoe': 'snowshoe', 'rockclimbing': 'climb', 'tennis': 'racket',
     'pickleball': 'racket', 'badminton': 'racket', 'squash': 'racket', 'racquetball': 'racket', 'tabletennis': 'racket',
+    'padel': 'racket',
 }
 
 

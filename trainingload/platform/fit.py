@@ -227,9 +227,15 @@ def _data(data, pos, d, out):
 SUB_SPORT = {(2, 6): 'indoor_ride', (2, 58): 'virtual_ride', (2, 8): 'mtb_ride', (2, 46): 'gravel_ride',
              (2, 28): 'ebike_ride', (2, 47): 'ebike_ride', (1, 45): 'treadmill_run', (1, 1): 'treadmill_run', (1, 3): 'trail_run', (1, 4): 'track_run',
              (1, 58): 'virtual_run', (5, 17): 'swim', (5, 18): 'open_water_swim', (10, 20): 'strength',
-             (10, 43): 'yoga', (10, 44): 'pilates', (4, 15): 'elliptical', (4, 14): 'row'}
+             (10, 43): 'yoga', (10, 44): 'pilates', (4, 15): 'elliptical', (4, 14): 'row',
+             (2, 5): 'indoor_ride', (2, 88): 'indoor_ride', (4, 5): 'indoor_ride', (4, 6): 'indoor_ride',   # spin, hand
+             (2, 9): 'mtb_ride', (2, 29): 'mtb_ride', (2, 123): 'mtb_ride', (2, 11): 'gravel_ride', (2, 127): 'ebike_ride',
+             (4, 1): 'treadmill_run', (1, 59): 'trail_run', (4, 27): 'walk', (4, 16): 'elliptical', (4, 25): 'nordic_ski',
+             (4, 44): 'pilates', (10, 19): 'yoga', (10, 62): 'breathwork', (10, 70): 'strength'}
 SPORT = {1: 'run', 2: 'ride', 5: 'swim', 11: 'walk', 12: 'nordic_ski', 13: 'alpine_ski', 14: 'alpine_ski',
-         15: 'row', 17: 'hike', 21: 'ebike_ride', 27: 'horse_riding', 31: 'climb', 8: 'racket', 3: 'other', 0: 'other'}
+         15: 'row', 17: 'hike', 21: 'ebike_ride', 27: 'horse_riding', 31: 'climb', 8: 'racket', 3: 'other', 0: 'other',
+         16: 'hike', 35: 'snowshoe', 48: 'elliptical', 62: 'strength', 64: 'racket', 65: 'walk', 66: 'run',
+         67: 'breathwork', 86: 'yoga'}
 
 
 def sport(sp, sub):

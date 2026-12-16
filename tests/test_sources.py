@@ -3,7 +3,9 @@ import gzip, os, shutil, tempfile, unittest
 
 from tests.helpers import T0, activity, bundle, fit_file
 from trainingload import sources
+from trainingload.domain import schema
 from trainingload.platform import fit
+from trainingload.sources import activity_files, apple_health, garmin, strava_api, whoop_export
 
 
 class Files(unittest.TestCase):
@@ -54,6 +56,23 @@ class Files(unittest.TestCase):
     def test_fit_sport_mapping(self):
         self.assertEqual(fit.sport(2, 58), 'virtual_ride')
         self.assertEqual(fit.sport(1, 0), 'run')
+        self.assertEqual([fit.sport(2, 5), fit.sport(2, 11), fit.sport(1, 67), fit.sport(4, 1), fit.sport(64, 94)],
+                         ['indoor_ride', 'gravel_ride', 'run', 'treadmill_run', 'racket'])   # spin, cyclocross, ultra, gym
+        self.assertEqual(fit.sport(10, 26), 'unknown')   # generic cardio: scored from HR, not capped as light activity
+
+    def test_variants_of_a_sport_are_not_unknown(self):
+        for key, want in (('ultra_run', 'run'), ('cyclocross', 'gravel_ride'), ('track_cycling', 'ride'),
+                          ('indoor_running', 'treadmill_run'), ('rowing_v2', 'row'), ('tennis_v2', 'racket'),
+                          ('skate_skiing', 'nordic_ski'), ('skate_skiing_ws', 'nordic_ski'), ('hiit', 'strength'),
+                          ('backcountry_skiing_snowboarding_ws', 'alpine_ski'), ('kayaking_v2', 'unknown'),
+                          ('indoor_cardio', 'unknown'), ('soccer', 'unknown'), (None, 'unknown')):
+            self.assertEqual(garmin.sport(key), want, key)
+        self.assertEqual(strava_api.sport('Padel'), 'racket')
+
+    def test_every_map_names_canonical_sports(self):
+        for m in (garmin.SPORT_MAP, strava_api.SPORT_MAP, fit.SPORT, fit.SUB_SPORT, activity_files.TEXT_SPORT,
+                  apple_health.SPORTS, whoop_export.SPORTS):
+            self.assertEqual(set(m.values()) - set(schema.SPORTS), set())
 
     def test_fit_reader_crc(self):
         self.assertEqual(fit.crc16(b'123456789'), 0xBB3D)   # CRC-16/ARC check value
