@@ -22,6 +22,9 @@ LOW_INTENSITY_CAP_PER_H = 30   # yoga, walking and similar never score more than
 HR_TSS_MIN_ABOVE_RHR = 10      # below resting HR + 10 bpm the HR is too low to say anything about load
 PACE_MAX_CLIMB_M_PER_KM = 20   # pace says little about effort on hilly runs (no grade adjustment): use HR there
 PACE_SPORTS_EXCLUDED = {'trail_run'}
+# a whole swim faster than this against CSS has a wrong time, not a fast swimmer: watches undercount moving time in the
+# pool, and the cube in swim TSS multiplies the error (a 1.05 km swim recorded as 9 minutes scored 180)
+SWIM_MAX_IF = 1.2
 SOURCE_TSS_GROUPS = {'bike', 'run', 'swim'}   # groups whose source TSS (power- or pace-based) is used as given
 TSS_METHODS = ('power', 'np', 'pace', 'hr', 'est', 'manual', 'rpe')   # manual, rpe: the athlete's own (ADR 0036)
 # session RPE -> an IF-like intensity, so effort scores on the same hours x IF^2 x 100 scale as everything else.
@@ -103,7 +106,8 @@ def tss_for(a, group, th, tss_from_np=True):
       power  the source's own TSS (bike, run, swim; Garmin gives it only from power)
       np     NP and the FTP for the sport: ftp_w (bike) or run_ftp_w (run)
       pace   speed against threshold pace: run_threshold_pace (s/km; flat, road and treadmill runs only, as
-             pace without grade adjustment understates hills) or swim_css (s/100 m, IF cubed)
+             pace without grade adjustment understates hills) or swim_css (s/100 m, IF cubed; a swim
+             faster than SWIM_MAX_IF uses its total time, and goes on to hr or est if that is too fast as well)
       hr     heart-rate reserve against the LTHR (run_lthr for runs when known, else lthr); capped for low intensity
       est    a flat rate per hour for the group"""
     secs = a.get('moving_s') or a.get('duration_s') or 0
@@ -129,8 +133,11 @@ def tss_for(a, group, th, tss_from_np=True):
             t, i_f = pace_tss(secs, speed, 1000 / th['run_threshold_pace'])
             return Score(t, 'pace', ('run_threshold_pace',), i_f)
         if group == 'swim' and th.get('swim_css'):
-            t, i_f = pace_tss(secs, speed, 100 / th['swim_css'], exponent=3)
-            return Score(t, 'pace', ('swim_css',), i_f)
+            for s in (secs, a.get('duration_s') or 0):   # moving time, then total time
+                if s:
+                    t, i_f = pace_tss(s, dist / s, 100 / th['swim_css'], exponent=3)
+                    if i_f <= SWIM_MAX_IF:
+                        return Score(t, 'pace', ('swim_css',), i_f)
     hr, rhr, lthr_f = a.get('avg_hr'), th.get('resting_hr'), lthr_for(group, th)
     # an LTHR not above resting HR (a typo, a bad snapshot) can't scale anything: the estimate below applies
     if hr and rhr and th.get(lthr_f) and th[lthr_f] > rhr + HR_TSS_MIN_ABOVE_RHR and hr > rhr + HR_TSS_MIN_ABOVE_RHR:
