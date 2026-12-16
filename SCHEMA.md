@@ -92,6 +92,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `duration_s` | number | yes | Elapsed time in seconds. |
 | `moving_s` | number | | Moving time in seconds. TSS uses it when present. |
 | `distance_m` | number | | |
+| `elapsed_s` | number | | Start to finish, stops included, when `duration_s` leaves them out (Garmin's timer). Used to tell when two recordings cover the same time. |
 | `elev_gain_m` | number | | |
 | `avg_hr`, `max_hr` | number | | bpm |
 | `hr_close_10min` | number | | bpm: average over the closing 10 minutes of the session's effort (benchmarks): its best 20 minutes of power, or the whole session if it lasts 15–35 minutes; ingest fills it from samples |

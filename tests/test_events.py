@@ -186,7 +186,7 @@ class RaceMatching(unittest.TestCase):
                 activity('garmin:4', '2026-03-01 07:00:00', sport='ride', hours=1, avg_hr=140)]
         race = ev(name='Unknown', start='2026-03-14', end='2026-03-15', sport='bike')
         auto = self.analyse(acts, [race])
-        self.assertEqual(self.sessions(auto, 'Unknown'), [('garmin:2', 'race_tag')])   # the source's tag wins on its own
+        self.assertEqual(self.sessions(auto, 'Unknown'), [('garmin:1', 'race_tag')])   # the segment is left out (ADR 0041); its tag stays
         test = ev(name='Ramp test', start='2026-03-16', type='test')
         links = [dict(event_id=race['id'], uid='garmin:1'), dict(event_id=test['id'], uid='garmin:3'),
                  dict(event_id=race['id'], uid='garmin:99')]

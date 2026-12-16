@@ -1,12 +1,14 @@
 """Regression tests for the 2026-12-06 code review findings: one test (or class) per finding."""
 import gzip, os, shutil, tempfile, unittest
+from datetime import date
 from unittest import mock
 
 from tests.helpers import CONFIG, T0, TempRoot, activity, bundle, fit_file, strava_zip
 from trainingload import sources
+from trainingload.cli import analyse
 from trainingload.domain import combine, schema
 from trainingload.ingestion import service
-from trainingload.platform import config
+from trainingload.platform import config, files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.plan import build as plan_build
 from trainingload.platform import fit
@@ -78,9 +80,68 @@ class SplitRecordings(unittest.TestCase):
         uids, h, _ = self.hours(['file', 'garmin'])
         self.assertEqual((uids, h), (['file:x'], 2.1))
 
+    def test_parts_that_follow_each_other_are_not_one_recording(self):
+        kept, dropped, doubtful = combine.one_recording(self.acts[:2])
+        self.assertEqual(([a['uid'] for a in kept], dropped, doubtful), (['garmin:1', 'garmin:2'], [], []))
+
     def test_no_field_filling_across_unequal_records(self):
         kept, _ = combine.dedupe(self.acts, {'source_priority': ['file', 'garmin']})
         self.assertNotIn('avg_hr', kept[0])   # one ride's HR is not the whole ride's
+
+
+class TwoDevicesOneRide(unittest.TestCase):
+    """ADR 0041: a watch and a bike computer on one ride, both synced to one source, counted twice."""
+    def one(self, *acts):
+        kept, dropped, doubtful = combine.one_recording(list(acts))
+        return {a['uid']: a for a in kept}, [x['dropped'] for x in dropped], doubtful
+
+    def test_the_one_with_power_is_kept_and_gains_the_heart_rate(self):
+        kept, dropped, _ = self.one(activity('garmin:watch', '2026-01-05 07:00:00', hours=2.05, avg_hr=140),
+                                    activity('garmin:bike', '2026-01-05 07:00:05', hours=2, np_w=200))
+        self.assertEqual((list(kept), dropped), (['garmin:bike'], ['garmin:watch']))
+        self.assertEqual((kept['garmin:bike']['avg_hr'], kept['garmin:bike']['merged_from']), (140, ['garmin:watch']))
+
+    def test_a_long_recording_beats_the_pieces_of_another_even_after_a_stop(self):
+        # 2 h of riding with an hour's stop: duration_s alone would end it before the second piece
+        kept, dropped, _ = self.one(activity('garmin:whole', '2026-01-05 07:00:00', hours=2, elapsed_s=10800),
+                                    activity('garmin:a', '2026-01-05 07:00:00', hours=1, np_w=200),
+                                    activity('garmin:b', '2026-01-05 09:10:00', hours=0.8))
+        self.assertEqual((list(kept), sorted(dropped)), (['garmin:whole'], ['garmin:a', 'garmin:b']))
+        self.assertNotIn('np_w', kept['garmin:whole'])   # half a ride's power is not the whole ride's
+
+    def test_a_race_tag_on_the_one_left_out_carries_over(self):
+        kept, dropped, _ = self.one(activity('garmin:whole', '2026-01-05 07:00:00', hours=3),
+                                    activity('garmin:part', '2026-01-05 08:00:00', hours=1, race=True))
+        self.assertEqual((dropped, kept['garmin:whole'].get('race')), (['garmin:part'], True))
+
+    def test_a_device_without_a_time_zone_is_compared_in_utc(self):
+        kept, dropped, _ = self.one(activity('garmin:bad', '2026-07-05 06:00:00', hours=1, start_utc='2026-07-05 06:00:00'),
+                                    activity('garmin:ok', '2026-07-05 07:10:00', hours=1, start_utc='2026-07-05 06:10:00', np_w=200))
+        self.assertEqual((list(kept), dropped), (['garmin:ok'], ['garmin:bad']))
+
+    def test_what_is_left_alone(self):
+        day = '2026-01-05 12:00:00'
+        for a, b in ((activity('garmin:1', day, hours=1), activity('strava:1', day, hours=1)),          # dedupe's work
+                     (activity('manual:1', day, sport='strength', hours=1), activity('manual:2', day, sport='strength', hours=1)),
+                     (activity('garmin:1', day, hours=3, sport_raw='multi_sport'), activity('garmin:2', day, hours=1)),
+                     (activity('garmin:1', day, hours=3), activity('garmin:2', '2026-01-05 13:00:00', sport='yoga', hours=1))):
+            self.assertEqual(len(self.one(a, b)[0]), 2, (a['uid'], b['uid']))
+        kept, dropped, doubtful = self.one(activity('garmin:1', day, hours=1), activity('garmin:2', '2026-01-05 12:40:00', hours=1))
+        self.assertEqual((len(kept), dropped, doubtful), (2, [], [dict(uids=['garmin:1', 'garmin:2'], share=0.33)]))
+
+    def test_the_analysis_counts_the_ride_once_and_says_so(self):
+        acts = [activity('garmin:watch', '2026-01-05 07:00:00', hours=2, avg_hr=140),
+                activity('garmin:bike', '2026-01-05 07:00:05', hours=2, np_w=200)]
+        with TempRoot(CONFIG) as t:
+            service.ingest(t.paths, t.write('a.json', bundle(acts)))
+            out, _ = analyse.run_analysis(t.paths, date(2026, 1, 31))
+            m = files.read_json(os.path.join(out, 'metrics.json'))
+            summary = files.read_text(os.path.join(out, 'summary.md'))
+            rows = files.read_csv(os.path.join(out, 'activities.csv'))
+        self.assertEqual([(r['uid'], r['source_ids']) for r in rows], [('garmin:bike', 'garmin:bike garmin:watch')])
+        self.assertEqual(m['same_source_recordings'], dict(left_out=1, doubtful=[]))
+        self.assertEqual(m['sources']['cross_source_duplicates_merged'], 0)
+        self.assertIn('**Recorded on two devices:** 1 recording(s) left out', summary)
 
 
 class InputShapes(unittest.TestCase):

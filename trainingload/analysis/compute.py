@@ -75,6 +75,9 @@ class Result:
     event_links: list = field(default_factory=list)         # [(event id, uid, matched_by)]: each event's sessions
     link_problems: list = field(default_factory=list)       # event_activities.csv rows that couldn't be used
     corrections: dict = field(default_factory=dict)         # activity_corrections.csv: applied, problems, redundant
+    doubles: list = field(default_factory=list)             # recordings left out: the same session on another device
+    doubtful: list = field(default_factory=list)            # overlaps too small to call: both count
+    across: dict = field(default_factory=dict)              # uid -> records other sources had of it
     weight: list = field(default_factory=list)              # [(date, kg)]: the day's latest weigh-in (ADR 0037)
     weight_rows: list = field(default_factory=list)         # the same days' rows from the master, for weight.csv
 
@@ -192,6 +195,8 @@ def analyse(master, cfg, as_of):
     fixes = {c['uid']: c for c in cfg.get('activity_corrections') or []}
     acts_fixed, report = corrected(acts_all, fixes)
     kept, merges = combine.dedupe(acts_fixed, cfg, group)
+    across = {a['uid']: len(a.get('merged_from', [])) for a in kept}
+    kept, doubles, doubtful = combine.one_recording(kept, group)   # a watch and a bike computer on one ride (ADR 0041)
     kept = corrected_merges(kept, fixes, report)
     acts = [a for a in kept if d(a['start_local']) <= as_of]
     if not acts:
@@ -237,6 +242,7 @@ def analyse(master, cfg, as_of):
     ef_recent = {g: [(str(x), round(v, 2)) for x, v, _ in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
     res.weight, res.weight_rows = weight, weight_rows
+    res.doubles, res.doubtful, res.across = doubles, doubtful, across
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight)
@@ -777,7 +783,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         power_curve_by_sport={g: {k: {LBL[s]: v[s] for s in DUR} for k, v in pcs.items()} for g, pcs in res.pc.items()},
         yearly_peak_ctl=yearly, last_session=str(max(r['date'] for r in rows)), longest_gap_days=longest_gap,
         sources=dict(activities={s: sum(1 for a in res.acts if a['source'] == s) for s in sorted({a['source'] for a in res.acts})},
-                     cross_source_duplicates_merged=sum(len(a.get('merged_from', [])) for a in res.acts),
+                     cross_source_duplicates_merged=sum(res.across.get(a['uid'], 0) for a in res.acts),
                      **{name: dict(sorted(collections.Counter(r.get('source') for r in rs).items()))
                         for name, rs in recovery.items()},
                      spans={name: {k: [str(a), str(b)] for k, (a, b) in sorted(sp.items(), key=lambda kv: str(kv[1][0]))}
@@ -785,6 +791,9 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         # manual and rpe (ADR 0036) only when some session uses them, so a run without corrections reads as before
         # sessions whose source TSS rested on an FTP far from ours, scored from NP instead (ADR 0040)
         **({'source_tss_set_aside': dict(sessions=len(aside), first=str(min(aside)), last=str(max(aside)))} if aside else {}),
+        # several recordings of one session from one source (ADR 0041); only when there are any
+        **({'same_source_recordings': dict(left_out=len(res.doubles), doubtful=res.doubtful)}
+           if res.doubles or res.doubtful else {}),
         tss_method_counts={mm: n for mm in load.TSS_METHODS
                            for n in [sum(1 for r in rows if r['method'] == mm)] if n or mm not in ('manual', 'rpe')},
         **({'corrections': res.corrections} if res.corrections.get('applied') or res.corrections.get('problems')

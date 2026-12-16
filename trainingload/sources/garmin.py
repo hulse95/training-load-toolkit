@@ -126,6 +126,7 @@ def activity(a, st=None):
         start_local=_ts(a['startTimeLocal']), start_utc=_ts(a.get('startTimeGMT')),
         sport=sport(tk), sport_raw=tk, name=a.get('activityName'),
         duration_s=a.get('duration'), moving_s=a.get('movingDuration'), distance_m=a.get('distance'),
+        elapsed_s=a.get('elapsedDuration'),
         elev_gain_m=a.get('elevationGain'), avg_hr=a.get('averageHR'), max_hr=a.get('maxHR'),
         avg_power_w=a.get('avgPower'), np_w=a.get('normPower'), intensity_factor=a.get('intensityFactor'),
         vendor_tss=a.get('trainingStressScore'), mean_max_power=mmp or None, calories=a.get('calories'),

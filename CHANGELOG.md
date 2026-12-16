@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · analysis 3.27 · one ride on two devices (ADR 0041)
+- **Fixed:** a ride recorded on a watch and a bike computer, both synced to Garmin, counted twice. Recordings from one source that cover the same time now count once: the one with power, then heart rate, when similar in length, else the longest. Parts of a split recording still all count. `summary.md`, `run_meta.json → same_source_recordings` and `metrics.json` say what was left out, and list overlaps too small to call.
+- **Added:** `elapsed_s` on activities (Garmin's elapsed time, stops included). `tl data rebuild` fills it in for activities already imported.
+
 ### Analysis 3.26 · source TSS from a wrong FTP (ADR 0040)
 - **Fixed:** a source's own TSS was used even when the FTP behind it was far off (a ride scored a tenth of its load while Garmin held three times the real FTP). When the source's FTP is more than a third from yours, the session is scored from NP and your FTP. `summary.md` and `metrics.json → source_tss_set_aside` say how many.
 

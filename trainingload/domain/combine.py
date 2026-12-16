@@ -21,6 +21,9 @@ from trainingload.domain import schema
 
 DEFAULT_FALLBACK = ('whoop',)
 MIN_OVERLAP = 0.8   # two activities are the same session if they overlap by >= 80% of the shorter one
+SAME_SOURCE_OVERLAP = 0.5      # two recordings from one source this much over each other: two devices, one session (ADR 0041)
+DOUBTFUL_OVERLAP = 0.2         # ...and this much but less than that: both count, and are listed
+SIMILAR_LENGTH = 0.7           # recordings this close in length compete on data; otherwise the longer one is kept
 CROSS_SPORT_START_S = 600   # ...and, when each source calls it a different sport, also start within 10 minutes
 
 
@@ -186,3 +189,68 @@ def pick_daily(rows, cfg, dataset):
         if cur is None or key(r) < key(cur):
             best[r['date']] = r
     return [best[d] for d in sorted(best)]
+
+
+def _recorded(a, use_utc):
+    """(start, end) of a recording with its stops (elapsed_s), as duration_s can leave them out."""
+    start = _t(a['start_utc'] if use_utc else a['start_local'])
+    return start, start + timedelta(seconds=max(a.get('elapsed_s') or 0, a.get('duration_s') or 0))
+
+
+def _share(a, b, group):
+    """How much of the shorter of two recordings from one source lies within the other, 0 to 1; 0 when they can't be
+    one session. Compared in UTC where both have it: a device without a time zone writes the wrong local time."""
+    if a['source'] != b['source'] or a['source'] == 'manual' or any('multi' in (x.get('sport_raw') or '') for x in (a, b)):
+        return 0.0   # sessions added by hand have rough times; a multisport recording holds its legs
+    use_utc = bool(a.get('start_utc') and b.get('start_utc'))
+    (s1, e1), (s2, e2) = _recorded(a, use_utc), _recorded(b, use_utc)
+    if group(a['sport']) != group(b['sport']) and abs((s1 - s2).total_seconds()) > CROSS_SPORT_START_S:
+        return 0.0
+    shorter = min(e1 - s1, e2 - s2).total_seconds()
+    return max(0.0, (min(e1, e2) - max(s1, s2)).total_seconds() / shorter) if shorter > 0 else 0.0
+
+
+def one_recording(acts, group=None):
+    """One record per session where one source holds several recordings of it: a watch and a bike computer on the same
+    ride (ADR 0041). Nobody does two sessions at once, so recordings that overlap by SAME_SOURCE_OVERLAP of the shorter
+    are one; parts of a split recording follow each other and all stay. Kept: the longest, or among those of
+    SIMILAR_LENGTH the one with power, then heart rate, then most data. Recordings of similar length lend it the fields
+    it lacks; a race tag always carries over. Returns (kept, dropped, doubtful): dropped [{kept, dropped, share}], doubtful [{uids, share}]."""
+    group = group or schema.sport_group
+    acts = sorted(acts, key=lambda a: (a['start_local'], a['uid']))
+    near: dict[str, dict[str, float]] = {}
+    for i, a in enumerate(acts):
+        lim = _t(a['start_local']) + timedelta(seconds=max(a.get('elapsed_s') or 0, a.get('duration_s') or 0)) + timedelta(hours=14)
+        for b in acts[i + 1:]:
+            if _t(b['start_local']) > lim:
+                break
+            share = _share(a, b, group)
+            if share >= DOUBTFUL_OVERLAP:
+                near.setdefault(a['uid'], {})[b['uid']] = near.setdefault(b['uid'], {})[a['uid']] = share
+    by = {a['uid']: a for a in acts}
+    length = lambda a: a.get('duration_s') or 0
+    left, out, dropped = set(near), {}, []
+    while left:
+        top = max((by[u] for u in left), key=lambda a: (length(a), a['uid']))
+        rivals = [top] + [by[u] for u, s in near[top['uid']].items()
+                          if u in left and s >= SAME_SOURCE_OVERLAP and length(by[u]) >= SIMILAR_LENGTH * length(top)]
+        pick = max(rivals, key=lambda a: (bool(a.get('np_w')), bool(a.get('avg_hr')), richness(a), length(a), a['uid']))
+        best: dict[str, Any] = dict(pick)
+        left.discard(best['uid'])
+        for u, share in sorted(near[best['uid']].items(), key=lambda x: (-length(by[x[0]]), x[0])):
+            if u not in left or share < SAME_SOURCE_OVERLAP:
+                continue
+            other = by[u]
+            left.discard(u)
+            best['merged_from'] = list(best.get('merged_from') or []) + [u] + list(other.get('merged_from') or [])
+            dropped.append(dict(kept=best['uid'], dropped=u, share=round(share, 2)))
+            if other.get('race') and group(other['sport']) == group(best['sport']):
+                best['race'] = True   # tagged on one device only, or on a part: still the race
+            if length(other) >= SIMILAR_LENGTH * length(best) and group(other['sport']) == group(best['sport']):
+                best.update({k: v for k, v in other.items() if k in schema.ACTIVITY_FIELDS
+                             and best.get(k) in (None, '', {}) and v not in (None, '', {})})
+        out[best['uid']] = best
+    gone = {x['dropped'] for x in dropped}
+    doubtful = [dict(uids=[u, v], share=round(s, 2)) for u, vs in near.items() for v, s in vs.items()
+                if u < v and s < SAME_SOURCE_OVERLAP and not {u, v} & gone]
+    return [out.get(a['uid'], a) for a in acts if a['uid'] not in gone], dropped, doubtful
