@@ -23,6 +23,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 ### Pipeline · analysis 3.28 · fixes from the scoring and import review
 - **Fixed, readiness:** HRV or a single day's resting HR more than 2 days old no longer decides today's verdict; it is shown as out of date. Sleep can't read "7h 60m", nor a pace "4:60".
 - **Fixed, pulls:** an activity listed twice while Garmin or Strava is paged no longer fails the pull. Taking a race tag off at Garmin or Strava takes it off here.
+- **Fixed, pulls:** Garmin days before a watch that records heart rate were reported as failed windows ("response not recognised"), so a full pull always looked incomplete.
 - **Fixed, inbox:** a JSON file of the wrong shape is skipped with a reason instead of stopping the refresh. Impossible dates, NaN and infinite values are refused.
 - **Fixed, history:** an older full export no longer makes newer activities look deleted. A rebuild dates files as the manifest recorded, so copying the data folder can't make an old export win. A field keeps its newest value whatever order extracts are ingested in. A Strava export read with `files=no` can be ingested again with its files.
 - **Fixed, thresholds:** a lower-priority source no longer overrides a better one's value. Swim-only and run-only snapshots are kept. A new test that gives the same FTP ends "held from before" a break.

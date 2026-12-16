@@ -192,6 +192,17 @@ class GarminApi(unittest.TestCase):
             self.assertEqual(state['endpoints']['rhr'], 'dailysummaries_v2')
         self.assertFalse(any('does not offer' in s for s in said), said)   # FTP missing is not news
 
+    def test_days_without_heart_rate_are_not_a_failed_window(self):
+        def failed(heart):
+            day = {'calendarDate': D2, 'calories': {'burnedTotal': 2000}, **heart}
+            pull = garmin_api.Pull(mock.Mock(get=lambda path, params: {'data': [day]}), {'endpoints': {'rhr': 'dailysummaries_v2'}})
+            self.assertEqual(pull.dataset('rhr', date(2026, 12, 1), date(2026, 12, 7)), [])
+            return len(pull.failed)
+        self.assertEqual(failed({'heartRate': {}}), 0)                          # before a watch that records it
+        self.assertEqual(failed({'heartRate': {'restingValue': None}}), 0)
+        self.assertEqual(failed({'heartRate': {'restingBpm': 47}}), 1)          # a renamed field is still reported
+        self.assertEqual(failed({}), 1)
+
     def test_sleep_summary_shapes(self):
         rows = garmin_parse.parse_sleep([{'dailySleepDTO': {'calendarDate': D2, 'sleepTimeSeconds': 25200,
                                                           'sleepScores': {'overall': {'value': 75, 'qualifierKey': 'FAIR'}},

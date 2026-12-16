@@ -244,8 +244,9 @@ def _d(x):
 
 
 class Variant:
-    def __init__(self, name, days, path, params, parse, needs_name=False):
+    def __init__(self, name, days, path, params, parse, needs_name=False, empty=lambda j: False):
         self.name, self.days, self.path, self.params, self.parse = name, days, path, params, parse
+        self.empty = empty   # tells a reply that was read and holds no values from one in an unknown shape
         self.needs_name = needs_name   # the path includes the account's display name (fetched, never stored)
 
 
@@ -255,7 +256,7 @@ DATASETS = {
         Variant('wellness_daily', 365, lambda s, e, n: f'/userstats-service/wellness/daily/{urllib.parse.quote(n)}',
                 lambda s, e: dict(fromDate=_d(s), untilDate=_d(e), metricId=60), parse.parse_rhr_wellness, needs_name=True),
         Variant('dailysummaries_v2', 28, lambda s, e, n: '/usersummary-service/v2/dailysummaries',
-                lambda s, e: dict(startDate=_d(s), endDate=_d(e)), parse.parse_rhr_summaries),
+                lambda s, e: dict(startDate=_d(s), endDate=_d(e)), parse.parse_rhr_summaries, empty=parse.no_heart_rate),
     ],
     'sleep': [
         Variant('sleep_stats', 28, lambda s, e, n: f'/sleep-service/stats/sleep/daily/{_d(s)}/{_d(e)}', None, parse.parse_sleep),
@@ -340,7 +341,7 @@ class Pull:
                     self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}', error=str(err)))
                     continue
                 got = v.parse(j)
-                if not got and parse.has_items(j):
+                if not got and parse.has_items(j) and not v.empty(j):
                     self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}',
                                             error='response not recognised (tl connect garmin --check)'))
                 rows += got
