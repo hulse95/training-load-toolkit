@@ -1,8 +1,11 @@
 """The readiness verdict: today's recovery signals against the plan's rules (config readiness_rules). Pure.
+A value older than STALE_DAYS says nothing about today: it is shown as out of date and doesn't count.
 
 Levels: good < warning < serious; the verdict is the worst signal's level.
 """
+from datetime import date
 
+STALE_DAYS = 2   # yesterday's night, and one more for a late sync
 TSB_ZONES = [(25, 'Transition', 'Very fresh: fitness is fading. Fine after a break, not for long.'),
              (5, 'Fresh', 'Ready for a key session or event.'),
              (-10, 'Neutral', 'Maintaining.'),
@@ -27,12 +30,27 @@ def tsb_zone(tsb):
     return next((n, d) for t, n, d in TSB_ZONES if tsb > t)
 
 
+def age(m, day):
+    """Days from a value's date to the run's as_of; 0 when either is unknown."""
+    try:
+        return (date.fromisoformat(str(m['as_of'])[:10]) - date.fromisoformat(str(day)[:10])).days
+    except (KeyError, ValueError):
+        return 0
+
+
+def hm(hours):
+    mins = round(hours * 60)
+    return f'{mins // 60}h {mins % 60:02d}m'
+
+
 def assess(m, cfg, rhr):
     """m: metrics.json; cfg: the run's config; rhr: [[date, bpm]]. Returns (signals, level, verdict, advice, zone)."""
     rules = cfg.get('readiness_rules', {})
     sig = []
     h = m.get('hrv_latest')
-    if h and h.get('weekly_avg') is not None:
+    if h and h.get('weekly_avg') is not None and age(m, h.get('date')) > STALE_DAYS:
+        sig.append(dict(key='HRV 7-day', value='–', **status('neutral', 'Out of date', f"Last reading {h['date']}; not counted.")))
+    elif h and h.get('weekly_avg') is not None:
         lo, hi = h['baseline']
         v = h['weekly_avg']
         band = (f"{'Computed' if h.get('baseline_source') == 'computed' else label(h.get('baseline_source'))} band {lo:.0f}–{hi:.0f} ms"
@@ -47,7 +65,7 @@ def assess(m, cfg, rhr):
     r = m.get('rhr')
     if r and r.get('last_7d_avg') is not None:
         v, base = r['last_7d_avg'], r['baseline_avg']
-        last = rhr[-1][1] if rhr else None
+        last = rhr[-1][1] if rhr and age(m, rhr[-1][0]) <= STALE_DAYS else None   # the single-day rule is about now
         delta = f"{v - base:+.1f} bpm vs {cfg['baseline_window']['name']} ({base:.1f})" if base else ''
         week_high = v >= rules.get('rhr_7d_max_bpm', 999)
         if week_high or (last and last >= rules.get('rhr_single_day_max_bpm', 999)):   # name the rule that fired
@@ -63,9 +81,9 @@ def assess(m, cfg, rhr):
     if sl and sl.get('last_7d_hours') is not None:
         hrs, score, need = sl['last_7d_hours'], sl.get('last_7d_score'), sl.get('need_hours')
         short = round(need - hrs, 1) if need else None
-        val = f"{int(hrs)}h {round(hrs % 1 * 60):02d}m"
+        val = hm(hrs)
         ctx = f"score {score:.0f}" if score is not None else ''
-        ctx += f" · need {int(need)}h {round(need % 1 * 60):02d}m" if need else ''
+        ctx += f" · need {hm(need)}" if need else ''
         ctx += f" · {cfg['baseline_window']['name']}: {sl['baseline_hours']} h, score {sl['baseline_score']}" if sl.get('baseline_hours') else ''
         if score is not None and score < rules.get('sleep_7d_min_score', 0):
             sig.append(dict(key='Sleep 7-day', value=val, **status('warning', 'Poor sleep score', f"< {rules['sleep_7d_min_score']}: {ctx}")))

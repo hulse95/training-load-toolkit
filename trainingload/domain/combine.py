@@ -70,7 +70,7 @@ def drop_fallback(acts, cfg):
 
 
 def richness(a):
-    return sum(1 for k in schema.ACTIVITY_FIELDS if a.get(k) not in (None, '', {}))
+    return sum(1 for k in schema.ACTIVITY_FIELDS if a.get(k) not in (None, '', {}) and a[k] is not False)
 
 
 def _t(s):
@@ -97,6 +97,21 @@ def same_session(a, b, group):
         return abs((s1 - s2).total_seconds()) <= 120
     overlap = (min(e1, e2) - max(s1, s2)).total_seconds()
     return overlap / shorter >= MIN_OVERLAP
+
+
+def _lend(best, other):
+    """Fill the fields best lacks from other, another record of the session. Returns the names filled. The athlete's
+    score is one thing in two fields: a record with either keeps its own, and takes neither. A race tag on one
+    record stands against another source that has none."""
+    scored = any(best.get(k) is not None for k in ('rpe', 'manual_tss'))
+    out = []
+    for k, v in other.items():
+        if k.startswith('_') or k not in schema.ACTIVITY_FIELDS or v in (None, '', {}) or v is False or (scored and k in ('rpe', 'manual_tss')):
+            continue
+        if best.get(k) in (None, '', {}) or (k == 'race' and v and not best[k] and 'race' not in (best.get('_corrected') or ())):
+            best[k] = v
+            out.append(k)
+    return out
 
 
 def dedupe(acts, cfg=None, group=None):
@@ -149,11 +164,7 @@ def dedupe(acts, cfg=None, group=None):
             for other in dropped:
                 if group(other['sport']) != group(best['sport']):
                     continue
-                for k, v in other.items():
-                    if not k.startswith('_') and k in schema.ACTIVITY_FIELDS and best.get(k) in (None, '', {}) \
-                            and v not in (None, '', {}):
-                        best[k] = v
-                        filled.append(k)
+                filled += _lend(best, other)
         mine.sort(key=lambda a: (a['start_local'], a['uid']))
         mine[0]['merged_from'] = [o['uid'] for o in dropped]
         if filled:
@@ -244,11 +255,10 @@ def one_recording(acts, group=None):
             left.discard(u)
             best['merged_from'] = list(best.get('merged_from') or []) + [u] + list(other.get('merged_from') or [])
             dropped.append(dict(kept=best['uid'], dropped=u, share=round(share, 2)))
-            if other.get('race') and group(other['sport']) == group(best['sport']):
+            if other.get('race') and group(other['sport']) == group(best['sport']) and 'race' not in (best.get('_corrected') or ()):
                 best['race'] = True   # tagged on one device only, or on a part: still the race
             if length(other) >= SIMILAR_LENGTH * length(best) and group(other['sport']) == group(best['sport']):
-                best.update({k: v for k, v in other.items() if k in schema.ACTIVITY_FIELDS
-                             and best.get(k) in (None, '', {}) and v not in (None, '', {})})
+                _lend(best, other)
         out[best['uid']] = best
     gone = {x['dropped'] for x in dropped}
     doubtful = [dict(uids=[u, v], share=round(s, 2)) for u, vs in near.items() for v, s in vs.items()

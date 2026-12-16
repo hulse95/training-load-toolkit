@@ -261,6 +261,8 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
 - **Corrections first (ADR 0036):** `activity_corrections.csv` is applied to the master's activities before anything
   else, so a corrected sport also decides which records from different sources are one session. A correction to a
   record merged into another applies to the kept one. Unknown ids are reported (`tl status`, `summary.md`) and left out.
+- **Old recovery data:** an HRV average or a single day's resting HR more than 2 days old is shown as out of date and doesn't count towards the readiness verdict.
+- **Thresholds from several sources:** from the day a better-placed source in `source_priority` gives a threshold, the others' values for it no longer count.
 - **One ride, two devices (ADR 0041):** recordings from one source that overlap by half of the shorter or more are one session, compared in UTC with stops included. The one with power, then heart rate, is kept when they are similar in length, else the longest; a similar-length one lends it the fields it lacks. An overlap of 20 to 50% is listed and both count. Nothing is removed from the master.
 - **TSS:** each session's sport group decides which thresholds apply, all as in force on the session's date. The first method that applies wins:
   0. `manual`: the athlete's own TSS (a correction, or a session added by hand); `rpe`: their session RPE (0-10) over

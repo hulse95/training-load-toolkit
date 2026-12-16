@@ -74,17 +74,17 @@ def derive_activity(a):
         if v not in (None, {}) and a.get(k) in (None, '', {}):
             a[k] = v
     t = st.get('time')
-    w = resample_1hz(st['watts'], t) if st.get('watts') else []
-    if st.get('watts'):
-        if w:
-            fill('avg_power_w', round(_mean(w), 1))
-            np_ = normalized_power(w)
-            fill('np_w', round(np_, 1) if np_ else None)
-            mm = mean_max(w)
-            fill('mean_max_power', mm)
-            if isinstance(a.get('mean_max_power'), dict):   # the source's curve: add the durations it lacks (900 s)
-                a['mean_max_power'] = {**{k: v for k, v in mm.items() if k not in a['mean_max_power']},
-                                       **a['mean_max_power']}
+    # nothing but zeros is a meter that sent nothing, not a ride at 0 W: no power
+    w = resample_1hz(st['watts'], t) if any(st.get('watts') or ()) else []
+    if w:
+        fill('avg_power_w', round(_mean(w), 1))
+        np_ = normalized_power(w)
+        fill('np_w', round(np_, 1) if np_ else None)
+        mm = mean_max(w)
+        fill('mean_max_power', mm)
+        if isinstance(a.get('mean_max_power'), dict):   # the source's curve: add the durations it lacks (900 s)
+            a['mean_max_power'] = {**{k: v for k, v in mm.items() if k not in a['mean_max_power']},
+                                   **a['mean_max_power']}
     hr = [v for v in (st.get('heartrate') or []) if v]
     if hr:
         fill('avg_hr', round(_mean(hr), 1))

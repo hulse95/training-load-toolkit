@@ -145,9 +145,16 @@ def detect(raw):
     if raw.get('schema') == schema.CANONICAL_SCHEMA:
         return 'canonical'
     for key, m in JSON_ADAPTERS.items():
-        if m.detect(raw):
-            return key
+        try:
+            if m.detect(raw):
+                return key
+        except (AttributeError, TypeError):   # e.g. a meta that isn't an object: not that adapter's file
+            continue
     return None
+
+
+def _not_json(name):
+    raise ValueError(f'{name} is not a JSON number')
 
 
 def load(path, adapter=None, options=None, progress=None):
@@ -163,14 +170,23 @@ def load(path, adapter=None, options=None, progress=None):
     try:
         if path.lower().endswith('.json.gz'):   # a connector's bundle with per-second samples, stored compressed
             with gzip.open(path, 'rt', encoding='utf-8') as f:
-                raw = json.load(f)
+                raw = json.load(f, parse_constant=_not_json)
         else:
-            with open(path) as f:
-                raw = json.load(f)
-    except (UnicodeDecodeError, json.JSONDecodeError, OSError, EOFError) as e:
+            with open(path, encoding='utf-8') as f:
+                raw = json.load(f, parse_constant=_not_json)
+    except (ValueError, OSError, EOFError, RecursionError) as e:   # ValueError: bad JSON, bad UTF-8
         return None, key, [f'not JSON and no file adapter for this extension ({os.path.basename(path)}): {e}'], [], options
     if isinstance(raw, list):   # a bare list of activities (e.g. a connector's raw response)
         raw = {'activities': raw}
+    if not isinstance(raw, dict):
+        return None, key, [f'{os.path.basename(path)} holds {type(raw).__name__}, not an activity bundle'], [], options
+    try:
+        return _convert(raw, key, options)
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError) as e:   # parts of the wrong shape
+        return None, key, [f'{os.path.basename(path)} is malformed ({type(e).__name__}: {e})'], [], options
+
+
+def _convert(raw, key, options):
     key = key or detect(raw)
     if key is None:
         return None, None, ['unrecognised file: not a canonical bundle (schema 2) and no adapter matched '

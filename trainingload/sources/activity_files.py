@@ -119,6 +119,22 @@ def parse_fit(data, tz, problems=None):
 
 
 # ---------------------------------------------------------------- TCX / GPX (namespace-agnostic)
+CLIMB_STEP_M = 3.0   # a rise counts once it passes this: GPS heights wander by a metre or two from point to point
+
+
+def climb(heights):
+    """Metres climbed over a track's heights (None where a point has none), or None without any climbing."""
+    total, low = 0.0, None
+    for h in heights:
+        if h is None:
+            continue
+        if low is None or h < low:
+            low = h
+        elif h - low >= CLIMB_STEP_M:
+            total, low = total + h - low, h
+    return round(total, 1) or None
+
+
 def _tag(e):
     return e.tag.rsplit('}', 1)[-1]
 
@@ -149,14 +165,15 @@ def parse_tcx(data, tz):
     acts = []
     for a in (e for e in root.iter() if _tag(e) == 'Activity'):
         laps = [e for e in a.iter() if _tag(e) == 'Lap']
-        points = []
+        points, heights = [], []
         for tp in (e for e in a.iter() if _tag(e) == 'Trackpoint'):
             t = _find(tp, 'Time')
             if t is None:
                 continue
             hr = _find(tp, 'HeartRateBpm')
             hr = _num(_find(hr, 'Value').text) if hr is not None and _find(hr, 'Value') is not None else None
-            w = _find(tp, 'Watts')
+            w, alt = _find(tp, 'Watts'), _find(tp, 'AltitudeMeters')
+            heights.append(_num(alt.text) if alt is not None else None)
             points.append((_utc(t.text), hr, _num(w.text) if w is not None else None))
         idn = _find(a, 'Id')
         t0 = _utc(idn.text) if idn is not None else (points[0][0] if points else None)
@@ -169,6 +186,7 @@ def parse_tcx(data, tz):
             sport=TEXT_SPORT.get(re.sub(r'[^a-z0-9]', '', sp.lower()), 'unknown'), sport_raw=f'tcx:{sp}',
             duration_s=(points[-1][0] - t0).total_seconds() if points else lap_num('TotalTimeSeconds'),
             moving_s=lap_num('TotalTimeSeconds'), distance_m=lap_num('DistanceMeters'), calories=lap_num('Calories'),
+            elev_gain_m=climb(heights),
             streams=_streams(points, t0)))
     return acts
 
@@ -188,7 +206,6 @@ def parse_gpx(data, tz):
         if not points:
             continue
         dist = sum(_haversine(a, b) for a, b in zip(geo, geo[1:]) if None not in (a[0], a[1], b[0], b[1]))
-        climb = sum(max(0.0, b[2] - a[2]) for a, b in zip(geo, geo[1:]) if a[2] is not None and b[2] is not None)
         ty = _find(trk, 'type')
         sp = ty.text if ty is not None and ty.text else ''
         name = _find(trk, 'name')
@@ -198,7 +215,7 @@ def parse_gpx(data, tz):
             sport=TEXT_SPORT.get(re.sub(r'[^a-z0-9]', '', sp.lower()), 'unknown'), sport_raw=f'gpx:{sp}',
             name=name.text if name is not None else None,
             duration_s=(points[-1][0] - t0).total_seconds(), distance_m=round(dist, 1) or None,
-            elev_gain_m=round(climb, 1) or None, streams=_streams(points, t0)))
+            elev_gain_m=climb(g[2] for g in geo), streams=_streams(points, t0)))
     return acts
 
 
