@@ -7,6 +7,7 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.analysis import runs
 from trainingload.cli import analyse
 from trainingload.ingestion import service
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 AS_OF = date(2026, 2, 20)
@@ -53,6 +54,18 @@ class Reader(unittest.TestCase):
         with self.assertRaisesRegex(DataError, 'not a complete analysis run'):
             runs.Run(bad, check_format=True)
         self.assertEqual(runs.Run(bad).rows('daily'), [])   # unchecked: an older run without a table reads as empty
+
+
+class Latest(unittest.TestCase):
+    def test_of_two_runs_in_one_second_the_later_one_is_the_latest(self):
+        for first, second in (('a', 'b'), ('b', 'a')):   # whatever order the folders are listed in
+            with self.subTest(first=first), TempRoot(CONFIG) as t:
+                for i, name in enumerate((first, second)):
+                    f = os.path.join(t.paths.runs, name, 'run_meta.json')
+                    os.makedirs(os.path.dirname(f))
+                    files.write_json(f, dict(run_at='2026-12-10T08:00:00'))
+                    os.utime(f, ns=(0, 10**18 + i))
+                self.assertEqual(os.path.basename(runs.latest_run(t.paths)), second)
 
 
 if __name__ == '__main__':
