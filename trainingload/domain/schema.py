@@ -30,6 +30,7 @@ ACTIVITY_FIELDS = {
     'name':             (str,   False),
     'duration_s':       (float, True),   # elapsed time
     'moving_s':         (float, False),
+    'elapsed_s':        (float, False),  # start to finish with stops, where duration_s leaves them out (Garmin's timer)
     'distance_m':       (float, False),
     'elev_gain_m':      (float, False),
     'avg_hr':           (float, False),
