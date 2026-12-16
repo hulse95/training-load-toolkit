@@ -153,6 +153,27 @@ class Order(unittest.TestCase):
             m = merged(*((bundle([activity(**({'elev_gain_m': seen[d]} if seen[d] else {'name': 'n'}))]), d) for d in order))
             self.assertEqual(m.activities['garmin:1']['elev_gain_m'], 600, order)
 
+    def test_daily_values_too_and_after_a_save(self):
+        import itertools
+        rows = {'2026-02-01T08:00:00Z': dict(total_min=400, rem_min=50), '2026-02-02T08:00:00Z': dict(total_min=410, rem_min=60),
+                '2026-02-03T08:00:00Z': dict(total_min=420)}
+        want = ('420', '60')
+        for order in itertools.permutations(rows):
+            with TempRoot() as t:
+                m = master.Master()
+                for i, seen in enumerate(order):
+                    m, _ = master.merge(m, bundle([], sleep=[dict(rows[seen], date='2026-01-31')]), f'e{i}', seen)
+                    built = master.built_from(extracts.load_manifest(t.paths))
+                    master.save(t.paths, m, built)   # a pull a day: each starts from what the last one stored
+                    m = master.load(t.paths)
+                r = m.daily['sleep'][('2026-01-31', 'garmin')]
+                self.assertEqual((r['total_min'], r['rem_min'], r['observed_at']), want + ('2026-02-03T08:00:00Z',), order)
+
+    def test_a_confirmed_daily_row_keeps_the_age_of_what_it_lacks(self):
+        day = lambda **kw: bundle([], sleep=[dict(date='2026-01-31', total_min=400, **kw)])
+        m = merged((day(rem_min=50), '2026-02-01'), (day(), '2026-02-03'), (day(rem_min=60), '2026-02-02'))
+        self.assertEqual(m.daily['sleep'][('2026-01-31', 'garmin')]['rem_min'], '60')
+
     def test_an_older_full_export_does_not_report_newer_activities_as_deleted(self):
         with TempRoot() as t:
             new = activity('garmin:2', '2026-02-08 07:00:00')
