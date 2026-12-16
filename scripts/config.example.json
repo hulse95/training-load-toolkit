@@ -58,6 +58,10 @@
     "garmin": {"_comment": "method: auto (the Personal API once `tl connect garmin` has a key, else the browser), api or browser. downloads: the folder your browser saves to; timeout_min: how long to wait for a browser pull. tranche: per-second samples per everyday API pull; backfill_tranche: per tranche of tl pull garmin --backfill", "method": "auto", "downloads": "~/Downloads", "timeout_min": 15, "tranche": 50, "backfill_tranche": 400},
     "inbox": {"_comment": "folder: use a different drop folder (default: 01_Raw fitness files/inbox)"}
   },
+  "assistant": {
+    "_comment": "AI assistants (tl mcp) can read summaries and propose changes; you approve each one on the tl serve dashboard or with tl changes apply. may_apply true lets an assistant write a change itself after asking you: convenient, but then only its instructions hold it to asking.",
+    "may_apply": false
+  },
   "sport_groups": {
     "_comment": "Optional: move a canonical sport (SCHEMA.md -> Sports) into another analysis group: bike, run, low or other. Example: count strength as light activity.",
     "strength": "other"

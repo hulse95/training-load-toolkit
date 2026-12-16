@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- nothing is loaded from or sent to anywhere else (ADR 0042); tl serve adds a stricter policy of its own -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Training dashboard</title>
 <script>/* saved theme, applied before first paint (no flash) */try { const th = localStorage.getItem('training-dashboard-theme'); if (th === 'light' || th === 'dark') document.documentElement.setAttribute('data-theme', th); } catch (e) {}</script>
 <style>
@@ -2213,6 +2215,35 @@ async function openAvailability() {
     fields: [...days.map((d) => ({ name: 'd_' + d, label: d, type: 'number', min: '0', step: '0.25', value: cur[d] ? cur[d].max_h : '', placeholder: 'no limit' })),
       { name: 'on_date', label: 'A date', type: 'date', min: isoDay(TODAY_MS) }, { name: 'date_h', label: 'Hours that day (blank: as usual)', type: 'number', min: '0', step: '0.25' }] });
 }
+// Changes proposed elsewhere (an assistant, the terminal) and waiting for a yes: each is applied or dropped here.
+async function openPending() {
+  const dlg = $('#tl-dlg'), status = h('span', { className: 'status' }), out = h('div', { className: 'tl-out' });
+  const close = h('button', { type: 'button', className: 'btn', textContent: 'Close' });
+  close.addEventListener('click', () => dlg.close());
+  out.setAttribute('aria-live', 'polite');
+  const err = (r) => h('div', { className: 'err', textContent: r.error });
+  const load = async (note) => {
+    const res = await tlCall('pending', {}), list = res.ok ? res.result.pending : [];
+    out.replaceChildren(...(note ? [note] : []), ...(!res.ok ? [err(res)] : list.length ? list.map(card) : [h('p', { className: 'muted', textContent: 'Nothing is waiting.' })]));
+  };
+  const card = (c) => {
+    const yes = h('button', { type: 'button', className: 'btn primary', textContent: 'Apply' }), no = h('button', { type: 'button', className: 'btn', textContent: 'Discard' });
+    const settle = (what) => async () => {
+      out.querySelectorAll('button').forEach((b) => { b.disabled = true; }); close.disabled = true;
+      status.textContent = what === 'apply' ? 'Applying… (a new analysis can take a minute)' : 'Discarding…';
+      const res = await tlCall('pending/' + what, { id: c.id });
+      if (what === 'apply' && res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; location.reload(); return; }
+      status.textContent = ''; close.disabled = false;
+      await load(!res.ok ? err(res) : what === 'apply' ? h('div', { className: 'err', textContent: 'Your data changed since this was proposed, so nothing was written. Check the new preview.' }) : null);
+    };
+    yes.addEventListener('click', settle('apply')); no.addEventListener('click', settle('discard'));
+    return h('section', {}, h('div', { className: 'muted', textContent: `Proposed by ${c.via === 'assistant' ? 'an AI assistant' : c.via === 'web' ? 'this dashboard' : 'the terminal'}, ${c.proposed.replace('T', ' ')}` }),
+      ...tlResult(c), h('div', { className: 'tl-acts' }, no, yes));
+  };
+  dlg.replaceChildren(h('h2', { id: 'tl-dlg-title', textContent: 'Waiting for your yes' }), h('p', { className: 'intro', textContent: 'Changes an assistant or the terminal proposed. Nothing is written until you apply it; each lapses after 36 hours.' }),
+    out, h('div', { className: 'tl-acts' }, status, close));
+  dlg.showModal(); await load();
+}
 function openUndo() {
   tlDialog({ title: 'Undo the last plan change', intro: 'Puts back the plan as it was before its last change. The current version is kept, so this can be undone too.', op: 'plan.undo', auto: true });
 }
@@ -2237,7 +2268,7 @@ function sessTools(s, ms) {
 if (LIVE) {
   $('#tl-edit-wrap').hidden = false;
   const btn = $('#tl-edit'), menu = $('#tl-menu');
-  const items = [['Add an event', 'race, test, trip, illness', () => openEventForm()], ['Record a threshold', 'after a test or race', openThresholds],
+  const items = [['Waiting for your yes', 'changes an assistant proposed', openPending], ['Add an event', 'race, test, trip, illness', () => openEventForm()], ['Record a threshold', 'after a test or race', openThresholds],
     ['Record strength maxes', 'kg, or a set to estimate them', openStrength], ['Add a session', 'to the plan', () => openAddSession()],
     ['Add a session you did', 'that no device recorded', openAddDone],
     ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Undo a plan change', 'the last move, skip, edit or adapt', openUndo],

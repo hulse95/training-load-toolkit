@@ -28,7 +28,7 @@ class Codes(unittest.TestCase):
             with self.assertRaises(DataError) as cm:
                 commands.call(t.paths, 'no.such', {})
             self.assertEqual(cm.exception.code, 'not_found')
-            r, err = catalogue.Assistant(t.paths, lambda r: None).call('apply_change', {'change_id': 'ch-none'})
+            r, err = catalogue.Assistant(t.paths, lambda r: None, may_apply=True).call('apply_change', {'change_id': 'ch-none'})
         self.assertTrue(err)
         self.assertEqual(r['code'], 'not_found')
 

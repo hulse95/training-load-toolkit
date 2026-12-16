@@ -12,7 +12,7 @@ stderr.
 
 | The user asks | Do |
 |---|---|
-| "connect my training to Claude / ChatGPT / my AI assistant" | `python3 scripts/tl.py mcp --print-config` shows the settings for each client; for Claude Code the `claude mcp add` line. Tell them what the tools can read (summaries, sent to that provider) and that changes need their yes. |
+| "connect my training to Claude / ChatGPT / my AI assistant" | `python3 scripts/tl.py mcp --print-config` shows the settings for each client; for Claude Code the `claude mcp add` line. Tell them what the tools can read (summaries, sent to that provider) and that an assistant can only propose changes: they apply each one themselves on the `tl serve` dashboard or with `tl changes apply` (ADR 0042). Don't set `assistant.may_apply` unless they ask. |
 | "I want to change my plan from the dashboard" | Suggest `python3 scripts/tl.py serve` in their own terminal (it runs until Ctrl-C): the dashboard then has a *Change* menu and *Move*/*Skip* on sessions. |
 | "how am I doing / should I train today" | `tl status --json`: freshness per source, readiness verdict and signals, CTL/ATL/TSB, `next`, `health`. If `next` says refresh, offer it. Mention `health` items of level `warn` with their `fix`; `info` items only if relevant. |
 | "refresh my data" / "run a new analysis" | The Garmin refresh below. |
@@ -69,7 +69,7 @@ waiting out rate limits); it keeps every finished tranche if stopped.
 - Everything the toolkit writes is readable by the user only. If `tl status` warns the project folder is open to
   other accounts, offer `tl data private`. A `--json` error has a `code` (`not_found`, `busy`, `needs_connect`,
   `rate_limited`, ...): act on it (wait and retry on `busy` or `rate_limited`; ask the user to run `tl connect` on
-  `needs_connect`).
+  `needs_connect`; on `needs_approval` show the change and let the user apply it).
 - If `tl status` says the data folder needs a format change, ask before `tl data migrate`, and suggest
   `tl data backup <folder>` first.
 - **Never store credentials** (no passwords, tokens or cookies on disk or in config). Future API connectors use the

@@ -47,3 +47,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0039](0039-indoor-and-outdoor-rides.md) | Indoor and outdoor rides: one load, separate efficiency baselines, and an FTP estimate that names its ride | Accepted |
 | [0040](0040-source-tss-from-a-wrong-ftp.md) | A source's TSS isn't used when the FTP behind it is more than a third from the athlete's | Accepted |
 | [0041](0041-one-ride-two-devices.md) | Recordings from one source that cover the same time are one session | Accepted |
+| [0042](0042-security-by-design.md) | Security by design: the athlete applies an assistant's changes, and input is limited at the edge | Accepted |

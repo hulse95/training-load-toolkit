@@ -15,9 +15,10 @@ no adapter: it is ingested as-is and validated against the canonical schema.
 options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They are recorded in the manifest so
 `rebuild` re-runs the adapter exactly as at ingest.
 """
-import ast, gzip, hashlib, json, os
+import ast, hashlib, json, os
 
 from trainingload.domain import metrics, schema
+from trainingload.platform import unpack
 from trainingload.sources import (activity_files, apple_health, garmin, garmin_api, strava_api, strava_export,
                                   whoop_export)
 
@@ -108,9 +109,11 @@ def _json_adapter_for(path):
     if not (os.path.isfile(path) and path.lower().endswith(('.json', '.json.gz'))):
         return None
     try:
-        opener = gzip.open if path.lower().endswith('.gz') else open
-        with opener(path, 'rt', encoding='utf-8') as f:
-            raw = json.load(f)
+        if path.lower().endswith('.gz'):
+            raw = json.loads(unpack.gunzip_file(path, os.path.basename(path)).decode('utf-8'))
+        else:
+            with open(path, encoding='utf-8') as f:
+                raw = json.load(f)
     except (UnicodeDecodeError, ValueError, OSError, EOFError):
         return None
     raw = {'activities': raw} if isinstance(raw, list) else raw
@@ -169,8 +172,7 @@ def load(path, adapter=None, options=None, progress=None):
         return _finish(bundle, key, errs, warns, options)
     try:
         if path.lower().endswith('.json.gz'):   # a connector's bundle with per-second samples, stored compressed
-            with gzip.open(path, 'rt', encoding='utf-8') as f:
-                raw = json.load(f, parse_constant=_not_json)
+            raw = json.loads(unpack.gunzip_file(path, os.path.basename(path)).decode('utf-8'), parse_constant=_not_json)
         else:
             with open(path, encoding='utf-8') as f:
                 raw = json.load(f, parse_constant=_not_json)

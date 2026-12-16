@@ -26,6 +26,16 @@ from trainingload.platform.errors import ToolkitError
 from trainingload.ops import commands, pending, queries
 
 MAX_BODY = 64 * 1024
+IDLE_S = 20   # a connection that sends nothing for this long is closed
+# What the page may do (ADR 0042): only its own script (marked with a nonce made for each reply) and this server. Were
+# text from a service ever to reach the page as HTML, it could neither run nor send anything out.
+CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; "
+       "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def _same(given, token):
+    """Compare in constant time; as bytes, because compare_digest refuses text that isn't ASCII."""
+    return secrets.compare_digest(given.encode('utf-8', 'surrogateescape'), token.encode())
 
 
 class App:
@@ -38,14 +48,15 @@ class App:
         """The link that opens the dashboard: the token is in it (the page is served to nobody without it)."""
         return f'http://127.0.0.1:{port}/?t={self.token}'
 
-    def page(self):
+    def page(self, nonce):
         path = self.paths.dashboard_copy
         if not os.path.exists(path):
             return None
         with open(path, encoding='utf-8') as f:
             html = f.read()
         tag = f'<script>window.TL = {json.dumps(dict(token=self.token))};</script>'
-        return html.replace('</head>', tag + '</head>', 1)
+        # data in the page has every < escaped (dashboard/build.py), so each <script> is one of its own
+        return html.replace('</head>', tag + '</head>', 1).replace('<script>', f'<script nonce="{nonce}">')
 
     def _pending(self, name, q):
         store, cid = pending.Pending(self.paths), str(q.get('id') or '')
@@ -87,12 +98,13 @@ def handler(app, port):
     origins = {f'http://{h}' for h in hosts}
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = 'tl'
+        server_version, sys_version = 'tl', ''
+        timeout = IDLE_S
 
         def log_message(self, fmt, *args):
             pass   # quiet: each change is logged by App.run
 
-        def _send(self, code, body, ctype='application/json'):
+        def _send(self, code, body, ctype='application/json', nonce=''):
             data = body if isinstance(body, bytes) else (json.dumps(body, default=str) if ctype == 'application/json'
                                                          else body).encode('utf-8')
             self.send_response(code)
@@ -101,6 +113,8 @@ def handler(app, port):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('Content-Security-Policy', CSP.format(nonce=nonce) if nonce else "default-src 'none'")
+            self.send_header('X-Frame-Options', 'DENY')
             self.end_headers()
             self.wfile.write(data)
 
@@ -120,13 +134,14 @@ def handler(app, port):
             url = urllib.parse.urlsplit(self.path)
             if url.path in ('/', '/index.html'):
                 given = (urllib.parse.parse_qs(url.query).get('t') or [''])[0]
-                if not secrets.compare_digest(given, app.token):
+                if not _same(given, app.token):
                     return self._send(403, 'Open the link tl serve printed (it carries this session\'s key).',
                                       'text/plain')
-                html = app.page()
+                nonce = secrets.token_urlsafe(16)
+                html = app.page(nonce)
                 if html is None:
                     return self._send(404, 'No dashboard yet: run tl analyse first.', 'text/plain')
-                return self._send(200, html, 'text/html')
+                return self._send(200, html, 'text/html', nonce)
             if self.path == '/api/health':
                 return self._send(200, dict(ok=True))
             self._send(404, dict(ok=False, error='Not found.'))
@@ -134,7 +149,7 @@ def handler(app, port):
         def do_POST(self):
             if not self._allowed():
                 return
-            if not secrets.compare_digest(self.headers.get('X-TL-Token', ''), app.token):
+            if not _same(self.headers.get('X-TL-Token', ''), app.token):
                 return self._send(403, dict(ok=False, error='Missing or wrong token: reload the page.'))
             if not self.path.startswith('/api/'):
                 return self._send(404, dict(ok=False, error='Not found.'))

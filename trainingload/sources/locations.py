@@ -10,14 +10,15 @@ before compression, so a different zlib build can't change it.
 """
 import gzip, hashlib, json, os, re, shutil
 
+from trainingload.platform import unpack
+
 KEY = re.compile(r'latitude|longitude|polyline|^locationname$', re.I)
 NOTE = 'activity locations removed (coordinates, place name, map track; ADR 0030)'
 
 
 def _read(path):
     if path.lower().endswith('.gz'):
-        with gzip.open(path, 'rb') as f:
-            return f.read()
+        return unpack.gunzip_file(path, os.path.basename(path))
     with open(path, 'rb') as f:
         return f.read()
 

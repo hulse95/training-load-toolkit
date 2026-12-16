@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from trainingload.domain import schema
+from trainingload.platform import unpack
 from trainingload.sources import strava_api
 from trainingload.sources.strava_export import UNREADABLE, _FIXED_TIME, content_digest, stored_digest  # noqa: F401 - stored_digest is part of the trim interface (ADR 0016)
 
@@ -74,7 +75,7 @@ def _members(src):
     except (zipfile.BadZipFile, OSError) as e:
         raise ValueError(f'not a zip file: {e}')
     with z:
-        yield z.namelist(), z.read, os.path.getmtime(src)
+        yield z.namelist(), lambda n: unpack.member(z, n), os.path.getmtime(src)
 
 
 def trim(src, dest):
@@ -128,7 +129,7 @@ def _f(s):
 
 def _rows(z, name):
     m = next((n for n in z.namelist() if _name(n) == name), None)
-    return list(csv.DictReader(io.StringIO(z.read(m).decode('utf-8-sig')))) if m else None
+    return list(csv.DictReader(io.StringIO(unpack.member(z, m).decode('utf-8-sig')))) if m else None
 
 
 def read(path, options, progress=None):

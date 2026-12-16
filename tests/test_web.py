@@ -7,7 +7,8 @@ from trainingload.platform import changelog, events as events_mod
 from trainingload.web import server
 
 
-class Serve(unittest.TestCase):
+class Served(unittest.TestCase):
+    """A running server on a scratch project (no tests of its own: tests/test_security.py uses it too)."""
     def setUp(self):
         self.t = TempRoot(CONFIG).__enter__()
         with open(self.t.paths.dashboard_copy, 'w') as f:
@@ -37,6 +38,8 @@ class Serve(unittest.TestCase):
         c.close()
         return r.status, data
 
+
+class Serve(Served):
     def test_a_change_proposed_elsewhere_is_listed_and_applied_here(self):
         with changelog.via('assistant'):
             cid = pending.Pending(self.t.paths).propose('events.add', {'name': 'Fondo', 'start': '2027-04-17',

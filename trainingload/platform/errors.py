@@ -14,6 +14,7 @@ CODES = {
     'invalid_data': 'input was rejected: a file that fails validation, a bad value, a request that makes no sense',
     'not_found': 'what was named (an event, extract, plan, activity, proposal, operation) does not exist',
     'busy': 'another tl process is writing; try again when it has finished',
+    'needs_approval': 'only the athlete may write this: they approve it with tl changes apply, or on the tl serve dashboard',
     'needs_connect': 'a service is not connected, or refused its key or token: the athlete runs tl connect <service>',
     'rate_limited': 'a service asked to wait; try again later (the message says when)',
     'unreachable': 'a service could not be reached (network); try again later',

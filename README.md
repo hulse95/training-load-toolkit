@@ -331,6 +331,8 @@ The tests on the newest Python also measure coverage, shown on each run's summar
 
 ## Privacy by design
 
+[`SECURITY.md`](SECURITY.md) has the threat model, what isn't protected, and how to report a problem.
+
 - **`.gitignore` is a whitelist.** Only the toolkit (code, tests, docs, examples) is tracked. Raw extracts, the master dataset, analysis runs, plans, `config.json`, `Dashboard.html`, `LOCAL_NOTES.md` and any personal folders are ignored by default, including new files you add later.
 - **Owner and profile fields** (name, display name, profile images, IDs) are stripped at pull time and again at ingest.
 - **Credentials:** no password, token or cookie is ever written to disk.

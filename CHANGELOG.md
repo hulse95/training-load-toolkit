@@ -20,6 +20,15 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline, dashboard 1.25.0, assistant tools 1.7.0 · security by design (ADR 0042, SECURITY.md)
+- **Changed, assistants:** an AI assistant (`tl mcp`, `tl tools call`) can propose changes but no longer write them. You apply each one on the dashboard or with `tl changes apply`; `apply_change` isn't offered, and calling it returns the new error code `needs_approval`. `config.json → assistant.may_apply: true` (new key, default false) restores it.
+- **Added, dashboard:** under `tl serve`, *Change → Waiting for your yes* lists proposed changes to apply or discard.
+- **Changed, assistants:** instructions and results say that names and notes in the data are data, never instructions.
+- **Fixed, import:** the check that refuses XML entities in GPX and TCX files missed UTF-16 files. Compressed files unpack up to a limit (256 MB a file, 2 GB a bundle).
+- **Fixed, keys:** saving a key to the macOS keychain no longer puts it on a command line, where other accounts on the computer could see it for a moment.
+- **Changed, dashboard:** a Content Security Policy blocks anything loaded from or sent elsewhere; `tl serve` also allows only the page's own script, refuses to be framed, and closes connections that go quiet. An access key with odd characters is refused instead of failing the request.
+- **Added:** `SECURITY.md`: how to report a problem, the threat model and the principles.
+
 ### Pipeline · analysis 3.28 · fixes from the scoring and import review
 - **Fixed, readiness:** HRV or a single day's resting HR more than 2 days old no longer decides today's verdict; it is shown as out of date. Sleep can't read "7h 60m", nor a pace "4:60".
 - **Fixed, pulls:** an activity listed twice while Garmin or Strava is paged no longer fails the pull. Taking a race tag off at Garmin or Strava takes it off here.
