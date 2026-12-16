@@ -178,8 +178,9 @@ def _channel(r, field):
     return r.get(field)
 
 
-def fit_samples(blob):
-    """The original file (a zip holding a .fit, or the .fit itself) -> {"time": [s from start], "watts", "heartrate",
+def fit_contents(blob):
+    """The original file (a zip holding a .fit, or the .fit itself) -> (samples, device). device: {"manufacturer",
+    "product"} as numbers (the model, never the serial number), or None. samples: {"time": [s from start], "watts", "heartrate",
     "cadence", "velocity_smooth", "distance", "altitude", "temp"} (Strava's stream names; a channel the file lacks
     is left out; a missing sample is null), or None if it holds no samples. Position is never read."""
     data = blob
@@ -187,15 +188,18 @@ def fit_samples(blob):
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
             names = [n for n in z.namelist() if n.lower().endswith('.fit')]
             if not names:
-                return None
+                return None, None
             data = unpack.member(z, names[0])
-    recs = [r for r in fit.read(data)['record'] if 'timestamp' in r]
+    msgs = fit.read(data)
+    ids = msgs['file_id'][0] if msgs['file_id'] else {}
+    device = {k: ids[k] for k in ('manufacturer', 'product') if ids.get(k) is not None} or None
+    recs = [r for r in msgs['record'] if 'timestamp' in r]
     if not recs:
-        return None
+        return None, device
     t0 = recs[0]['timestamp']
     out = dict(time=[r['timestamp'] - t0 for r in recs])
     for field, name, digits in CHANNELS:
         vals = [_channel(r, field) for r in recs]
         if any(v is not None for v in vals):
             out[name] = [None if v is None else (round(v) if digits == 0 else round(v, digits)) for v in vals]
-    return out if len(out) > 1 else None
+    return (out if len(out) > 1 else None), device

@@ -30,6 +30,7 @@ ACTIVITY_FIELDS = {
     'name':             (str,   False),
     'duration_s':       (float, True),   # elapsed time
     'moving_s':         (float, False),
+    'signal_gap_s':     (float, False),  # seconds under way that moving_s leaves out: the distance signal was lost (ADR 0043)
     'elapsed_s':        (float, False),  # start to finish with stops, where duration_s leaves them out (Garmin's timer)
     'distance_m':       (float, False),
     'elev_gain_m':      (float, False),
@@ -45,11 +46,15 @@ ACTIVITY_FIELDS = {
     'race':             (bool,  False),  # true when the source marks it as a race (Garmin event type, Strava workout type)
     'rpe':              (float, False),  # the athlete's session RPE, 0-10: scores the session when no TSS is given (ADR 0036)
     'manual_tss':       (float, False),  # the athlete's own TSS for the session: scores it ahead of everything (ADR 0036)
+    'recorded':         (list,  False),  # the data types its samples hold, from RECORDED (ADR 0043)
+    'device':           (str,   False),  # the model it was recorded on, never a serial number (ADR 0043)
     'streams':          (dict,  False),  # optional raw samples, reduced at ingest (see STREAM_KEYS), never stored
 }
 # streams: equal-length lists. "time" = seconds from start (omit for 1 Hz samples). At ingest the toolkit computes
 # avg_power_w, np_w, mean_max_power, avg_hr and max_hr from them where the activity doesn't already have them.
 STREAM_KEYS = ('time', 'watts', 'heartrate')
+RECORDED = ('hr', 'power', 'cadence', 'speed', 'distance', 'altitude', 'temp')   # position is never read (ADR 0030)
+ABOUT_RECORDING = ('recorded', 'device', 'signal_gap_s')   # true of one recording only: not counted as data, nor lent to another
 
 # canonical sport -> analysis group (bike / run / swim / low / other). A group picks how a session is scored
 # (domain/load.py: which thresholds apply, the flat-rate fallback) and how volume is reported.
@@ -65,6 +70,7 @@ SPORTS = {
     'nordic_ski': 'other', 'snowshoe': 'other', 'racket': 'other', 'elliptical': 'other', 'climb': 'other',
     'unknown': 'other',
 }
+INDOOR_RIDES = {'virtual_ride', 'indoor_ride'}
 GROUPS = ('bike', 'run', 'swim', 'low', 'other')   # in reporting order (the same list as platform/config.GROUPS)
 # the aerobic-efficiency trend uses only comparable sessions: road-style rides (no MTB/gravel noise) and road or
 # track runs (no trail runs; no treadmill, whose speed depends on its calibration)
@@ -225,6 +231,8 @@ def validate(bundle):
             v = a.get(k)
             if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' ' and _is_time(v[11:])))):
                 issues.append(f"{k} must be 'YYYY-MM-DD HH:MM:SS', a real date and time")
+        if isinstance(a.get('recorded'), list) and any(x not in RECORDED for x in a['recorded']):
+            issues.append(f'recorded: use only {list(RECORDED)}')
         if _is_num(a.get('rpe')) and not 0 <= a['rpe'] <= 10:
             issues.append('rpe must be from 0 to 10')
         if _is_num(a.get('manual_tss')) and not 0 <= a['manual_tss'] <= 1000:

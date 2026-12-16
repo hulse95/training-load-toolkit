@@ -91,6 +91,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `name` | string | | |
 | `duration_s` | number | yes | Elapsed time in seconds. |
 | `moving_s` | number | | Moving time in seconds. TSS uses it when present. |
+| `signal_gap_s` | number | | Seconds under way that `moving_s` leaves out because the distance signal was lost (ADR 0043). Added to the moving time, up to `duration_s`. |
 | `distance_m` | number | | |
 | `elapsed_s` | number | | Start to finish, stops included, when `duration_s` leaves them out (Garmin's timer). Used to tell when two recordings cover the same time. |
 | `elev_gain_m` | number | | |
@@ -105,6 +106,8 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `rpe` | number | | The athlete's session RPE, 0–10. Scores the session (method `rpe`) when no `manual_tss` is given: a session added by hand (`tl activities add`), or a source that records perceived effort. |
 | `manual_tss` | number | | The athlete's own TSS for the session (method `manual`), ahead of every other method. |
 | `race` | true / false | | The source marks this activity as a race (Garmin's event type, Strava's workout type). `false` when it says it isn't, which also takes back an earlier tag; leave it out when the source doesn't say. Past races in `events.csv` prefer these sessions, and tagged sessions not in `events.csv` are suggested for it (ADR 0014). |
+| `recorded` | array | | The data types with real samples: any of `hr`, `power`, `cadence`, `speed`, `distance`, `altitude`, `temp`. Leave it out when unknown. A ride with only speed and distance is checked for being a speed sensor's copy of another (ADR 0043). |
+| `device` | string | | The model it was recorded on, e.g. `"Edge 530"`. Never a serial number. |
 | `streams` | object | | Raw samples. See below. They're reduced at ingest and never stored in the master. |
 
 ### Streams (optional)

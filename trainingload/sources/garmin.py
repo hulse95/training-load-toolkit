@@ -1,7 +1,7 @@
 """Garmin Connect adapter: bundles from the Garmin pull script (tl pull garmin; schema 1) -> canonical bundle (schema 2)."""
 import re
 
-from trainingload.domain import schema
+from trainingload.domain import devices, recording, schema
 from trainingload.sources import locations
 
 KEY = 'garmin'
@@ -123,7 +123,7 @@ def streams(st):
     return out if len({len(v) for v in out.values()}) == 1 else None
 
 
-def activity(a, st=None):
+def activity(a, st=None, device=None):
     tk = a['activityType']['typeKey']
     mmp = {k.split('_', 1)[1]: v for k, v in a.items() if k.startswith('maxAvgPower_') and v}
     out = dict(
@@ -137,6 +137,9 @@ def activity(a, st=None):
         vendor_tss=a.get('trainingStressScore'), mean_max_power=mmp or None, calories=a.get('calories'),
         # tagged as a race in Garmin Connect; False when Garmin gives another type, so a tag taken off goes here too
         race=a['eventType']['typeKey'] == 'race' if (a.get('eventType') or {}).get('typeKey') else None,
+        # from the API connector's samples and file: what was recorded, riding the moving time misses, and on what
+        recorded=recording.channels(st), signal_gap_s=recording.signal_gap(st) or None,
+        device=devices.name(**device) if isinstance(device, dict) and device.get('manufacturer') else None,
         streams=streams(st),   # API pulls: power samples where Garmin gave no power curve (domain.metrics fills it)
     )
     return {k: v for k, v in out.items() if v is not None}
@@ -166,7 +169,8 @@ def to_canonical(raw, options=None):
     # a session synced while the list is being paged shifts the pages, and one comes twice: the later copy counts
     acts = {a['activityId']: a for a in raw['activities']}.values()
     out = dict(schema=schema.CANONICAL_SCHEMA, meta=meta,
-               activities=[activity(a, (raw.get('streams') or {}).get(str(a['activityId']))) for a in acts],
+               activities=[activity(a, *((raw.get(k) or {}).get(str(a['activityId'])) for k in ('streams', 'devices')))
+                           for a in acts],
                thresholds=thresholds(raw.get('profile')))
     for k, cols in schema.DAILY.items():
         out[k] = [{c: r[c] for c in cols if c in r} for r in raw.get(k) or []]

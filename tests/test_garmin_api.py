@@ -275,7 +275,7 @@ class GarminApi(unittest.TestCase):
     def test_every_activity_gets_its_samples_once_and_garmins_values_are_kept(self):
         start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)
         fake = FakeGarmin([run(1, D1), run(2, D2, curve=True), dict(run(3, D2), manualActivity=True)])
-        fake.fits['1'] = zipped(fit_file(start, [300 + (i % 2) * 20 for i in range(1500)], [160] * 1500))
+        fake.fits['1'] = zipped(fit_file(start, [300 + (i % 2) * 20 for i in range(1500)], [160] * 1500, device=(1, 3121)))
         fake.fits['2'] = zipped(fit_file(start, [250] * 1300, [150] * 1300))
         with TempRoot() as t, keychain(), fake_garmin(fake):
             run_tl(t, ['pull', 'garmin', '--no-open'])
@@ -287,6 +287,9 @@ class GarminApi(unittest.TestCase):
             asked = sorted(c[1] for c in fake.calls if 'download-service' in c[1])
             self.assertEqual(asked, ['/download-service/files/activity/1', '/download-service/files/activity/2'])
             e, raw = extract(t)                                                # 3 was entered by hand: no file
+            self.assertEqual(raw['devices'], {'1': {'manufacturer': 1, 'product': 3121}})   # the model, no serial number
+            self.assertEqual((a['garmin:1']['device'], a['garmin:1']['recorded']), ('Edge 530', ['hr', 'power']))
+            self.assertNotIn('device', a['garmin:2'])
             self.assertTrue(e['path'].endswith('.json.gz'))
             self.assertEqual(sorted(raw['streams']), ['1', '2'])
             self.assertEqual(sorted(connector_state.load(t.paths, 'garmin')['samples_done']), ['1', '2'])
@@ -395,16 +398,18 @@ class GarminApi(unittest.TestCase):
             self.assertIn('rate limiting', str(e.exception))
 
     def test_fit_samples_reads_every_channel_but_position(self):
-        st = garmin_parse.fit_samples(zipped(fit_file(datetime(2026, 1, 1, tzinfo=timezone.utc), [200, 210, 0], [140, 141, 142])))
+        st, _ = garmin_parse.fit_contents(zipped(fit_file(datetime(2026, 1, 1, tzinfo=timezone.utc), [200, 210, 0], [140, 141, 142])))
         self.assertEqual(st, {'time': [0, 1, 2], 'watts': [200, 210, 0], 'heartrate': [140, 141, 142]})
         rec = {'timestamp': 10, 'power': 200, 'cadence': 85, 'fractional_cadence': 0.5, 'enhanced_speed': 3.4567,
                'enhanced_altitude': 12.34, 'temperature': 21, 'distance': 10.25}
-        with mock.patch.object(garmin_api.fit, 'read', lambda data: {'record': [rec]}):
-            st = garmin_parse.fit_samples(b'fit')
+        with mock.patch.object(garmin_api.fit, 'read', lambda data: {'record': [rec], 'file_id': [{'manufacturer': 1, 'product': 3121}]}):
+            st, device = garmin_parse.fit_contents(b'fit')
+        self.assertEqual(device, {'manufacturer': 1, 'product': 3121})
         self.assertEqual(st, {'time': [0], 'watts': [200], 'cadence': [85.5], 'velocity_smooth': [3.457],
                               'distance': [10.2], 'altitude': [12.3], 'temp': [21]})
         self.assertNotIn(0, garmin_api.fit.WANTED[20])   # position_lat
         self.assertNotIn(1, garmin_api.fit.WANTED[20])   # position_long
+        self.assertNotIn(3, garmin_api.fit.WANTED[0])    # serial_number: one person's device
 
     def test_a_timeout_is_retried_then_recorded_not_fatal(self):
         fake = FakeGarmin([act(1, D1)], fail_first={'/hrv-service/': [garmin_api.NETWORK] * 8})

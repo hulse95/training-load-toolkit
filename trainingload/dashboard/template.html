@@ -1705,6 +1705,8 @@ function renderRecent() {
   };
   const num = (v) => { const n = Number(v); return v === '' || v == null || Number.isNaN(n) ? null : n; };
   const speed = (a) => { const km = Number(a.km), hrs = Number(a.moving_hours || a.hours); return km > 0 && hrs > 0 ? km / hrs : null; };   // faster sorts first
+  const REC = { hr: 'HR', temp: 'temp.' };   // the data types its samples hold (Analysis 3.29+)
+  const recordedCell = (a) => a.recorded ? a.recorded.split(' ').map((k) => REC[k] || k).join(', ') : '–';
   // [id, header, cell, sort value, numeric]
   const cols = [
     ['date', 'Date', (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), (a) => a.start, false],
@@ -1724,6 +1726,8 @@ function renderRecent() {
     ['np', 'NP', (a) => a.np || '–', (a) => num(a.np) || null, true],
     ['hr', 'Avg HR', (a) => a.avg_hr || '–', (a) => num(a.avg_hr) || null, true],
     ['if', 'IF', (a) => a.if || '–', (a) => num(a.if) || null, true],
+    ...(DATA.recent.some((a) => a.recorded) ? [['rec', 'Recorded', recordedCell, (a) => (a.recorded ? a.recorded.split(' ').length : null), false]] : []),
+    ...(DATA.recent.some((a) => a.device) ? [['dev', 'Device', (a) => a.device || '–', (a) => a.device || null, false]] : []),
     ...(multi ? [['src', 'Source', sourceCell, (a) => a.source || '', false]] : []),
     ...(LIVE ? [['fix', '', (a) => { if (!a.uid) return ''; const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Correct', title: 'Correct its sport, load, race or name' }); b.addEventListener('click', () => openCorrect(a)); return b; }, () => null, false]] : [])];
   const host = $('#recent');

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 # the scanner's warning about untrusted XML is answered in _check_prolog: it only looks for a document type to refuse
 from xml.parsers import expat   # nosec B407
 
-from trainingload.domain import schema
+from trainingload.domain import devices, recording, schema
 from trainingload.platform.numbers import to_float as _num
 from trainingload.platform import fit, unpack
 
@@ -83,12 +83,20 @@ def _streams(points, t0):
 MAX_OFFSET_S = 14 * 3600   # the widest UTC offset in use (UTC+14); anything larger isn't a time zone
 
 
+def _fit_recorded(recs):
+    """The data types in a FIT file's records (recording.channels)."""
+    fields = dict(heartrate=('heart_rate',), watts=('power',), cadence=('cadence',), velocity_smooth=('enhanced_speed', 'speed'),
+                  distance=('distance',), altitude=('enhanced_altitude', 'altitude'), temp=('temperature',))
+    return recording.channels({k: [r.get(f) for r in recs for f in fs] for k, fs in fields.items()})
+
+
 def parse_fit(data, tz, problems=None):
     msgs = fit.read(data)
     if problems is not None:
         problems.extend(msgs['problems'])
     acts = []
     act = msgs['activity'][0] if msgs['activity'] else {}
+    made = msgs['file_id'][0] if msgs['file_id'] else {}
     offset = (act['local_timestamp'] - act['timestamp']) if 'local_timestamp' in act and 'timestamp' in act else None
     if offset is not None and (not fit.is_absolute(act['local_timestamp']) or abs(offset) > MAX_OFFSET_S):
         offset = None   # some apps write 0 or junk: not an offset (local time then comes from the time zone)
@@ -116,7 +124,8 @@ def parse_fit(data, tz, problems=None):
             distance_m=s.get('total_distance'), elev_gain_m=s.get('total_ascent'), avg_hr=s.get('avg_heart_rate'),
             max_hr=s.get('max_heart_rate'), avg_power_w=s.get('avg_power'), np_w=s.get('normalized_power'),
             vendor_tss=s.get('training_stress_score'), intensity_factor=s.get('intensity_factor'),
-            calories=s.get('total_calories'), streams=_streams(points, t0)))
+            calories=s.get('total_calories'), streams=_streams(points, t0), recorded=_fit_recorded(recs),
+            device=devices.name(made.get('manufacturer'), made.get('product'))))
     return acts
 
 

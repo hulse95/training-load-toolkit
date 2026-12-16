@@ -109,6 +109,15 @@ def source_ftp_wrong(a, ftp):
     return not 1 / SOURCE_FTP_OFF <= off <= SOURCE_FTP_OFF and np_w / ftp <= SOURCE_FTP_MAX_IF
 
 
+def moving_seconds(a):
+    """Seconds under way: the source's moving time plus what it missed while the distance signal was lost
+    (signal_gap_s, ADR 0043), never more than the whole session; the session's duration without a moving time."""
+    moving, total = a.get('moving_s') or 0, a.get('duration_s') or 0
+    if not moving:
+        return total
+    return max(moving, min(moving + (a.get('signal_gap_s') or 0), total))
+
+
 def tss_for(a, group, th, tss_from_np=True, ftp_known=True):
     """TSS for one canonical activity, given th = {threshold field: value in force that day}. Returns a Score.
 
@@ -123,7 +132,7 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True):
              faster than SWIM_MAX_IF uses its total time, and goes on to hr or est if that is too fast as well)
       hr     heart-rate reserve against the LTHR (run_lthr for runs when known, else lthr); capped for low intensity
       est    a flat rate per hour for the group"""
-    secs = a.get('moving_s') or a.get('duration_s') or 0
+    secs = moving_seconds(a)
     hours = secs / 3600
     if a.get('manual_tss') is not None:
         return Score(float(a['manual_tss']), 'manual')

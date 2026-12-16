@@ -13,7 +13,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, COLUMNS, EVENT_COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.28'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.29'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -130,12 +130,13 @@ def write_data(res, out):
     files.write_csv(os.path.join(out, 'recent_activities.csv'),
                     COLUMNS['recent_activities.csv'],
                     [(r['a']['start_local'][:16], r['a'].get('name') or '', r['type'], round(r['hours'], 2),
-                      round(r['km'], 1), round(r['tss']), r['method'], r['np'] or '', r['a'].get('avg_power_w') or '',
-                      r['hr'] or '', round(r['if_'], 2) if r['if_'] else '',
+                      round(r['km'], 1), round(r['tss']), r['method'], _plain(r['np']), _plain(r['a'].get('avg_power_w')),
+                      _plain(r['hr']), round(r['if_'], 2) if r['if_'] else '',
                       round(r['a'].get('elev_gain_m') or 0),
                       '+'.join([r['a']['source']] + sorted({u.split(':', 1)[0] for u in r['a'].get('merged_from', [])})),
                       ' '.join([r['a']['uid']] + sorted(r['a'].get('merged_from', []))),
-                      round(r['a']['moving_s'] / 3600, 3) if r['a'].get('moving_s') else '')
+                      round(load.moving_seconds(r['a']) / 3600, 3) if r['a'].get('moving_s') else '',
+                      ' '.join(r['a'].get('recorded') or []), r['a'].get('device') or '')
                      for r in recent])
     blank = lambda v: '' if v is None else f'{v:g}' if isinstance(v, float) else v
     files.write_csv(os.path.join(out, 'events.csv'), EVENT_COLUMNS,
@@ -145,15 +146,22 @@ def write_data(res, out):
     files.write_csv(os.path.join(out, 'event_activities.csv'), EVENT_LINK_COLUMNS, res.event_links)
 
 
+def _plain(v):
+    """156.0 -> 156 and 168.1207 -> 168.1: sources differ in how they write a number."""
+    v = round(v, 1) if isinstance(v, float) else v
+    return int(v) if isinstance(v, float) and v.is_integer() else v or ''
+
+
 def activity_row(r):
     """One session for activities.csv (runs.ACTIVITY_COLUMNS)."""
     a = r['a']
     return [a['uid'], a['start_local'][:16], a.get('name') or '', r['type'], r['group'], round(r['hours'], 3),
-            round(a['moving_s'] / 3600, 3) if a.get('moving_s') else '', round(r['km'], 2), round(a.get('elev_gain_m') or 0),
-            round(r['tss'], 1), r['method'], r['np'] or '', a.get('avg_power_w') or '', r['hr'] or '',
+            round(load.moving_seconds(a) / 3600, 3) if a.get('moving_s') else '', round(r['km'], 2), round(a.get('elev_gain_m') or 0),
+            round(r['tss'], 1), r['method'], _plain(r['np']), _plain(a.get('avg_power_w')), _plain(r['hr']),
             round(r['if_'], 2) if r['if_'] else '', 'true' if a.get('race') else '',
             '+'.join([a['source']] + sorted({u.split(':', 1)[0] for u in a.get('merged_from', [])})),
-            ' '.join([a['uid']] + sorted(a.get('merged_from', []))), ' '.join(a.get('_corrected') or [])]
+            ' '.join([a['uid']] + sorted(a.get('merged_from', []))), ' '.join(a.get('_corrected') or []),
+            ' '.join(a.get('recorded') or []), a.get('device') or '']
 
 
 def scored_with(counts):
@@ -230,7 +238,9 @@ def write_summary(res, cfg, out):
              f"(TSS from the source {tc['power']}, from NP and FTP {tc['np']}, from pace {tc['pace']}, from HR {tc['hr']}, "
              f"flat-rate estimate {tc['est']}).",
              *([f"- **Recorded on two devices:** {twice['left_out']} recording(s) left out, as another from the same source covers "
-                "the same time" + (f"; {len(twice['doubtful'])} pair(s) overlap too little to tell and both count: "
+                "the same time" + (f", {twice['speed_sensor']} of them only recognised as a speed sensor's own copy (speed and distance, "
+                                    "its clock off)" if twice.get('speed_sensor') else '')
+                + (f"; {len(twice['doubtful'])} pair(s) overlap too little to tell and both count: "
                                    + ', '.join(' + '.join(x['uids']) for x in twice['doubtful'][-5:]) if twice['doubtful'] else '')
                 + '.'] if twice else []),
              *([f"- **Source TSS not used:** {aside['sessions']} session(s), {aside['first']} – {aside['last']}: the source's FTP was "

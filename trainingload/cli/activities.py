@@ -30,6 +30,7 @@ def cmd_activities(p, a, host):
             fix = ', '.join(f'{k} {v}' for k, v in (x['correction'] or {}).items() if k != 'note')
             host.say(f"  {'*' if x['corrected'] else ' '} {x['start']}  {x['uid']:<24} {x['sport']:<14} "
                      f"{x['hours']:>4.1f} h {x['tss']:>5.0f} TSS ({x['method']})  {x['name']}"
+                     + (f"   [{', '.join(x['recorded'])}]" if x['recorded'] else '') + (f"   {x['device']}" if x['device'] else '')
                      + (f'   [corrected: {fix}]' if fix else ''))
         host.say('Correct one: tl activities correct <id or date[#n]> --sport strength --rpe 7. '
                  'Add an unrecorded one: tl activities add <date> --sport strength --minutes 45 --rpe 7.')

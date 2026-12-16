@@ -24,6 +24,12 @@ MIN_OVERLAP = 0.8   # two activities are the same session if they overlap by >= 
 SAME_SOURCE_OVERLAP = 0.5      # two recordings from one source this much over each other: two devices, one session (ADR 0041)
 DOUBTFUL_OVERLAP = 0.2         # ...and this much but less than that: both count, and are listed
 SIMILAR_LENGTH = 0.7           # recordings this close in length compete on data; otherwise the longer one is kept
+SAME_FILE_S = 2   # records from two sources that start this close are one file, synced from one to the other
+# a speed sensor that records on its own (ADR 0043): speed and distance, nothing else, and a clock that drifts
+SENSOR_ONLY = {'speed', 'distance'}
+SENSOR_CLOCK_S = 1800          # its clock can be this far off
+SENSOR_LONGER = 1.1            # it isn't more than this much longer, in time and distance, than the ride it copies
+SENSOR_SAME_M = 0.05           # with no overlap at all, its distance must be this close to the ride's
 CROSS_SPORT_START_S = 600   # ...and, when each source calls it a different sport, also start within 10 minutes
 
 
@@ -70,7 +76,7 @@ def drop_fallback(acts, cfg):
 
 
 def richness(a):
-    return sum(1 for k in schema.ACTIVITY_FIELDS if a.get(k) not in (None, '', {}) and a[k] is not False)
+    return sum(1 for k in schema.ACTIVITY_FIELDS if k not in schema.ABOUT_RECORDING and a.get(k) not in (None, '', {}) and a[k] is not False)
 
 
 def _t(s):
@@ -99,14 +105,23 @@ def same_session(a, b, group):
     return overlap / shorter >= MIN_OVERLAP
 
 
+def _same_file(a, b):
+    """Two sources' records of one upload: their clocks agree to the second or so, which two devices' don't."""
+    return bool(a.get('start_utc') and b.get('start_utc')) and abs((_t(a['start_utc']) - _t(b['start_utc'])).total_seconds()) <= SAME_FILE_S
+
+
 def _lend(best, other):
     """Fill the fields best lacks from other, another record of the session. Returns the names filled. The athlete's
     score is one thing in two fields: a record with either keeps its own, and takes neither. A race tag on one
     record stands against another source that has none."""
+    if _same_file(best, other):
+        for k in ('recorded', 'device'):   # about the file, so not listed as a field filled from another record
+            if not best.get(k) and other.get(k):
+                best[k] = other[k]
     scored = any(best.get(k) is not None for k in ('rpe', 'manual_tss'))
     out = []
     for k, v in other.items():
-        if k.startswith('_') or k not in schema.ACTIVITY_FIELDS or v in (None, '', {}) or v is False or (scored and k in ('rpe', 'manual_tss')):
+        if k.startswith('_') or k not in schema.ACTIVITY_FIELDS or k in schema.ABOUT_RECORDING or v in (None, '', {}) or v is False or (scored and k in ('rpe', 'manual_tss')):
             continue
         if best.get(k) in (None, '', {}) or (k == 'race' and v and not best[k] and 'race' not in (best.get('_corrected') or ())):
             best[k] = v
@@ -221,12 +236,56 @@ def _share(a, b, group):
     return max(0.0, (min(e1, e2) - max(s1, s2)).total_seconds() / shorter) if shorter > 0 else 0.0
 
 
+def _sensor_only(a):
+    """A ride that holds speed and distance and nothing else, as a speed sensor saves on its own. Not an indoor one (a
+    trainer gives just that), nor one the athlete corrected."""
+    return (bool(a.get('recorded')) and set(a['recorded']) <= SENSOR_ONLY and not a.get('avg_hr') and not a.get('np_w')
+            and a['sport'] not in schema.INDOOR_RIDES and not a.get('_corrected'))
+
+
+def sensor_copies(acts, group, copied=()):
+    """{uid of a speed sensor's own recording: uid of the ride it copies} (ADR 0043). The ride is from the same source,
+    holds more, and contains the copy give or take SENSOR_CLOCK_S. Where they don't overlap at all, only one copy of
+    (nearly) the same distance is taken as the ride's: otherwise it may be a ride nothing else recorded.
+    copied: uids of rides whose copy was already found by its times."""
+    rides = [a for a in acts if group(a['sport']) == 'bike' and a['source'] != 'manual']
+    full = [a for a in rides if set(a.get('recorded') or ()) - SENSOR_ONLY]
+    by_day: dict[str, list[Any]] = {}
+    for f in full:
+        by_day.setdefault(f['start_local'][:10], []).append(f)
+    slack = timedelta(seconds=SENSOR_CLOCK_S)
+    out: dict[str, str] = {}
+    apart: list[Any] = []
+    for c in (a for a in rides if _sensor_only(a)):
+        near = []
+        day = _t(c['start_local'])
+        # rides that began up to four days before (an ultra), or the day after (the sensor has no time zone)
+        for f in (f for k in range(-4, 2) for f in by_day.get((day + timedelta(days=k)).strftime('%Y-%m-%d'), [])):
+            if f['source'] != c['source']:
+                continue
+            use_utc = bool(f.get('start_utc') and c.get('start_utc'))
+            (s1, e1), (s2, e2) = _recorded(f, use_utc), _recorded(c, use_utc)
+            km, mine = f.get('distance_m') or 0, c.get('distance_m') or 0
+            if s2 >= s1 - slack and e2 <= e1 + slack and e2 - s2 <= (e1 - s1) * SENSOR_LONGER and mine <= km * SENSOR_LONGER:
+                near.append(((min(e1, e2) - max(s1, s2)).total_seconds(), f['uid'], abs(mine - km) <= SENSOR_SAME_M * km))
+        if near and max(near)[0] > 0:
+            out[c['uid']] = max(near)[1]
+        elif near:
+            apart.append((c['uid'], near))
+    for uid, near in apart:
+        match = [(s, f) for s, f, same in near if same and f not in copied and f not in out.values()]
+        if match:
+            out[uid] = max(match)[1]
+    return out
+
+
 def one_recording(acts, group=None):
     """One record per session where one source holds several recordings of it: a watch and a bike computer on the same
     ride (ADR 0041). Nobody does two sessions at once, so recordings that overlap by SAME_SOURCE_OVERLAP of the shorter
     are one; parts of a split recording follow each other and all stay. Kept: the longest, or among those of
     SIMILAR_LENGTH the one with power, then heart rate, then most data. Recordings of similar length lend it the fields
-    it lacks; a race tag always carries over. Returns (kept, dropped, doubtful): dropped [{kept, dropped, share}], doubtful [{uids, share}]."""
+    it lacks; a race tag always carries over. Returns (kept, dropped, doubtful): dropped [{kept, dropped, share}]
+    (why: 'speed sensor' for those only sensor_copies recognised), doubtful [{uids, share}]."""
     group = group or schema.sport_group
     acts = sorted(acts, key=lambda a: (a['start_local'], a['uid']))
     near: dict[str, dict[str, float]] = {}
@@ -260,6 +319,12 @@ def one_recording(acts, group=None):
             if length(other) >= SIMILAR_LENGTH * length(best) and group(other['sport']) == group(best['sport']):
                 _lend(best, other)
         out[best['uid']] = best
+    now = [out.get(a['uid'], a) for a in acts if a['uid'] not in {x['dropped'] for x in dropped}]
+    copied = {x['kept'] for x in dropped if _sensor_only(by[x['dropped']])}
+    for u, f in sorted(sensor_copies(now, group, copied).items()):
+        best = out[f] = dict(out.get(f) or by[f])
+        best['merged_from'] = list(best.get('merged_from') or []) + [u] + list((out.get(u) or by[u]).get('merged_from') or [])
+        dropped.append(dict(kept=f, dropped=u, share=round(_share(by[f], by[u], group), 2), why='speed sensor'))
     gone = {x['dropped'] for x in dropped}
     doubtful = [dict(uids=[u, v], share=round(s, 2)) for u, vs in near.items() for v, s in vs.items()
                 if u < v and s < SAME_SOURCE_OVERLAP and not {u, v} & gone]
