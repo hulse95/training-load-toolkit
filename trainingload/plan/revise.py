@@ -15,7 +15,7 @@ from trainingload.domain import readiness as readiness_mod
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.platform.plan_folders import newest as find_plan
-from trainingload.plan import adapt, build, library, periodise, place, workout
+from trainingload.plan import adapt, build, library, matching, periodise, place, workout
 
 
 
@@ -44,7 +44,7 @@ def propose(paths, folder=None, apply=False):
         raise DataError(f'events.csv has {len(problems)} problem(s):', problems)
     avail = build.read_availability(folder)
     th = {**(m.get('thresholds') or {}), **meta['working_values']}
-    matched, extras = adapt.match(sessions, acts, today, overrides)
+    matched, extras = matching.match(sessions, acts, today, overrides)
     changes = adapt.propose(sessions, matched, extras, acts, today, level, tsb, evs, avail, th)
     start_level = place.START_LEVEL.get(meta.get('approach') or 'balanced', 3)
     levels, steps = adapt.progression(matched, acts, start_level, today, since=start)

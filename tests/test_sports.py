@@ -10,7 +10,7 @@ from trainingload.cli import analyse
 from trainingload.cli import status as status_cli
 from trainingload.domain import load, schema, thresholds as thr
 from trainingload.ingestion import service
-from trainingload.platform import config
+from trainingload.platform import config, config_checks
 from trainingload.platform.errors import ConfigError
 from trainingload.sources import garmin
 from trainingload.store import master
@@ -123,16 +123,16 @@ class Config(unittest.TestCase):
         good = dict(CONFIG, thresholds=dict(CONFIG['thresholds'], run_lthr=176, run_threshold_pace='4:30', swim_css=105,
                                             history=[{'from': '2026-01-01', 'run_threshold_pace': '4:25/km'}]),
                     sport_groups={'aqua_jog': 'swim'})
-        self.assertEqual(config.validate({**config.DEFAULTS, **good}), [])
+        self.assertEqual(config_checks.validate({**config.DEFAULTS, **good}), [])
         bad = dict(CONFIG, thresholds=dict(CONFIG['thresholds'], run_threshold_pace='fast',
                                            history=[{'from': '2026-01-01', 'swim_css': '1:75'}]))
-        problems = ' | '.join(config.validate({**config.DEFAULTS, **bad}))
+        problems = ' | '.join(config_checks.validate({**config.DEFAULTS, **bad}))
         self.assertIn('thresholds.run_threshold_pace: expected a pace like "4:30"', problems)
         self.assertIn('thresholds.history[0].swim_css: expected a pace like "1:45"', problems)
 
     def test_config_and_domain_agree_on_the_fields(self):
-        self.assertEqual(config.THRESHOLD_FIELDS, thr.FIELDS)
-        self.assertEqual(set(config.PACE_FIELDS), set(thr.PACES))
+        self.assertEqual(config_checks.THRESHOLD_FIELDS, thr.FIELDS)
+        self.assertEqual(set(config_checks.PACE_FIELDS), set(thr.PACES))
 
 
 class Garmin(unittest.TestCase):

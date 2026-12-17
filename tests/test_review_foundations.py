@@ -5,7 +5,7 @@ from datetime import timezone
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.domain import combine, schema
 from trainingload.ops import events as op_events
-from trainingload.platform import activity_corrections, config, data_reviews, event_links, events, lock
+from trainingload.platform import activity_corrections, config, config_checks, data_reviews, event_links, events, lock
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.sources import activity_files
 
@@ -105,7 +105,7 @@ class BundleChecks(unittest.TestCase):
 
 class ConfigValues(unittest.TestCase):
     def problems(self, **kw):
-        return ' '.join(config.validate({**config.DEFAULTS, **CONFIG, **kw}))
+        return ' '.join(config_checks.validate({**config.DEFAULTS, **CONFIG, **kw}))
 
     def test_readiness_rules_are_numbers(self):
         for v in (None, '45', True):

@@ -5,10 +5,10 @@ import math
 
 from trainingload import ops
 from trainingload.ops import activities as op_activities, dates, events as op_events, plan as op_plan, strength as op_strength, thresholds as op_thresholds
-from trainingload.platform import clock, config, events as events_mod
+from trainingload.platform import clock, config_checks, events as events_mod
 from trainingload.platform.errors import DataError, ToolkitError
 
-THRESHOLDS = config.THRESHOLD_FIELDS
+THRESHOLDS = config_checks.THRESHOLD_FIELDS
 
 
 def _day(v, today, what):
@@ -96,7 +96,7 @@ def thresholds_set(paths, q, apply, today):
     values = {}
     for k in THRESHOLDS:
         if q.get(k) not in (None, ''):
-            values[k] = str(q[k]).strip() if k in config.PACE_FIELDS else _num(q[k], k)
+            values[k] = str(q[k]).strip() if k in config_checks.PACE_FIELDS else _num(q[k], k)
     if not values:
         raise DataError('Give at least one value, e.g. FTP.')
     return op_thresholds.set_(paths, _day(q.get('from') or 'today', today, 'from'), values, apply=apply)
@@ -110,7 +110,7 @@ def plan_new(paths, q, apply, today):
     if not isinstance(sports, list):
         sports = [sports]
     sports = [str(s) for s in sports if s] or None
-    working = {k: (str(v) if k in config.PACE_FIELDS else _num(v, k))
+    working = {k: (str(v) if k in config_checks.PACE_FIELDS else _num(v, k))
                for k, v in _object(q.get('working'), 'working').items() if k in THRESHOLDS and v not in (None, '')}
     return op_plan.new(paths, hmax, event_id=q.get('event_id') or None,
                        start=dates.parse(q['start'], today) if q.get('start') else None,

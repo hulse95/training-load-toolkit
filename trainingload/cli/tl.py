@@ -97,7 +97,7 @@ from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_stat
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import dates as op_dates, plan as op_plan
 from trainingload.plan import build as plan_build
-from trainingload.platform import clock, config, events, paths as paths_mod
+from trainingload.platform import clock, config_checks, events, paths as paths_mod
 from trainingload.assist import formats as assist_formats
 from trainingload.platform.errors import DataError
 
@@ -342,7 +342,7 @@ def parsers():
     th.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
     th.add_argument('--from', dest='date', metavar='DATE', help='the date the values hold from (default today)')
     for f in THRESHOLD_ARGS:
-        th.add_argument('--' + f.replace('_', '-'), dest=f, metavar='PACE' if f in config.PACE_FIELDS else 'N')
+        th.add_argument('--' + f.replace('_', '-'), dest=f, metavar='PACE' if f in config_checks.PACE_FIELDS else 'N')
     th.add_argument('--clear', action='append', choices=THRESHOLD_ARGS, metavar='FIELD',
                     help='remove this field from the entry dated --from')
     th.set_defaults(f=cmd_thresholds)

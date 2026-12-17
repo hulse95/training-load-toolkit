@@ -55,7 +55,7 @@ def sport(type_key):
 
 HOLDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace')
 PROFILE_VENDOR = ('vo2max_cycling', 'vo2max_running', 'hr_zone_floors_cycling', 'lactate_threshold_speed')
-# a converted running threshold pace outside the range a user may enter (config.RANGES; a test keeps them equal) is
+# a converted running threshold pace outside the range a user may enter (config_checks.RANGES; a test keeps them equal) is
 # dropped, not trusted. Not imported: the adapter's conversion cache is keyed by the code it imports.
 THRESHOLD_PACE_S_KM = (120, 720)
 

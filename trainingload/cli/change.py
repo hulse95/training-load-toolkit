@@ -11,7 +11,7 @@ from trainingload.dashboard import build as dashboard
 from trainingload.ops import dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, \
     strength as op_strength, thresholds as op_thresholds
 from trainingload.plan import strength as strength_mod
-from trainingload.platform import clock, config
+from trainingload.platform import clock, config, config_checks
 from trainingload.platform.errors import DataError
 
 
@@ -134,7 +134,7 @@ def cmd_thresholds(p, a, host):
     for k in THRESHOLD_ARGS:
         v = getattr(a, k)
         if v is not None:
-            values[k] = v if k in config.PACE_FIELDS else _number(v, k)
+            values[k] = v if k in config_checks.PACE_FIELDS else _number(v, k)
     for k in a.clear or []:
         values[k] = None
     if not values:
@@ -168,7 +168,7 @@ def cmd_plan_change(p, a, host):
             k, _, v = kv.partition('=')
             if k not in THRESHOLD_ARGS or not v:
                 raise DataError(f'--working {kv!r}: FIELD=VALUE with FIELD one of {", ".join(THRESHOLD_ARGS)}')
-            working[k] = v if k in config.PACE_FIELDS else _number(v, k)
+            working[k] = v if k in config_checks.PACE_FIELDS else _number(v, k)
         start = op_dates.parse(a.start, today) if a.start else None
         sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
         return run_change(p, a, host, lambda apply: op_plan.new(

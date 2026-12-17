@@ -9,7 +9,7 @@ from trainingload.cli.host import TerminalHost
 from trainingload.cli import ingest as ingest_cli
 from trainingload.connectors import garmin, inbox
 from trainingload.ingestion import service
-from trainingload.platform import config
+from trainingload.platform import config, config_checks
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
 
@@ -73,9 +73,9 @@ class Registry(unittest.TestCase):
 
     def test_config_connectors_shape_is_validated(self):
         ok = {**config.DEFAULTS, **CONFIG, 'connectors': {'refresh': ['inbox'], 'garmin': {'downloads': '~/Dl'}}}
-        self.assertEqual(config.validate(ok), [])
+        self.assertEqual(config_checks.validate(ok), [])
         bad = {**ok, 'connectors': {'refresh': 'garmin', 'garmin': 'x'}}
-        self.assertEqual(len(config.validate(bad)), 2)
+        self.assertEqual(len(config_checks.validate(bad)), 2)
 
 
 class GarminConnector(unittest.TestCase):

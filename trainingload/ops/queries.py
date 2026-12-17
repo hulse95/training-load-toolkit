@@ -11,7 +11,7 @@ from trainingload.analysis import runs
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import plan as op_plan
 from trainingload.domain.readiness import assess
-from trainingload.platform import clock, config, events as events_mod, files
+from trainingload.platform import clock, config, config_checks, events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build as plan_build, revise, strength as strength_mod
 
@@ -151,7 +151,7 @@ def thresholds(paths):
     """The thresholds in force (and where each came from) and the dated values recorded in config.json."""
     m = runs.latest(paths).metrics
     th = m.get('thresholds') or {}
-    current = {k: th.get(k) for k in config.THRESHOLD_FIELDS if th.get(k) is not None}
+    current = {k: th.get(k) for k in config_checks.THRESHOLD_FIELDS if th.get(k) is not None}
     hist = (config.raw(paths).get('thresholds') or {}).get('history') or []
     return dict(as_of=m['as_of'], current=current, sources=th.get('sources') or {}, recorded=hist,
                 units=dict(ftp_w='W', lthr='bpm', resting_hr='bpm', run_ftp_w='W', run_lthr='bpm',

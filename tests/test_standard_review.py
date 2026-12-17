@@ -7,7 +7,7 @@ from tests.helpers import CONFIG, TempRoot
 from trainingload.connectors import net
 from trainingload.domain import thresholds as th_mod
 from trainingload.ops import commands, events as op_events, plan as op_plan
-from trainingload.platform import config, files, lock
+from trainingload.platform import config, config_checks, files, lock
 from trainingload.platform.errors import DataError
 from trainingload.sources import garmin as garmin_src
 
@@ -32,10 +32,10 @@ class ConfigDates(unittest.TestCase):
     def test_a_date_that_doesnt_exist_is_a_problem_not_a_crash_later(self):
         cfg = dict(CONFIG, baseline_window=dict(CONFIG['baseline_window'], start='2026-02-31'),
                    thresholds=dict(CONFIG.get('thresholds') or {}, history=[{'from': '2026-13-01', 'ftp_w': 250}]))
-        problems = config.validate({**config.DEFAULTS, **cfg})
+        problems = config_checks.validate({**config.DEFAULTS, **cfg})
         self.assertTrue(any('baseline_window.start' in x for x in problems), problems)
         self.assertTrue(any('history[0].from' in x for x in problems), problems)
-        self.assertEqual(config.validate({**config.DEFAULTS, **CONFIG}), [])
+        self.assertEqual(config_checks.validate({**config.DEFAULTS, **CONFIG}), [])
 
 
 class Inputs(unittest.TestCase):
@@ -99,9 +99,9 @@ class ChangeLock(unittest.TestCase):
 
 class PaceRanges(unittest.TestCase):
     def test_one_table(self):
-        self.assertEqual(garmin_src.THRESHOLD_PACE_S_KM, config.RANGES['run_threshold_pace'])
-        self.assertEqual(set(th_mod.PACES), set(config.PACE_FIELDS))
-        self.assertTrue(set(th_mod.PACES) <= set(config.RANGES))
+        self.assertEqual(garmin_src.THRESHOLD_PACE_S_KM, config_checks.RANGES['run_threshold_pace'])
+        self.assertEqual(set(th_mod.PACES), set(config_checks.PACE_FIELDS))
+        self.assertTrue(set(th_mod.PACES) <= set(config_checks.RANGES))
 
 
 class StaticChecks(unittest.TestCase):

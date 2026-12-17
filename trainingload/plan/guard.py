@@ -27,7 +27,7 @@ def check(sessions, targets, state, weekly_hours, events, th):
         if s['sport'] in lim.get('no', ()):
             note(s['week'], 'limit', 'warn', f"{', '.join(names)}: {s['name']} on {s['date']} removed (no {s['sport']}).")
             continue
-        top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s['sport'])) if c] or ['z6'])
+        top = periodise.top_zone(lim, s['sport'])
         over = [z for z, m in s['zones'].items() if m and demand.ZONES.index(z) > demand.ZONES.index(top)]
         if over:
             s = library.finish(s['sport'], dict(library.easy(s['sport'], s['hours'], 'z1' if top == 'z1' else 'z2', step=1), why=f"{', '.join(names)}: easy only."), th) | \

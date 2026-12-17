@@ -12,7 +12,7 @@ from trainingload.ops import activities as op_act, commands
 from trainingload.platform import activity_corrections as fixes, changelog, config, files
 from trainingload.platform.errors import DataError
 from trainingload.ingestion import backup
-from trainingload.plan import adapt, strength
+from trainingload.plan import matching, strength
 from trainingload.store import master
 
 AS_OF = date(2026, 1, 20)
@@ -223,7 +223,7 @@ class Operations(unittest.TestCase):
         def matched():
             acts = [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'],
                          hours=float(a['hours']), tss=float(a['tss'])) for a in runs.latest(p).rows('activities')]
-            out, _ = adapt.match(planned, acts, AS_OF)
+            out, _ = matching.match(planned, acts, AS_OF)
             return out[0]['activity'] and out[0]['activity']['uid']
         self.assertIsNone(matched())   # recorded as "other", light activity: no strength session done
         op_act.correct(p, 'garmin:51', {'sport': 'strength', 'tss': 'rpe:7'}, apply=True, today=AS_OF)
