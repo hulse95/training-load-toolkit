@@ -1,4 +1,32 @@
-# Settings for the static checks only (CI's static job; README -> Checks). The toolkit isn't installed as a package.
+# The package (pip install -e . gives the tl command; scripts/tl.py works without installing anything), then the settings
+# for the static checks (CI's static job; README -> Development).
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "training-load-toolkit"
+version = "0.14.0"   # the latest release; bumped with the next one (RUNBOOK -> Change management)
+description = "Fitness, fatigue and form from your own training data, on your own computer"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = []   # the standard library only
+dynamic = ["optional-dependencies"]
+
+[project.scripts]
+tl = "trainingload.cli.tl:entry"
+
+[tool.setuptools.packages.find]
+include = ["trainingload*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.js", "*.css", "*.html"]
+"trainingload.dashboard.page" = ["js/*.js"]
+
+[tool.setuptools.dynamic]
+optional-dependencies.charts = { file = ["requirements.txt"] }   # matplotlib: pip install -e ".[charts]"
 
 [tool.ruff]
 target-version = "py311"

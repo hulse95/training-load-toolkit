@@ -70,6 +70,24 @@ jobs:
       - run: python -W error::ResourceWarning -m unittest discover -s tests -t .
       - run: python scripts/tl.py --help > /dev/null
 
+  # The package as someone else would install it: complete (the page, the pull script), with a tl command that asks where
+  # the data is rather than putting it among Python's packages.
+  package:
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/docker/library/python:3.11-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install .
+      - name: The installed command, away from the checkout
+        run: |
+          cd /tmp
+          tl --help > /dev/null
+          if tl status; then echo 'ran without a data folder'; exit 1; fi
+          mkdir data && TRAININGLOAD_ROOT=/tmp/data tl status --json
+          python -c "from trainingload.dashboard import page; from trainingload.connectors import garmin; page.template(); open(garmin.SCRIPT).close()"
+
   # Static checks: lint (bugs, not style), types, a security scan of the code, known vulnerabilities in the
   # dependencies. Settings in pyproject.toml, versions in requirements-dev.txt.
   static:

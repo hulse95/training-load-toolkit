@@ -10,6 +10,8 @@ tools/check_architecture.py enforces them.
 import os
 from dataclasses import dataclass
 
+from trainingload.platform.errors import ConfigError
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -75,4 +77,10 @@ class Paths:
 
 
 def default():
-    return Paths(os.environ.get('TRAININGLOAD_ROOT') or REPO_ROOT)
+    """The project folder: TRAININGLOAD_ROOT, or the folder this code is in. Installed without -e, the code is among
+    Python's own packages, which is no place for anyone's data: then it has to be said."""
+    root = os.environ.get('TRAININGLOAD_ROOT')
+    if not root and not os.path.isfile(os.path.join(REPO_ROOT, 'scripts', 'tl.py')):
+        raise ConfigError('tl is installed without a project folder. Set TRAININGLOAD_ROOT to the folder for your data, '
+                          'or install from the toolkit\'s folder with: pip install -e .')
+    return Paths(root or REPO_ROOT)

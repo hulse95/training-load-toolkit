@@ -27,6 +27,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Changed, source layout (ADR 0047):** the code that reads and writes your own files (`config.json`, events, corrections, data reviews) is now `trainingload/athlete`, out of `platform`, and connectors and file adapters may not import it. The next `tl data rebuild` converts every extract again, once, with the same result.
 - **Changed, health checks source:** what `tl status` reports under *Health* is worked out in `ops/health.py` and `ingestion/health.py`, not in the command line, so the dashboard and assistants could show it too.
 - **Changed, tests:** tests that were filed by the review that led to them are now with the subject they test. None was dropped.
+- **Added, packaging:** `pip install -e .` installs a `tl` command (`pip install -e ".[charts]"` adds matplotlib). `python3 scripts/tl.py` works as before, with nothing to install. Installed any other way, `tl` asks for `TRAININGLOAD_ROOT` instead of putting your data among Python's packages.
 - **Fixed, `config.json` checks:** a list or an object inside `thresholds.estimate` stopped the check instead of being reported.
 - **Fixed, `tl plan adapt`:** a planned session of no length beside a recording of no length stopped it.
 
