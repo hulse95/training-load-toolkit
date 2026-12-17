@@ -92,6 +92,15 @@ def superseded_exports(man):
 
 
 def trim(paths, extract_id):
+    """_trim(), recorded in the change log if it changed the file."""
+    r = _trim(paths, extract_id)
+    if not r['unchanged']:
+        _record(paths, 'data.trim', f"Trimmed extract {extract_id} from {(r['bytes_before'] or 0) / 1e6:.1f} to "
+                f"{r['bytes_after'] / 1e6:.1f} MB (same activities)")
+    return r
+
+
+def _trim(paths, extract_id):
     """Cut an extract stored whole (before ADR 0016) down to what its adapter reads, as ingest now does. The trimmed
     copy must convert to exactly the same activities, or nothing changes. The manifest keeps the original's hash
     and size (source_sha256, source_bytes), so the original file is still recognised if ingested again.
@@ -232,7 +241,7 @@ def deleted_at_source(paths):
     m = master.load(paths)
     latest = {}
     for e in extracts.active(man):
-        if e.get('mode') == 'full':
+        if e.get('mode') == 'full' and not e.get('partial'):   # a partial pull says nothing about what it didn't reach
             k, seen = service.source_of(e), schema.observed_at(e.get('pulled_at'), e.get('ingested_at'))
             if k not in latest or seen >= latest[k][1]:   # the newest pull, not the one ingested last
                 latest[k] = (e, seen)

@@ -46,17 +46,24 @@ STREAM_KEYS = 'time,watts,heartrate,cadence,velocity_smooth,distance,altitude,te
 DROP = ('map', 'athlete', 'start_latlng', 'end_latlng', 'location_city', 'location_state', 'location_country',
         'photos', 'segment_efforts', 'splits_metric', 'splits_standard', 'laps', 'best_efforts', 'gear', 'description',
         'private_note', 'embed_token', 'similar_activities')   # identity, GPS and free text: never stored
-KEEP_STREAM_IDS = 20000
-TRANCHE, BACKFILL_TRANCHE = 80, 90   # streams per everyday pull, per --backfill tranche   # how many fetched-stream activity ids ctx.state remembers
+KEEP_STREAM_IDS = 20000   # how many fetched-stream activity ids ctx.state remembers
+TRANCHE, BACKFILL_TRANCHE = 80, 90   # streams per everyday pull, per --backfill tranche
+OUTAGE = 3       # this many stream requests failing in a row: Strava is having trouble, so stop
+GIVE_UP = 5      # pulls in which one activity's streams failed while others came: then it counts as having none
 ACCOUNTS = ('client_id', 'client_secret', 'refresh_token')
 
 
 class RateLimited(Exception):
-    pass
+    """args[0]: which allowance is used up, '15min' or 'daily'."""
+
+
+def _unreachable(e):
+    return DataError(f'Could not reach Strava: {getattr(e, "reason", None) or e or type(e).__name__}', code='unreachable')
 
 
 def http_json(method, url, data=None, token=None):
-    """(parsed JSON, headers). Raises urllib.error.HTTPError for an error status. Tests replace this function."""
+    """(parsed JSON, headers). Raises urllib.error.HTTPError for an error status, one of net.FAILURES when the
+    connection fails. Tests replace this function."""
     body = urllib.parse.urlencode(data).encode() if data is not None else None
     req = urllib.request.Request(url, data=body, method=method)
     if token:
@@ -95,6 +102,8 @@ def finish_connect(client_id, client_secret, code, granted_scope=''):
                                                grant_type='authorization_code'))
     except urllib.error.HTTPError as e:
         raise DataError(f'Strava refused the approval ({e.code}): check the client ID and secret at {APP_SETTINGS}.')
+    except net.FAILURES as e:
+        raise _unreachable(e)
     if not (tok or {}).get('refresh_token'):
         raise DataError('Strava gave no token; try `tl connect strava` again.')
     secrets.put(KEY, 'client_id', str(client_id))
@@ -121,8 +130,8 @@ def access_token():
             raise DataError('Strava refused the saved access (revoked, or the app changed): '
                             'run `tl connect strava` again.', code='needs_connect')
         raise DataError(f'Strava sign-in failed ({e.code}); try again later.')
-    except urllib.error.URLError as e:
-        raise DataError(f'Could not reach Strava: {e.reason}', code='unreachable')
+    except net.FAILURES as e:
+        raise _unreachable(e)
     if tok.get('refresh_token') and tok['refresh_token'] != ref:
         secrets.put(KEY, 'refresh_token', tok['refresh_token'])
     return tok['access_token']
@@ -151,17 +160,21 @@ def until_next_window(now=None):
 
 
 def _get(token, path, params=None):
+    """http_json for an API path. Raises RateLimited, DataError (access refused, Strava unreachable), or HTTPError for
+    any other error status, for the caller to judge."""
     url = f'{API}{path}' + (f'?{urllib.parse.urlencode(params)}' if params else '')
     try:
         return http_json('GET', url, token=token)
     except urllib.error.HTTPError as e:
         if e.code == 429:
-            raise RateLimited()
+            raise RateLimited(_near_limit(e.headers) or '15min')
         if e.code == 401:
             raise DataError('Strava refused the request (401): run `tl connect strava` again.', code='needs_connect')
         raise
-    except urllib.error.URLError as e:
-        raise DataError(f'Could not reach Strava: {e.reason}', code='unreachable')
+    except net.FAILURES as e:
+        raise _unreachable(e)
+    except ValueError:
+        raise DataError('Strava sent a reply that is not JSON; try again later.', code='unreachable')
 
 
 def _strip(a):
@@ -173,14 +186,18 @@ def tranches(settings=None):
     return True
 
 
+def _page(token, page, params):
+    try:
+        return _get(token, '/athlete/activities', dict(per_page=200, page=page, **params))[0]
+    except urllib.error.HTTPError as e:
+        raise DataError(f'Strava could not list your activities ({e.code}); try again later.', code='unreachable')
+
+
 def _list(token, params):
-    """Pages of /athlete/activities (200 each) with these filters, stripped. Raises DataError on a rate limit."""
+    """Pages of /athlete/activities (200 each) with these filters, stripped. Raises RateLimited or DataError."""
     acts, page = [], 1
     while True:
-        try:
-            batch, _ = _get(token, '/athlete/activities', dict(per_page=200, page=page, **params))
-        except RateLimited:
-            raise DataError('Strava rate limit reached while listing activities; try again in 15 minutes.', code='rate_limited')
+        batch = _page(token, page, params)
         if not batch:
             return acts
         acts += [_strip(a) for a in batch]
@@ -195,63 +212,82 @@ def _epoch(a):
 
 def _older(token, state, have, want):
     """Up to `want` activities older than the backfill cursor (state.backfill_before), newest first, still without
-    streams; [] and state.streams_complete once there are none. Returns (activities, rate limited?)."""
+    streams; [] and state.streams_complete once there are none. Returns (activities, the rate limit hit or '')."""
     done, out = set(state.get('streams_done') or []), []
     before = state.get('backfill_before')
     page = 1
     while len(out) < want:
-        params = dict(per_page=200, page=page, **({'before': before} if before else {}))
         try:
-            batch, _ = _get(token, '/athlete/activities', params)
-        except RateLimited:
-            return out, True
+            batch = _page(token, page, {'before': before} if before else {})
+        except RateLimited as e:
+            return out[:want], e.args[0]
         if not batch:
             if not out:
                 state['streams_complete'] = True
-            return out, False
+            return out, ''
         out += [_strip(a) for a in batch if str(a['id']) not in done and str(a['id']) not in have and not a.get('manual')]
         page += 1
-    return out[:want], False
+    return out[:want], ''
 
 
 def pull(ctx):
     token = access_token()
     since = ctx.window.get('since')
     full = not since
-    acts = _list(token, {'after': int(datetime.strptime(since, '%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp())}
-                 if since else {})
+    try:
+        acts = _list(token, {'after': int(datetime.strptime(since, '%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp())}
+                     if since else {})
+    except RateLimited as e:
+        if ctx.backfill and e.args[0] != 'daily':   # a backfill waits it out, like a limit reached later on
+            return [Pulled('', more=True, wait_s=until_next_window())]
+        raise DataError('Strava rate limit reached while listing activities; try again '
+                        + ('tomorrow.' if e.args[0] == 'daily' else 'in 15 minutes.'), code='rate_limited')
+    older, limit, stopped = [], '', ''
+    ath = {}
     try:
         ath, _ = _get(token, '/athlete')
     except (RateLimited, urllib.error.HTTPError):
-        ath = {}
+        pass
+    except DataError as e:   # FTP and weight can wait; a refused access can't
+        if e.code != 'unreachable':
+            raise
     st_ = ctx.state
     st_.pop('streams_fetched', None)   # power and HR only (before every stream kind): fetched again
     done = st_.setdefault('streams_done', [])
+    failures = st_.setdefault('streams_failed', {})   # activity id -> pulls in which only its streams failed
     have = set(done)
     cap = int(ctx.settings.get('backfill_tranche', BACKFILL_TRANCHE) if ctx.backfill
               else ctx.settings.get('tranche', ctx.settings.get('max_streams', TRANCHE)))
     todo = sorted((a for a in acts if str(a['id']) not in have and not a.get('manual')),
                   key=lambda a: a.get('start_date') or '', reverse=True)
-    older, limit = [], ''
     if not full and len(todo) < cap and not st_.get('streams_complete'):
-        older, listed_to_limit = _older(token, st_, {str(a['id']) for a in acts}, cap - len(todo))
-        limit = '15min' if listed_to_limit and not older else ''
-    streams, stopped = {}, ''
-    for a in (todo + older)[:cap] if not limit else []:
+        try:
+            older, hit = _older(token, st_, {str(a['id']) for a in acts}, cap - len(todo))
+            limit = hit if not older else ''
+        except DataError as e:   # the new activities still count
+            stopped = str(e)
+    wanted = sorted((todo + older)[:cap], key=lambda a: failures.get(str(a['id']), 0))   # one that keeps failing goes last
+    streams, failed, in_a_row = {}, [], 0
+    for a in wanted if not (limit or stopped) else []:
         aid = str(a['id'])
         try:
             st, headers = _get(token, f'/activities/{aid}/streams', dict(keys=STREAM_KEYS, key_by_type='true'))
-        except RateLimited:
-            limit = limit or '15min'
+        except RateLimited as e:
+            limit = e.args[0]
             break
         except urllib.error.HTTPError as e:
             if e.code != 404:   # 404: no streams recorded
-                stopped = f'Strava streams for activity {aid} failed ({e.code})'
+                failed.append(aid)
+                in_a_row += 1
+                if in_a_row < OUTAGE:
+                    continue   # this one only, perhaps: it mustn't hold up the rest
+                stopped = f'Strava streams failed {OUTAGE} times in a row (last: {e.code})'
                 break
             st, headers = None, {}
         except DataError as e:
             stopped = str(e)
             break
+        in_a_row = 0
         if isinstance(st, dict):   # never keep GPS, even if Strava sends it
             st.pop('latlng', None)
         elif isinstance(st, list):
@@ -259,17 +295,30 @@ def pull(ctx):
         if st:
             streams[aid] = st
         done.append(aid)
-        if a in older:
-            st_['backfill_before'] = _epoch(a)   # the cursor moves only past what was fetched
         limit = _near_limit(headers)
         if limit:
             break
+    for aid in failed if in_a_row < OUTAGE else []:   # Strava was answering, so the fault is the activity's
+        failures[aid] = failures.get(aid, 0) + 1
+        if failures[aid] >= GIVE_UP:
+            done.append(aid)
     del done[:-KEEP_STREAM_IDS]
+    have = set(done)
+    for aid in [x for x in failures if x in have]:
+        del failures[aid]
+    for a in older:   # the cursor moves only past what is done, newest first
+        if str(a['id']) not in have:
+            break
+        st_['backfill_before'] = _epoch(a)
     carried = [a for a in older if str(a['id']) in streams]
     acts += carried   # their summaries ride along (backfilled: not a since-window mistake)
-    left = sum(1 for a in todo + older if str(a['id']) not in set(done))
+    left = sum(1 for a in todo + older if str(a['id']) not in have)
     if full and not left:   # a full pull lists every activity: none left means history is complete
         st_['streams_complete'] = True
+    elif any(str(a['id']) not in have for a in todo):
+        # new ones are left, and the next window may start after them: look through history for them again
+        st_['streams_complete'] = False
+        st_.pop('backfill_before', None)
     more = bool(left) or not st_.get('streams_complete')
     wait_s = until_next_window() if limit == '15min' else None
     if limit == 'daily':
@@ -289,6 +338,8 @@ def pull(ctx):
                      'power data from a Strava export; the next pull continues')
     elif left:
         notes.append(f'{left} activities still need streams (tranche {cap}); the next pull continues')
+    if failed and not stopped:
+        notes.append(f'the streams of {len(failed)} activities failed; later pulls ask for them again')
     if stopped:
         notes.append(f'stopped early ({stopped})')
     return [Pulled(path, adapter='strava', remove_after_ingest=True, note='; '.join(notes), more=more,

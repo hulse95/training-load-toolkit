@@ -49,10 +49,12 @@ LOCATION = re.compile(r'latitude|longitude|polyline|^locationname$', re.I)   # w
 NOT_OFFERED = (403, 404, 405)   # Garmin doesn't offer this path to a personal key
 FIT_PATH = '/download-service/files/activity/{id}'   # the original file, zipped
 TRANCHE = 50              # FIT downloads in an everyday pull (settings: tranche): new activities, then older ones
+REFUSALS = 3              # this many files refused (403) and none given: the key can't have any, so stop asking
 BACKFILL_TRANCHE = 400    # per tranche of tl pull garmin --backfill (settings: backfill_tranche)
 MAX_PACE_S = 5.0          # the pause between calls grows (doubling) after Garmin throttles, up to this
 RATE_WAIT_S = 900         # how long to wait after a 429 that persists and gives no Retry-After
 KEEP_FIT_IDS = 20000      # how many activity ids state.samples_done remembers
+GIVE_UP = 5               # pulls in which one file failed while others came: then it counts as done
 DONE_KEY = 'samples_done'   # state key; 'fit_done' (power and HR only, before all channels) is not honoured
 
 
@@ -67,12 +69,16 @@ def http(method, url, headers, timeout=60):
         with net.open(req, timeout=timeout) as r:
             return r.status, r.read(), dict(r.headers)
     except urllib.error.HTTPError as e:
-        return e.code, e.read() or b'', dict(e.headers or {})
+        try:
+            body = e.read() or b''
+        except net.FAILURES:   # the status is what matters
+            body = b''
+        return e.code, body, dict(e.headers or {})
     except urllib.error.URLError as e:
         if isinstance(e.reason, (TimeoutError, ConnectionError)):
             return NETWORK, str(e.reason).encode(), {}
         raise DataError(f'Could not reach Garmin ({BASE}): {e.reason}', code='unreachable')
-    except (TimeoutError, ConnectionError) as e:   # a read that stalls mid-response isn't wrapped by urllib
+    except net.FAILURES as e:   # a reply that stalls or breaks off part-way isn't wrapped by urllib
         return NETWORK, (str(e) or type(e).__name__).encode(), {}
 
 
@@ -292,6 +298,8 @@ class Pull:
         self.api, self.state = api, state
         self.failed, self.unavailable = [], []
         self.streams, self.devices, self.left = {}, {}, 0
+        self.refused = False   # Garmin gave none of the files asked for (403): they are still to fetch
+        self.unsure = set()    # datasets with a reply that can't be taken as "these are all there are"
         self._name = None
 
     def display_name(self):
@@ -338,8 +346,11 @@ class Pull:
                     self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}', error='not offered'))
                     continue
                 except CallFailed as err:
-                    self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}', error=str(err)))
+                    # dataset and since: ingestion.service.window asks for this window again
+                    self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}', error=str(err), dataset=name, since=_d(s)))
                     continue
+                if name in COMPLETE and not (isinstance(j, dict) and isinstance(j.get('dailyWeightSummaries'), list)):
+                    self.unsure.add(name)
                 got = v.parse(j)
                 if not got and parse.has_items(j) and not v.empty(j):
                     self.failed.append(dict(path=f'{v.name}/{_d(s)}/{_d(e)}',
@@ -381,21 +392,26 @@ class Pull:
         todo = sorted((a for a in acts if parse.needs_samples(a) and str(a['activityId']) not in seen),
                       key=lambda a: a.get('startTimeLocal') or '', reverse=True)
         self.left = len(todo)
+        failures = self.state.setdefault('samples_failed', {})   # activity id -> pulls in which only its file failed
+        refused, failing, answered = [], [], False
         for a in todo[:cap]:
             aid = str(a['activityId'])
             try:
                 blob = self.api.get(FIT_PATH.format(id=aid), raw=True)
             except NotOffered as e:
-                if e.args[0] != 404:   # downloads aren't offered to this key at all
-                    self.unavailable.append('fit')
-                    self.left = 0
-                    return 0
+                if e.args[0] != 404:   # this file, or every file?
+                    refused.append(aid)
+                    if len(refused) >= REFUSALS and not answered:
+                        break
+                    continue
                 done.append(aid)   # this one has no original file
                 self.left -= 1
                 continue
             except CallFailed as err:
                 self.failed.append(dict(path=f'fit/{aid}', error=str(err)))
+                failing.append(aid)
                 continue
+            answered = True
             try:
                 st, device = parse.fit_contents(blob)
             except (zipfile.BadZipFile, fit.FitError, ValueError) as err:
@@ -407,6 +423,17 @@ class Pull:
                 self.devices[aid] = device
             done.append(aid)
             self.left -= 1
+        if answered:   # the key can have files, just not these: not asked for again
+            for aid in failing:
+                failures[aid] = failures.get(aid, 0) + 1
+            over = refused + [aid for aid in failing if failures[aid] >= GIVE_UP]
+            done += over
+            self.left -= len(over)
+        elif refused:   # no downloads for this key, now at least: another key, or another day, may get them
+            self.unavailable.append('fit')
+            self.refused, self.left = True, 0
+        for aid in set(failures) & set(done):
+            del failures[aid]
         del done[:-KEEP_FIT_IDS]
         return self.left
 
@@ -483,10 +510,12 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
             if older is None:   # the list failed: new activities still get theirs
                 older = []
                 p.samples(acts, tranche)
-            elif not p.samples(acts + older, tranche):
+            elif not p.samples(acts + older, tranche) and not p.refused:
                 state['samples_complete'] = True
         else:
             p.samples(acts, tranche)   # only new activities can lack samples now
+        if p.refused and backfill:
+            stopped = 'Garmin refused the activity files (403)'
         if not backfill:
             for name in DATASETS:
                 start = window.get(f'{name}_since')
@@ -496,6 +525,8 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
         stopped, wait_s = 'Garmin is rate limiting', e.args[0]
     except DataError as e:   # e.g. the key was refused mid-pull: keep what was fetched, say why it stopped
         stopped = str(e)
+    if p.left or p.refused:   # the next window may start after the new ones left: look through history for them again
+        state['samples_complete'] = False
     carried = [a for a in older if str(a['activityId']) in p.streams]
     acts += carried   # their current summaries ride along (meta.backfilled: not a since-window mistake)
     more = p.left > 0 or (not state.get('samples_complete') and bool(stopped))
@@ -506,7 +537,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
                 backfilled=[f"garmin:{a['activityId']}" for a in carried],
                 # a weigh-in deleted in Garmin Connect is deleted here too: only when its whole window was read
                 complete=[] if stopped or backfill else
-                [k for k in COMPLETE if k not in p.unavailable and window.get(f'{k}_since')
+                [k for k in COMPLETE if k not in p.unavailable and k not in p.unsure and window.get(f'{k}_since')
                  and not any(f['path'].startswith(v.name + '/') for v in DATASETS[k] for f in p.failed)],
                 **{f'{k}_since': window.get(f'{k}_since') for k in DATASETS})
     raw = dict(schema=1, meta=meta, activities=acts, profile=profile, streams=p.streams, devices=p.devices, **daily)

@@ -20,6 +20,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · review of the ingestion and connectors layers
+- **Fixed, missed samples:** after a break with more new activities than one pull fetches samples for, the rest are fetched by later pulls (Garmin and Strava). They were skipped for good once history was complete.
+- **Fixed, gaps:** dates that failed to download are asked for again by the next pulls (up to 3 times), and `tl status` says what is still missing. Before, the next pull started after them. A browser pull that stopped part-way through the activity list is repeated in full, and no longer reports the activities it didn't reach as deleted.
+- **Fixed, Garmin:** a refused file download (403) no longer marks the sample history as complete. A reply that breaks off is retried instead of ending the pull. Weigh-ins are only treated as deleted when Garmin's reply is in the form the toolkit knows.
+- **Fixed, Strava:** a server error or a dropped connection is reported, keeps what was fetched, and no longer stops `tl refresh` before Garmin and the analysis. One activity whose streams always fail no longer blocks the older ones. `--backfill` waits out a rate limit while listing activities too.
+- **Fixed, pull window:** an activity dated in the future (a watch with the wrong date) no longer stops new ones from being fetched.
+- **Fixed, browser pull:** "today" is your computer's date, not UTC's, so a morning pull east of Greenwich includes last night. A partial bundle holds no name or location.
+- **Fixed, backup:** a file dated before 1980 no longer stops it.
+- **Added, change log:** `tl data trim` is recorded.
+
 ### Pipeline · review of the store and sources layers
 - **Fixed, Apple Health:** sleep that one app wrote twice, or in overlapping segments, counts once. A long history of workouts is read much faster (4,000 took 25 seconds to compare).
 - **Fixed, Strava export:** a decimal comma (`12,5`) is read as one; it became 125. An activity without an elapsed time takes it from its file or its moving time, or is left out with a warning, instead of the whole export being rejected. Only `activities.csv` itself is read as the list.
