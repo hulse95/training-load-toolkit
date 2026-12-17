@@ -74,6 +74,7 @@ extracts are immutable: a bad value that got into the master would come back on 
 
 - a `meta.source`, `meta.pulled_at`, `meta.mode` or `since` date that doesn't match the table above;
 - activities with missing or wrongly typed fields, a non-canonical sport, or times not in `YYYY-MM-DD HH:MM:SS` form;
+- activities whose `source` isn't `meta.source`, or with a negative duration, moving time, elapsed time or distance;
 - daily rows without a valid `date`, or with non-numeric values in number columns;
 - threshold values that aren't numbers, or an `ftp_date` that isn't a date.
 

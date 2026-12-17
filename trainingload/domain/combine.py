@@ -47,7 +47,7 @@ def fallback_sources(cfg):
 
 def _overlap_s(a, b):
     use_utc = bool(a.get('start_utc') and b.get('start_utc'))
-    (s1, e1), (s2, e2) = _span(a, use_utc), _span(b, use_utc)
+    (s1, e1), (s2, e2) = _recorded(a, use_utc), _recorded(b, use_utc)
     return (min(e1, e2) - max(s1, s2)).total_seconds()
 
 
@@ -58,10 +58,12 @@ def drop_fallback(acts, cfg):
     weak = [a for a in acts if a['source'] in fb]
     if not weak:
         return acts, {}
-    by_day: dict[Any, Any] = {}
+    by_day: dict[Any, Any] = {}   # under every day it covers: an ultra runs over several
     for a in acts:
         if a['source'] not in fb:
-            by_day.setdefault(a['start_local'][:10], []).append(a)
+            start, end = _recorded(a, False)
+            for k in range((end.date() - start.date()).days + 1):
+                by_day.setdefault(str(start.date() + timedelta(days=k)), []).append(a)
     keep: list[Any] = []
     onto: dict[Any, Any] = {}
     for w in weak:

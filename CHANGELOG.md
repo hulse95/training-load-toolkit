@@ -20,6 +20,14 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · analysis 3.31 · review of the platform and domain layers
+- **Fixed, duplicates:** a WHOOP workout during a ride of several days is recognised from the third day on, and during its stops. Before, it could count as well, lend the ride its heart rate, or take the ride's place.
+- **Fixed, events:** a date typed without zeros in `events.csv` (`2026-7-4`) is read as `2026-07-04`; it sorted wrongly and could stop the plan builder. A name starting with `#` is refused with a reason instead of a crash.
+- **Fixed, your CSV files:** one saved in another encoding than UTF-8 is reported, with what to do, instead of stopping `tl status`.
+- **Changed, import:** a bundle is rejected if an activity has a negative duration or distance, or another source than `meta.source` (it could overwrite that source's record). A TCX or GPX file with points out of order lasts until its latest point.
+- **Changed, config:** `readiness_rules` must be numbers (leave one out for no rule), and fixed thresholds and `ftp_history` must be in the same believable ranges as `thresholds.history`.
+- **Fixed, lock:** the data and change locks also hold between threads of one process.
+
 ### Export your data (ADR 0045)
 - **Added, `tl export <folder>`:** everything the toolkit holds about you in one zip: CSV tables of the analysis and of each source's records, second-by-second samples, the files you wrote, and the original imports (FIT files among them). `README.html` explains every column; `datapackage.json` does the same for software. `--tables-only` leaves out the samples and originals, which can hold GPS tracks.
 - The export follows the toolkit's own table and field definitions, so it grows with them; tests fail if new data isn't placed and described.

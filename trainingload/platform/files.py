@@ -6,7 +6,7 @@ is the athlete's health data). make_private() takes group and other access off w
 """
 import contextlib, csv, hashlib, json, os, stat, tempfile, zipfile
 
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import ConfigError, DataError
 
 PRIVATE_FILE = 0o600
 
@@ -152,6 +152,16 @@ def write_dict_csv(path, columns, rows):
 def read_bytes(path):
     with open(path, 'rb') as f:
         return f.read()
+
+
+def read_user_text(path):
+    """A CSV the athlete may have edited in a spreadsheet: UTF-8, with or without the byte-order mark one adds. Raises
+    ConfigError when it was saved in another encoding."""
+    try:
+        return read_bytes(path).decode('utf-8-sig')
+    except UnicodeDecodeError:
+        raise ConfigError(f'{os.path.basename(path)} is not saved as UTF-8: in the spreadsheet, save it again as '
+                          '"CSV UTF-8 (Comma delimited)"') from None
 
 
 def read_text(path, default=None):
