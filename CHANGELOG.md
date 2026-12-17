@@ -20,6 +20,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.32 · dashboard 1.26.1 · review of the analysis layer
+- **Changed, readiness:** without any recent HRV, resting HR or sleep it says "No recovery data" instead of "Green light" (a very low form still says "Recovery first"). Resting HR and sleep more than 2 days old are shown as out of date and don't count, as HRV already was. HRV above your band says so.
+- **Fixed, HRV:** a night without the watch no longer hides the HRV signal: the newest night with a 7-day average counts.
+- **Changed, `tl analyse --as-of`:** a run for a past day no longer takes over `Dashboard.html`, `tl status` and the plan; it has its own page in its run folder.
+- **Fixed, runs:** the newest run is found by its time in UTC, so one made after flying west isn't taken for an older one. An analysis that fails leaves no half-written run folder.
+- **Fixed, charts:** an analysis no longer fails when `chart_start` is after its date, or when the last HRV is over 180 days old. Events still to come are no longer shaded, and days above 450 TSS are drawn in full.
+- **Fixed, `tl prune`:** the toolkit's own `weight.csv` (and hidden files) no longer keep a run. The current run is always kept.
+- **Fixed, races:** one you've withdrawn from (`dns`) is no longer your next race, and a session you marked as not a race is never matched to one.
+- **Fixed, `summary.md`:** sessions scored from your own TSS or RPE are in the count of methods.
+
 ### Pipeline · review of the ingestion and connectors layers
 - **Fixed, missed samples:** after a break with more new activities than one pull fetches samples for, the rest are fetched by later pulls (Garmin and Strava). They were skipped for good once history was complete.
 - **Fixed, gaps:** dates that failed to download are asked for again by the next pulls (up to 3 times), and `tl status` says what is still missing. Before, the next pull started after them. A browser pull that stopped part-way through the activity list is repeated in full, and no longer reports the activities it didn't reach as deleted.

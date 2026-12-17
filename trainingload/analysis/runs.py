@@ -5,6 +5,7 @@ makes sure a folder has them before using it. Additive changes (a new optional c
 number; removing or renaming anything a reader needs bumps it.
 """
 import os, shutil
+from datetime import datetime, timezone
 
 from trainingload.analysis.compute import SLEEP_COLS
 from trainingload.domain.schema import GROUPS
@@ -132,25 +133,39 @@ def is_run(folder):
     return os.path.isfile(os.path.join(folder, 'run_meta.json'))
 
 
+def _made(paths, name, meta):
+    """When a run was made, for ordering: (UTC time, the file's own time), as run_at is to the second. Runs before
+    Analysis 3.32 recorded only local time, read in this computer's zone."""
+    at = datetime.min.replace(tzinfo=timezone.utc)
+    try:
+        at = datetime.fromisoformat(meta.get('run_at_utc') or meta['run_at']).astimezone(timezone.utc)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        pass   # no usable time: the oldest
+    return at, os.stat(os.path.join(paths.runs, name, 'run_meta.json')).st_mtime_ns
+
+
 def latest(paths, check_format=False):
-    """The newest run, as a Run."""
+    """The current run (latest_run), as a Run."""
     return Run(latest_run(paths), check_format)
 
 
 def latest_run(paths):
-    runs = [os.path.join(paths.runs, r) for r in os.listdir(paths.runs)] if os.path.isdir(paths.runs) else []
-    runs = [r for r in runs if os.path.exists(os.path.join(r, 'run_meta.json'))]
-    if not runs:
+    """The current run: the one made last. One made for a past day (tl analyse --as-of) counts only if nothing covers
+    a later day, so looking back never replaces today's numbers."""
+    found = _runs(paths)
+    if not found:
         raise DataError('No analysis runs yet: run `tl analyse` first.')
-    # run_at is to the second: of two runs written within one, the file written last
-    meta = {r: os.path.join(r, 'run_meta.json') for r in runs}
-    return max(runs, key=lambda r: (files.read_json(meta[r])['run_at'], os.stat(meta[r]).st_mtime_ns))
+    as_of = lambda r: str(r[1].get('as_of') or '')
+    current = next((r for r in found if not r[1].get('back_dated')), None)   # newest first
+    past = [r for r in found if r[1].get('back_dated') and (current is None or as_of(r) > as_of(current))]
+    best = max(past, key=lambda r: (as_of(r), _made(paths, *r))) if past else current
+    return os.path.join(paths.runs, best[0])
 
 
 def latest_before(paths, day):
     """The newest run made before day ('YYYY-MM-DD'), as a Run, or None."""
-    made = [(meta['run_at'], name) for name, meta in _runs(paths) if str(meta.get('run_at') or '')[:10] and meta['run_at'][:10] < day]
-    return Run(os.path.join(paths.runs, max(made)[1])) if made else None
+    name = next((name for name, meta in _runs(paths) if '' < str(meta.get('run_at') or '')[:10] < day), None)
+    return Run(os.path.join(paths.runs, name)) if name else None
 
 
 def check(run_dir):
@@ -186,8 +201,7 @@ def check(run_dir):
 
 # ---------------------------------------------------------------- pruning (ADR 0012)
 KEEP_LAST = 10
-WRITTEN = set(COLUMNS) | set(OTHER_FILES) | {'summary.md', 'dashboard.html', 'charts', 'events.csv', 'activities.csv',
-                                              'event_activities.csv', 'data_checks.csv'}   # what a run holds when we write it
+WRITTEN = set(COLUMNS) | set(OTHER_FILES) | {'summary.md', 'dashboard.html', 'charts'} | set(TABLES.values())   # what a run holds when we write it
 
 
 def _runs(paths):
@@ -198,7 +212,7 @@ def _runs(paths):
             meta = files.read_json(os.path.join(paths.runs, name, 'run_meta.json'))
             if meta:
                 out.append((name, meta))
-    return sorted(out, key=lambda r: r[1].get('run_at', ''), reverse=True)
+    return sorted(out, key=lambda r: _made(paths, *r), reverse=True)
 
 
 def _pinned_by_plans(paths):
@@ -221,12 +235,14 @@ def prune_plan(paths, keep_last=KEEP_LAST):
     write (your commentary). Returns (keep: [(name, reason)], drop: [(name, bytes)])."""
     keep_last = max(1, keep_last)   # never the newest: Dashboard.html is built from it
     all_runs = _runs(paths)
+    now = os.path.basename(latest_run(paths)) if all_runs else None   # not always the newest made (--as-of)
     pinned = _pinned_by_plans(paths)
     month_seen, keep, drop = set(), [], []
     for i, (name, meta) in enumerate(all_runs):
         month = str(meta.get('as_of', ''))[:7]
-        extra = sorted(set(os.listdir(os.path.join(paths.runs, name))) - WRITTEN)
+        extra = sorted(n for n in set(os.listdir(os.path.join(paths.runs, name))) - WRITTEN if not n.startswith('.'))
         why = ('one of the newest' if i < keep_last else
+               'the current one' if name == now else
                'a plan starts from it' if name in pinned else
                f'has your files ({", ".join(extra[:2])})' if extra else
                f'newest run of {month}' if month not in month_seen else None)
@@ -240,6 +256,11 @@ def prune_plan(paths, keep_last=KEEP_LAST):
 
 def _size(folder):
     return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
+
+
+def discard(folder):
+    """Remove a run folder whose analysis failed part-way."""
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def delete(paths, names):

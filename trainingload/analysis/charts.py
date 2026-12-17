@@ -39,7 +39,7 @@ def draw(res, cfg, ch_dir):
 
     def shade(ax, lo):
         for a, b, c in EV:
-            if b >= lo:
+            if b >= lo and a <= AS_OF:   # an event still to come isn't on these charts
                 ax.axvspan(max(a, lo), min(b, AS_OF), color=c, alpha=0.07, lw=0)
 
     def title(ax, t): ax.set_title(t, loc='left', fontsize=13, color=INK, fontweight='bold')
@@ -52,7 +52,7 @@ def draw(res, cfg, ch_dir):
         a1.plot(x, [p['atl'] for p in sel], color=ORANGE, lw=1.2, alpha=0.85, label='Fatigue (ATL, 7d)')
         a1.axhline(cfg['goal']['ctl'], color=INK2, lw=0.8, ls=':')
         a1.set_ylabel('TSS / day'); title(a1, label); a1.legend(loc='upper left', frameon=False)
-        top = max(p['atl'] for p in sel) * 1.05
+        top = max(p['atl'] for p in sel) * 1.05 or 1
         a1.set_ylim(0, top)
         if annotate:
             mks = [(d(mk['date']), mk['name']) for mk in cfg['markers'] if d(mk['date']) >= lo] + [(AS_OF, 'Today')]
@@ -68,7 +68,7 @@ def draw(res, cfg, ch_dir):
         a2.fill_between(x, tsb, 0, where=[t < 0 for t in tsb], color=RED, alpha=0.45, lw=0)
         a2.axhline(0, color=GREY, lw=0.8); a2.set_ylabel('Form (TSB)')
         a3.bar(x, [p['tss'] for p in sel], width=1 if len(sel) < 400 else 2, color=INK2, alpha=0.7)
-        a3.set_ylabel('Daily TSS'); a3.set_ylim(0, 450)
+        a3.set_ylabel('Daily TSS'); a3.set_ylim(0, max(450, max(p['tss'] for p in sel) * 1.05))
         if annotate:
             for ax in (a1, a2, a3):
                 shade(ax, lo)
@@ -76,6 +76,8 @@ def draw(res, cfg, ch_dir):
         fig.tight_layout(); fig.savefig(os.path.join(CH, fname)); plt.close(fig)
 
     cs = d(cfg['chart_start'])
+    if cs > AS_OF:   # a past date analysed again: the half year before it
+        cs = AS_OF - timedelta(days=182)
     pmc_chart(cs, 'pmc_recent.png', f'Performance Management Chart: {cs:%b %Y} to {AS_OF:%d %b %Y}', True)
     pmc_chart(date(AS_OF.year - 7, 1, 1), 'pmc_long_term.png', 'Performance Management Chart: long term', False)
 
@@ -150,8 +152,8 @@ def draw(res, cfg, ch_dir):
         plt.close(fig)
 
     # HRV
-    if hrv:
-        h = [x for x in hrv if x[0] >= AS_OF - timedelta(days=180)]
+    h = [x for x in hrv if x[0] >= AS_OF - timedelta(days=180)]
+    if h:
         fig, ax = plt.subplots(figsize=(11, 3.4))
         ax.fill_between([x[0] for x in h], [x[3] or 0 for x in h], [x[4] or 0 for x in h], color=AQUA, alpha=0.15,
                         lw=0, label='Baseline band (source)')

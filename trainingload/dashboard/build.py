@@ -13,7 +13,7 @@ from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.26.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.26.1'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
@@ -218,8 +218,9 @@ def estimate_note(c):
     src = f" · {label(c['source'])} {c['source_value']} W" if c.get('source_value') else ''
     return f"estimated ({rule}){src}{check}"
 
-def build(paths, run_dir):
-    """Write <run>/dashboard.html and copy it to Dashboard.html at the root. Returns the run's page path."""
+def build(paths, run_dir, current=True):
+    """Write <run>/dashboard.html and, for the current run, copy it to Dashboard.html at the root. Returns the run's
+    page path."""
     run_dir = os.path.abspath(run_dir)
     run = runs.Run(run_dir)
     m, meta, cfg = run.metrics, run.meta, run.config
@@ -287,5 +288,6 @@ def build(paths, run_dir):
     html = files.read_text(TEMPLATE).replace('/*__DATA__*/null', payload)
     out = os.path.join(run_dir, 'dashboard.html')
     files.write_text(out, html)
-    files.write_text(paths.dashboard_copy, html)
+    if current:
+        files.write_text(paths.dashboard_copy, html)
     return out
