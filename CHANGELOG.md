@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-17 · v0.14 (pre-release)
+
+> **Upgrading:** run `tl data rebuild`, then `tl analyse`: sports, trainer rides, rides recorded on two devices and dropped speed sensors are read better, so some past load and CTL will change. Restart `tl serve` and any connected assistant. An assistant can no longer write changes itself: you apply them (`config.json → assistant.may_apply: true` restores it). In scripts, an option a `tl` action doesn't use is now an error, and `tl plan adapt` needs today's analysis.
+
 ### Command line · review of the `cli` layer
 - **Fixed, a change written whose analysis then failed** looked like a failed change, so it could be made twice. `tl` says it is saved, and `--json` returns it with `follow_up_error`.
 - **Fixed, *Apply?* at a terminal** writes only what was shown. If something else changed meanwhile, the new preview is shown and asked about.
