@@ -260,6 +260,8 @@ KEY = 'strava'            # the source key; settings live in config.json -> conn
 NAME = 'Strava'
 KIND = 'api'              # browser | folder | api | mcp (all but browser can run with nobody there)
 SUMMARY = 'activities and streams from the Strava API'
+CLOUD = False             # True only if a hosted service for other people could use it too (ADR 0048)
+TERMS = '...'             # what the service's terms mean for using it; tl sources and tl connect show it
 
 def pull(ctx):            # ctx.window: the since-dates to request; ctx.settings; ctx.host; ctx.paths; ctx.state
     ...                   # fetch, write the raw response to a file (e.g. in a temporary folder)

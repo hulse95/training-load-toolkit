@@ -84,7 +84,9 @@ def cmd_sources(p, a, host):
     for k, m in connectors.CONNECTORS.items():
         kind = connectors.kind(k, cfg.get(k))
         who = 'unattended' if kind in connectors.UNATTENDED else 'needs you'
-        host.say(f'  {k:<8} {kind:<8} {who:<11} {m.SUMMARY}')
+        use = 'any use' if k in connectors.for_cloud() else 'personal'
+        host.say(f'  {k:<8} {kind:<8} {who:<11} {use:<9} {m.SUMMARY}')
+        host.say(f'  {"":<40} {m.TERMS}')
     host.say('File formats ingest reads (tl ingest <file>, or drop the file in the inbox):')
     host.say('  canonical      a bundle in the toolkit\'s own format (docs/SCHEMA.md), from any source or agent')
     for k, m in sources.ADAPTERS.items():

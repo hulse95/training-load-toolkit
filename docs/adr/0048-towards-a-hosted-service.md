@@ -29,11 +29,46 @@ its data built in, and pulls and analyses run while the person waits.
   made for the athlete. Settings are `config.json` at the top of the data folder; `scripts/config.json`, where they were,
   is used if there is no other, so older folders and backups work as they are.
 
+- **Each connector says where it may be used:** `CLOUD = True` only if a hosted service could offer it, and `TERMS`, shown
+  by `tl sources` and `tl connect`. Saying nothing means personal use. The personal connectors stay as they are.
+
+## Two repositories: the public one is the base
+- **This repository stays public and complete:** the engine, the importers, the personal connectors, `tl`, `tl serve` and
+  local files. It is the desktop version, not a cut-down copy of something else.
+- **A hosted service would be a second, private repository** that installs this one as a package, at a pinned version, and
+  adds only what hosting needs: sign-in, accounts, billing, a database, background jobs, business connectors. It is
+  created when there is code to put in it, not before.
+- **What both need goes here first.** The private repository never holds a changed copy of a file from this one; where it
+  needs different behaviour, this one gains a seam. Its tests run against each new version of this one.
+- **Seams still missing here:** secrets kept per athlete, storage behind interfaces (step 2), and a way for another
+  package to register connectors.
+- **Tried (2026-12-17):** a throwaway package installed this one unchanged and changed two made-up athletes' events from two
+  threads at once. Nothing mixed, and each had the date of their own time zone. Only events and dates were tried.
+
+Considered instead:
+- *A private full version, with a public copy made by removing parts* (PostHog, Dagster): needs tooling to sync, and a
+  mistake in it publishes private code.
+- *Two full repositories kept in step:* GitLab did this, and proposed a single codebase because of the duplicated work and
+  merge conflicts.
+- *One public codebase for both* (Plausible): the simplest, if the hosting code may be public too.
+- *A private fork:* not possible, since a fork of a public GitHub repository is public.
+
+## What the services' terms allow (read 2026-12-17; not legal advice)
+- **Files the athlete exports** (the inbox): any use. Strava's policy (6.6) leaves the athlete's right to export alone. A
+  hosted service would start here.
+- **Garmin, personal key or browser:** one person's own data and tools (the key's terms read second-hand). A service needs
+  Garmin's business programme, as a connector of its own: Starter is push only with no history, Enterprise is paid.
+  The published agreement (the version for China; the international one could not be read) bars competing with Garmin
+  and needs permission to earn from the API.
+- **Strava's API:** not for a service. Its policy of June 2026 limits storage to 7 days (6.2) and bars analytics (5.4), AI
+  use (5.3) and any MCP server but Strava's (5.16). It makes no exception for personal use, so `tl connect strava` says so
+  before connecting.
+
 ## Open, before step 5
-- Do Garmin's and Strava's current terms allow it? A personal API key or the athlete's own browser session doesn't suit
-  a service.
+- Which agreement Garmin would offer, and its rules on AI and on competing products.
 - Consent, deletion, breach handling and where the data is kept: health data has stricter rules.
 - Who would use it?
+- The licence. MIT lets anyone host this commercially. Versions already published stay MIT whatever is decided later.
 
 ## Not now
 Accounts, a database, containers and a job queue. They depend on the answers above.

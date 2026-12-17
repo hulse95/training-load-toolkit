@@ -26,6 +26,8 @@ from trainingload.platform.errors import DataError
 KEY = 'garmin'
 NAME = 'Garmin Connect'
 KIND = 'browser'   # without a key; kind() says which applies now
+CLOUD = False   # a hosted service needs Garmin's business programme, which would be a connector of its own
+TERMS = 'A personal key, or your own signed-in browser: for your own data and tools only.'
 SUMMARY = ('activities, HRV, resting HR, sleep, weigh-ins and thresholds: from the Garmin Personal API (tl connect garmin '
            'once), else from your signed-in Garmin Connect tab')
 KEY_PAGE = garmin_api.KEY_PAGE

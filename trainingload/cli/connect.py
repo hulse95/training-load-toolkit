@@ -35,6 +35,7 @@ def cmd_connect(p, a, host):
     ui.section(f'Connect {con.NAME}')
     if con.KEY == 'strava':
         ui.say('   (Strava lets only subscribers create an API app; without a subscription, use a Strava export.)')
+    ui.say(f'   Before you connect: {con.TERMS}')
     ui.say(f'1. In the {con.NAME} page that opens ({con.APP_SETTINGS}), create an API application: any name and')
     ui.say('   website, "Authorization Callback Domain" 127.0.0.1. It then shows a Client ID and Client Secret.')
     host.open_url(con.APP_SETTINGS)

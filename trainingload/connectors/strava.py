@@ -36,6 +36,10 @@ from trainingload.platform.errors import DataError
 KEY = 'strava'
 NAME = 'Strava'
 KIND = 'api'
+CLOUD = False
+TERMS = ("Strava's API policy (June 2026) allows keeping API data for 7 days only, and bars using it for analytics or with "
+         "AI assistants. This toolkit keeps what it pulls, analyses it, and tl mcp shows it to assistants. A Strava "
+         "export (strava.com, Settings, My Account) isn't API data and brings in your whole history.")
 SUMMARY = 'activities, power and heart-rate streams, FTP and weight from the Strava API (tl connect strava once)'
 API = 'https://www.strava.com/api/v3'
 AUTHORIZE = 'https://www.strava.com/oauth/authorize'
