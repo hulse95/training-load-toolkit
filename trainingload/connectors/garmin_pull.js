@@ -23,7 +23,8 @@ const __prog = (step) => { window.__garminPull.step = step; };
   const failed = [];   // windows that still failed after retries: recorded in the bundle, not fatal
   // Pace every call; retry 400/429/5xx with backoff (Garmin throttles bursts, sometimes with a plain 400);
   // retry 401 too: the web app rotates its session token, so headers are rebuilt on every attempt
-  const get = async (p, { optional = false } = {}) => {
+  // gap: {dataset, since} of a daily window, recorded if it fails so that the next pull asks for it again
+  const get = async (p, { optional = false, gap = {} } = {}) => {
     let last;
     for (let attempt = 1; attempt <= 4; attempt++) {
       await sleep_(250);
@@ -33,10 +34,14 @@ const __prog = (step) => { window.__garminPull.step = step; };
       if ([400, 401, 429].includes(r.status) || r.status >= 500) { await sleep_(1500 * attempt); continue; }
       break;
     }
-    if (optional) { failed.push({ path: p, error: last }); return null; }
+    if (optional) { failed.push({ path: p, error: last, ...gap }); return null; }
     throw new Error(`${last} on ${p}`);
   };
-  const today = new Date().toISOString().slice(0, 10);
+  // dates are handled as UTC midnights; today is the date here, not UTC's (in Sydney's morning that is still yesterday)
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const now = new Date();
+  const end = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const today = iso(end);
   const since = (SINCE && !SINCE.startsWith('__')) ? SINCE : null;
   // collected data lives on window so nothing is lost if a later step fails; a partial bundle is still saved
   const acts = [], hrv = [], rhr = [], sleep = [], weight = [], meta = {};
@@ -57,27 +62,30 @@ const __prog = (step) => { window.__garminPull.step = step; };
   window.__garminPull.save = save;
   try {
 
-  // activities: newest-first pages of 100, bounded by startDate when incremental
-  for (let start = 0; ; start += 100) {
-    const q = `limit=100&start=${start}` + (since ? `&startDate=${since}&endDate=${today}` : '');
-    const page = await get(`/activitylist-service/activities/search/activities?${q}`);
-    if (!page.length) break;
-    acts.push(...page);
-    __prog(`activities ${acts.length}`);
-    if (start > 50000) throw new Error('runaway paging');
-  }
   const drop = ['ownerDisplayName','ownerFullName','ownerProfileImageUrlSmall','ownerProfileImageUrlMedium',
                 'ownerProfileImageUrlLarge','userRoles','ownerId'];
   // and where: start/end coordinates, place names and map tracks (a run from home is a home address)
   const where = (k) => /latitude|longitude|polyline|^locationname$/i.test(k);
-  acts.forEach(a => { drop.forEach(k => delete a[k]); Object.keys(a).filter(where).forEach(k => delete a[k]); });
+  // activities: newest-first pages of 100, bounded by startDate when incremental
+  meta.activities_partial = true;   // until the last page is in: else the next pull asks for this whole window again
+  for (let start = 0; ; start += 100) {
+    const q = `limit=100&start=${start}` + (since ? `&startDate=${since}&endDate=${today}` : '');
+    const page = await get(`/activitylist-service/activities/search/activities?${q}`);
+    if (!page.length) break;
+    // who and where go before a page is kept, so a partial bundle holds neither
+    page.forEach(a => { drop.forEach(k => delete a[k]); Object.keys(a).filter(where).forEach(k => delete a[k]); });
+    acts.push(...page);
+    __prog(`activities ${acts.length}`);
+    if (start > 50000) throw new Error('runaway paging');
+  }
+  meta.activities_partial = false;
 
   // HRV in <=89-day windows
   const hs = new Date((HRV_SINCE && !HRV_SINCE.startsWith('__')) ? HRV_SINCE : today);
-  for (let s = hs; s <= new Date(today); s = new Date(+s + 89 * 864e5)) {
-    const e = new Date(Math.min(+s + 88 * 864e5, Date.now()));
-    __prog(`hrv ${s.toISOString().slice(0,10)}`);
-    const j = await get(`/hrv-service/hrv/daily/${s.toISOString().slice(0,10)}/${e.toISOString().slice(0,10)}`, { optional: true });
+  for (let s = hs; s <= end; s = new Date(+s + 89 * 864e5)) {
+    const e = new Date(Math.min(+s + 88 * 864e5, +end));
+    __prog(`hrv ${iso(s)}`);
+    const j = await get(`/hrv-service/hrv/daily/${iso(s)}/${iso(e)}`, { optional: true, gap: { dataset: 'hrv', since: iso(s) } });
     ((j && j.hrvSummaries) || []).forEach(x => hrv.push({ date: x.calendarDate, last_night_avg: x.lastNightAvg ?? '',
       weekly_avg: x.weeklyAvg ?? '', baseline_low: x.baseline?.balancedLow ?? '',
       baseline_high: x.baseline?.balancedUpper ?? '', status: x.status ?? '' }));
@@ -88,10 +96,10 @@ const __prog = (step) => { window.__garminPull.step = step; };
   // displayName is used only in the URL; it is not stored in the bundle.
   const dn = (await get('/userprofile-service/socialProfile')).displayName;
   const rs = new Date((RHR_SINCE && !RHR_SINCE.startsWith('__')) ? RHR_SINCE : today);
-  for (let s = rs; s <= new Date(today); s = new Date(+s + 365 * 864e5)) {
-    const e = new Date(Math.min(+s + 364 * 864e5, Date.now()));
-    __prog(`rhr ${s.toISOString().slice(0,10)}`);
-    const j = await get(`/userstats-service/wellness/daily/${encodeURIComponent(dn)}?fromDate=${s.toISOString().slice(0,10)}&untilDate=${e.toISOString().slice(0,10)}&metricId=60`, { optional: true });
+  for (let s = rs; s <= end; s = new Date(+s + 365 * 864e5)) {
+    const e = new Date(Math.min(+s + 364 * 864e5, +end));
+    __prog(`rhr ${iso(s)}`);
+    const j = await get(`/userstats-service/wellness/daily/${encodeURIComponent(dn)}?fromDate=${iso(s)}&untilDate=${iso(e)}&metricId=60`, { optional: true, gap: { dataset: 'rhr', since: iso(s) } });
     (j?.allMetrics?.metricsMap?.WELLNESS_RESTING_HEART_RATE || []).forEach(x => {
       if (x.value) rhr.push({ date: x.calendarDate, resting_hr: x.value }); });
   }
@@ -101,11 +109,11 @@ const __prog = (step) => { window.__garminPull.step = step; };
   const ss = new Date((SLEEP_SINCE && !SLEEP_SINCE.startsWith('__')) ? SLEEP_SINCE : today);
   const mins = (v) => v == null ? '' : Math.round(v / 60);
   const hhmm = (ms) => ms ? new Date(ms).toISOString().slice(11, 16) : '';
-  for (let s = ss; s <= new Date(today); s = new Date(+s + 28 * 864e5)) {
-    const e = new Date(Math.min(+s + 27 * 864e5, Date.now()));
-    __prog(`sleep ${s.toISOString().slice(0,10)}`);
+  for (let s = ss; s <= end; s = new Date(+s + 28 * 864e5)) {
+    const e = new Date(Math.min(+s + 27 * 864e5, +end));
+    __prog(`sleep ${iso(s)}`);
     await sleep_(400);   // gentler pacing: many small windows
-    const j = await get(`/sleep-service/stats/sleep/daily/${s.toISOString().slice(0,10)}/${e.toISOString().slice(0,10)}`, { optional: true });
+    const j = await get(`/sleep-service/stats/sleep/daily/${iso(s)}/${iso(e)}`, { optional: true, gap: { dataset: 'sleep', since: iso(s) } });
     (j?.individualStats || []).forEach(({ calendarDate: date, values: v = {} }) => {
       if (!v.totalSleepTimeInSeconds) return;
       sleep.push({ date, sleep_score: v.sleepScore ?? '', quality: v.sleepScoreQuality ?? '', total_min: mins(v.totalSleepTimeInSeconds),
@@ -117,16 +125,23 @@ const __prog = (step) => { window.__garminPull.step = step; };
   // weigh-ins in 1-year windows: the day's latest, lowest and highest. Garmin stores masses in grams
   const kg = (v) => (typeof v === 'number' && v > 0) ? Math.round((v >= 1000 ? v / 1000 : v) * 100) / 100 : '';
   const ws = new Date((WEIGHT_SINCE && !WEIGHT_SINCE.startsWith('__')) ? WEIGHT_SINCE : today);
-  for (let s = ws; s <= new Date(today); s = new Date(+s + 365 * 864e5)) {
-    const e = new Date(Math.min(+s + 364 * 864e5, Date.now()));
-    __prog(`weight ${s.toISOString().slice(0,10)}`);
-    const j = await get(`/weight-service/weight/range/${s.toISOString().slice(0,10)}/${e.toISOString().slice(0,10)}?includeAll=true`, { optional: true });
-    (j?.dailyWeightSummaries || []).forEach(x => {
+  let allWeight = true;   // every window answered in the form known here
+  for (let s = ws; s <= end; s = new Date(+s + 365 * 864e5)) {
+    const e = new Date(Math.min(+s + 364 * 864e5, +end));
+    __prog(`weight ${iso(s)}`);
+    const j = await get(`/weight-service/weight/range/${iso(s)}/${iso(e)}?includeAll=true`, { optional: true, gap: { dataset: 'weight', since: iso(s) } });
+    const known = Array.isArray(j?.dailyWeightSummaries), days = known ? j.dailyWeightSummaries : [], before = weight.length;
+    days.forEach(x => {
       const w = x.latestWeight || {}, date = (x.summaryDate || w.calendarDate || '').slice(0, 10);
       if (!date || kg(w.weight) === '') return;
       weight.push({ date, weight_kg: kg(w.weight), min_kg: kg(x.minWeight), max_kg: kg(x.maxWeight),
         entries: x.numOfWeightEntries ?? '', bmi: w.bmi ?? '', body_fat_pct: w.bodyFat ?? '', body_water_pct: w.bodyWater ?? '',
         muscle_mass_kg: kg(w.muscleMass), bone_mass_kg: kg(w.boneMass) }); });
+    // a reply in another form says nothing about which weigh-ins exist, so none may be deleted on its word
+    const unread = !known || (days.length > 0 && weight.length === before);
+    if (unread) allWeight = false;
+    if (j && unread)
+      failed.push({ path: `/weight-service/weight/range/${iso(s)}/${iso(e)}`, error: 'response not recognised' });
   }
   const newest = weight.reduce((a, r) => (!a || r.date > a.date) ? r : a, null);
 
@@ -146,9 +161,9 @@ const __prog = (step) => { window.__garminPull.step = step; };
     run_ftp_w: runFtp.functionalThresholdPower ?? null, run_ftp_date: runFtp.calendarDate?.slice(0,10) ?? null,
     lactate_threshold_speed: us.lactateThresholdSpeed ?? null };
 
-  meta.hrv_since = hs.toISOString().slice(0,10); meta.rhr_since = rs.toISOString().slice(0,10); meta.sleep_since = ss.toISOString().slice(0,10); meta.weight_since = ws.toISOString().slice(0,10);
+  meta.hrv_since = iso(hs); meta.rhr_since = iso(rs); meta.sleep_since = iso(ss); meta.weight_since = iso(ws);
   // every weigh-in window read: a weigh-in deleted in Garmin Connect is deleted from the master too (ADR 0037)
-  meta.complete = failed.some((f) => f.path.startsWith('/weight-service/')) ? [] : ['weight'];
+  meta.complete = allWeight ? ['weight'] : [];
   return save(null);
   } catch (err) {
     meta.hrv_since = meta.hrv_since || HRV_SINCE; meta.rhr_since = meta.rhr_since || RHR_SINCE; meta.sleep_since = meta.sleep_since || SLEEP_SINCE; meta.weight_since = meta.weight_since || WEIGHT_SINCE;

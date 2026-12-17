@@ -94,7 +94,7 @@ def backup(paths, dest_dir, with_runs=False, now=None):
         old_umask = os.umask(0o077)   # health data: readable by you only, from the moment it exists
         try:
             try:
-                with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+                with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:   # a file dated before 1980 counts as 1980
                     z.writestr('BACKUP.txt', README.format(made=now.isoformat(timespec='seconds'), what=what))
                     for p, name in items:
                         z.write(p, name)

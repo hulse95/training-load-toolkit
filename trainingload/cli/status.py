@@ -179,6 +179,13 @@ def health(p, src, latest, cfg=None):
             n = len(e.get('failed_windows') or [])
             add('warn', s, f"latest extract {e['id']} is incomplete" + (f' ({n} date windows failed)' if n else ' (partial pull)'),
                 f'tl pull {s}' + (' --full' if e.get('mode') == 'full' else ''))
+        else:   # an earlier pull's, still missing: the next pull asks again, a few times
+            for k, g in service.gaps(man, s).items():
+                given_up = g['tries'] >= service.GAP_TRIES
+                add('warn', s, f"{k} {'from ' + g['since'] if g['since'] else 'of your full history'} failed to download and "
+                    f"{'is' if k in ('hrv', 'rhr', 'sleep', 'weight') else 'are'} still missing"
+                    + (f" after {g['tries']} more tries" if given_up else '; the next pull asks again'),
+                    f'tl pull {s}' + (' --full' if given_up else ''))
     gone = len(lifecycle.deleted_at_source(p)) if src else 0
     if gone:
         add('info', 'data', f'{gone} activities are no longer at their source (probably deleted there)',

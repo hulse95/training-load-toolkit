@@ -5,8 +5,12 @@ to another host or plain http. A redirect from a file download to a CDN would th
 from a token endpoint the API key itself. open() follows redirects like urlopen, but drops Authorization when the
 host changes or the scheme is no longer https.
 """
+import http.client
 import urllib.parse
 import urllib.request
+
+# a connection that drops or stalls, whenever it does: urllib wraps only some of these in URLError (itself an OSError)
+FAILURES = (OSError, http.client.HTTPException)
 
 
 class _KeepCredentials(urllib.request.HTTPRedirectHandler):

@@ -127,7 +127,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
     meta = bundle['meta']
     m0 = master.load(paths)
     missing = []
-    if meta.get('mode') == 'full' and m0.activities:
+    if meta.get('mode') == 'full' and not meta.get('partial') and m0.activities:   # a partial one says nothing about the rest
         # full reconcile: activities from this source that it no longer returns (deleted/merged at the source)
         ids = {a['uid'] for a in bundle['activities']}
         # (one seen since this pull was made is newer than it, not deleted: an older export ingested late)
@@ -158,6 +158,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
             'activity_coverage': master.coverage(bundle['activities']), 'merge': res,
             'master_after': {'activities': len(m1.activities), 'sha256': master.activities_sha256(paths)},
             'failed_windows': meta.get('failed_windows', []), 'partial': bool(meta.get('partial')),
+            'activities_partial': bool(meta.get('activities_partial')), 'backfill': bool(meta.get('backfill')),
             'warnings': warns, 'notes': meta.get('notes', ''),
         }
         if trim_mod and getattr(trim_mod, 'TRIM_CHECKS_BUNDLE', False):   # a Garmin bundle (ADR 0030)
@@ -295,22 +296,62 @@ def activities(paths):
     return dict(master.load(paths).activities), set(extracts.tombstones(extracts.load_manifest(paths)))
 
 
+GAP_TRIES = 3   # a window that failed is asked for again in this many pulls, then left to tl pull <source> --full
+
+
+def gaps(man, source):
+    """What earlier pulls of source failed to get and no later pull has: {dataset: {since, tries}}, where dataset is
+    'activities' or a daily one, since is the first date missing ('' for all history) and tries counts the pulls that
+    asked again and failed. From the manifest, so retiring an extract takes its gaps with it."""
+    out = {}
+    mine = [e for e in extracts.active(man) if source_of(e) == source]
+    for e in sorted(mine, key=lambda e: schema.observed_at(e.get('pulled_at'), e.get('ingested_at'))):
+        if e.get('activities_partial'):
+            since = e.get('since') or ''
+            out['activities'] = dict(since=min(since, out.get('activities', {}).get('since', since)), tries=0)
+        elif 'activities' in out and e.get('mode') in ('full', 'incremental') and (e.get('since') or '') <= out['activities']['since']:
+            del out['activities']
+        failed = {}
+        for f in e.get('failed_windows') or []:
+            k, since = f.get('dataset'), f.get('since')
+            if k in schema.DAILY and since:
+                failed[k] = min(since, failed.get(k, since))
+        for k in schema.DAILY:
+            old, asked = out.get(k), e.get(f'{k}_since')
+            again = bool(old and asked and asked <= old['since'] and not e.get('partial') and not e.get('backfill'))
+            if k in failed:
+                if again:
+                    out[k] = dict(since=failed[k], tries=old['tries'] + 1 if failed[k] == old['since'] else 0)
+                elif not old or failed[k] < old['since']:
+                    out[k] = dict(since=failed[k], tries=0)
+            elif again:
+                del out[k]
+    return out
+
+
 def window(paths, source, today=None, full=False):
-    """The since-dates a puller should request for source: incremental with an overlap, or a full backfill.
+    """The since-dates a puller should request for source: incremental with an overlap, or a full backfill. Starts
+    earlier where a pull failed and the data is still missing (gaps). A record dated in the future (a watch with the
+    wrong date) doesn't count as the latest held.
     full=True asks for everything again (activity history, and the first-pull span of each daily dataset), e.g. to
     pick up old edits or deletions at the source."""
     today = today or clock.today(paths)
     m = master.load(paths)
-    mine = [] if full else [a for a in m.activities.values() if a['source'] == source]
+    limit = str(today + timedelta(days=1))   # it may be tomorrow already where the activity was
+    missing = {} if full else {k: g['since'] for k, g in gaps(extracts.load_manifest(paths), source).items() if g['tries'] < GAP_TRIES}
+    mine = [] if full or missing.get('activities') == '' else \
+        [a for a in m.activities.values() if a['source'] == source and a['start_local'][:10] <= limit]
     out = {'source': source, 'mode': 'full', 'since': None}
     if mine:
         last = max(a['start_local'][:10] for a in mine)
         out = {'source': source, 'mode': 'incremental', 'last_activity_in_master': last,
                'since': str(datetime.strptime(last, '%Y-%m-%d').date() - timedelta(days=LOOKBACK_DAYS))}
+        out['since'] = min(out['since'], missing.get('activities', out['since']))
     for k, rows in m.daily.items():
-        v = [] if full else [d for d, s in rows if s == source]
+        v = [] if full else [d for d, s in rows if s == source and d <= limit]
         if v:
-            out[f'{k}_since'] = str(datetime.strptime(max(v), '%Y-%m-%d').date() - timedelta(days=DAILY_REPULL_DAYS))
+            since = str(datetime.strptime(max(v), '%Y-%m-%d').date() - timedelta(days=DAILY_REPULL_DAYS))
+            out[f'{k}_since'] = min(since, missing.get(k, since))
             out[f'last_{k}_in_master'] = max(v)
         else:
             out[f'{k}_since'] = str(today - timedelta(days=DAILY_FIRST_PULL_DAYS[k]))
