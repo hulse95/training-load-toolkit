@@ -44,7 +44,7 @@ class Backup(unittest.TestCase):
             names = set(zipfile.ZipFile(r['path']).namelist())
             raw = '01_Raw fitness files/'
             for must in ('BACKUP.txt', raw + 'manifest.json', raw + 'connectors/garmin.json', raw + 'inbox/waiting.fit',
-                         'scripts/config.json', 'events.csv', 'LOCAL_NOTES.md', '03_Training plan/2026_01_05 plan/plan.json'):
+                         'config.json', 'events.csv', 'LOCAL_NOTES.md', '03_Training plan/2026_01_05 plan/plan.json'):
                 self.assertIn(must, names)
             self.assertEqual(sum(1 for n in names if n.startswith(raw + 'extracts/')), 2)
             self.assertFalse([n for n in names if '/master/' in n or '/cache/' in n or n.startswith('02_')

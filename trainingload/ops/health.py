@@ -49,6 +49,9 @@ def _computer(p, any_data):
     if not charts.available():
         out.append(item('info', 'charts', 'matplotlib is not installed, so runs have no chart images (the dashboard has its own)',
                         charts.INSTALL))
+    if config.unused_file(p):
+        out.append(item('warn', 'config', 'there are two settings files: config.json is used, and scripts/config.json is not',
+                        f'copy anything you still need into config.json, then delete {config.unused_file(p)}'))
     due = checks.backup_due(p, clock.today(p), config.backup_warn_days(p)) if any_data else None
     if due:
         out.append(item('warn', 'backup', due, 'tl data backup <folder on another disk> (backup_warn_days in config.json: 0 turns this off)'))
@@ -143,11 +146,11 @@ def _thresholds(m):
     for f, h in (th.get('likely_high') or {}).items():
         out.append(item('warn', 'analysis', thr.high_text(f, h),
                         f'after checking it, add {{"from": "{h["date"]}", "{f}": {h["suggest"]}}} to thresholds.history in '
-                        'scripts/config.json, then tl analyse (sessions from that date are rescored)'))
+                        'config.json, then tl analyse (sessions from that date are rescored)'))
     for f, c in (th.get('compared') or {}).items():
         if c.get('held') and c.get('in_use'):
             out.append(item('info', 'analysis', f"{thr.LABELS[f]} estimate {c['estimate']:g} W is {thr.held_text(c['held'])}",
-                            f'a test, or add a dated {f} to thresholds.history in scripts/config.json'))
+                            f'a test, or add a dated {f} to thresholds.history in config.json'))
     n = th.get('runs_on_general_lthr') or 0
     if n:
         out.append(item('info', 'analysis', f"{n} run{'s' if n > 1 else ''} scored from heart rate with your general "

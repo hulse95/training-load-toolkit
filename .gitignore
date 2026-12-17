@@ -21,7 +21,7 @@
 !/docs/adr/
 !/.github/
 
-# inside scripts/: personal config and caches stay out
+# settings were once kept in scripts/: they stay out, and so do caches
 /scripts/config.json
 /scripts/config.json.bak
 /scripts/config.json.tmp

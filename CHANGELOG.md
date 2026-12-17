@@ -28,6 +28,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Changed, health checks source:** what `tl status` reports under *Health* is worked out in `ops/health.py` and `ingestion/health.py`, not in the command line, so the dashboard and assistants could show it too.
 - **Changed, tests:** tests that were filed by the review that led to them are now with the subject they test. None was dropped.
 - **Added, architecture rule 15:** no function is longer than 120 lines. The last ones over it, in the charts, the command line's options and the bundle checks, are split into named steps.
+- **Changed, settings (ADR 0048):** `config.json` is at the top of your data folder instead of in `scripts/`. An existing `scripts/config.json` is still used if there is no other, an older backup included; `tl status` warns if there are both. The templates are in `examples/`.
 - **Changed, dependencies:** listed only in `pyproject.toml`: matplotlib as the `charts` extra, the check tools as the `dev` group (`pip install --group dev`, pip 25.1 or newer). `requirements.txt` and `requirements-dev.txt` are gone.
 - **Changed, docs:** `RUNBOOK.md` and `SCHEMA.md` are now in `docs/`.
 - **Changed, your data is in `data/` (ADR 0048):** a new setup keeps everything that is yours in `data/` in the toolkit's folder, or where `TRAININGLOAD_ROOT` says. Data already beside the code is still found and used there; data in both places is reported, not chosen between. Backups and exports are refused inside the toolkit's folder as well as the data folder.

@@ -26,7 +26,8 @@ its data built in, and pulls and analyses run while the person waits.
   5. The hosted shell, only once the open questions below are answered.
 - **Step 1:** the data is in `data/` in the toolkit's folder, which git ignores, or wherever `TRAININGLOAD_ROOT` says.
   Data kept beside the code, as before, is still found and used there. Data in both places is an error, never a choice
-  made for the athlete.
+  made for the athlete. Settings are `config.json` at the top of the data folder; `scripts/config.json`, where they were,
+  is used if there is no other, so older folders and backups work as they are.
 
 ## Open, before step 5
 - Do Garmin's and Strava's current terms allow it? A personal API key or the athlete's own browser session doesn't suit

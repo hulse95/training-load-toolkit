@@ -103,7 +103,7 @@ class Plan(unittest.TestCase):
 class Config(unittest.TestCase):
     def test_example_config_is_valid(self):
         import json, os
-        ex = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'scripts', 'config.example.json')
+        ex = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'examples', 'config.example.json')
         with open(ex) as f:
             self.assertEqual(config_checks.validate({**config.DEFAULTS, **config._strip(json.load(f))}), [])
 

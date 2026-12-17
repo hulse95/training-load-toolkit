@@ -94,7 +94,7 @@ def thresholds(snapshots, cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()
     now = {f: series[f].on(as_of) for f in thr.FIELDS}
     missing = [thr.CONFIG_FIXED[f] for f in thr.REQUIRED if not now[f][0]]
     if missing:
-        raise ConfigError(f'No {missing} from any source; set them under "thresholds" in scripts/config.json.')
+        raise ConfigError(f'No {missing} from any source; set them under "thresholds" in config.json.')
     origin = lambda v: 'config' if v[1] == 'config' else 'estimate' if v[2].basis == 'estimate' else (v[2].source or v[2].ref)
     lthr = now['lthr']
     return Thresholds(now['ftp_w'][0], lthr[0], now['resting_hr'][0],

@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to scripts/config.json (git-ignored) and edit. Dates are YYYY-MM-DD. See docs/RUNBOOK.md -> Updating config.json.",
+  "_comment": "Copy to data/config.json (git-ignored) and edit. Dates are YYYY-MM-DD. See docs/RUNBOOK.md -> Updating config.json.",
   "thresholds": {
     "_comment": "Each session is scored with the thresholds in force on its day (RUNBOOK -> Thresholds over time). By default they come from your sources' snapshots (Garmin's profile, Strava's athlete FTP). A fixed value here overrides them for every day: use it only if no source provides that field.",
     "lthr": null,
@@ -19,7 +19,7 @@
   "_comment_timezone": "Optional: your time zone, e.g. \"Europe/London\". It decides which day today is and how files without a zone (FIT, TCX, GPX, a Strava export) are read. null: this computer's zone.",
   "tss_from_np": true,
   "_comment_tss_from_np": "Rides with normalised power but no source TSS get power TSS from NP and FTP. Set false to use HR-based TSS for them.",
-  "_comment_events": "Races, camps, illness, injury and tests go in events.csv in the project folder (start from scripts/events.example.csv), not here. Older configs' \"events\" and \"markers\" still work; tl events import copies them across.",
+  "_comment_events": "Races, camps, illness, injury and tests go in events.csv in the project folder (start from examples/events.example.csv), not here. Older configs' \"events\" and \"markers\" still work; tl events import copies them across.",
   "baseline_window": {
     "_comment": "The period you compare today against (e.g. your best recent block). Used for weekly hours, EF, resting HR and sleep baselines.",
     "name": "Baseline (Jun-Aug 2026)",

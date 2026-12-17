@@ -50,7 +50,14 @@ class Paths:
 
     # ---- configuration: owned by trainingload.athlete.config
     @property
-    def config_file(self): return os.path.join(self.root, 'scripts', 'config.json')
+    def config_file(self):
+        """config.json, or scripts/config.json where it was kept before and there is no other (ADR 0048): an older
+        data folder or backup works as it is."""
+        here = os.path.join(self.root, 'config.json')
+        return self.config_file_before if not os.path.exists(here) and os.path.exists(self.config_file_before) else here
+
+    @property
+    def config_file_before(self): return os.path.join(self.root, 'scripts', 'config.json')
 
     # ---- races and other events (a spreadsheet the user edits): owned by trainingload.athlete.events
     @property

@@ -6,7 +6,7 @@ import glob, importlib.util, os, re, tempfile, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIVING_DOCS = ['README.md', 'docs/RUNBOOK.md', 'docs/SCHEMA.md', 'CLAUDE.md', 'docs/ARCHITECTURE.md', 'docs/adr/README.md']
 # CHANGELOG.md and the ADRs are records of their time: a path they name may since have moved, and that is fine
-USER_FILES = {'scripts/config.json'}   # the athlete's own, copied from config.example.json; never in the repo
+USER_FILES = {'scripts/config.json'}   # where the athlete's own settings once were (ADR 0048); never in the repo
 
 
 def checker(root):

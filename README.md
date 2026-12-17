@@ -50,9 +50,10 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 1. **Install and configure.**
    ```bash
    python3 -m pip install matplotlib
-   cp scripts/config.example.json scripts/config.json
+   mkdir -m 700 data
+   cp examples/config.example.json data/config.json
    ```
-   Edit `scripts/config.json`. Each setting has a comment; the ones to set now:
+   Edit `data/config.json`. Each setting has a comment; the ones to set now:
 
    | Setting | What to put |
    |---|---|
@@ -95,7 +96,7 @@ tl events remove <id>                                    # a duplicate or cancel
 ```
 
 Each shows what it will write and asks first (elsewhere, `--apply` writes), then runs the analysis again so the
-dashboard shows the change. Or edit the file yourself: start from `cp scripts/events.example.csv events.csv`.
+dashboard shows the change. Or edit the file yourself: start from `cp examples/events.example.csv data/events.csv`.
 
 | Column | What to put |
 |---|---|
@@ -312,8 +313,9 @@ or two.
 
 | Path | What it is |
 |---|---|
-| `scripts/` | `tl.py`, the command you run for everything; `config.example.json` |
+| `scripts/` | `tl.py`, the command you run for everything |
 | `trainingload/` | The toolkit's code, a Python package (see Development). `trainingload/connectors/` holds the connectors, including the Garmin pull script |
+| `examples/config.example.json`, `examples/events.example.csv` | Templates for your settings and events |
 | `examples/plan/` | A 4-week example plan to copy |
 | `examples/plan-generate/` | An example generated plan: goal, weekly hours and availability |
 | `tests/`, `tools/` | The automated tests and the architecture checker CI runs |

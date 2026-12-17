@@ -99,7 +99,7 @@ def validate(cfg):
 
 
 def _required(p, cfg):
-    p.extend(f'{key}: required (see scripts/config.example.json)' for key in ('baseline_window', 'goal', 'chart_start')
+    p.extend(f'{key}: required (see examples/config.example.json)' for key in ('baseline_window', 'goal', 'chart_start')
              if key not in cfg)
     bw = cfg.get('baseline_window', {})
     if p.obj('baseline_window', bw) and 'baseline_window' in cfg:
