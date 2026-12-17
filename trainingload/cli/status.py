@@ -14,7 +14,8 @@ from trainingload.domain import thresholds as thr
 from trainingload.ingestion import lifecycle, service
 from trainingload.ops import checks as op_checks, follow_up as ops_follow_up, pending
 from trainingload.ops.queries import run_summary
-from trainingload.platform import changelog, clock, config, event_links, events, files
+from trainingload.athlete import config, event_links, events
+from trainingload.platform import changelog, clock, files
 from trainingload.platform.errors import DataError
 from trainingload.store import connector_state, extracts, layout
 

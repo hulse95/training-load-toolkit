@@ -10,7 +10,8 @@ from trainingload.cli import analyse, run, status, term, tl
 from trainingload.connectors import strava
 from trainingload.ingestion import service
 from trainingload.ops import commands
-from trainingload.platform import changelog, config, events as events_mod
+from trainingload.athlete import config, events as events_mod
+from trainingload.platform import changelog
 from trainingload.platform.errors import DataError, ToolkitError
 
 TODAY = date(2026, 12, 10)

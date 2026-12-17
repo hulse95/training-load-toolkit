@@ -5,7 +5,8 @@ from datetime import date, timedelta
 from tests.test_plan_adapt import MON, TH, act, run, session, week
 from tests.test_plan_generate import STATE, ULTRA
 from trainingload.plan import adapt, build, demand, guard, library, periodise, place, projection, revise, workout
-from trainingload.platform import events, files
+from trainingload.athlete import events
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 START = date(2026, 12, 14)

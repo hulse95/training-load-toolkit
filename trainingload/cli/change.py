@@ -11,7 +11,8 @@ from trainingload.dashboard import build as dashboard
 from trainingload.ops import dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, \
     strength as op_strength, thresholds as op_thresholds
 from trainingload.plan import strength as strength_mod
-from trainingload.platform import clock, config, config_checks
+from trainingload.athlete import config, config_checks
+from trainingload.platform import clock
 from trainingload.platform.errors import DataError
 
 

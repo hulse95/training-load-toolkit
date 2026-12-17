@@ -3,7 +3,8 @@ import http.client, json, os, threading, unittest
 
 from tests.helpers import CONFIG, TempRoot
 from trainingload.ops import pending
-from trainingload.platform import changelog, events as events_mod
+from trainingload.athlete import events as events_mod
+from trainingload.platform import changelog
 from trainingload.web import server
 
 

@@ -5,7 +5,8 @@ import math
 
 from trainingload import ops
 from trainingload.ops import activities as op_activities, dates, events as op_events, plan as op_plan, strength as op_strength, thresholds as op_thresholds
-from trainingload.platform import clock, config_checks, events as events_mod
+from trainingload.athlete import config_checks, events as events_mod
+from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
 
 THRESHOLDS = config_checks.THRESHOLD_FIELDS

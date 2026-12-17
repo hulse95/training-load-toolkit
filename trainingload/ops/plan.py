@@ -11,7 +11,8 @@ from datetime import date, timedelta
 
 from trainingload.analysis import runs
 from trainingload.ops import changes, result
-from trainingload.platform import clock, config, events as events_mod, files
+from trainingload.athlete import config, events as events_mod
+from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import adapt as adapt_mod, build, library, periodise, revise, strength as strength_mod
 

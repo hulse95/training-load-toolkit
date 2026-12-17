@@ -10,7 +10,7 @@ from trainingload.analysis import runs
 from trainingload.assist import catalogue, mcp, schema
 from trainingload.cli import serve
 from trainingload.ops import activities as op_act, commands, queries
-from trainingload.platform import events as events_mod
+from trainingload.athlete import events as events_mod
 from trainingload.platform.errors import DataError
 from trainingload.web import server
 

@@ -4,7 +4,7 @@ import os, unittest
 
 from tests.helpers import CONFIG, TempRoot
 from trainingload.plan import build, revise
-from trainingload.platform import activity_corrections, event_links, events
+from trainingload.athlete import activity_corrections, event_links, events
 from trainingload.platform.errors import DataError
 
 

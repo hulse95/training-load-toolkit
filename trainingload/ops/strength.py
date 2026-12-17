@@ -5,7 +5,7 @@ import math, re
 
 from trainingload.ops import changes, result
 from trainingload.plan import strength as strength_mod
-from trainingload.platform import config
+from trainingload.athlete import config
 from trainingload.platform.errors import ConfigError
 
 SET_RE = re.compile(r'^\s*(\d{1,2})\s*[xX×]\s*(\d+(?:\.\d+)?)\s*$')

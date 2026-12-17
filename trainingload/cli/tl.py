@@ -97,7 +97,8 @@ from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_stat
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import dates as op_dates, plan as op_plan
 from trainingload.plan import build as plan_build
-from trainingload.platform import clock, config_checks, events, paths as paths_mod
+from trainingload.athlete import config_checks, events
+from trainingload.platform import clock, paths as paths_mod
 from trainingload.assist import formats as assist_formats
 from trainingload.platform.errors import DataError
 

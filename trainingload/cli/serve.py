@@ -8,7 +8,8 @@ from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.web import server as web_server
 from trainingload.assist import catalogue as assist_catalogue, formats as assist_formats, mcp as assist_mcp
-from trainingload.platform import config, files
+from trainingload.athlete import config
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 

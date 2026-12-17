@@ -1,7 +1,7 @@
 # Architecture
 
 How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
-Version 1.9 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+Version 1.13 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
 
 **Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
 (`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
@@ -16,7 +16,7 @@ Version 1.9 · adapted from the Ultra Router Architecture Principles (v1.7) for 
    the only dependency. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
    lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator.
-   Config validation lives in `platform/config_checks.py`, events in `platform/events.py` (`events.csv`) and `platform/event_links.py` (`event_activities.csv`), and the folder
+   Config validation lives in `athlete/config_checks.py`, events in `athlete/events.py` (`events.csv`) and `athlete/event_links.py` (`event_activities.csv`), and the folder
    layout in `platform/paths.py`. Docs describe the
    code; if they disagree, the code wins and the docs get fixed.
 4. **Raw data is immutable; everything else is derived.** Extracts are never edited, and the master and every run
@@ -45,7 +45,7 @@ trainingload/
 │
 ├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
 ├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
-├── dashboard/    readiness (pure) + build (run folder → offline HTML)            │ (use cases)
+├── dashboard/    build (run folder → data) + page/ (markup, styles, scripts)     │ (use cases)
 ├── plan/         projection, demand, periodise, library, place, guard,          │
 │                 matching, adapt (pure) + build (plan folder → sessions,        │
 │                 schedule + chart) and                                          │
@@ -55,8 +55,10 @@ trainingload/
 ├── sources/      adapters: raw export → canonical bundle (garmin, garmin_api, strava, strava_export, whoop_export, file)
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
-├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe)   pure core
-└── platform/     paths, config, errors, file helpers, the FIT reader, worker processes, the clock,     infrastructure
+├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe),  pure core
+│                 thresholds, readiness
+├── athlete/      the athlete's own files: config, events, event links, corrections, data reviews (ADR 0047) settings
+└── platform/     paths, errors, file helpers, the FIT reader, worker processes, the clock,     infrastructure
                   the change log, the secrets store
 ```
 
@@ -69,25 +71,27 @@ Each context follows the same order, and calls flow only downward:
 | handler | `cli/*.py` | parse arguments, call one use case, format output |
 | service | `ingestion/service.py` and `lifecycle.py`, `analysis/compute.py`, `dashboard/build.py`, `plan/build.py` | orchestrate a use case; return values, raise `ToolkitError` |
 | repository | `store/master.py`, `store/extracts.py`, `analysis/report.py` | own one set of files; nothing else reads or writes them |
-| platform | `platform/*` | paths, config, errors, atomic writes |
+| athlete | `athlete/*` | the user's own files: read, check and write each one |
+| platform | `platform/*` | paths, errors, atomic writes |
 
 ## 3. The dependency law
 
-Imports point **inward**: cli → use cases → store/sources → domain, and everything may use platform. The graph is
+Imports point **inward**: cli → use cases → store/sources → domain, and everything but domain may use platform. The graph is
 **acyclic**. The table is `ALLOWED` in `tools/check_architecture.py`; this is a copy for reading.
 
 | Package | May import |
 |---|---|
 | `platform` | nothing internal (leaf) |
 | `domain` | nothing internal (leaf; pure) |
+| `athlete` | platform |
 | `connectors` | domain, platform (the CLI passes in the pull window and a Host; connectors never see the store) |
 | `sources` | domain, platform |
 | `store` | domain, platform |
-| `ingestion` | sources, store, domain, platform |
-| `analysis` | domain, platform (it receives the master as a value; it never opens the store) |
-| `dashboard`, `plan` | analysis (the run-folder contract), domain, platform |
+| `ingestion` | sources, store, athlete, domain, platform |
+| `analysis` | athlete, domain, platform (it receives the master as a value; it never opens the store) |
+| `dashboard`, `plan` | analysis (the run-folder contract), athlete, domain, platform |
 | `web`, `assist` | ops, platform (front-ends like cli; cli starts them and passes in the follow-ups) |
-| `ops` | analysis, dashboard, plan, ingestion, domain, platform (changes go through the file owners: `platform/events`, `platform/config`, `platform/activity_corrections`, `plan/revise`; a session added by hand is ingested through `ingestion`, ADR 0036) |
+| `ops` | analysis, dashboard, plan, ingestion, athlete, domain, platform (changes go through the file owners: `athlete/events`, `athlete/config`, `athlete/activity_corrections`, `plan/revise`; a session added by hand is ingested through `ingestion`, ADR 0036) |
 | `cli` | everything |
 
 Contexts do not import each other sideways. The exception is the published run-folder contract
@@ -102,7 +106,7 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 3 | **Completeness:** every package has a row in the table | a new package must be placed deliberately, not drift in |
 | 4 | **Purity:** `domain/*` (readiness included), `analysis/compute` and `plan/projection`, `demand`, `periodise`, `library`, `place`, `guard`, `matching`, `adapt` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
 | 5 | **Output:** only `cli` prints or exits; library code returns or raises `ToolkitError` | use cases are callable from tests, agents and other code |
-| 6 | **Ownership:** only `store` uses the raw-data paths; only `platform/config` reads the config file | one owner per file set, so a format change touches one module |
+| 6 | **Ownership:** only `store` uses the raw-data paths; only `athlete/config` reads the config file (and `platform/clock` its time zone) | one owner per file set, so a format change touches one module |
 | 7 | **Bootstrap:** no `sys.path` changes inside the package | imports resolve the same way everywhere |
 | 8 | **Hygiene:** no unused imports in `trainingload/`, `tests/`, `tools/`, `scripts/` (`# noqa: F401` marks a deliberate re-export) | dead imports hide real dependencies and mislead rule 1 |
 | 9 | **Network:** only `connectors` makes outbound connections (`urllib.request`, `http.client`, `socket`, `ssl`, ...); only `web` and `cli/oauth` run a local server | personal data leaves the computer only through a connector, where it is reviewed; nothing else can send it anywhere |
@@ -201,7 +205,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the p
                                                      ▼
  ③ ANALYSE                     analysis.compute (pure) · tl analyse, or tl refresh when something arrived
  ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
- │ in: master/ · scripts/config.json · events.csv + event_activities.csv (platform.events)                    │
+ │ in: master/ · scripts/config.json · events.csv + event_activities.csv (athlete.events)                    │
  │                                                                                                            │
  │ domain.combine.dedupe: one record per real session                                                         │
  │   1. fallback_sources (default whoop): dropped where they overlap another source at all; lend nothing      │
@@ -329,8 +333,9 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
 | 1.13 | 2026-12-16 | Export: `domain/dictionary.py` (pure), `ingestion/takeout.py`, `ops/export.py`; `files.private_zip`; ADR 0045 |
-| 1.12 | 2026-12-16 | Data checks: `domain/checks.py` (pure), `ops/checks.py`; `platform/data_reviews.py` owns `data_reviews.csv`; ADR 0044 |
-| 1.11 | 2026-12-15 | `ops` may use `ingestion` (a session added by hand is an extract); `platform/activity_corrections.py` owns `activity_corrections.csv`; ADR 0036 |
-| 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `platform/event_links.py`; ADRs 0032–0034 |
+| 1.13 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047 |
+| 1.12 | 2026-12-16 | Data checks: `domain/checks.py` (pure), `ops/checks.py`; `athlete/data_reviews.py` owns `data_reviews.csv`; ADR 0044 |
+| 1.11 | 2026-12-15 | `ops` may use `ingestion` (a session added by hand is an extract); `athlete/activity_corrections.py` owns `activity_corrections.csv`; ADR 0036 |
+| 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `athlete/event_links.py`; ADRs 0032–0034 |
 | 1.9 | 2026-12-13 | `ops` package: the operations layer every front-end calls to change events, thresholds and the plan; `web` package: `tl serve`; `assist` package: tools for AI assistants over MCP; ADRs 0028, 0029 |
-| 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `platform.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |
+| 1.7 | 2026-12-07 | Backup (`ingestion/backup.py`, members from `store` and `athlete.config`), run pruning (`analysis/runs.py`), plan builder checks the run format; ADR 0012 |

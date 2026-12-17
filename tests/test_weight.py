@@ -10,7 +10,8 @@ from trainingload.analysis import compute
 from trainingload.connectors import garmin, garmin_parse
 from trainingload.domain import schema
 from trainingload.ingestion import service
-from trainingload.platform import clock, config
+from trainingload.athlete import config
+from trainingload.platform import clock
 from trainingload.store import master
 
 TODAY = date.today()

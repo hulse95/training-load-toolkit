@@ -11,7 +11,8 @@ from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported fo
 from trainingload.dashboard import page
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
-from trainingload.platform import clock, config, events as events_mod, files
+from trainingload.athlete import config, events as events_mod
+from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 

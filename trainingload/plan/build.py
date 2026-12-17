@@ -16,7 +16,8 @@ from typing import Any
 from trainingload.analysis import charts, runs
 from trainingload.analysis.runs import latest_run
 from trainingload.domain import schema, thresholds as thr
-from trainingload.platform import config, events as events_mod, files
+from trainingload.athlete import config, events as events_mod
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 

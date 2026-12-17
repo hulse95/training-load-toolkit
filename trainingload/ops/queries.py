@@ -11,7 +11,8 @@ from trainingload.analysis import runs
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import plan as op_plan
 from trainingload.domain.readiness import assess
-from trainingload.platform import clock, config, config_checks, events as events_mod, files
+from trainingload.athlete import config, config_checks, events as events_mod
+from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build as plan_build, revise, strength as strength_mod
 

@@ -3,7 +3,7 @@
 Keys starting with "_" are comments and are ignored. Unknown keys are kept (older or newer configs still load).
 Optional keys get their defaults here, so the rest of the code never has to guess.
 
-load() also reads events.csv (platform/events.py) and adds the merged list as cfg["calendar"]. cfg["events"] and
+load() also reads events.csv (athlete/events.py) and adds the merged list as cfg["calendar"]. cfg["events"] and
 cfg["markers"] then become views of it (shaded spans and labelled dates), so code written for the old config keys
 keeps working, now fed by events.csv as well. cfg["event_links"] is event_activities.csv (event id -> activity uid),
 and cfg["event_link_problems"] what was wrong with it (reported, not fatal). cfg["activity_corrections"] is
@@ -11,7 +11,8 @@ activity_corrections.csv (ADR 0036), and cfg["activity_correction_problems"] wha
 """
 import copy, json, os, shutil
 
-from trainingload.platform import activity_corrections, config_checks, event_links, events as events_mod, files
+from trainingload.athlete import activity_corrections, config_checks, event_links, events as events_mod
+from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
 
 DEFAULTS = {
@@ -28,17 +29,6 @@ def _strip(x):
     if isinstance(x, list):
         return [_strip(v) for v in x]
     return x
-
-
-def timezone(paths):
-    """config.json -> timezone if it is set and valid, else None (this computer's own zone). Never raises: a bad value
-    is reported by load_config, and the clock falls back meanwhile."""
-    try:
-        raw_cfg = files.read_json(paths.config_file)
-    except (OSError, ValueError):
-        return None
-    name = raw_cfg.get('timezone') if isinstance(raw_cfg, dict) else None
-    return name if name and config_checks.zone_ok(name) else None
 
 
 def load_config(paths):

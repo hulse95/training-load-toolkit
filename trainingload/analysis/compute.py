@@ -9,7 +9,7 @@ from typing import Optional
 from datetime import date, datetime, timedelta
 
 from trainingload.domain import checks, combine, load, metrics, schema, thresholds as thr
-from trainingload.platform import events as events_mod
+from trainingload.athlete import events as events_mod
 from trainingload.platform.errors import ConfigError, DataError
 
 DUR = [5, 60, 300, 1200, 3600]                                       # power-curve durations reported

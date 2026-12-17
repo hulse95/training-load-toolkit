@@ -2,6 +2,8 @@
 import re
 from datetime import datetime
 
+from trainingload.platform import clock
+
 GROUPS = ('bike', 'run', 'swim', 'low', 'other')
 # threshold fields (the same list as domain/thresholds.FIELDS; a test keeps them in step). Paces are min:sec or seconds.
 THRESHOLD_FIELDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
@@ -44,17 +46,6 @@ def pace_seconds(v):
 
 def is_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
-
-
-def zone_ok(name):
-    if not isinstance(name, str) or not name.strip():
-        return False
-    try:
-        from zoneinfo import ZoneInfo
-        ZoneInfo(name)
-        return True
-    except (ValueError, KeyError, OSError, ImportError):   # unknown name, or no time zone data on this system
-        return False
 
 
 class _Problems(list):
@@ -133,7 +124,7 @@ def _goal(p, cfg):
 def _days(p, cfg):
     if 'chart_start' in cfg:
         p.date('chart_start', cfg['chart_start'])
-    if cfg.get('timezone') not in (None, '') and not zone_ok(cfg['timezone']):
+    if cfg.get('timezone') not in (None, '') and not clock.zone_ok(cfg['timezone']):
         p.append(f'timezone: expected a time zone name such as "Europe/London", got {cfg["timezone"]!r}')
 
 

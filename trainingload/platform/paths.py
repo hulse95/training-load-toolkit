@@ -2,9 +2,9 @@
 
 Pass a Paths built on another root (Paths('/tmp/x')) to run the toolkit against a different tree; tests do this.
 Only trainingload.store may use the raw-data attributes (raw, extracts, master, manifest), only
-trainingload.platform.config may use config_file, only trainingload.platform.events may use events_file (and
-event_links its event_links_file), only trainingload.platform.activity_corrections may use activity_corrections_file, and
-only trainingload.platform.data_reviews may use data_reviews_file:
+trainingload.athlete.config may use config_file (and the clock, for the time zone), only trainingload.athlete.events may use events_file (and
+event_links its event_links_file), only trainingload.athlete.activity_corrections may use activity_corrections_file, and
+only trainingload.athlete.data_reviews may use data_reviews_file:
 tools/check_architecture.py enforces them.
 """
 import os
@@ -46,22 +46,22 @@ class Paths:
     @property
     def serve_link(self): return os.path.join(self.root, 'tl-serve-open.html')   # tl serve's link, while it runs
 
-    # ---- configuration: owned by trainingload.platform.config
+    # ---- configuration: owned by trainingload.athlete.config
     @property
     def config_file(self): return os.path.join(self.root, 'scripts', 'config.json')
 
-    # ---- races and other events (a spreadsheet the user edits): owned by trainingload.platform.events
+    # ---- races and other events (a spreadsheet the user edits): owned by trainingload.athlete.events
     @property
     def events_file(self): return os.path.join(self.root, 'events.csv')
 
     @property
     def event_links_file(self): return os.path.join(self.root, 'event_activities.csv')
 
-    # ---- the athlete's corrections to activities (ADR 0036): owned by trainingload.platform.activity_corrections
+    # ---- the athlete's corrections to activities (ADR 0036): owned by trainingload.athlete.activity_corrections
     @property
     def activity_corrections_file(self): return os.path.join(self.root, 'activity_corrections.csv')
 
-    # ---- data-check findings the athlete calls fine (ADR 0044): owned by trainingload.platform.data_reviews
+    # ---- data-check findings the athlete calls fine (ADR 0044): owned by trainingload.athlete.data_reviews
     @property
     def data_reviews_file(self): return os.path.join(self.root, 'data_reviews.csv')
 

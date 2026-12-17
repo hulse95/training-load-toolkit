@@ -10,7 +10,8 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.ingest import merge_summary
 from trainingload.cli.term import emit_json
 from trainingload.ingestion import service
-from trainingload.platform import clock, config
+from trainingload.athlete import config
+from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state
 

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from trainingload import sources
 from trainingload.domain import combine, schema
-from trainingload.platform import clock, config, files, parallel
+from trainingload.platform import clock, files, parallel
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import cache, extracts, lock, master
 
@@ -63,7 +63,7 @@ def with_timezone(paths, src, options):
     """options with "tz" set to config.json -> timezone, for a file or export whose times are local without a zone
     (FIT, TCX, GPX, a Strava export), unless the caller gave one. Recorded in the manifest, so a rebuild reads the file
     the same way wherever it runs. Without the setting, the adapter uses this computer's zone, as before."""
-    tz = config.timezone(paths)
+    tz = clock.zone_name(paths)
     if not tz or 'tz' in (options or {}):
         return options
     if not (os.path.isdir(src) or src.lower().endswith(tuple(e for m in sources.FILE_ADAPTERS.values() for e in m.EXTENSIONS))):

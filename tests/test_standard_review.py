@@ -7,7 +7,8 @@ from tests.helpers import CONFIG, TempRoot
 from trainingload.connectors import net
 from trainingload.domain import thresholds as th_mod
 from trainingload.ops import commands, events as op_events, plan as op_plan
-from trainingload.platform import config, config_checks, files, lock
+from trainingload.athlete import config, config_checks
+from trainingload.platform import files, lock
 from trainingload.platform.errors import DataError
 from trainingload.sources import garmin as garmin_src
 
@@ -117,7 +118,7 @@ class StaticChecks(unittest.TestCase):
 
     def test_event_ids_are_unchanged(self):
         import hashlib
-        from trainingload.platform import events
+        from trainingload.athlete import events
         self.assertEqual(events.derived_id('2027-05-01', ' Spring Race '),
                          'ev-' + hashlib.sha1(b'2027-05-01|spring race').hexdigest()[:8])
 

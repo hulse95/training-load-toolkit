@@ -4,7 +4,8 @@ from datetime import date, datetime, timedelta, timezone
 
 from tests.helpers import CONFIG, TempRoot, fit_file
 from trainingload.ingestion import service
-from trainingload.platform import clock, config
+from trainingload.athlete import config
+from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError
 
 EAST, WEST = 'Pacific/Kiritimati', 'Pacific/Pago_Pago'   # UTC+14 and UTC-11: never the same date
@@ -30,13 +31,13 @@ class Today(unittest.TestCase):
                 config.load_config(t.paths)
             except ConfigError as e:
                 self.assertTrue(any('timezone' in d for d in e.details))
-            self.assertIsNone(config.timezone(t.paths))
+            self.assertIsNone(clock.zone_name(t.paths))
             self.assertIn(clock.today(t.paths), (date.today(), date.today() - timedelta(days=1)))
 
     def test_a_missing_config_file_is_no_zone(self):
         with TempRoot() as t:
             os.remove(os.path.join(t.dir, 'scripts', 'config.json'))
-            self.assertIsNone(config.timezone(t.paths))
+            self.assertIsNone(clock.zone_name(t.paths))
 
     def test_now_is_naive_local_time(self):
         self.assertIsNone(clock.now().tzinfo)

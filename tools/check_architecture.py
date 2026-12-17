@@ -9,8 +9,8 @@ Rules
   3. Completeness: every package under trainingload/ has a row in ALLOWED (a new one must be placed deliberately).
   4. Purity: PURE modules do no I/O: no os/io/shutil/subprocess/socket/urllib imports, no open(), no clock reads.
   5. Output: only trainingload.cli prints or exits; everything else returns values or raises ToolkitError.
-  6. Ownership: only trainingload.store touches the raw-data paths; only trainingload.platform.config reads the
-     config file.
+  6. Ownership: only trainingload.store touches the raw-data paths; only trainingload.athlete.config reads the
+     config file (and the clock its time zone).
   7. No sys.path manipulation inside the package (only the scripts/ entry points bootstrap the path).
   8. Hygiene: no unused imports in trainingload/, tests/, tools/ or scripts/ (mark a deliberate re-export
      with a noqa F401 comment).
@@ -42,19 +42,20 @@ PKG = 'trainingload'
 ALLOWED = {
     'platform': set(),
     'domain': set(),
+    'athlete': {'platform'},   # the athlete's own files: settings, events, corrections, reviews (ADR 0047)
     'sources': {'domain', 'platform'},
     'store': {'domain', 'platform'},
     'connectors': {'domain', 'platform'},
-    'ingestion': {'sources', 'store', 'domain', 'platform'},
-    'analysis': {'domain', 'platform'},
-    'dashboard': {'analysis', 'domain', 'platform'},
-    'plan': {'analysis', 'domain', 'platform'},
-    'ops': {'analysis', 'dashboard', 'plan', 'ingestion', 'domain', 'platform'},   # ADR 0028: every change, for any
+    'ingestion': {'sources', 'store', 'athlete', 'domain', 'platform'},
+    'analysis': {'athlete', 'domain', 'platform'},
+    'dashboard': {'analysis', 'athlete', 'domain', 'platform'},
+    'plan': {'analysis', 'athlete', 'domain', 'platform'},
+    'ops': {'analysis', 'dashboard', 'plan', 'ingestion', 'athlete', 'domain', 'platform'},   # ADR 0028: every change, for any
     #   front-end; ingestion since ADR 0036 (a session added by hand is ingested as an extract)
     'web': {'ops', 'platform'},   # ADR 0028: tl serve, a front-end like cli
     'assist': {'ops', 'platform'},   # ADR 0029: tools for AI assistants (MCP and others), a front-end like cli
-    'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources', 'domain',
-            'platform'},
+    'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources',
+            'athlete', 'domain', 'platform'},
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise',
@@ -77,10 +78,12 @@ RUN_NAME_ELSEWHERE = ('trainingload.platform.paths', 'trainingload.sources', 'tr
 # changing adapter code would also change its code_version and convert every extract again (ADR 0032)
 WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
-OWNERS = {'raw': 'trainingload.store', 'config_file': 'trainingload.platform.config', 'events_file': 'trainingload.platform.events',
-          'event_links_file': 'trainingload.platform.event_links',
-          'activity_corrections_file': 'trainingload.platform.activity_corrections',
-          'data_reviews_file': 'trainingload.platform.data_reviews'}
+# the clock reads one setting, the time zone: every layer needs the date, so it can't depend on athlete.config
+OWNERS = {'raw': 'trainingload.store', 'config_file': ('trainingload.athlete.config', 'trainingload.platform.clock'),
+          'events_file': 'trainingload.athlete.events',
+          'event_links_file': 'trainingload.athlete.event_links',
+          'activity_corrections_file': 'trainingload.athlete.activity_corrections',
+          'data_reviews_file': 'trainingload.athlete.data_reviews'}
 # rule 9: outbound network modules, and where they may be imported; local servers, and where
 OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
             'requests', 'httpx', 'urllib3', 'aiohttp'}
@@ -205,7 +208,8 @@ def check():
                 owner = OWNERS[node.attr if node.attr in USER_FILES else 'raw']
                 if not mod.startswith(owner) and not mod.startswith('trainingload.platform.paths') \
                         and not waived('ownership', mod, problems):
-                    problems.append(f'ownership: {mod} uses paths.{node.attr} (line {node.lineno}); only {owner} may')
+                    problems.append(f'ownership: {mod} uses paths.{node.attr} (line {node.lineno}); only '
+                                    f'{owner if isinstance(owner, str) else " and ".join(owner)} may')
             if isinstance(node, ast.Attribute) and node.attr == 'path' and isinstance(node.value, ast.Name) \
                     and node.value.id == 'sys':
                 problems.append(f'bootstrap: {mod} touches sys.path (line {node.lineno})')

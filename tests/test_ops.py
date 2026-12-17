@@ -9,7 +9,8 @@ from tests.test_tl import FakeHost
 from trainingload.cli import analyse, tl
 from trainingload.ingestion import service
 from trainingload.ops import commands, dates, events as op_events, plan as op_plan, thresholds as op_thresholds
-from trainingload.platform import config, event_links, events as events_mod, files
+from trainingload.athlete import config, event_links, events as events_mod
+from trainingload.platform import files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.plan import build, library
 

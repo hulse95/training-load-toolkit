@@ -5,7 +5,8 @@ from datetime import timezone
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.domain import combine, schema
 from trainingload.ops import events as op_events
-from trainingload.platform import activity_corrections, config, config_checks, data_reviews, event_links, events, lock
+from trainingload.athlete import activity_corrections, config, config_checks, data_reviews, event_links, events
+from trainingload.platform import lock
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.sources import activity_files
 

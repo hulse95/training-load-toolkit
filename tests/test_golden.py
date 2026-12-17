@@ -14,7 +14,8 @@ from tests.helpers import CONFIG, activity, bundle
 from trainingload.analysis import charts, compute, report
 from trainingload.dashboard import build as dashboard
 from trainingload.plan import build as plan_build
-from trainingload.platform import config, events, files
+from trainingload.athlete import config, events
+from trainingload.platform import files
 from trainingload.platform.paths import Paths
 from trainingload.store import master
 

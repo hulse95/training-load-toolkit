@@ -9,7 +9,7 @@ import os, re
 
 from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
-from trainingload.platform.events import ID_RE
+from trainingload.athlete.events import ID_RE
 
 UID_RE = re.compile(r'^[a-z][a-z0-9_]*:\S+$')
 LINK_COLUMNS = ['event_id', 'uid', 'note']

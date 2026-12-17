@@ -10,7 +10,8 @@ after writing, and made readable only by you: it holds health data.
 """
 import hashlib, os, zipfile
 
-from trainingload.platform import activity_corrections, clock, config, data_reviews, event_links, events
+from trainingload.athlete import activity_corrections, config, data_reviews, event_links, events
+from trainingload.platform import clock
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock
 

@@ -23,7 +23,8 @@ from trainingload.analysis import charts, compute, report
 from trainingload.cli import term
 from trainingload.cli.host import open_file
 from trainingload.dashboard import build as dashboard
-from trainingload.platform import clock, config, events
+from trainingload.athlete import config, events
+from trainingload.platform import clock
 from trainingload.ops.queries import run_summary
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, master
