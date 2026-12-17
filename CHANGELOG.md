@@ -20,6 +20,19 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan 1.13 · review of the plan layer
+- **Fixed, `tl plan adapt` and limits:** `max_h` shortens sessions, and zone caps look at each session's steps (VO2max under `cap:z4`, tempo blocks in a long ride under `cap:z2`). Limits also apply to sessions adapted before and to the gradual return after a break.
+- **Fixed, `tl plan adapt`:** a missed key session no longer moves onto an illness day, or a day whose limits or availability rule it out. An easier version is rounded down to 5 minutes, so it is never left out for being a little longer. The return after an illness counts from its end, not from the day you adapt.
+- **Changed, VO2max rides:** the rest is as long as the interval (it was one minute, whatever the interval).
+- **Fixed, generated plans:** `cap:z1` is kept; a week emptied by a limit no longer shrinks the recovery or taper week after it, and the ramp cap covers those weeks too; the long session moves to another day when the long day is off; a plan shorter than its taper uses the taper's last weeks; no day gets more than its available hours by rounding.
+- **Fixed, rebuilding a plan:** pinned long, strength and support sessions count towards their week, and no two sessions share a slot.
+- **Changed, races in a generated plan:** one you've withdrawn from (`dns`) isn't planned for or picked as the goal. A second A race is in the plan as a race, its week planned as for a B race. A swim or triathlon goal is refused instead of getting a cycling plan.
+- **Changed, `sessions.csv`:** negative hours or TSS, and a `date` that isn't the row's week and day, are reported. A plan's CSV files saved as "CSV UTF-8" are read.
+- **Fixed:** a rest of a minute and a half reads `1m30s`, not `2m`.
+
+### CSV messages
+- **Fixed:** messages about `events.csv`, `event_activities.csv`, `activity_corrections.csv` and a plan folder's `sessions.csv`, `availability.csv` and `plan_matches.csv` name the right line when the file has blank lines or a cell with a line break in it.
+
 ### Analysis 3.32 · dashboard 1.26.1 · review of the analysis layer
 - **Changed, readiness:** without any recent HRV, resting HR or sleep it says "No recovery data" instead of "Green light" (a very low form still says "Recovery first"). Resting HR and sleep more than 2 days old are shown as out of date and don't count, as HRV already was. HRV above your band says so.
 - **Fixed, HRV:** a night without the watch no longer hides the HRV signal: the newest night with a 7-day average counts.

@@ -17,7 +17,7 @@ Before events.csv, config.json held "events" (shaded spans, kind block|medical) 
 Those are still read and merged in (an event already in events.csv by start date and name is not repeated);
 `tl events import` copies them into events.csv.
 """
-import csv, hashlib, io, os, re
+import csv, hashlib, os, re
 from datetime import datetime
 
 from trainingload.platform import files
@@ -73,12 +73,12 @@ def _number(v):
         return None
 
 
-def check(rows, where='events.csv'):
+def check(rows, where='events.csv', lines=None):
     """Validate and normalise rows (dicts of strings, as read). Returns (events, problems). Each event has every
     COLUMNS key: dates "YYYY-MM-DD" (end defaults to start), type and status lower case, priority upper case,
-    numbers as floats or None, other text stripped."""
+    numbers as floats or None, other text stripped. lines: each row's line in the file (default: one after the other)."""
     out, problems = [], []
-    for i, r in enumerate(rows, start=2):   # line 1 is the header
+    for i, r in zip(lines or range(2, len(rows) + 2), rows):   # line 1 is the header
         r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
         if not any(r.values()) or r.get('name', '').startswith('#'):
             continue   # blank lines and commented-out rows
@@ -182,15 +182,14 @@ def read(paths):
     if not os.path.exists(path):
         return [], []
     try:
-        text = files.read_user_text(path)
+        names, rows, lines = files.read_user_csv(path)
     except ConfigError as e:
         return [], [str(e)]
-    rd = csv.DictReader(io.StringIO(text))
-    head = [h.strip().lower() for h in (rd.fieldnames or [])]
+    head = [h.strip().lower() for h in names]
     missing = [c for c in REQUIRED if c not in head]
     if missing:
         return [], [f'events.csv: the first line must name the columns ({HEADER_HELP}); missing {", ".join(missing)}']
-    return check(list(rd))
+    return check(rows, lines=lines)
 
 
 def from_config(cfg):

@@ -47,13 +47,13 @@ RUN_MINIMUM_MIN = (20, 30)   # minutes: start, most (start at the most after a 3
 RUN_MINIMUM_DIST = {'z2': 1.0}
 
 
-def parse_availability(records):
+def parse_availability(records, lines=None):
     """availability.csv rows -> {Mon..Sun or YYYY-MM-DD: dict(max_h, sport, slots, indoor)}. Columns: day_or_date,
     max_h (0 = no training that day), and optional sport (any, or the one sport allowed that day), slots (sessions
     a day, 1 or 2; default 2: an easy cross-training session may join another), indoor and notes (kept, not used
-    yet). A later row for the same day wins."""
+    yet). A later row for the same day wins. lines: each row's line in the file (default: one after the other)."""
     out = {}
-    for n, r in enumerate(records, start=2):
+    for n, r in zip(lines or range(2, len(records) + 2), records):
         key = (r.get('day_or_date') or '').strip()
         key = key[:1].upper() + key[1:3].lower() if key[:3].isalpha() else key
         if key not in DAYS:
@@ -110,6 +110,21 @@ def day_caps(monday, availability):
         d = monday + timedelta(days=i)
         out[d] = hours_of(availability.get(str(d), availability.get(DAYS[i])))
     return out
+
+
+def long_room(monday, availability, long_day, sport, want):
+    """The most hours a long session of `sport` can have that week (None: no limit): long_day's, or, when that day is
+    off, too short or kept for another sport, the roomiest other day's, where place.py then puts it."""
+    room = {}
+    for i, name in enumerate(DAYS):
+        a = availability.get(str(monday + timedelta(days=i))) or availability.get(name) or {}
+        a = a if isinstance(a, dict) else dict(max_h=a)
+        room[name] = a.get('max_h') if a.get('sport', 'any') in ('any', sport) else 0.0
+    most = room.get(long_day)
+    if most is not None and most < min(want, 1.5):
+        have = [h for h in room.values() if h is not None]
+        return max(have) if len(have) == len(room) else None
+    return most
 
 
 EQUIPMENT_ORDER = ('bodyweight', 'dumbbells', 'gym')   # strength.EQUIPMENT
@@ -205,13 +220,14 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             for i, wk in enumerate(load_idx)}
 
     others_events = [e for e in events if e.get('id') != event.get('id')]
-    b_weeks = {}
+    b_weeks, a_weeks = {}, set()
     for e in others_events:
         if e.get('type') == 'race' and e.get('start') and start <= date.fromisoformat(e['start']) < event_day:
             wk = (date.fromisoformat(e['start']) - start).days // 7 + 1
             if e.get('priority') == 'A':
+                a_weeks.add(wk)
                 note(wk, 'two_a_races', 'warn', f"{e['name']} is also an A race, {(event_day - date.fromisoformat(e['start'])).days} "
-                     f"days before {event['name']}. This plan peaks for {event['name']} only; mark the other B, or plan it separately.")
+                     f"days before {event['name']}. This plan peaks for {event['name']} only; its week keeps {int(B_RACE_FRACTION * 100)}% of its hours, as for a B race.")
             elif e.get('priority') == 'B':
                 b_weeks[wk] = e['name']
             else:
@@ -225,7 +241,7 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
         l0 = LONG_START_H.get(main, LONG_START_DEFAULT_H)
         note(None, 'long_start', 'info', f'No {main} session in the last 30 days: the long session starts at {l0:g} h.')
     long_share = 0.65 if profile['duration_h'] >= 5 else 0.5
-    taper_i = 0
+    taper_i = profile['taper_weeks'] - sum(1 for w in weeks if w['phase'] == 'Taper')   # a short plan has only the last
     dose = run_minimum and main != 'run'
     lo, hi = RUN_MINIMUM_MIN
     run_m = hi if (state['longest_30d'].get('run') or 0) >= hi / 60 else lo
@@ -252,8 +268,9 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             hours = last_load_h * RECOVERY_FRACTION
         else:
             hours = last_load_h * TAPER_HOURS[profile['taper_weeks']][taper_i]
-        if wk in b_weeks:
+        if wk in b_weeks or wk in a_weeks:
             hours *= B_RACE_FRACTION
+        if wk in b_weeks:
             note(wk, 'b_race', 'info', f'{b_weeks[wk]} (B race): {int(B_RACE_FRACTION * 100)}% of the week\'s hours, '
                                        'a short taper into it.')
         caps = day_caps(w['start'], availability)
@@ -331,8 +348,8 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             if lng > spike + 1e-9:
                 note(wk, 'run_spike', 'info', 'Long run held to 110% of the longest in the 30 days before (Frandsen 2025).')
                 lng = spike
-        long_cap = min([c for c in (caps.get(w['start'] + timedelta(days=DAYS.index(long_day))) if long_day in DAYS else None,
-                                    lim.get('max_h'), long_share * sports_out[main]['hours']) if c is not None])
+        long_cap = min([c for c in (long_room(w['start'], availability, long_day, main, lng), lim.get('max_h'),
+                                    long_share * sports_out[main]['hours']) if c is not None])
         if lng > long_cap + 1e-9:
             if kind == 'load':
                 note(wk, 'long_cap', 'info', f'Long session held back by the {long_day} slot, limits, or '
@@ -349,7 +366,7 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
         # 4. the ramp cap: scale the week down until CTL rises by no more than the tier allows
         tss = sum(_tss(s, sp) for s, sp in sports_out.items())
         ctl_end = _week(ctl, atl, tss)[0]
-        if kind == 'load' and ctl_end - ctl > cap_ramp + 1e-9 and tss > 0:
+        if ctl_end - ctl > cap_ramp + 1e-9 and tss > 0:
             allowed = _ramp_fraction(ctl, cap_ramp, tss) * tss
             fixed = sum(_tss(s, sp) for s, sp in sports_out.items() if sp.get('minimum'))   # a minimum is never cut
             f = max(0.0, (allowed - fixed) / (tss - fixed)) if tss > fixed else 1.0
@@ -362,7 +379,7 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             tss = fixed + (tss - fixed) * f
         ctl, atl = _week(ctl, atl, tss)
         hours = sum(sp['hours'] for sp in sports_out.values())
-        if kind == 'load':
+        if kind == 'load' and main not in lim.get('no', ()):   # a week a limit emptied says nothing about the next
             last_load_h = hours
         elif kind == 'taper':
             taper_i += 1

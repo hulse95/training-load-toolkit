@@ -30,7 +30,7 @@ def check(sessions, targets, state, weekly_hours, events, th):
         top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s['sport'])) if c] or ['z6'])
         over = [z for z, m in s['zones'].items() if m and demand.ZONES.index(z) > demand.ZONES.index(top)]
         if over:
-            s = library.finish(s['sport'], dict(library.easy(s['sport'], s['hours']), why=f"{', '.join(names)}: easy only."), th) | \
+            s = library.finish(s['sport'], dict(library.easy(s['sport'], s['hours'], 'z1' if top == 'z1' else 'z2', step=1), why=f"{', '.join(names)}: easy only."), th) | \
                 dict(date=s['date'], slot=s['slot'], week=s['week'], phase=s['phase'], pinned=0)
             note(s['week'], 'limit', 'warn', f"{', '.join(names)}: a session above {top.upper()} became easy.")
         out.append(s)

@@ -284,7 +284,7 @@ class EndToEnd(unittest.TestCase):
         row = dict(name='Cold', start=key['date'], end=key['date'], type='illness')
         with open(self.t.paths.events_file, 'a') as f:
             f.write(','.join(row.get(c, '') for c in head) + '\n')
-        rep = next(c for c in self.tl(self.folder)['changes'] if c['action'] == 'replace')
+        rep = next(c for c in self.tl(self.folder)['changes'] if c['action'] == 'replace' and c['before']['sport'] == 'run')
         before = next(r for r in self.sessions if r['date'] == rep['date'] and r['session'] == rep['before']['session'])
         self.tl(self.folder, '--apply')
         r = next(r for r in files.read_csv(os.path.join(self.folder, 'sessions.csv'))
