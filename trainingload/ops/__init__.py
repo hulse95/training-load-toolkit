@@ -26,6 +26,7 @@ import inspect
 from typing import Any, TypedDict, cast
 
 from trainingload.platform import changelog, lock
+from trainingload.platform.errors import ToolkitError
 
 BUSY = 'Another change is being written ({who}); try again when it has finished.'
 
@@ -94,6 +95,21 @@ def problems(r):
     if not r.get('applied') and r.get('follow_up'):
         out.append('follow_up: only once applied')
     return out
+
+
+def follow_up(r, run):
+    """Run what an applied change needs next: run(r). If that fails the change is still written, so the result says
+    both (follow_up_error, and first among the warnings): reported as a failure, it would be made again."""
+    if not (r.get('applied') and r['follow_up']):
+        return r
+    try:
+        run(r)
+    except Exception as e:   # noqa: BLE001 - whatever went wrong, the athlete must hear that the change is saved
+        why = str(e) if isinstance(e, ToolkitError) else f'{type(e).__name__}: {e}'
+        said = (f'The change is saved; don\'t make it again. What runs after it ({", ".join(r["follow_up"])}) failed: '
+                f'{why} Run tl analyse to try that part again.')
+        return dict(r, follow_up_error=why, warnings=[said, *r['warnings']])
+    return r
 
 
 def result(op, summary, changes=(), warnings=(), applied=False, written=(), follow_up=(), **extra) -> Result:

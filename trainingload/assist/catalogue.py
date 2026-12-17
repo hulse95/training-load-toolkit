@@ -7,7 +7,7 @@ formats.py as Anthropic or OpenAI tool definitions, tl tools call from a shell.
 from dataclasses import dataclass, field
 
 from trainingload.assist import schema
-from trainingload.ops import dates, pending as pending_mod, queries
+from trainingload.ops import dates, follow_up, pending as pending_mod, queries
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 
@@ -51,6 +51,11 @@ THRESHOLD_FIELDS = {
 }
 
 
+def _clearable(fields, *names):
+    """fields, where the named ones also take null: the value is cleared."""
+    return {k: dict(v, type=[v['type'], 'null']) if k in names else v for k, v in fields.items()}
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str
@@ -83,8 +88,8 @@ TOOLS = [
     Tool('get_today', "Today's readiness and numbers",
          "Readiness to train today (verdict, advice and the signals behind it: HRV, resting HR, sleep, form), fitness "
          "(CTL), fatigue (ATL), form (TSB), the goal, the next race, the last session, and today's and tomorrow's "
-         "planned sessions. Start here for 'how am I doing' or 'what should I do today'.",
-         'read', run=_read(lambda ai, a, t: queries.today(ai.paths))),
+         "planned sessions. Readiness and form are as of the latest analysis (as_of); say so if that isn't today. Start here for 'how am I doing' or 'what should I do today'.",
+         'read', run=_read(lambda ai, a, t: queries.today(ai.paths, t))),
     Tool('get_plan', 'The training plan',
          'The plan in force between two dates (default: this week and next): each session with its sport, time, '
          'planned TSS, whether it is a key session, its structure in watts or pace, why it is there (including why it '
@@ -115,15 +120,24 @@ TOOLS = [
          'The thresholds in force (FTP, threshold HR, run threshold pace, ...) with where each came from, and the dated '
          'values the athlete recorded.',
          'read', run=_read(lambda ai, a, t: queries.thresholds(ai.paths))),
+    Tool('get_strength', 'Strength exercises and maxes',
+         'Every strength exercise by id (for exercises and maxes in the propose tools), with its equipment, whether a '
+         'max can be recorded for it, and the one-rep max in force in kg; and the maxes recorded over time.',
+         'read', run=_read(lambda ai, a, t: queries.strength(ai.paths, t, every=True))),
+    Tool('get_plan_settings', "The plan's settings and availability",
+         'The settings of the plan in force (weekly hours, approach, long day, sports, strength, ...) and how long the '
+         'athlete can train on which days. A plan written by hand has none (generated: false): its sessions are '
+         'changed one by one instead.',
+         'read', run=_read(lambda ai, a, t: queries.plan_settings(ai.paths, t))),
     # ---------------------------------------------------------------- propose (writes nothing)
     Tool('propose_add_event', 'Propose adding an event',
          'Preview adding a race, test, trip, camp, illness or injury. Writes nothing: returns the preview and a '
-         'change_id for apply_change.',
+         'change_id.',
          'propose', EVENT_FIELDS, ('name', 'start', 'type'), run=_propose('events.add')),
     Tool('propose_edit_event', 'Propose changing an event',
-         "Preview changing some fields of an event (by id, from get_events); an empty string clears a field. The id "
+         "Preview changing some fields of an event (by id, from get_events); null clears a field. The id "
          "never changes. Writes nothing: returns a change_id.",
-         'propose', {'id': {'type': 'string'}, **EVENT_FIELDS}, ('id',), run=_propose('events.edit')),
+         'propose', {'id': {'type': 'string'}, **_clearable(EVENT_FIELDS, 'distance_km', 'elevation_m', 'duration_h')}, ('id',), run=_propose('events.edit')),
     Tool('propose_remove_event', 'Propose removing an event',
          'Preview deleting an event (by id, from get_events), e.g. a duplicate or a cancelled trip, with its links to '
          'activities. The preview warns if a plan has it as its goal or it has a result. Writes nothing: returns a '
@@ -195,24 +209,24 @@ TOOLS = [
          'propose', {'days': {'type': 'object'}}, ('days',), run=_propose('plan.availability')),
     Tool('propose_strength_max', 'Propose recording strength maxes',
          'Preview recording the athlete\'s one-rep maxes from a date (default today), in kg, or estimated from a set '
-         'as "reps x kg" ("8x80"). Generated plans then show kilograms beside % of max. Exercise ids: tl strength. '
+         'as "reps x kg" ("8x80"). Generated plans then show kilograms beside % of max. Exercise ids: get_strength; null takes a max away. '
          'Writes nothing: returns a change_id.',
          'propose', {'from': DATE, 'maxes': {'type': 'object', 'description': '{"back_squat": 100, "single_leg_rdl": "8x20"}'}},
          ('maxes',), run=_propose('strength.set')),
     Tool('propose_correct_activity', 'Propose correcting an activity',
          'Preview correcting a recorded session the source got wrong: its sport (e.g. a strength session saved as '
          '"other", a hike saved as a ride), its load (tss, or rpe 0-10 scored over its time), whether it was a race, '
-         'or its name. activity: its uid from get_activities, or a date with #2 for its second session. null or "" '
+         'or its name. activity: its uid from get_activities, or a date with #2 for its second session. null '
          "puts a field back to the source's value. The source's data is kept; the analysis applies the correction. "
          'Writes nothing: returns a change_id.',
-         'propose', {'activity': {'type': 'string'},
+         'propose', {'activity': {'type': 'string'}, **_clearable({
                      'sport': {'type': 'string', 'description': 'A sport: ride, virtual_ride, mtb_ride, '
                                'gravel_ride, run, trail_run, treadmill_run, swim, walk, hike, yoga, strength, row, '
                                'alpine_ski, nordic_ski, other, ...'},
                      'tss': {'type': 'number', 'minimum': 0, 'description': 'The session\'s TSS'},
                      'rpe': {'type': 'number', 'minimum': 0, 'maximum': 10, 'description': 'How hard it was, 0-10 '
                              '(instead of tss)'},
-                     'race': {'type': 'boolean'}, 'name': {'type': 'string'},
+                     'race': {'type': 'boolean'}, 'name': {'type': 'string'}}, 'sport', 'tss', 'race', 'name'),
                      'note': {'type': 'string', 'description': 'Why, kept with the correction'}},
          ('activity',), run=_propose('activities.correct')),
     Tool('propose_uncorrect_activity', 'Propose taking back a correction',
@@ -267,7 +281,8 @@ BY_NAME = {t.name: t for t in TOOLS}
 
 _INTRO = (
     "Training-load toolkit: the athlete's own training data, analysis and plan, on their computer.\n"
-    "- Read with get_* tools; numbers come from the latest analysis (its as_of date is in each answer). Don't guess "
+    "- Read with get_* tools; numbers come from the latest analysis. An answer's as_of is its date: nothing after it is "
+    "counted, so say so when it isn't today. Don't guess "
     "values a tool can give you.\n"
 )
 _ATHLETE_APPLIES = (
@@ -338,6 +353,4 @@ class Assistant:
                                code='needs_approval')
         with changelog.via('assistant'):
             r = self.pending.apply(cid, self.today())
-        if r.get('applied') and r['follow_up']:
-            self.on_change(r)
-        return r
+        return follow_up(r, self.on_change)

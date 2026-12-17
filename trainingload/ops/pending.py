@@ -10,7 +10,7 @@ in the morning. One that can't be written (the file is busy, say) keeps waiting.
 Kept in .tl-pending.json in the project folder for TTL_H hours (a plan change is about specific days, so an old one
 is more likely wrong than useful), at most KEEP at once.
 """
-import json, os, secrets
+import hashlib, json, os, secrets
 from datetime import datetime
 
 from trainingload.ops import BUSY, commands
@@ -76,16 +76,10 @@ class Pending:
         if not kept:
             raise DataError(f'No pending change {cid!r} (unknown, already applied or discarded, or older than '
                             f'{TTL_H} hours): propose it again.', code='not_found')
-        now = commands.call(self.paths, kept['op'], dict(kept['args'], apply=False), today)
-        if fingerprint(now) != kept['preview']:
-            out = dict(now, applied=False, note='The data changed since the preview, so nothing was written. This is '
-                                                'the new preview.')
-            self._take(cid)
-            if now['changes']:
-                out['change_id'] = self._add(kept['op'], kept['args'], now)
-            return out
-        r = commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), today)
+        r = apply_previewed(self.paths, kept['op'], kept['args'], lambda now: fingerprint(now) == kept['preview'], today)
         self._take(cid)   # only now: a change that failed is still waiting
+        if not r['applied'] and r['changes']:
+            r['change_id'] = self._add(kept['op'], kept['args'], r)
         return r
 
     def discard(self, cid):
@@ -98,6 +92,21 @@ class Pending:
         return [dict(id=k, op=v['op'], summary=v['summary'], changes=v.get('changes') or [],
                      warnings=v.get('warnings') or [], via=v.get('via'), proposed=_when(v['at']), until=_when(v['until']))
                 for k, v in sorted(data.items(), key=lambda kv: kv[1]['at'])]
+
+
+def apply_previewed(paths, op, args, same, today):
+    """Write op(args) if its preview now is the one the athlete saw (same(preview)); else return the new preview."""
+    with lock.held(paths.changes_lock, wait=lock.WAIT_S, busy=BUSY):   # nothing changes between the check and the write
+        now = commands.call(paths, op, dict(args, apply=False), today)
+        if not same(now):
+            return dict(now, applied=False, note='The data changed since the preview, so nothing was written. This is '
+                                                 'the new preview.')
+        return commands.call(paths, op, dict(args, apply=True), today)
+
+
+def preview_key(r):
+    """A short stand-in for a preview's fingerprint, for a page to send back when it applies."""
+    return hashlib.sha256(fingerprint(r).encode('utf-8', 'surrogateescape')).hexdigest()
 
 
 def fingerprint(r):

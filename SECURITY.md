@@ -23,7 +23,7 @@ keys or tokens in a public issue. This is a spare-time project: expect a reply i
 
 | Threat | What stops it | What is left |
 |---|---|---|
-| **A web page you visit** talks to `tl serve` | It listens on 127.0.0.1 only, checks the Host and Origin, and needs a key made for each session | The key is in the link, so it is in your browser's history until `tl serve` stops |
+| **A web page you visit** talks to `tl serve` | It listens on 127.0.0.1 only, checks the Host and Origin, and needs a key made for each session | The key is in the link, so it is in your browser's history, and in a file only you can read (`tl-serve-open.html`), until `tl serve` stops |
 | **Text from a service** (an activity name) runs as code in the dashboard | Text is never inserted as HTML, data is escaped, and a Content Security Policy blocks outside content. Under `tl serve` only the page's own script runs | The `Dashboard.html` file has no per-page key for its script, so its policy is looser |
 | **An AI assistant is misled**, by text in your data or its own mistake | It reads summaries only, and can propose changes but not write them: you apply each one. Results are marked as data, not instructions | See *AI assistants* below |
 | **A hostile file** (GPX, TCX, FIT, zip) | XML that declares a document type or entities is refused, activity files and CSVs unpack up to 256 MB and JSON bundles up to 2 GB, and a bad file is rejected whole | A very large Apple Health export is streamed, so it takes time rather than memory |
