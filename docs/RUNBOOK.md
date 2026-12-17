@@ -43,8 +43,8 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 
 ## Folder layout
 
-Your data can be in a folder of its own, named in `data-folder.txt` in `<repo>` (or `TRAININGLOAD_ROOT`). The git-ignored
-items below, `scripts/config.json` included, are then in that folder, in the same layout (ADR 0048).
+The git-ignored items below, `scripts/config.json` included, are in `<repo>/data/`, or in the folder `TRAININGLOAD_ROOT`
+names (ADR 0048). Data kept straight in `<repo>`, as before, is still found there.
 
 ```
 <repo>/                          tracked in git: only the toolkit (see .gitignore)

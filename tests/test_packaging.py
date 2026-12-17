@@ -44,31 +44,34 @@ class Package(unittest.TestCase):
         os.environ.pop('TRAININGLOAD_ROOT', None)
         return d
 
-    def name_folder(self, d, text):
-        with open(os.path.join(d, paths.POINTER), 'w', encoding='utf-8') as f:
-            f.write(text)
+    def put(self, d, name):
+        os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+        open(os.path.join(d, name), 'w').close()
 
     def test_from_the_toolkits_folder_nothing_needs_setting(self):
         d = self.toolkit()
-        self.assertEqual(paths.default().root, d)
+        data = os.path.join(d, 'data')
+        self.assertEqual(paths.default().root, data)
+        self.assertEqual(os.stat(data).st_mode & 0o077, 0)   # health data: the athlete's only
         self.assertEqual(serve.tl_command()[1], [os.path.join(d, 'scripts', 'tl.py')])
-
-    def test_a_data_folder_of_its_own(self):
-        d = self.toolkit()
-        data = os.path.join(d, 'Träning data')
-        os.makedirs(data)
-        for text in (data + '\n', '\ufeffTräning data\n'):   # a full path, or one from the toolkit's folder
-            self.name_folder(d, text)
-            self.assertEqual(paths.default().root, data)
         os.environ['TRAININGLOAD_ROOT'] = '/elsewhere'
         self.assertEqual(paths.default().root, '/elsewhere')
 
-    def test_a_data_folder_that_is_not_there_is_never_a_fresh_start(self):
+    def test_data_beside_the_code_is_still_found(self):
+        for name in ('01_Raw fitness files/manifest.json', '02_Fitness analysis/x', '03_Training plan/x',
+                     'scripts/config.json', 'events.csv', 'change_log.jsonl'):
+            with self.subTest(name):
+                d = self.toolkit()
+                os.makedirs(os.path.join(d, 'data'))   # an empty data/ doesn't hide it
+                self.put(d, name)
+                self.assertEqual(paths.default().root, d)
+
+    def test_data_in_both_places_is_never_chosen_between(self):
         d = self.toolkit()
-        for text in ('/no/such/folder', ''):
-            self.name_folder(d, text)
-            with self.assertRaisesRegex(ConfigError, 'not there'):
-                paths.default()
+        self.put(d, 'events.csv')
+        self.put(d, 'data/01_Raw fitness files/manifest.json')
+        with self.assertRaisesRegex(ConfigError, 'two places: events.csv .*01_Raw fitness files'):
+            paths.default()
 
     def test_no_copy_of_the_data_goes_into_the_repository(self):
         with TempRoot() as t, self.assertRaisesRegex(DataError, 'toolkit folder'):

@@ -26,7 +26,7 @@ To restore into an empty folder (or a fresh clone of the toolkit):
        TRAININGLOAD_ROOT="$PWD" python3 scripts/tl.py data verify
        TRAININGLOAD_ROOT="$PWD" python3 scripts/tl.py data rebuild
        TRAININGLOAD_ROOT="$PWD" python3 scripts/tl.py analyse
-     (inside the toolkit's own folder, TRAININGLOAD_ROOT isn't needed).
+     (inside the toolkit's data folder, or a fresh clone, TRAININGLOAD_ROOT isn't needed).
 This file holds personal health data: keep it somewhere private.
 """
 
