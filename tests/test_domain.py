@@ -12,6 +12,16 @@ def TH(**kw):
 
 
 class LoadModel(unittest.TestCase):
+    def test_the_flat_rate_eases_on_a_long_ride(self):
+        est = lambda h, sport='ride', group='bike': load.tss_for(
+            activity(sport=sport, avg_hr=None, duration_s=h * 3600, moving_s=h * 3600), group, {})
+        self.assertEqual(est(6)[:2], (300, 'est'))
+        self.assertAlmostEqual(est(12).tss, 12 * 37)
+        self.assertAlmostEqual(est(20).tss, 20 * 37)
+        scores = [est(h / 4).tss for h in range(1, 160)]
+        self.assertEqual(scores, sorted(scores))   # longer never scores less
+        self.assertEqual(est(8, 'run', 'run').tss, 480)
+
     def test_step_is_the_exponential_model(self):
         ctl, atl, tsb = load.step(40.0, 50.0, 100.0)
         self.assertAlmostEqual(ctl, 40 + 60 * (1 - math.exp(-1 / 42)))

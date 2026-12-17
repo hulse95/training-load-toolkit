@@ -1,5 +1,5 @@
 """Adapting a plan to what was done and to readiness (ADR 0026): matching, the policy, progression, tl plan adapt."""
-import contextlib, io, json, os, unittest
+import contextlib, io, json, os, time, unittest
 from datetime import date, timedelta
 from unittest import mock
 
@@ -68,6 +68,39 @@ class Matching(unittest.TestCase):
         self.assertEqual(st, {1: 'done', 2: 'partial', 3: 'missed', 5: 'done', 6: 'pending'})
         self.assertEqual([a['uid'] for a in extras], ['w'])
 
+    def test_a_scrap_of_a_ride_does_not_take_a_session_from_the_real_one(self):
+        plan = week()
+        acts = [act('real', MON + timedelta(days=4), 2.8, 168), act('shops', MON + timedelta(days=5), 0.23, 5)]   # Sat's 3 h
+        m, extras, _ = run(plan, acts, MON + timedelta(days=6))
+        got = {x['session']['date'].weekday(): x['activity'] and x['activity']['uid'] for x in m}
+        self.assertEqual(got[5], 'real')
+        self.assertNotIn('real', [a['uid'] for a in extras])
+        m, _, _ = run(plan, [acts[1]], MON + timedelta(days=6))   # nothing better: the session was started
+        self.assertEqual([x['status'] for x in m if x['session']['date'].weekday() == 5], ['partial'])
+
+    def test_one_session_does_not_take_the_ride_another_needs(self):
+        d = lambda i: MON + timedelta(days=i)
+        plan = [session(d(1), 'easy', 1.25), session(d(3), 'easy', 1.5), session(d(5), 'easy', 2.0)]
+        acts = [act('wed', d(2), 2.6, 144), act('fri', d(4), 2.8, 168), act('sun', d(6), 1.56, 66)]
+        m, extras, _ = run(plan, acts, d(6))
+        self.assertEqual([x['activity'] and x['activity']['uid'] for x in m], ['wed', 'fri', 'sun'])
+        self.assertEqual(extras, [])
+
+    def test_part_of_todays_session_done_yesterday_leaves_it_to_do(self):
+        tue, wed = MON + timedelta(days=1), MON + timedelta(days=2)
+        plan = [session(wed, 'easy', 1.5)]
+        for hours, want in ((0.7, 'pending'), (1.5, 'done')):
+            self.assertEqual(adapt.match(plan, [act('x', tue, hours, 90)], wed)[0][0]['status'], want)
+
+    def test_matching_a_long_busy_plan_is_quick(self):
+        d = lambda i: MON + timedelta(days=i)
+        plan = [session(d(i), 'easy', 1.0, slot=n) for i in range(0, 360, 2) for n in (1, 2)]
+        acts = [act(f'{i}-{n}', d(i), 0.5 + n / 4, 30) for i in range(1, 360, 2) for n in range(4)]
+        start = time.monotonic()
+        m, _ = adapt.match(plan, acts, d(360))
+        self.assertTrue(all(x['activity'] for x in m))
+        self.assertLess(time.monotonic() - start, 5)
+
     def test_overrides_and_pending_today(self):
         plan = week()
         acts = [act('x', MON + timedelta(days=1), 1.2, 70)]
@@ -112,12 +145,48 @@ class Policy(unittest.TestCase):
             today = after[(tue, 1)]
             if level == 'good':
                 self.assertEqual(today['template'], 'bike_threshold')
-            elif level == 'warning':   # same time, at endurance
-                self.assertEqual(today['template'], 'bike_endurance')
+            elif level == 'warning':   # same time, below threshold
+                self.assertEqual(today['template'], 'bike_sweet_spot')
+                self.assertTrue(today['key'])
+                self.assertFalse([z for z in ('z4', 'z5', 'z6') if today['zones'].get(z)])
                 self.assertAlmostEqual(today['hours'], plan[0]['hours'], delta=0.05)
             else:
                 self.assertEqual(today['template'], 'bike_recovery')
                 self.assertLessEqual(today['hours'], 1.0)
+
+    def test_cap_intensity_does_what_the_advice_says(self):
+        tue = MON + timedelta(days=1)
+        def after(s, level='warning'):
+            _, _, ch = run([s], [], tue, readiness=level)
+            return adapt.apply([s], ch)[0]
+        for tid in ('bike_sweet_spot', 'bike_tempo', 'run_tempo'):   # already below threshold: as planned
+            s = session(tue, tid, 1.2, sport=tid.split('_')[0])
+            self.assertEqual(after(s)['session'], s['session'])
+        self.assertEqual(after(session(tue, 'run_threshold', 1.0, sport='run'))['template'], 'run_tempo')   # 65 min
+        by_hand = lambda name: dict(date=tue, slot=1, sport='bike', session=name, hours=1.25, planned_tss=85, key=True,
+                                    family='', template='', zones={}, steps=[], pinned=0, why='')
+        self.assertEqual(after(by_hand('FTP test: 20 min all-out'))['template'], 'bike_sweet_spot')
+        self.assertEqual(after(by_hand('Sweet spot 3x12'))['session'], 'Sweet spot 3x12')
+        self.assertEqual(after(by_hand('Club ride'))['template'], 'bike_endurance')   # doesn't say how hard
+        self.assertEqual(after(by_hand('FTP test'), 'serious')['template'], 'bike_recovery')
+
+    def test_unplanned_load_on_an_amber_day_caps_the_next_key_session(self):
+        plan = week() + week(MON + timedelta(days=7))
+        sun = MON + timedelta(days=6)
+        acts = did(plan, sun) + [act('extra', MON + timedelta(days=4), 3.0, 200)]
+        for level, want in (('warning', 'bike_sweet_spot'), ('serious', 'bike_endurance')):
+            _, _, ch = run(plan, acts, sun, readiness=level)
+            self.assertEqual([c['after']['template'] for c in ch if c['rule'] == 'extra_load'], [want])
+
+    def test_a_few_commutes_change_nothing(self):
+        plan = week() + week(MON + timedelta(days=7))
+        sun = MON + timedelta(days=6)
+        most = adapt.EXTRA_MIN * sum(s['planned_tss'] for s in week())
+        for tss, want in ((most / 3 - 1, 0), (most / 3 + 1, 1)):
+            acts = did(plan, sun) + [act(f'c{i}', MON + timedelta(days=i), 0.2, tss) for i in (1, 2, 3)]
+            _, extras, ch = run(plan, acts, sun, readiness='warning')
+            self.assertEqual(len(extras), 3)
+            self.assertEqual(len([c for c in ch if c['rule'] == 'extra_load']), want)
 
     def test_extra_load_downgrades_the_next_key_session_only_when_tired(self):
         plan = week() + week(MON + timedelta(days=7))

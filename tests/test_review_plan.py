@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from tests.test_plan_adapt import MON, TH, act, run, session, week
 from tests.test_plan_generate import STATE, ULTRA
-from trainingload.plan import build, demand, guard, library, periodise, place, projection, revise, workout
+from trainingload.plan import adapt, build, demand, guard, library, periodise, place, projection, revise, workout
 from trainingload.platform import events, files
 from trainingload.platform.errors import DataError
 
@@ -83,7 +83,11 @@ class Adapt(unittest.TestCase):
                 f = library.finish(t['sport'], library.key_session(tid, 30, level), TH)
                 s = dict(f, date=MON, slot=1, session=f['name'], pinned=0, why='')
                 with self.subTest(s['session']):
+                    if not adapt.over_cap(s, 'z3'):   # below threshold already: an amber day leaves it (ADR 0046)
+                        self.assertEqual(self.changes([s], readiness='warning'), [])
+                        continue
                     c, = self.changes([s], readiness='warning')
+                    self.assertFalse(adapt.over_cap(c['after'], 'z3'))
                     self.assertLessEqual(c['after']['hours'], s['hours'])
                     self.assertLessEqual(c['after']['planned_tss'], s['planned_tss'] + 0.5)
 

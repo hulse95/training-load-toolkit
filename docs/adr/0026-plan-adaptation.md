@@ -27,7 +27,8 @@ load away, never add it. The plan is the athlete's; a tool, or an agent driving 
     load is never added to other sessions.
   - **Extra load:** unplanned sessions in the last 7 days, with TSB below -30 or readiness not green, turn the next
     key session into endurance of the same length.
-  - **Readiness, today only:** "Train, cap intensity": a key session becomes endurance, same time. "Recovery
+  - **Readiness, today only:** "Train, cap intensity": a key session becomes endurance, same time (ADR 0046: sweet
+    spot, as the advice says). "Recovery
     first": at most an hour of Z1.
   - **Return:** nothing during an illness; after it, or after more than 7 days without training, 7 days at Z1-Z2 at
     50% then 75% of the planned time (BJSM's graded return, simplified). Injury and medical limits apply ahead.
