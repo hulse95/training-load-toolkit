@@ -12,7 +12,6 @@ from dataclasses import dataclass
 
 from trainingload.platform.errors import ConfigError
 
-POINTER = 'data-folder.txt'
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -78,27 +77,30 @@ class Paths:
 
 
 def default():
-    """The data folder: TRAININGLOAD_ROOT, else the one data-folder.txt names, else the folder this code is in.
-    Installed without -e, the code is among Python's own packages, which is no place for anyone's data: then it has to
-    be said."""
-    root = os.environ.get('TRAININGLOAD_ROOT') or _named()
-    if not root and not os.path.isfile(os.path.join(REPO_ROOT, 'scripts', 'tl.py')):
+    """The data folder: TRAININGLOAD_ROOT, else data/ in the toolkit's folder (made here the first time). Data kept
+    beside the code, as it was before data/ (ADR 0048), is used where it is. Data in both places is an error: choosing
+    one would look as if the rest had gone. Installed without -e, the code is among Python's own packages, which is no
+    place for anyone's data: then it has to be said."""
+    root = os.environ.get('TRAININGLOAD_ROOT')
+    if root:
+        return Paths(root)
+    if not os.path.isfile(os.path.join(REPO_ROOT, 'scripts', 'tl.py')):
         raise ConfigError('tl is installed without a project folder. Set TRAININGLOAD_ROOT to the folder for your data, '
                           'or install from the toolkit\'s folder with: pip install -e .')
-    return Paths(root or REPO_ROOT)
+    data = os.path.join(REPO_ROOT, 'data')
+    beside, inside = _holds(REPO_ROOT), _holds(data)
+    if beside and inside:
+        raise ConfigError(f'There is data in two places: {", ".join(beside)} in {REPO_ROOT}, and {", ".join(inside)} in '
+                          f'{data}. Move what you want to keep into data/, or set TRAININGLOAD_ROOT to the folder to use.')
+    if beside:
+        return Paths(REPO_ROOT)
+    os.makedirs(data, mode=0o700, exist_ok=True)
+    return Paths(data)
 
 
-def _named():
-    """The folder data-folder.txt (beside this code, git-ignored) names, or None without one. A folder that isn't there
-    is an error: starting afresh somewhere else would look as if all the data had gone (ADR 0048)."""
-    pointer = os.path.join(REPO_ROOT, POINTER)
-    try:
-        with open(pointer, encoding='utf-8-sig') as f:
-            named = f.read().strip()
-    except FileNotFoundError:
-        return None
-    folder = os.path.join(REPO_ROOT, os.path.expanduser(named))
-    if not named or not os.path.isdir(folder):
-        raise ConfigError(f'{pointer} names the data folder {named!r}, which is not there. Correct it if the folder '
-                          'has moved, or connect the disk it is on.')
-    return os.path.normpath(folder)
+def _holds(folder):
+    """Which of the athlete's files and folders are in this folder."""
+    p = Paths(folder)
+    return [os.path.relpath(x, folder) for x in (p.raw, p.runs, p.plans, p.config_file, p.events_file, p.event_links_file,
+                                                 p.activity_corrections_file, p.data_reviews_file, p.change_log)
+            if os.path.exists(x)]

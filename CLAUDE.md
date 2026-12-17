@@ -2,8 +2,9 @@
 
 A training-load toolkit: it pulls fitness data (Garmin, Strava, device files), keeps it as immutable extracts and a
 derived master, and analyses it into dated runs and a dashboard. README.md explains it for people; this file is for
-agents. The data folders hold the user's personal health data. They may be outside this repository: `data-folder.txt`
-(git-ignored) names the folder that holds them, with `events.csv` and `scripts/config.json`; `tl` finds it by itself.
+agents. The data folders hold the user's personal health data. They are in `data/` (git-ignored), with `events.csv`
+and `scripts/config.json`, unless `TRAININGLOAD_ROOT` names another folder or they are still beside the code as before;
+`tl` finds them by itself. Paths below such as `01_Raw fitness files/inbox/` are in that folder.
 
 ## Running it: use `tl`
 

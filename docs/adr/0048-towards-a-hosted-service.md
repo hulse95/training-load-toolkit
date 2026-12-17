@@ -1,6 +1,6 @@
 # 0048 · One engine, two shells: how the code would grow into a hosted service
 
-**Status:** Proposed (2026-12-17). Step 1 is supported, and optional. Builds on [0028](0028-operations-layer.md) and
+**Status:** Proposed (2026-12-17). Step 1 is done. Builds on [0028](0028-operations-layer.md) and
 [0032](0032-seams-for-other-hosts.md).
 
 ## Context
@@ -24,9 +24,9 @@ its data built in, and pulls and analyses run while the person waits.
   3. Two athletes in one process, with tests that nothing passes between them (secrets and caches included).
   4. Folders that match the shape (`packages/`, `apps/`), only once the interfaces exist.
   5. The hosted shell, only once the open questions below are answered.
-- **Step 1:** `data-folder.txt` in the toolkit's folder names the data folder. `TRAININGLOAD_ROOT` still comes first, and
-  without either the data is in the toolkit's folder as before. A folder that is named but isn't there is an error,
-  never a fresh start.
+- **Step 1:** the data is in `data/` in the toolkit's folder, which git ignores, or wherever `TRAININGLOAD_ROOT` says.
+  Data kept beside the code, as before, is still found and used there. Data in both places is an error, never a choice
+  made for the athlete.
 
 ## Open, before step 5
 - Do Garmin's and Strava's current terms allow it? A personal API key or the athlete's own browser session doesn't suit
