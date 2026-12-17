@@ -229,7 +229,7 @@ def rebuild(paths, progress=None):
     The result doesn't depend on manifest order (records are ordered by when they were observed), except between
     records observed at the same moment, where the later extract wins."""
     with lock.held(paths):
-        return _rebuild(paths, progress)
+        return rebuild_held(paths, progress)
 
 
 def _convert(job):
@@ -245,7 +245,7 @@ def as_pulled(bundle, entry):
     return dict(bundle, meta=dict(bundle['meta'], pulled_at=entry['pulled_at']))
 
 
-def _rebuild(paths, progress=None):
+def rebuild_held(paths, progress=None):
     man = extracts.load_manifest(paths)
     m, used = master.Master(), set()
     active = extracts.active(man)
@@ -392,7 +392,7 @@ def relabel(paths):
                     os.rename(new_dir, old_dir)
             raise
         if done:
-            _rebuild(paths)
+            rebuild_held(paths)
         return [(o, n) for o, n, _, _ in done]
 
 

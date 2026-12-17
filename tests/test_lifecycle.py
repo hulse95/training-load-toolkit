@@ -76,7 +76,7 @@ class Retire(Base):
     def test_a_failed_rebuild_leaves_the_manifest_as_it_was(self):
         with TempRoot() as t:
             eid = self.ingest(t, 'a.json', bundle([activity()]))['extract_id']
-            with mock.patch.object(service, '_rebuild', side_effect=OSError('disk full')):
+            with mock.patch.object(service, 'rebuild_held', side_effect=OSError('disk full')):
                 with self.assertRaises(OSError):
                     lifecycle.retire(t.paths, eid)
             self.assertNotIn('retired', extracts.find(extracts.load_manifest(t.paths), eid))
