@@ -96,12 +96,17 @@ class Pending:
 
 def apply_previewed(paths, op, args, same, today):
     """Write op(args) if its preview now is the one the athlete saw (same(preview)); else return the new preview."""
+    return write_if(paths, lambda apply: commands.call(paths, op, dict(args, apply=apply), today), same)
+
+
+def write_if(paths, run, same):
+    """run(apply) -> an ops result: write it if its preview now passes same(preview); else return that preview."""
     with lock.held(paths.changes_lock, wait=lock.WAIT_S, busy=BUSY):   # nothing changes between the check and the write
-        now = commands.call(paths, op, dict(args, apply=False), today)
+        now = run(False)
         if not same(now):
             return dict(now, applied=False, note='The data changed since the preview, so nothing was written. This is '
                                                  'the new preview.')
-        return commands.call(paths, op, dict(args, apply=True), today)
+        return run(True)
 
 
 def preview_key(r):

@@ -3,7 +3,7 @@ from trainingload.cli import term
 from trainingload.cli.term import emit_json
 from trainingload.ops import checks
 from trainingload.platform import clock
-from trainingload.platform.errors import DataError, ToolkitError
+from trainingload.platform.errors import DataError
 
 SHOWN = 5   # in tl refresh; tl check shows them all
 
@@ -30,17 +30,12 @@ def cmd_check(p, a, host):
         return None
     op = (lambda apply: checks.review(p, a.ids, note=a.note or '', apply=apply, today=today)) if a.action == 'ok' else \
         (lambda apply: checks.reopen(p, a.ids, apply=apply))
-    try:
-        r = op(bool(a.apply))
-        if not r['applied'] and not a.json and term.interactive():
-            host.say(r['summary'])
-            if not term.confirm('Apply?'):
-                return host.say('Nothing written.')
-            r = op(True)
-    except ToolkitError as e:
-        if a.json:
-            emit_json(dict(ok=False, **e.as_dict()))
-        raise
+    r = op(bool(a.apply))
+    if not r['applied'] and not a.json and term.interactive():
+        host.say(r['summary'])
+        if not term.confirm('Apply?'):
+            return host.say('Nothing written.')
+        r = op(True)
     host.say(r['summary'])
     if not r['applied']:
         host.say('Nothing written. To apply, run it again with --apply.')

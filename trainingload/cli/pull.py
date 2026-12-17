@@ -6,7 +6,7 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import ingest as ingest_cli, term
 from trainingload.cli.check import after_refresh
-from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
+from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse, unreflected
 from trainingload.cli.ingest import merge_summary
 from trainingload.cli.term import emit_json
 from trainingload.ingestion import service
@@ -24,7 +24,7 @@ def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False, backfill
     ctx = connectors.Context(paths=p, window=service.window(p, key, full=full), host=host,
                              settings=(cfg.get('connectors') or {}).get(key) or {}, state=connector_state.load(p, key),
                              backfill=backfill)
-    run = dict(at=clock.now().isoformat(timespec='seconds'), ok=False, full=bool(full), files=[], skipped=[], notes=[])
+    run = dict(at=clock.now().isoformat(timespec='seconds'), ok=False, full=bool(full), files=[], skipped=[], why={}, notes=[])
     if backfill:
         run['backfill'] = True
     try:
@@ -62,6 +62,7 @@ def _ingest_pulled(p, con, ctx, host, ingest_options, run):
             if e.retired:   # the user may mean to use it again: keep the file and say how (tl data restore)
                 ui.warn(f'{name} (left in place): {e}')
                 run['skipped'].append(name)
+                run['why'][name] = str(e)
                 continue
             service.remove_input(f.path)   # an identical copy is already in extracts/
             ui.info(f'{name}: already ingested as extract {e.extract_id}; removed from the inbox.')
@@ -71,6 +72,7 @@ def _ingest_pulled(p, con, ctx, host, ingest_options, run):
                 raise
             ui.warn(f'Skipped {name} (left in place): {e}')
             run['skipped'].append(name)
+            run['why'][name] = '; '.join([str(e), *e.details[:5]])
             for d in e.details[:5]:
                 ui.detail(f'- {d}', indent=4)
             continue
@@ -119,6 +121,9 @@ def cmd_refresh(p, a, host):
             last = (connector_state.runs(p, k) or [{}])[-1]
             report[k] = dict(ok=True, ingested=[{x: r[x] for x in ('file', 'source', 'extract_id', 'merge', 'warnings')}
                                                 for r in results],
+                             **({'left_in_place': [dict(file=f, why=(last.get('why') or {}).get(f)) for f in last['skipped']]}
+                                if last.get('skipped') else {}),
+                             **({'notes': last['notes']} if last.get('notes') else {}),
                              **({'more': True, 'left': last.get('left')} if last.get('more') else {}))
         except ToolkitError as e:
             failed.append(k)
@@ -127,7 +132,7 @@ def cmd_refresh(p, a, host):
             for d in e.details[:5]:
                 ui.detail(f'- {d}', indent=4)
     today = str(clock.today(p))
-    analysed = bool(ingested or latest_as_of(p) != today)
+    analysed = bool(ingested or latest_as_of(p) != today or any(unreflected(p, latest_run(p))))
     try:
         ui.section('Analysis')
         if analysed:
@@ -139,12 +144,15 @@ def cmd_refresh(p, a, host):
         summary = finish_with_dashboard(p, out, host, not a.no_open)
     except ToolkitError as e:
         if a.json:   # an agent still gets one parseable result
-            emit_json(dict(ok=False, connectors=report, analysed=False, today=None, **e.as_dict()))
+            term.emit_failure(e, connectors=report, analysed=False, today=None)
         raise
-    if a.json:
-        emit_json(dict(ok=not failed, connectors=report, analysed=analysed, today=summary, data_checks=found))
     if failed:
-        raise ToolkitError(f'Refresh finished, but {", ".join(failed)} failed (see above). Fix it and run tl refresh again.')
+        err = ToolkitError(f'Refresh finished, but {", ".join(failed)} failed (see above). Fix it and run tl refresh again.')
+        if a.json:
+            term.emit_failure(err, connectors=report, analysed=analysed, today=summary, data_checks=found)
+        raise err
+    if a.json:
+        emit_json(dict(ok=True, connectors=report, analysed=analysed, today=summary, data_checks=found))
 
 
 TRANCHE_MAX = 500        # tl pull --backfill: tranches in one run, at most

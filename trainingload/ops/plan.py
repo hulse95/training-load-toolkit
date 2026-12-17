@@ -9,6 +9,7 @@ import shutil
 import tempfile
 from datetime import date, timedelta
 
+from trainingload.analysis import runs
 from trainingload.ops import changes, result
 from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.errors import DataError
@@ -407,9 +408,15 @@ ACTIONS = ('drop', 'move', 'replace')
 
 
 @changes
-def adapt(paths, folder=None, apply=False):
+def adapt(paths, folder=None, apply=False, today=None):
     """tl plan adapt as an operation: what was done against the plan and the changes it proposes (written with
-    apply, the previous version kept). The full proposal is under "detail"."""
+    apply, the previous version kept). The full proposal is under "detail". It needs today's analysis: what was
+    done since an older one isn't in it, and its "today" has passed."""
+    today = today or clock.today(paths)
+    as_of = runs.latest(paths).as_of
+    if as_of and as_of < str(today):
+        raise DataError(f'The latest analysis is from {as_of}: run tl refresh (or tl analyse) first, so the plan is '
+                        'adapted to today.', code='needs_analysis')
     r = revise.propose(paths, folder, apply=apply)
     acts = [c for c in r['changes'] if c['action'] in ACTIONS]
     n = len(acts)

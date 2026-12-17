@@ -8,6 +8,8 @@ So an agent or a pipe gets plain, stable text, and --json output (stdout) never 
 """
 import json, math, os, sys, threading, time
 
+from trainingload.platform.errors import ToolkitError
+
 RESET = '\x1b[0m'
 MARK = {'ok': '✓', 'warn': '!', 'fail': '✗', 'step': '▸', 'bullet': '•', 'add': '+', 'same': '=', 'info': '·'}
 ASCII_MARK = {'ok': '+', 'warn': '!', 'fail': 'x', 'step': '>', 'bullet': '-', 'add': '+', 'same': '=', 'info': '.'}
@@ -31,7 +33,13 @@ def color_enabled(stream=None):
 
 
 def unicode_enabled():
-    return not (os.environ.get('NO_UNICODE') or os.environ.get('TERM') == 'dumb' or os.environ.get('NO_COLOR'))
+    if os.environ.get('NO_UNICODE') or os.environ.get('TERM') == 'dumb' or os.environ.get('NO_COLOR'):
+        return False
+    try:   # an encoding without them (Windows' cp1252, say) gets the ASCII ones
+        (''.join(MARK.values()) + FRAMES + '▕█░▏─').encode(getattr(sys.stdout, 'encoding', None) or 'utf-8')
+    except (UnicodeEncodeError, LookupError):
+        return False
+    return True
 
 
 def paint(code, s, stream=None, color=None):
@@ -347,10 +355,22 @@ def confirm(question, default=False, stream=None, read=input):
     """Ask yes/no on a terminal. Without one there is nobody to ask: raises, so a script passes an explicit flag."""
     if not _isatty(sys.stdin):
         raise RuntimeError('no terminal to ask on')
-    raw = read(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+    try:
+        raw = read(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+    except EOFError:   # Ctrl-D: no answer is not a yes
+        return False
     return default if raw == '' else raw in ('y', 'yes')
 
 
 def emit_json(obj):
     """The one machine-readable result of a --json command, on stdout."""
     print(json.dumps(obj, indent=1, default=str))
+
+
+def emit_failure(e, **extra):
+    """The same for a command that failed, once: the error is marked, so tl's main doesn't report it again."""
+    if getattr(e, 'reported', False):
+        return
+    said = e.as_dict() if isinstance(e, ToolkitError) else dict(error=f'{type(e).__name__}: {e}', code='internal', details=[])
+    emit_json(dict(ok=False, **extra, **said))
+    e.reported = True

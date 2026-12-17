@@ -77,14 +77,13 @@ tab, no clipboard (for agents and scripts). tl status --json and tl refresh --js
 with progress messages on stderr.
 Settings: config.json -> connectors (which connectors `refresh` uses, and each one's settings; see RUNBOOK.md).
 """
-import argparse, os, sys
-from datetime import datetime
+import argparse, os, re, sys
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
-from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, cmd_plan_change, cmd_strength, cmd_thresholds
+from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_plan_change, cmd_strength, cmd_thresholds
 from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.export import cmd_export
@@ -96,17 +95,20 @@ from trainingload.cli.pull import cmd_ingest, cmd_pull, cmd_refresh
 from trainingload.cli.serve import cmd_mcp, cmd_serve, cmd_tools
 from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_status
 from trainingload.dashboard import build as dashboard
-from trainingload.ops import plan as op_plan
-from trainingload.plan import build as plan_build, revise as plan_revise
+from trainingload.ops import dates as op_dates, plan as op_plan
+from trainingload.plan import build as plan_build
 from trainingload.platform import clock, config, events, paths as paths_mod
 from trainingload.assist import formats as assist_formats
-from trainingload.platform.errors import DataError, ToolkitError
-
+from trainingload.platform.errors import DataError
 
 
 
 def cmd_analyse(p, a, host):
-    as_of = datetime.strptime(a.as_of, '%Y-%m-%d').date() if a.as_of else clock.today(p)
+    as_of = op_dates.parse(a.as_of, clock.today(p)) if a.as_of else clock.today(p)
+    if as_of > clock.today(p):
+        raise DataError(f"--as-of {as_of} is in the future: an analysis covers what was done up to its day.")
+    if not re.fullmatch(r'\w[\w .()-]{0,59}', a.label):   # it names the run's folder
+        raise DataError(f'--label {a.label!r}: letters, digits, spaces, dots, brackets and dashes, up to 60.')
     finish_with_dashboard(p, analyse(p, as_of, host, a.label), host, not a.no_open)
 
 
@@ -121,37 +123,26 @@ def cmd_plan(p, a, host):
     if not a.json:
         plan_cli.main([a.folder])
     else:   # one JSON object on stdout; the dashboard's progress goes to stderr
-        try:
-            _, s = plan_build.build(p, a.folder)
-        except ToolkitError as e:
-            emit_json(dict(ok=False, **e.as_dict()))
-            raise
+        _, s = plan_build.build(p, a.folder)
     run = latest_run(p)
     dashboard.build(p, run)
     finish_with_dashboard(p, run, host, not a.no_open)
     if a.json:
-        emit_json(dict(ok=True, folder=os.path.abspath(a.folder), **dict(s, start_ctl=round(s['start_ctl'], 1))
-                       if 'start_ctl' in s else s))
+        s = dict(s, start_ctl=round(s['start_ctl'], 1)) if 'start_ctl' in s else s
+        emit_json(dict(s, ok=True, folder=os.path.abspath(a.folder)))
 
 
 def cmd_plan_adapt(p, a, host):
     """Propose changes to the plan in force from what was done and today's readiness; write them with --apply."""
     if len(a.args) > 2:
         raise DataError('Usage: tl plan adapt [<folder>] [--apply]')
-    try:
-        r = plan_revise.propose(p, a.args[1] if len(a.args) == 2 else None, apply=a.apply)
-    except ToolkitError as e:
-        if a.json:
-            emit_json(dict(ok=False, **e.as_dict()))
-        raise
-    if r['applied']:   # the plan changed: the dashboard shows the new version
-        run = latest_run(p)
-        dashboard.build(p, run)
-        finish_with_dashboard(p, run, host, not a.no_open)
+    done = op_plan.adapt(p, a.args[1] if len(a.args) == 2 else None, apply=a.apply)
+    if not a.json:
+        plan_cli.print_adapt(done['detail'])
+    if done['applied']:   # the plan changed: the dashboard shows the new version
+        done = after_change(p, host, done, not a.no_open)
     if a.json:
-        emit_json(dict(ok=True, **r))
-    else:
-        plan_cli.print_adapt(r)
+        emit_json(dict(ok=True, **done['detail'], **{k: done[k] for k in ('follow_up_error', 'warnings') if k in done}))
 
 
 def cmd_prune(p, a, host):
@@ -174,7 +165,55 @@ def cmd_prune(p, a, host):
 
 
 # ---------------------------------------------------------------- argument parsing
+# The options each action of a command takes (a command not here takes all of its own). One given to an action that
+# doesn't use it is an error: ignored, it would look as if it had been done.
+_SESSION = {'sport', 'session', 'hours', 'tss', 'key', 'exercises', 'stage', 'note', 'plan'}
+_PLAN_SETTINGS = {'hours', 'approach', 'sports', 'long_day', 'no_run_minimum', 'strength', 'equipment'}
+TAKES: dict[str, dict[str, set[str]]] = {
+    'thresholds': {'list': set(), 'set': {'date', 'clear', *THRESHOLD_ARGS}},
+    'strength': {'list': set(), 'set': {'date', 'values'}},
+    'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
+               'link': {'note'}, 'unlink': set()},
+    'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note'}, 'uncorrect': {'field'},
+                   'add': {'sport', 'tss', 'rpe', 'name', 'note', 'minutes', 'time'}, 'remove': set()},
+    'check': {'list': {'all'}, 'ok': {'note'}, 'reopen': set()},
+    'plan': {'build': set(), 'adapt': set(), 'move': {'slot', 'note', 'plan'}, 'skip': {'slot', 'note', 'plan'},
+             'add': _SESSION, 'edit': _SESSION | {'slot'}, 'undo': {'to', 'list', 'plan'},
+             'new': _PLAN_SETTINGS | {'event', 'start', 'working'},
+             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}},
+}
+ALWAYS = {'cmd', 'f', 'action', 'args', 'ids', 'json', 'no_open', 'apply'}
+
+
+def check_options(a, defaults):
+    """Refuse an option the action doesn't take. defaults(dest): the option's value when it isn't given."""
+    if a.cmd not in TAKES:
+        return
+    actions = TAKES[a.cmd]
+    act = a.action if a.cmd != 'plan' else a.args[0] if a.args[0] in actions and not os.path.isdir(a.args[0]) else 'build'
+    extra = [k for k, v in vars(a).items() if k not in ALWAYS | actions[act] and v != defaults(k) and v != []]
+    if not extra:
+        return
+    name = lambda k: 'EXERCISE=KG' if k == 'values' else '--not-key' if k == 'key' and not a.key else \
+        '--' + {'date': 'from'}.get(k, k).replace('_', '-')
+    does = [x for x, takes in actions.items() if set(extra) <= takes]
+    raise DataError(f"tl {a.cmd}{'' if act == 'build' else ' ' + act} doesn't take {', '.join(map(name, extra))}"
+                    + (f": did you mean tl {a.cmd} {' or '.join(does)}?" if does else '.'))
+
+
+def whole(v):
+    """A count for argparse: 0 or more."""
+    if not v.isdigit():
+        raise argparse.ArgumentTypeError(f'a whole number, 0 or more, got {v!r}')
+    return int(v)
+
+
 def parser():
+    return parsers()[0]
+
+
+def parsers():
+    """(the parser, {command: its own parser})."""
     ap = argparse.ArgumentParser(prog='tl', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest='cmd', required=True, metavar='command')
     no_open = argparse.ArgumentParser(add_help=False)
@@ -244,7 +283,7 @@ def parser():
                     help='pending: changes proposed (by tl serve or an assistant) and not yet applied; apply or discard '
                          'one by its id')
     ch.add_argument('id', nargs='?', help='the change id (ch-…), for apply and discard')
-    ch.add_argument('--last', type=int, default=20, help='how many, newest last (default 20; 0 for all)')
+    ch.add_argument('--last', type=whole, default=20, help='how many, newest last (default 20; 0 for all)')
     ch.set_defaults(f=cmd_changes)
     cn = sp.add_parser('connect', help='set up an API connector once (asks for its key or app credentials; e.g. garmin, strava)')
     cn.add_argument('connector')
@@ -286,7 +325,7 @@ def parser():
     ac.add_argument('action', nargs='?', choices=['list', 'correct', 'uncorrect', 'add', 'remove'], default='list')
     ac.add_argument('args', nargs='*', help='correct/uncorrect: the activity id or date[#n]; add: the date; '
                                             'remove: the manual:... id')
-    ac.add_argument('--days', type=int, default=30, help='list: how many days back (default 30)')
+    ac.add_argument('--days', type=whole, default=30, help='list: how many days back (default 30)')
     ac.add_argument('--sport', help='correct/add: a sport (strength, ride, run, hike, ...); correct: clear for the source\'s')
     ac.add_argument('--tss', help='correct/add: the session\'s TSS (correct: clear for the source\'s score)')
     ac.add_argument('--rpe', type=float, help='correct/add: how hard it was, 0-10; scored over its time')
@@ -332,7 +371,7 @@ def parser():
     pn.add_argument('--session', help='add/edit: what it is, e.g. "Easy run 40 min"')
     pn.add_argument('--tss', help='add/edit: its planned TSS (add\'s default: an easy session\'s for its sport and hours)')
     pn.add_argument('--key', action='store_true', default=None, help='add/edit: a key (hard) session')
-    pn.add_argument('--not-key', dest='key', action='store_false', help='edit: no longer a key session')
+    pn.add_argument('--not-key', dest='key', action='store_false', default=None, help='edit: no longer a key session')
     pn.add_argument('--exercises', metavar='IDS', help='add/edit: a strength session of these exercises (tl strength '
                                                        'lists them), e.g. back_squat,single_leg_rdl')
     pn.add_argument('--stage', choices=op_plan.STAGES, help='add/edit with --exercises: adapt, max (default), power or '
@@ -353,15 +392,22 @@ def parser():
     pn.add_argument('--working', action='append', metavar='FIELD=VALUE',
                     help='new: a threshold the sessions are written for, e.g. ftp_w=245 (default: your current ones)')
     pn.set_defaults(f=cmd_plan)
-    return ap
+    return ap, sp.choices
 
 
 def main(argv=None, host=None):
-    a = parser().parse_args(argv)
+    ap, commands = parsers()
+    a = ap.parse_args(argv)
     quiet = getattr(a, 'no_open', False)
     host = host or TerminalHost(out=sys.stderr if getattr(a, 'json', False) else sys.stdout,
                                 open_browser=not quiet, clipboard=not quiet)
-    a.f(paths_mod.default(), a, host)
+    try:
+        check_options(a, commands[a.cmd].get_default)
+        a.f(paths_mod.default(), a, host)
+    except Exception as e:
+        if getattr(a, 'json', False):   # one JSON object on stdout, whatever happens
+            term.emit_failure(e)
+        raise
 
 
 if __name__ == '__main__':

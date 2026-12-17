@@ -56,6 +56,13 @@ def run_analysis(p, as_of, label='analysis'):
 
 
 # ---------------------------------------------------------------- for tl: a run with progress, and its close
+def unreflected(p, run):
+    """(extracts ingested since this run, extracts it used that have been retired since): its data is out of date if any."""
+    used = set(runs.Run(run).meta.get('extracts_in_master') or [])
+    now = [e['id'] for e in extracts.active(extracts.load_manifest(p))]
+    return [x for x in now if x not in used], sorted(used - set(now))
+
+
 LEVEL_MARK = {'good': 'ok', 'warning': 'warn', 'serious': 'fail', 'neutral': 'info'}   # readiness level -> mark
 
 

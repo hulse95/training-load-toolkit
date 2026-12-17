@@ -237,7 +237,8 @@ class EndToEnd(unittest.TestCase):
 
     def tl(self, *args):
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}):
+        with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}), \
+                mock.patch('trainingload.platform.clock.today', lambda paths=None: self.today):   # the day of its analysis
             try:
                 tl.main(['plan', 'adapt', *args, '--no-open', '--json'], host=FakeHost())
             except DataError:
