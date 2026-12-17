@@ -92,6 +92,11 @@ class Matching(unittest.TestCase):
         for hours, want in ((0.7, 'pending'), (1.5, 'done')):
             self.assertEqual(adapt.match(plan, [act('x', tue, hours, 90)], wed)[0][0]['status'], want)
 
+    def test_a_session_and_a_recording_of_no_length(self):
+        rest = dict(session(MON, 'easy', 1.0), hours=0, planned_tss=0)
+        m, _ = adapt.match([rest], [act('x', MON, 0, 0)], MON + timedelta(days=1))
+        self.assertEqual(m[0]['status'], 'done')
+
     def test_matching_a_long_busy_plan_is_quick(self):
         d = lambda i: MON + timedelta(days=i)
         plan = [session(d(i), 'easy', 1.0, slot=n) for i in range(0, 360, 2) for n in (1, 2)]

@@ -41,7 +41,6 @@ CONFIG_FIXED = dict({f: f for f in FIELDS}, ftp_w='ftp_override_w')
 DATE_FIELD = {'ftp_w': 'ftp_date', 'run_ftp_w': 'run_ftp_date'}   # snapshot fields with their own effective date
 LABELS = {'ftp_w': 'FTP', 'lthr': 'LTHR', 'resting_hr': 'resting HR', 'run_ftp_w': 'run FTP', 'run_lthr': 'run LTHR',
           'run_threshold_pace': 'run threshold pace', 'swim_css': 'swim CSS'}
-BASES = ('config', 'source', 'estimate', 'backfill')
 FTP_FROM_20MIN = 0.95
 WINDOW_DAYS = {'ftp_w': 90, 'run_ftp_w': 150}   # FTP estimates' look-back, per field (config: estimate_window_days)
 ESTIMATED = ('ftp_w', 'run_ftp_w', 'resting_hr')   # the fields thresholds.estimate can switch on

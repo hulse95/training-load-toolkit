@@ -93,7 +93,8 @@ class HostileFiles(unittest.TestCase):
             self.assertIsNone(re.search(r'gzip\.(decompress|open)\(', text), name)
         with TempRoot(CONFIG) as t, mock.patch.object(unpack, '_capped', side_effect=unpack.TooLarge('too big')):
             p = os.path.join(t.paths.root, 'x.json.gz')
-            files.write_bytes(p, gzip.compress(b'{}'))
+            with open(p, 'wb') as f:
+                f.write(gzip.compress(b'{}'))
             self.assertIn('too big', sources.load(p)[2][0])
             with self.assertRaises(strava_export.UNREADABLE):   # in an export, only that file is skipped
                 activity_files.parse('x.gpx.gz', gzip.compress(b'x'), {})

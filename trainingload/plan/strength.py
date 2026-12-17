@@ -17,7 +17,6 @@ from typing import Any
 from trainingload.domain import load
 
 EQUIPMENT = ('bodyweight', 'dumbbells', 'gym')   # each includes what comes before it
-LIMIT_LEVELS = ('none', 'bodyweight')            # strength: limits, most restrictive first
 
 # id -> name, pattern, least equipment, one-sided, how it is loaded (max: % of a one-rep max; added: weight held,
 # optional; bodyweight: reps; time: a hold), flags a clinician's limit reads (spinal: heavy load on the spine; strain:
@@ -98,7 +97,6 @@ RUN_DISCIPLINES = ('5k', '10k', 'half', 'marathon')
 TRAIL_DISCIPLINES = ('trail', 'ultra_run')
 
 STAGES = ('adapt', 'max', 'power', 'maintain')
-STAGE_NAMES = {'adapt': 'adaptation', 'max': 'maximum strength', 'power': 'power', 'maintain': 'maintenance'}
 STAGE_OF_PHASE = {'Base': 'max', 'Build': 'power', 'Specific': 'maintain', 'Taper': 'maintain'}
 PER_WEEK = {'adapt': 2, 'max': 2, 'power': 2, 'maintain': 1}
 STAGE_WHY = {

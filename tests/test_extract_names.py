@@ -1,5 +1,5 @@
 """Extract folders are named by date, source and method; tl data relabel renames older date-only ones safely."""
-import os, unittest
+import os, re, unittest
 from unittest import mock
 
 from tests.helpers import TempRoot, activity, bundle
@@ -49,7 +49,7 @@ class Names(unittest.TestCase):
     def test_relabel_renames_old_extracts_keeps_their_old_ids_and_rebuilds(self):
         with TempRoot() as t:
             old = [date_only(t, i, mode) for i, mode in enumerate(('full', 'incremental'))]
-            self.assertTrue(all(extracts.OLD_ID.fullmatch(x) for x in old))
+            self.assertTrue(all(re.fullmatch(r'\d{4}_\d{2}_\d{2}(_\d+)?', x) for x in old))
             before = master.load(t.paths).activities
             done = service.relabel(t.paths)
             new = [n for _, n in done]

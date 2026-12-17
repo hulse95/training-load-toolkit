@@ -147,7 +147,7 @@ def _pair(sessions, activities, fits):
 
 def _ratio(a, b):
     """How far apart two durations are, as a ratio (1 = the same)."""
-    return max(a, b) / max(min(a, b), 1e-6)
+    return max(a, b, 1e-6) / max(min(a, b), 1e-6)
 
 
 def propose(sessions, matched, extras, activities, today, readiness, tsb, events, availability, th):

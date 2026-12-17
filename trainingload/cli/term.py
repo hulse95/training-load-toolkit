@@ -68,15 +68,6 @@ def format_duration(sec, seconds=False):
     return f'{h}h {m % 60:02d}m {s % 60:02d}s' if seconds else f'{h}h {m % 60:02d}m'
 
 
-def format_bytes(n):
-    if n is None or not math.isfinite(n) or n < 0:
-        return '?'
-    for div, unit, dp in ((1024 ** 3, 'GB', 2), (1024 ** 2, 'MB', 0), (1024, 'KB', 0)):
-        if n >= div:
-            return f'{n / div:.{dp}f} {unit}'
-    return f'{n:.0f} B'
-
-
 def render_bar(pct, width=20, ascii=False):
     p = max(0, min(100, pct if isinstance(pct, (int, float)) and math.isfinite(pct) else 0))
     filled = _round(p / 100 * width)

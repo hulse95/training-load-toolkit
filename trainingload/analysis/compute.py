@@ -23,7 +23,6 @@ EF_RULES = {'bike': dict(sports=schema.EF_SPORTS, min_hours=1.25, unit='W per bp
 # corrected.
 INDOOR_SPORTS = schema.INDOOR_RIDES
 SETTINGS = ('outdoor', 'indoor')
-EF_MIN_HOURS = EF_RULES['bike']['min_hours']
 POWER_GROUPS = ('bike', 'run')   # power-duration curves are kept per sport: running power is on another scale
 SPORTS_WINDOW_DAYS = 90          # which sports count as yours: hours in this window
 SLEEP_COLS = ['date', 'sleep_score', 'quality', 'total_min', 'deep_min', 'light_min', 'rem_min', 'awake_min',
@@ -346,9 +345,6 @@ def corrected_merges(kept, fixes, report):
 # ---------------------------------------------------------------- events and races (events.csv, ADR 0014)
 RACE_MIN_SHARE = 0.2      # a race's sessions: those at least this share of the longest one (drops warm-ups)
 MULTI_MIN_HOURS = 1 / 6   # a multisport race keeps every leg of 10 minutes or more
-
-
-MATCHED_BY = ('linked', 'race_tag', 'longest', 'part', 'multi')   # how a session came to be an event's
 
 
 def race_matches(e, rows):
