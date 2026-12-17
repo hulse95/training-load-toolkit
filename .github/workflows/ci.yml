@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install -r requirements.txt ${{ matrix.pins }}
+      - run: pip install -e ".[charts]" ${{ matrix.pins }}
       - run: pip list | grep -iE '^(matplotlib|numpy) '
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
@@ -39,11 +39,11 @@ jobs:
         if: matrix.python != '3.15'
         run: python -W error::ResourceWarning -m unittest discover -s tests -t . -v
       # The newest Python also measures coverage: one line on the run's summary page, so a slow slide shows, and a
-      # floor (pyproject.toml, fail_under) that fails only on a real drop. Version pinned in requirements-dev.txt.
+      # floor (pyproject.toml, fail_under) that fails only on a real drop. Version pinned in pyproject.toml.
       - name: Tests with coverage
         if: matrix.python == '3.15'
         run: |
-          pip install "$(grep '^coverage==' requirements-dev.txt)"
+          pip install --group dev
           python -W error::ResourceWarning -m coverage run -m unittest discover -s tests -t . -v
       - name: Coverage
         if: matrix.python == '3.15'
@@ -89,7 +89,7 @@ jobs:
           python -c "from trainingload.dashboard import page; from trainingload.connectors import garmin; page.template(); open(garmin.SCRIPT).close()"
 
   # Static checks: lint (bugs, not style), types, a security scan of the code, known vulnerabilities in the
-  # dependencies. Settings in pyproject.toml, versions in requirements-dev.txt.
+  # dependencies. Settings and versions in pyproject.toml.
   static:
     runs-on: ubuntu-latest
     container: public.ecr.aws/docker/library/python:3.15-slim
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install -r requirements-dev.txt
+      - run: pip install --group dev
       - name: Lint (ruff)
         run: ruff check trainingload tools scripts tests
       - name: Types (mypy)
@@ -105,7 +105,9 @@ jobs:
       - name: Security scan of the code (bandit, medium and high)
         run: bandit -q -ll -c pyproject.toml -r trainingload tools scripts
       - name: Known vulnerabilities in the dependencies (pip-audit)
-        run: pip-audit -r requirements.txt
+        run: |
+          python -c "import tomllib; print(*tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['charts'], sep='\n')" > /tmp/charts.txt
+          pip-audit -r /tmp/charts.txt
 
   # Secrets anywhere in the history (gitleaks): every commit, not just the latest. The release is pinned by checksum.
   secrets:

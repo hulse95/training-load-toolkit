@@ -48,7 +48,7 @@ items below, `scripts/config.json` included, are then in that folder, in the sam
 
 ```
 <repo>/                          tracked in git: only the toolkit (see .gitignore)
-├── README.md, CHANGELOG.md, LICENSE, requirements.txt
+├── README.md, CHANGELOG.md, LICENSE
 ├── examples/plan/              example plan.json + sessions.csv for tl plan <folder>
 ├── examples/plan-generate/     example plan.json + availability.csv for a generated plan (sessions are generated)
 │
@@ -106,7 +106,7 @@ items below, `scripts/config.json` included, are then in that folder, in the sam
 │   └── platform/               paths, errors, file helpers, the clock, the FIT reader
 ├── tests/                      unit tests (python3 -m unittest discover -s tests -t .)
 ├── tools/check_architecture.py the layering rules, checked in CI
-├── pyproject.toml              the package (pip install -e . gives a tl command) and settings for the static checks; requirements-dev.txt pins them
+├── pyproject.toml              the package (pip install -e . gives a tl command) and settings for the static checks, with their versions
 └── docs/                       RUNBOOK.md (this file), SCHEMA.md, ARCHITECTURE.md and decision records (adr/)
 ```
 
@@ -123,7 +123,7 @@ items below, `scripts/config.json` included, are then in that folder, in the sam
 
 ## First-time setup
 
-1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum) with `pip install -r requirements.txt` (matplotlib), a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and a Garmin Connect account with a recent watch.
+1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum) with `pip install matplotlib` (optional: the PNG charts), a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and a Garmin Connect account with a recent watch.
 2. **Config:** `cp scripts/config.example.json scripts/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and copy `scripts/events.example.csv` to `events.csv` for your races and other events.
 3. **First pull and analysis:** `python3 scripts/tl.py refresh` (see the routine refresh below). With no master yet, it requests your full history, which can take a few minutes. It then analyses and opens `Dashboard.html`.
 4. **A plan (optional):** see step 6 of the routine refresh. Without a plan, the dashboard hides the plan projection and plan tiles.

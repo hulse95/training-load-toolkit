@@ -28,6 +28,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Changed, health checks source:** what `tl status` reports under *Health* is worked out in `ops/health.py` and `ingestion/health.py`, not in the command line, so the dashboard and assistants could show it too.
 - **Changed, tests:** tests that were filed by the review that led to them are now with the subject they test. None was dropped.
 - **Added, architecture rule 15:** no function is longer than 120 lines. The last ones over it, in the charts, the command line's options and the bundle checks, are split into named steps.
+- **Changed, dependencies:** listed only in `pyproject.toml`: matplotlib as the `charts` extra, the check tools as the `dev` group (`pip install --group dev`, pip 25.1 or newer). `requirements.txt` and `requirements-dev.txt` are gone.
 - **Changed, docs:** `RUNBOOK.md` and `SCHEMA.md` are now in `docs/`.
 - **Added, a data folder of its own (ADR 0048):** `data-folder.txt` in the toolkit's folder can name the folder your data is in. If that folder isn't there, `tl` says so and doesn't start afresh. Backups and exports are refused inside the toolkit's folder as well as the data folder.
 - **Added, packaging:** `pip install -e .` installs a `tl` command (`pip install -e ".[charts]"` adds matplotlib). `python3 scripts/tl.py` works as before, with nothing to install. Installed any other way, `tl` asks for `TRAININGLOAD_ROOT` instead of putting your data among Python's packages.
