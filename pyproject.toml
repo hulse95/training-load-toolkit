@@ -13,7 +13,20 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []   # the standard library only
-dynamic = ["optional-dependencies"]
+
+[project.optional-dependencies]
+# the PNG charts in each run (ADR 0034); the first release with Python 3.11 support
+charts = ["matplotlib>=3.6"]
+
+[dependency-groups]
+# the static checks (CI's static job; README -> Development): pip install --group dev. Not needed to use the toolkit.
+dev = [
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+    "bandit==1.9.4",
+    "pip-audit==2.10.1",
+    "coverage==7.18.0",
+]
 
 [project.scripts]
 tl = "trainingload.cli.tl:entry"
@@ -24,9 +37,6 @@ include = ["trainingload*"]
 [tool.setuptools.package-data]
 "*" = ["*.js", "*.css", "*.html"]
 "trainingload.dashboard.page" = ["js/*.js"]
-
-[tool.setuptools.dynamic]
-optional-dependencies.charts = { file = ["requirements.txt"] }   # matplotlib: pip install -e ".[charts]"
 
 [tool.ruff]
 target-version = "py311"

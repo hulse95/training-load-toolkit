@@ -1,1 +1,0 @@
-matplotlib>=3.6   # optional (ADR 0034): the PNG charts in each run; the first release with Python 3.11 support

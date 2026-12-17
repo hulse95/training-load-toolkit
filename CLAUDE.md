@@ -97,7 +97,7 @@ waiting out rate limits); it keeps every finished tranche if stopped.
   python3 -m unittest discover -s tests -t .
   ```
   CI also runs ruff, mypy, bandit, pip-audit and a gitleaks scan of the history (README → Development). If you have
-  them (`pip install -r requirements-dev.txt` in a scratch virtual environment), run them too; settings are in
+  them (`pip install --group dev` in a scratch virtual environment), run them too; settings are in
   `pyproject.toml`. Fix findings rather than widening the ignores; a `# nosec` or `# noqa` needs its reason (the
   architecture check enforces it). CI also measures test coverage and fails below the floor in `pyproject.toml`.
 - **Pair a fix with a test that fails without it.** Check it: undo the fix (or plant the bug), watch the test fail,

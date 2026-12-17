@@ -41,7 +41,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 ## Requirements
 
-- Python 3.11 or newer (3.15 recommended). matplotlib is optional, for the PNG charts in each analysis run (the dashboard draws its own): `python3 -m pip install -r requirements.txt`
+- Python 3.11 or newer (3.15 recommended). matplotlib is optional, for the PNG charts in each analysis run (the dashboard draws its own): `python3 -m pip install matplotlib`
 - For Garmin pulls: a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and your Garmin Connect account
 - Tested on macOS and Linux (CI). Nothing else to set up: no database, server or sign-up
 
@@ -49,7 +49,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 1. **Install and configure.**
    ```bash
-   python3 -m pip install -r requirements.txt
+   python3 -m pip install matplotlib
    cp scripts/config.example.json scripts/config.json
    ```
    Edit `scripts/config.json`. Each setting has a comment; the ones to set now:
@@ -330,13 +330,13 @@ python3 tools/check_architecture.py                 # layering, no import cycles
 python3 -m unittest discover -s tests -t .          # unit + golden-output tests (standard library only, no personal data)
 ```
 
-CI also runs static checks, with the settings in `pyproject.toml` and the versions in `requirements-dev.txt`. To run them yourself, `pip install -r requirements-dev.txt` (in a virtual environment; the toolkit doesn't need them), then:
+CI also runs static checks, with their settings and versions in `pyproject.toml`. To run them yourself, `pip install --group dev` (in a virtual environment, with pip 25.1 or newer; the toolkit doesn't need them), then:
 
 ```bash
 ruff check trainingload tools scripts tests                       # lint: rules that find bugs, not style
 mypy trainingload tools scripts                                   # types
 bandit -q -ll -c pyproject.toml -r trainingload tools scripts     # security scan of the code (medium and high)
-pip-audit -r requirements.txt                                     # known vulnerabilities in the dependencies
+pip-audit                                                         # known vulnerabilities in what is installed there
 ```
 
 The tests on the newest Python also measure coverage, shown on each run's summary page, with a floor in `pyproject.toml` that fails only on a real drop. A further CI job scans every commit in the history for secrets with [gitleaks](https://github.com/gitleaks/gitleaks). CI also runs every Monday, so a newly published vulnerability or leak pattern is found even when nothing is pushed, and [CodeQL](https://codeql.github.com/) scans the code on each push to main and weekly (Security → Code scanning). On GitHub, secret scanning with push protection refuses a push that contains a known kind of token, and Dependabot raises alerts for vulnerable dependencies and keeps the Action and tool pins current.
