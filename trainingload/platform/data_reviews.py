@@ -18,8 +18,7 @@ def read(paths):
     path = paths.data_reviews_file
     if not os.path.exists(path):
         return {}
-    with open(path, newline='', encoding='utf-8-sig') as f:   # a spreadsheet may add a byte-order mark
-        rd = csv.DictReader(io.StringIO(f.read()))
+    rd = csv.DictReader(io.StringIO(files.read_user_text(path)))
     if 'id' not in (rd.fieldnames or ()):
         raise ConfigError(f"data_reviews.csv: the first line must name the columns ({','.join(COLUMNS)})")
     return {r['id']: {c: r.get(c) or '' for c in COLUMNS} for r in rd if r.get('id')}

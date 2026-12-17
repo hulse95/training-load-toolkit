@@ -214,11 +214,16 @@ def parse_tcx(data, tz):
         acts.append(dict(
             start_utc=_fmt(t0), start_local=_fmt(t0.astimezone(tz)),
             sport=TEXT_SPORT.get(re.sub(r'[^a-z0-9]', '', sp.lower()), 'unknown'), sport_raw=f'tcx:{sp}',
-            duration_s=(points[-1][0] - t0).total_seconds() if points else lap_num('TotalTimeSeconds'),
+            duration_s=_lasted(points, t0) if points else lap_num('TotalTimeSeconds'),
             moving_s=lap_num('TotalTimeSeconds'), distance_m=lap_num('DistanceMeters'), calories=lap_num('Calories'),
             elev_gain_m=climb(heights),
             streams=_streams(points, t0)))
     return acts
+
+
+def _lasted(points, t0):
+    """Seconds from t0 to the latest point; points can be out of order, but a session never lasts less than nothing."""
+    return max(0.0, (max(p[0] for p in points) - t0).total_seconds())
 
 
 def parse_gpx(data, tz):
@@ -244,7 +249,7 @@ def parse_gpx(data, tz):
             start_utc=_fmt(t0), start_local=_fmt(t0.astimezone(tz)),
             sport=TEXT_SPORT.get(re.sub(r'[^a-z0-9]', '', sp.lower()), 'unknown'), sport_raw=f'gpx:{sp}',
             name=name.text if name is not None else None,
-            duration_s=(points[-1][0] - t0).total_seconds(), distance_m=round(dist, 1) or None,
+            duration_s=_lasted(points, t0), distance_m=round(dist, 1) or None,
             elev_gain_m=climb(g[2] for g in geo), streams=_streams(points, t0)))
     return acts
 

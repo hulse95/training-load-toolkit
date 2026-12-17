@@ -24,6 +24,8 @@ PACE_EG = {'run_threshold_pace': '4:30', 'swim_css': '1:45'}
 # what a dated threshold may be (a person, not a typo): watts, bpm, and paces in seconds (per km, per 100 m)
 RANGES = {'ftp_w': (50, 700), 'run_ftp_w': (50, 800), 'lthr': (90, 230), 'run_lthr': (90, 230), 'resting_hr': (25, 120),
           'run_threshold_pace': (120, 720), 'swim_css': (45, 300)}
+READINESS_RULES = ('hrv_7d_min_ms', 'rhr_7d_max_bpm', 'rhr_single_day_max_bpm', 'tsb_min', 'sleep_7d_min_score',
+                   'sleep_7d_max_shortfall_h')   # domain/readiness.py compares with these; other keys are left alone
 DEFAULTS = {
     'thresholds': {}, 'events': [], 'markers': [], 'readiness_rules': {}, 'dashboard_sleep_start': '',
     'tss_from_np': True, 'sport_groups': {}, 'source_priority': [], 'connectors': {},
@@ -87,6 +89,13 @@ def validate(cfg):
             return False
         return True
 
+    def in_range(where, field, v):   # believable: an FTP of 0 or -5 is a typo, and would wreck every score after it
+        n = pace_seconds(v) if field in PACE_FIELDS else v if _num(v) else None
+        lo, hi = RANGES[field]
+        if n is not None and not lo <= n <= hi:
+            shown = (f'{lo // 60}:{lo % 60:02d} to {hi // 60}:{hi % 60:02d}' if field in PACE_FIELDS else f'{lo} to {hi}')
+            p.append(f'{where}: {v} is outside {shown}')
+
     for key in ('baseline_window', 'goal', 'chart_start'):
         if key not in cfg:
             p.append(f'{key}: required (see scripts/config.example.json)')
@@ -120,6 +129,9 @@ def validate(cfg):
         for k in PACE_FIELDS:
             if th.get(k) is not None and not _pace(k, th[k]):
                 p.append(f'thresholds.{k}: expected a pace like "{PACE_EG[k]}" (min:sec), seconds, or null')
+        for k in THRESHOLD_FIELDS:   # the fixed values
+            key = 'ftp_override_w' if k == 'ftp_w' else k
+            in_range(f'thresholds.{key}', k, th.get(key))
         fh = th.get('ftp_history') or []
         if not isinstance(fh, list):
             p.append('thresholds.ftp_history: expected a list')
@@ -131,6 +143,7 @@ def validate(cfg):
             date(f'thresholds.ftp_history[{i}].from', e.get('from'))
             if not _num(e.get('ftp_w')):
                 p.append(f'thresholds.ftp_history[{i}].ftp_w: expected a number')
+            in_range(f'thresholds.ftp_history[{i}].ftp_w', 'ftp_w', e.get('ftp_w'))
         hist = th.get('history') or []
         if not isinstance(hist, list):
             p.append('thresholds.history: expected a list')
@@ -146,12 +159,8 @@ def validate(cfg):
             p.extend(f'thresholds.history[{i}].{k}: expected a number' for k in vals if k not in PACE_FIELDS and not _num(e[k]))
             p.extend(f'thresholds.history[{i}].{k}: expected a pace like "{PACE_EG[k]}"' for k in vals
                      if k in PACE_FIELDS and not _pace(k, e[k]))
-            for k in vals:   # in a believable range: an FTP of 0 or -5 is a typo, and would wreck every score after it
-                v = pace_seconds(e[k]) if k in PACE_FIELDS else e[k] if _num(e[k]) else None
-                lo, hi = RANGES[k]
-                if v is not None and not lo <= v <= hi:
-                    shown = (f'{lo // 60}:{lo % 60:02d} to {hi // 60}:{hi % 60:02d}' if k in PACE_FIELDS else f'{lo} to {hi}')
-                    p.append(f'thresholds.history[{i}].{k}: {e[k]} is outside {shown}')
+            for k in vals:
+                in_range(f'thresholds.history[{i}].{k}', k, e[k])
             rest = e.get('resting_hr') if _num(e.get('resting_hr')) else th.get('resting_hr')
             for k in ('lthr', 'run_lthr'):   # as above: heart-rate TSS needs LTHR well above resting HR
                 if _num(e.get(k)) and _num(rest) and e[k] <= rest + 10:
@@ -212,8 +221,10 @@ def validate(cfg):
     fb = cfg.get('fallback_sources')
     if not (isinstance(fb, list) and all(isinstance(k, str) for k in fb)):
         p.append('fallback_sources: expected a list of source keys, e.g. ["whoop"] (or [] for none)')
-    if not isinstance(cfg.get('readiness_rules'), dict):
-        p.append('readiness_rules: expected an object')
+    rules = cfg.get('readiness_rules')
+    if obj('readiness_rules', rules):
+        p.extend(f'readiness_rules.{k}: expected a number, got {rules[k]!r} (leave it out for no rule)'
+                 for k in READINESS_RULES if k in rules and not _num(rules[k]))
     if cfg.get('dashboard_sleep_start'):
         date('dashboard_sleep_start', cfg['dashboard_sleep_start'])
     con = cfg.get('connectors')

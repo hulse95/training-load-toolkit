@@ -24,12 +24,14 @@ def read_links(paths):
     path = paths.event_links_file
     if not os.path.exists(path):
         return [], []
-    with open(path, newline='', encoding='utf-8-sig') as f:
-        rd = csv.DictReader(io.StringIO(f.read()))
-        head = [h.strip().lower() for h in (rd.fieldnames or [])]
-        if 'event_id' not in head or 'uid' not in head:
-            return [], ['event_activities.csv: the first line must name the columns (event_id,uid,note)']
-        rows = list(rd)
+    try:
+        rd = csv.DictReader(io.StringIO(files.read_user_text(path)))
+    except ConfigError as e:
+        return [], [str(e)]
+    head = [h.strip().lower() for h in (rd.fieldnames or [])]
+    if 'event_id' not in head or 'uid' not in head:
+        return [], ['event_activities.csv: the first line must name the columns (event_id,uid,note)']
+    rows = list(rd)
     out, problems, seen = [], [], set()
     for i, r in enumerate(rows, start=2):
         r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}

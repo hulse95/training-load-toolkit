@@ -96,7 +96,9 @@ def check(rows, where='events.csv'):
             bad(f'end: expected a date like 2026-07-25 or blank, got {e["end"]!r}')
         if start and end and end < start:
             bad(f'end {e["end"]} is before start {e["start"]}')
-        e['end'] = e['end'] or e['start']
+        # as YYYY-MM-DD from here on ("2026-7-4" reads as a date too): dates are compared and sorted as text
+        e['start'] = str(start) if start else e['start']
+        e['end'] = str(end) if end else e['end'] or e['start']
         e['type'] = e['type'].lower()
         if e['type'] not in TYPES:
             bad(f'type: one of {", ".join(TYPES)}, got {e["type"]!r}')
@@ -166,7 +168,7 @@ def parse_limits(text):
         elif key == 'max_h' and _number(val) is not None and _number(val) > 0:
             out['max_h'] = _number(val)
         elif key == 'cleared' and _date(val):
-            out['cleared'] = val
+            out['cleared'] = str(_date(val))
         else:
             return {}, (f'{tok!r} is not a limit; use no:<sport>, only:<bike|run|swim>, cap:z1..z6, '
                         'max_h:<hours per day>, cleared:<YYYY-MM-DD>, no:strength, strength:bodyweight or '
@@ -179,8 +181,10 @@ def read(paths):
     path = paths.events_file
     if not os.path.exists(path):
         return [], []
-    with open(path, newline='', encoding='utf-8-sig') as f:   # -sig: a file saved by Excel starts with a BOM
-        text = f.read()
+    try:
+        text = files.read_user_text(path)
+    except ConfigError as e:
+        return [], [str(e)]
     rd = csv.DictReader(io.StringIO(text))
     head = [h.strip().lower() for h in (rd.fieldnames or [])]
     missing = [c for c in REQUIRED if c not in head]
@@ -339,6 +343,9 @@ def _text(v):
 def _one(row, where):
     """check() on one row, with its problems named by `where` instead of a line number."""
     evs, problems = check([row], where=where)
+    if not evs:   # check() skips blank and commented-out rows; one being written is neither
+        problems = [f"{where}: name: can't start with # (that marks a commented-out row)" if row.get('name')
+                    else f'{where}: name: required']
     return (evs[0] if evs else None), [x.replace(f'{where} line 2', where) for x in problems]
 
 

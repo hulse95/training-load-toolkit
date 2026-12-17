@@ -54,6 +54,7 @@ ACTIVITY_FIELDS = {
 # avg_power_w, np_w, mean_max_power, avg_hr and max_hr from them where the activity doesn't already have them.
 STREAM_KEYS = ('time', 'watts', 'heartrate')
 RECORDED = ('hr', 'power', 'cadence', 'speed', 'distance', 'altitude', 'temp')   # position is never read (ADR 0030)
+NOT_NEGATIVE = ('duration_s', 'moving_s', 'elapsed_s', 'distance_m')   # a negative one would score a negative load
 ABOUT_RECORDING = ('recorded', 'device', 'signal_gap_s')   # true of one recording only: not counted as data, nor lent to another
 
 # canonical sport -> analysis group (bike / run / swim / low / other). A group picks how a session is scored
@@ -217,6 +218,11 @@ def validate(bundle):
             issues.append(f'wrong type for {wrong} (numbers must be JSON numbers, not strings)')
         if a.get('uid') != f"{a.get('source')}:{a.get('source_id')}":
             issues.append("uid must be '<source>:<source_id>'")
+        elif meta.get('source') and a.get('source') != meta['source']:   # it would overwrite the other source's record
+            issues.append(f"source {a.get('source')!r} must be the same as meta.source ({meta['source']!r})")
+        below = [k for k in NOT_NEGATIVE if _is_num(a.get(k)) and a[k] < 0]
+        if below:
+            issues.append(f"{', '.join(below)} can't be negative")
         st = a.get('streams')
         if isinstance(st, dict):
             bad = [k for k in st if k not in STREAM_KEYS]
