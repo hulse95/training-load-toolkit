@@ -15,6 +15,7 @@ stderr.
 | The user asks | Do |
 |---|---|
 | "connect my training to Claude / ChatGPT / my AI assistant" | `python3 scripts/tl.py mcp --print-config` shows the settings for each client; for Claude Code the `claude mcp add` line. Tell them what the tools can read (summaries, sent to that provider) and that an assistant can only propose changes: they apply each one themselves on the `tl serve` dashboard or with `tl changes apply` (ADR 0042). Don't set `assistant.may_apply` unless they ask. |
+| "let my assistant read my letters / notes / photos" | They go in `documents/` in the data folder, in any sub-folders. Say that what it opens goes to that assistant's provider and that the setting covers the whole folder; only on their yes set `assistant.read_documents: true` in `config.json` (ADR 0049; docs/RUNBOOK.md, 6e). Don't open files there yourself unless they ask about one. |
 | "I want to change my plan from the dashboard" | Suggest `python3 scripts/tl.py serve` in their own terminal (it runs until Ctrl-C): the dashboard then has a *Change* menu and *Move*/*Skip* on sessions. |
 | "how am I doing / should I train today" | `tl status --json`: freshness per source, readiness verdict and signals, CTL/ATL/TSB, `next`, `health`. If `next` says refresh, offer it. Mention `health` items of level `warn` with their `fix`; `info` items only if relevant. |
 | "refresh my data" / "run a new analysis" | The Garmin refresh below. |

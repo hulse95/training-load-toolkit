@@ -37,7 +37,7 @@ class Server:
             if method == 'ping':
                 return _ok(mid, {})
             if method == 'tools/list':
-                return _ok(mid, {'tools': formats.tools('mcp', self.ai.may_apply)})
+                return _ok(mid, {'tools': formats.tools('mcp', self.ai.may_apply, self.ai.read_documents)})
             if method == 'tools/call':
                 return self.call(mid, params)
             if method in ('resources/list', 'prompts/list'):
@@ -55,7 +55,7 @@ class Server:
         self.log(f'mcp: {client} connected (protocol {self.protocol})')
         return {'protocolVersion': self.protocol, 'capabilities': {'tools': {'listChanged': False}},
                 'serverInfo': {'name': self.name, 'title': self.title, 'version': VERSION},
-                'instructions': instructions(self.ai.may_apply)}
+                'instructions': instructions(self.ai.may_apply, self.ai.read_documents)}
 
     def call(self, mid, params):
         name, args = params.get('name'), params.get('arguments') or {}
@@ -65,8 +65,13 @@ class Server:
             return _error(mid, BAD_PARAMS, 'arguments: expected an object')
         result, is_error = self.ai.call(name, args)
         self.log(f"mcp: {name}{' (error)' if is_error else ''}")
+        image = result.get('image') if name == 'read_document' else None
+        if image:   # a picture is a content block of its own, so the model sees it; the text says what it is
+            result = {k: v for k, v in result.items() if k != 'image'}
         out = {'content': [{'type': 'text', 'text': json.dumps(result, indent=1, default=str)},
                            {'type': 'text', 'text': UNTRUSTED}], 'isError': is_error}
+        if image:
+            out['content'].insert(1, {'type': 'image', 'data': image['data'], 'mimeType': image['mime_type']})
         if self.protocol >= '2025-06-18':
             out['structuredContent'] = json.loads(json.dumps(result, default=str))
         return _ok(mid, out)

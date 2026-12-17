@@ -17,6 +17,8 @@ dependencies = []   # the standard library only
 [project.optional-dependencies]
 # the PNG charts in each run (ADR 0034); the first release with Python 3.11 support
 charts = ["matplotlib>=3.6"]
+# an assistant reading your PDFs and photos (ADR 0049)
+documents = ["pypdf>=6.0", "pillow>=11.0"]
 
 [dependency-groups]
 # the static checks (CI's static job; README -> Development): pip install --group dev. Not needed to use the toolkit.

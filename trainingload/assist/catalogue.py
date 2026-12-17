@@ -7,7 +7,7 @@ formats.py as Anthropic or OpenAI tool definitions, tl tools call from a shell.
 from dataclasses import dataclass, field
 
 from trainingload.assist import schema
-from trainingload.ops import dates, follow_up, pending as pending_mod, queries
+from trainingload.ops import dates, documents, follow_up, pending as pending_mod, queries
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 
@@ -65,6 +65,7 @@ class Tool:
     params: dict = field(default_factory=dict)
     required: tuple = ()
     run: object = None              # (assistant, args) -> dict
+    documents: bool = False         # offered only where the athlete lets assistants read their documents (ADR 0049)
 
     @property
     def input_schema(self):
@@ -269,6 +270,17 @@ TOOLS = [
                      'equipment': {'type': 'string', 'enum': ['bodyweight', 'dumbbells', 'gym'], 'description':
                                    'What the athlete has for strength (default dumbbells)'}},
          ('hours_max',), run=_propose('plan.new')),
+    # ---------------------------------------------------------------- the athlete's documents (ADR 0049)
+    Tool('list_documents', "The athlete's own documents",
+         'The files the athlete keeps beside their training data (medical letters, notes, scans, photos): each with its '
+         'path, kind, size and date, not its contents. folder narrows it to one sub-folder.',
+         'read', {'folder': {'type': 'string', 'description': 'A sub-folder, as it appears in the paths'}}, documents=True,
+         run=lambda ai, a: ai.document(documents.listing, a.get('folder') or '')),
+    Tool('read_document', 'Read one document',
+         'One document, by its path from list_documents: text, the text of a PDF, or a picture (photos and scanned '
+         'pages). Long ones come in parts: ask again with page = next_page until it is null.',
+         'read', {'path': {'type': 'string'}, 'page': {'type': 'integer', 'minimum': 1, 'description': 'Default 1'}},
+         ('path',), documents=True, run=lambda ai, a: ai.document(documents.read, a['path'], int(a.get('page') or 1))),
     # ---------------------------------------------------------------- apply (writes)
     Tool('apply_change', 'Apply a proposed change',
          "Write a change a propose_* tool previewed, by its change_id. Call it only after showing the athlete the "
@@ -295,6 +307,10 @@ _ASSISTANT_APPLIES = (
     "every warning, and call apply_change with its change_id only after they clearly say yes. Never apply on your "
     "own initiative.\n"
 )
+_DOCUMENTS = (
+    "- list_documents and read_document open the athlete's own files. Open only what the question needs, and say which "
+    "file an answer comes from. Explain what a medical letter says; leave what to do about it to a clinician.\n"
+)
 _RULES = (
     "- The toolkit's rules plan the training (load ramps, recovery weeks, limits); suggest changes through these "
     "tools rather than inventing a plan.\n"
@@ -304,21 +320,24 @@ _RULES = (
 )
 
 
-def instructions(may_apply=False):
-    return _INTRO + (_ASSISTANT_APPLIES if may_apply else _ATHLETE_APPLIES) + _RULES
+def instructions(may_apply=False, read_documents=False):
+    return (_INTRO + (_ASSISTANT_APPLIES if may_apply else _ATHLETE_APPLIES) + (_DOCUMENTS if read_documents else '')
+            + _RULES)
 
 
-def tools(may_apply=False):
-    """The tools an assistant is offered: apply_change only where the athlete allowed it."""
-    return [t for t in TOOLS if may_apply or t.kind != 'apply']
+def tools(may_apply=False, read_documents=False):
+    """The tools an assistant is offered: apply_change, and the document tools, only where the athlete allowed them."""
+    return [t for t in TOOLS if (may_apply or t.kind != 'apply') and (read_documents or not t.documents)]
 
 
 class Assistant:
     """The catalogue bound to one project: runs tools, keeps proposals, and runs follow-ups after a change."""
 
-    def __init__(self, paths, on_change=lambda result: None, today=None, pending=None, may_apply=False):
+    def __init__(self, paths, on_change=lambda result: None, today=None, pending=None, may_apply=False,
+                 read_documents=False):
         self.paths, self.on_change = paths, on_change
         self.may_apply = may_apply   # config.json -> assistant.may_apply; the athlete applies changes unless it is on
+        self.read_documents = read_documents   # config.json -> assistant.read_documents
         self.today = today or (lambda: clock.today(paths))
         self.pending = pending or pending_mod.Pending(paths)
 
@@ -335,6 +354,13 @@ class Assistant:
             return tool.run(self, args), False
         except ToolkitError as e:
             return e.as_dict(), True
+
+    def document(self, fn, *args):
+        if not self.read_documents:   # refused here too, as apply is
+            raise ToolkitError("The athlete hasn't let assistants read their documents. They can, with config.json -> "
+                               'assistant.read_documents: what is opened then goes to this assistant\'s provider.',
+                               code='needs_approval')
+        return fn(self.paths, *args)
 
     def propose(self, op, args):
         with changelog.via('assistant'):

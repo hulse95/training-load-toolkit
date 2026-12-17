@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install -e ".[charts]" ${{ matrix.pins }}
+      - run: pip install -e ".[charts,documents]" ${{ matrix.pins }}
       - run: pip list | grep -iE '^(matplotlib|numpy) '
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
@@ -106,8 +106,8 @@ jobs:
         run: bandit -q -ll -c pyproject.toml -r trainingload tools scripts
       - name: Known vulnerabilities in the dependencies (pip-audit)
         run: |
-          python -c "import tomllib; print(*tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['charts'], sep='\n')" > /tmp/charts.txt
-          pip-audit -r /tmp/charts.txt
+          python -c "import tomllib; print(*sum(tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies'].values(), []), sep='\n')" > /tmp/extras.txt
+          pip-audit -r /tmp/extras.txt
 
   # Secrets anywhere in the history (gitleaks): every commit, not just the latest. The release is pinned by checksum.
   secrets:

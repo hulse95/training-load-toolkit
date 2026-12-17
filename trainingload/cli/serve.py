@@ -24,6 +24,11 @@ def _shell_line(words):
     return subprocess.list2cmdline(words) if os.name == 'nt' else shlex.join(words)
 
 
+def _assistant(p, host):
+    return assist_catalogue.Assistant(p, follow_up(p, host), may_apply=config.assistant_may_apply(p),
+                                      read_documents=config.assistant_may_read_documents(p))
+
+
 def cmd_mcp(p, a, host):
     """An MCP server on stdin/stdout (ADR 0029). stdout carries only protocol messages."""
     py, args = tl_command()
@@ -43,7 +48,7 @@ def cmd_mcp(p, a, host):
     real, sys.stdout = sys.stdout, sys.stderr   # anything printed by mistake goes to the log, not the protocol
     err = TerminalHost(out=sys.stderr, open_browser=False, clipboard=False)
     try:
-        ai = assist_catalogue.Assistant(p, follow_up(p, err), may_apply=config.assistant_may_apply(p))
+        ai = _assistant(p, err)
         assist_mcp.Server(ai, log=err.say).serve(sys.stdin, real)
     finally:
         sys.stdout = real
@@ -52,7 +57,7 @@ def cmd_mcp(p, a, host):
 def cmd_tools(p, a, host):
     """The assistant tools as definitions for a model's API, or one tool run from a shell (ADR 0029)."""
     if a.action == 'list':
-        return emit_json(assist_formats.tools(a.format, config.assistant_may_apply(p)))
+        return emit_json(assist_formats.tools(a.format, config.assistant_may_apply(p), config.assistant_may_read_documents(p)))
     if not a.args:
         raise DataError(f"Which tool? tl tools call <tool> [--args JSON]; tools: {', '.join(assist_catalogue.BY_NAME)}")
     name = a.args[0]
@@ -63,7 +68,7 @@ def cmd_tools(p, a, host):
     except ValueError as e:
         raise DataError(f'--args: not valid JSON ({e})')
     err = TerminalHost(out=sys.stderr, open_browser=False, clipboard=False)
-    ai = assist_catalogue.Assistant(p, follow_up(p, err), may_apply=config.assistant_may_apply(p))
+    ai = _assistant(p, err)
     result, is_error = ai.call(name, args)
     emit_json(dict(ok=not is_error, tool=name, result=result))
     if is_error:

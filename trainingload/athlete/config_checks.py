@@ -265,8 +265,9 @@ def _connectors(p, cfg):
 
 def _assistant_and_backup(p, cfg):
     ai = cfg.get('assistant')   # ADR 0042
-    if p.obj('assistant', ai) and not isinstance(ai.get('may_apply', False), bool):
-        p.append('assistant.may_apply: expected true or false')
+    if p.obj('assistant', ai):
+        p.extend(f'assistant.{k}: expected true or false' for k in ('may_apply', 'read_documents')   # ADR 0049
+                 if not isinstance(ai.get(k, False), bool))
     bd = cfg.get('backup_warn_days')   # ADR 0044
     if not (isinstance(bd, int) and not isinstance(bd, bool) and bd >= 0):
         p.append('backup_warn_days: expected a whole number of days (0 = never warn)')

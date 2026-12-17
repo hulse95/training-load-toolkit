@@ -25,12 +25,12 @@ keys or tokens in a public issue. This is a spare-time project: expect a reply i
 |---|---|---|
 | **A web page you visit** talks to `tl serve` | It listens on 127.0.0.1 only, checks the Host and Origin, and needs a key made for each session | The key is in the link, so it is in your browser's history, and in a file only you can read (`tl-serve-open.html`), until `tl serve` stops |
 | **Text from a service** (an activity name) runs as code in the dashboard | Text is never inserted as HTML, data is escaped, and a Content Security Policy blocks outside content. Under `tl serve` only the page's own script runs | The `Dashboard.html` file has no per-page key for its script, so its policy is looser |
-| **An AI assistant is misled**, by text in your data or its own mistake | It reads summaries only, and can propose changes but not write them: you apply each one. Results are marked as data, not instructions | See *AI assistants* below |
+| **An AI assistant is misled**, by text in your data or its own mistake | It reads summaries, and your documents only if you turn that on, and can propose changes but not write them: you apply each one. Results are marked as data, not instructions | See *AI assistants* below |
 | **A hostile file** (GPX, TCX, FIT, zip) | XML that declares a document type or entities is refused, activity files and CSVs unpack up to 256 MB and JSON bundles up to 2 GB, and a bad file is rejected whole | A very large Apple Health export is streamed, so it takes time rather than memory |
 | **Another account on this computer** | Files are readable by you only, keys are never on a command line, and `tl serve` needs its key | An administrator can read everything |
 | **A key sent to the wrong place** | HTTPS, and a redirect to another host never carries the key | |
 | **Your data published by accident** | `.gitignore` lists what may be committed and ignores the rest; gitleaks scans every commit | |
-| **A compromised dependency or CI action** | The only runtime dependency is matplotlib, and it is optional; Actions are pinned to a commit, CI has a read-only token, and pip-audit, CodeQL and Dependabot look for known problems | Python packages are not pinned by hash |
+| **A compromised dependency or CI action** | The only runtime dependencies are matplotlib, pypdf and Pillow, all optional; Actions are pinned to a commit, CI has a read-only token, and pip-audit, CodeQL and Dependabot look for known problems | Python packages are not pinned by hash |
 
 **Not protected against:** someone using your account, or malware running in it. Turn on disk encryption (FileVault,
 BitLocker) and lock your screen. Backups (`tl data backup`) and exports (`tl export`) are not encrypted: keep them on a drive that is.
@@ -38,6 +38,8 @@ BitLocker) and lock your screen. Backups (`tl data backup`) and exports (`tl exp
 ### AI assistants
 
 - What an assistant reads (summaries, never raw samples or GPS) goes to the company that runs it.
+- `"assistant": {"read_documents": true}` lets it list and open every file in `documents/`, and nothing outside it. Photos
+  go without their metadata. It is off by default ([ADR 0049](docs/adr/0049-documents-for-an-assistant.md)).
 - By default `tl mcp` offers no way to write. Approve a proposal under *Change, Waiting for your yes* in `tl serve`, or
   with `tl changes apply <id>`.
 - `"assistant": {"may_apply": true}` in `config.json` lets an assistant write after asking you. Then only its

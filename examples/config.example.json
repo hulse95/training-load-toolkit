@@ -60,7 +60,9 @@
   },
   "assistant": {
     "_comment": "AI assistants (tl mcp) can read summaries and propose changes; you approve each one on the tl serve dashboard or with tl changes apply. may_apply true lets an assistant write a change itself after asking you: convenient, but then only its instructions hold it to asking.",
-    "may_apply": false
+    "may_apply": false,
+    "_comment_read_documents": "true lets an assistant list and open the files in data/documents (letters, notes, photos). What it opens goes to the company that runs it.",
+    "read_documents": false
   },
   "sport_groups": {
     "_comment": "Optional: move a canonical sport (docs/SCHEMA.md -> Sports) into another analysis group: bike, run, low or other. Example: count strength as light activity.",

@@ -84,6 +84,11 @@ def assistant_may_apply(paths):
     return (load_optional(paths).get('assistant') or {}).get('may_apply') is True
 
 
+def assistant_may_read_documents(paths):
+    """Whether an AI assistant may open the files in documents/ (ADR 0049): as strict as assistant_may_apply."""
+    return (load_optional(paths).get('assistant') or {}).get('read_documents') is True
+
+
 def backup_warn_days(paths):
     """tl status warns when the last tl data backup is this many days old (0: never)."""
     return load_optional(paths).get('backup_warn_days', DEFAULTS['backup_warn_days'])

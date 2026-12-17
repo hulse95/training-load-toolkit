@@ -37,7 +37,7 @@ def openai(t):
     return {'type': 'function', 'function': {'name': t.name, 'description': t.description, 'parameters': t.input_schema}}
 
 
-def tools(fmt='mcp', may_apply=False):
+def tools(fmt='mcp', may_apply=False, read_documents=False):
     if fmt not in FORMATS:
         raise ValueError(f"format: one of {', '.join(FORMATS)}")
-    return [globals()[fmt](t) for t in catalogue.tools(may_apply)]
+    return [globals()[fmt](t) for t in catalogue.tools(may_apply, read_documents)]
