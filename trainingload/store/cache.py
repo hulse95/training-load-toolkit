@@ -1,7 +1,7 @@
 """Converted bundles, cached per extract so `rebuild` doesn't re-run slow adapters (a Strava export holds
 thousands of FIT files).
 
-Derived and disposable: "01_Raw fitness files/cache/" can be deleted at any time. An entry is used only when the
+Derived and disposable: "raw/cache/" can be deleted at any time. An entry is used only when the
 extract's hash, the adapter, its options and the conversion code (sources.code_version()) all match, so a code
 change simply misses the cache. rebuild prunes entries it didn't use.
 """

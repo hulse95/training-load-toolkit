@@ -42,8 +42,13 @@ def _now():
     return clock.now().isoformat(timespec='seconds')
 
 
+def manifest_name(paths):
+    """The manifest, as the change log names files: from the data folder."""
+    return f'{extracts.raw_folder_name(paths)}/manifest.json'
+
+
 def _record(paths, op, what, reason=''):
-    changelog.record(paths, op, what + (f': {reason}' if reason else '') + '.', ['01_Raw fitness files/manifest.json'])
+    changelog.record(paths, op, what + (f': {reason}' if reason else '') + '.', [manifest_name(paths)])
 
 
 def retire(paths, extract_id, reason=''):

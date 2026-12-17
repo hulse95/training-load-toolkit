@@ -1,7 +1,7 @@
 """The inbox: a folder for anything you, a script or an AI agent want ingested.
 
 Drop a Strava account export (the zip, or the folder it unzips to), FIT/TCX/GPX files, Strava API JSON, or a
-canonical bundle (SCHEMA.md) into "01_Raw fitness files/inbox/". The next `tl refresh` or `tl pull inbox` ingests
+canonical bundle (SCHEMA.md) into "raw/inbox/". The next `tl refresh` or `tl pull inbox` ingests
 each and removes it from the inbox (a read-only copy goes into extracts/; of a Strava export, only its activities).
 Other folders (an 'old' or 'processed' folder of your own) are left alone.
 Something already ingested is removed too, since extracts/ holds it. Anything that fails stays in the inbox with
@@ -22,7 +22,7 @@ NAME = 'Inbox folder'
 KIND = 'folder'
 CLOUD = True
 TERMS = 'Files you exported yourself: no service\'s API is involved.'
-SUMMARY = 'any supported file dropped into 01_Raw fitness files/inbox/ (Strava, WHOOP or Apple Health export, FIT/TCX/GPX, JSON bundles)'
+SUMMARY = 'any supported file dropped into raw/inbox/ (Strava, WHOOP or Apple Health export, FIT/TCX/GPX, JSON bundles)'
 SKIP = ('.crdownload', '.part', '.download', '.tmp')   # downloads still in progress
 EXPORT_MARKERS = ('activities.csv', 'physiological_cycles.csv', 'export.xml')   # an unzipped Strava / WHOOP / Apple Health export
 

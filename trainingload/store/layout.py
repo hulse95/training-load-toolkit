@@ -1,4 +1,4 @@
-"""The data folder's format version (ADR 0033): 01_Raw fitness files/layout.json says which layout it is in.
+"""The data folder's format version (ADR 0033): raw/layout.json says which layout it is in.
 
 Today there is one layout (1). When a change moves or renames what is stored, it bumps LAYOUT_VERSION and adds a
 migration to MIGRATIONS that brings a folder from the version before; `tl data migrate` runs the ones a folder needs,
@@ -63,6 +63,6 @@ def migrate(paths, step_lock):
             MIGRATIONS[n][1](paths)
             _stamp(paths, n)
             changelog.record(paths, 'data.migrate', f'Data folder moved to layout {n}: {what}.',
-                             ['01_Raw fitness files/layout.json'])
+                             [f'{os.path.basename(paths.raw)}/layout.json'])
             done.append((n, what))
     return done

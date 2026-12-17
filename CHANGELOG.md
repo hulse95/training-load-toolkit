@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Data folder · plain names (ADR 0050)
+- **Changed:** `01_Raw fitness files`, `02_Fitness analysis`, `03_Training plan`, `Dashboard.html` and `LOCAL_NOTES.md` are now `raw`, `analysis`, `plans`, `dashboard.html` and `notes.md`. Folders and backups with the old names still work as they are; rename them by hand to switch.
+
 ### Connectors · where each may be used (ADR 0048)
 - **Added:** every connector says whether it is for personal use only or could serve a hosted service too, and what the service's terms mean. `tl sources` shows both, and `tl connect strava` shows Strava's limits before you connect. Nothing is removed.
 

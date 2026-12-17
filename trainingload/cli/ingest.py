@@ -29,7 +29,7 @@ otherwise it's detected. --option passes adapter settings (tz=Europe/London, fil
 The master keeps every source side by side. Which record represents a session or a night is decided at
 analysis time (trainingload/domain/combine.py, config.json -> source_priority), so nothing is lost if you change your mind.
 
-Layout (under "01_Raw fitness files/")
+Layout (under "raw/")
   extracts/<YYYY-MM-DD-HH-MM>_<source>_<method>[_full|_incremental][_n]/bundle.json
                                           exactly what was pulled; never edited after ingest. method: browser,
                                           api, export, file or bundle; pulls add full or incremental

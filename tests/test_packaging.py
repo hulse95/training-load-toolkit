@@ -59,7 +59,7 @@ class Package(unittest.TestCase):
 
     def test_data_beside_the_code_is_still_found(self):
         for name in ('01_Raw fitness files/manifest.json', '02_Fitness analysis/x', '03_Training plan/x',
-                     'scripts/config.json', 'events.csv', 'change_log.jsonl'):
+                     'raw/manifest.json', 'analysis/x', 'plans/x', 'scripts/config.json', 'events.csv', 'change_log.jsonl'):
             with self.subTest(name):
                 d = self.toolkit()
                 os.makedirs(os.path.join(d, 'data'))   # an empty data/ doesn't hide it
@@ -69,8 +69,8 @@ class Package(unittest.TestCase):
     def test_data_in_both_places_is_never_chosen_between(self):
         d = self.toolkit()
         self.put(d, 'events.csv')
-        self.put(d, 'data/01_Raw fitness files/manifest.json')
-        with self.assertRaisesRegex(ConfigError, 'two places: events.csv .*01_Raw fitness files'):
+        self.put(d, 'data/raw/manifest.json')
+        with self.assertRaisesRegex(ConfigError, 'two places: events.csv .*raw'):
             paths.default()
 
     def test_no_copy_of_the_data_goes_into_the_repository(self):

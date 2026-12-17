@@ -116,7 +116,7 @@ class Status(Base):
         self.assertFalse(self.json('refresh', '--source', 'inbox')['analysed'])
 
     def test_refresh_reports_the_files_it_skipped(self):
-        inbox = os.path.join(self.t.dir, '01_Raw fitness files', 'inbox')
+        inbox = os.path.join(self.t.dir, 'raw', 'inbox')
         os.makedirs(inbox, exist_ok=True)
         test_ops.write_text(os.path.join(inbox, 'note.json'), '{"a": 1}')
         left = self.json('refresh', '--source', 'inbox')['connectors']['inbox']['left_in_place']

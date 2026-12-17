@@ -1,4 +1,4 @@
-"""Which plan is in force: the newest dated folder in 03_Training plan/. One rule for the dashboard and the plan
+"""Which plan is in force: the newest dated folder in plans/. One rule for the dashboard and the plan
 commands."""
 import os, re
 from datetime import date

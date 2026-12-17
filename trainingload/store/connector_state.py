@@ -1,6 +1,6 @@
 """Per-connector state, and a short log of each connector's recent runs (ADR 0010).
 
-  01_Raw fitness files/connectors/<key>.json
+  raw/connectors/<key>.json
     {"state": {...},   what the connector itself keeps between pulls (a sync cursor, the last id it saw); it owns it
      "runs": [...]}    the CLI's log of recent runs: when, ok or not, files, notes, error (newest last)
 

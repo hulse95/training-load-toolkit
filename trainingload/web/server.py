@@ -1,6 +1,6 @@
 """A local HTTP server for the dashboard and its operations (ADR 0028). Standard library only.
 
-  GET  /?t=<token>      the dashboard (Dashboard.html, read on each request), with this server's token in the page:
+  GET  /?t=<token>      the dashboard (dashboard.html, read on each request), with this server's token in the page:
                         only for the link tl serve opens, so another account on the computer can't read either
   GET  /api/health      {"ok": true}
   POST /api/<operation> JSON in (with "apply": true to write, and "expect": the preview's "preview" key, so only what

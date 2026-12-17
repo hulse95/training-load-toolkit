@@ -351,4 +351,4 @@ def remove(paths, uid, apply=False):
         lifecycle.forget(paths, [uid], reason='removed by hand (tl activities remove)', record=False)
     return result('activities.remove', f"{'Removed' if apply else 'Remove'} {_describe(a)}; tl data unforget {uid} "
                   'brings it back.', changes=[dict(before=_public(a), after=None)], warnings=warnings, applied=apply,
-                  written=['01_Raw fitness files/manifest.json'] if apply else [], follow_up=['analyse'])
+                  written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'])
