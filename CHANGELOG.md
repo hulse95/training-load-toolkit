@@ -20,13 +20,14 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-### Toolkit · code clean-up, nothing behaves differently
+### Toolkit · code clean-up: the same results, two rare crashes fixed
 - **Removed:** constants and helpers nothing used.
 - **Changed, dashboard source:** `template.html` is now `dashboard/page/`: the markup, the styles and a script for each part, put together into the same single offline page.
 - **Changed, plan and config source:** the longest functions are now named steps: one method for each rule of `plan/adapt.py`, each part of a week's targets (`plan/periodise.py`) and each kind of session placed (`plan/place.py`). Matching activities to sessions is in `plan/matching.py`, and the checks on `config.json`, one function a section, in `athlete/config_checks.py`.
 - **Changed, source layout (ADR 0047):** the code that reads and writes your own files (`config.json`, events, corrections, data reviews) is now `trainingload/athlete`, out of `platform`, and connectors and file adapters may not import it. The next `tl data rebuild` converts every extract again, once, with the same result.
 - **Changed, health checks source:** what `tl status` reports under *Health* is worked out in `ops/health.py` and `ingestion/health.py`, not in the command line, so the dashboard and assistants could show it too.
 - **Changed, tests:** tests that were filed by the review that led to them are now with the subject they test. None was dropped.
+- **Added, architecture rule 15:** no function is longer than 120 lines. The last ones over it, in the charts, the command line's options and the bundle checks, are split into named steps.
 - **Added, packaging:** `pip install -e .` installs a `tl` command (`pip install -e ".[charts]"` adds matplotlib). `python3 scripts/tl.py` works as before, with nothing to install. Installed any other way, `tl` asks for `TRAININGLOAD_ROOT` instead of putting your data among Python's packages.
 - **Fixed, `config.json` checks:** a list or an object inside `thresholds.estimate` stopped the check instead of being reported.
 - **Fixed, `tl plan adapt`:** a planned session of no length beside a recording of no length stopped it.

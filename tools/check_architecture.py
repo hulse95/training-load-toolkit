@@ -28,6 +28,7 @@ Rules
      half-done and the file is readable by its owner only.
  14. Analysis runs: only trainingload.analysis names a run's files (os.path.join(run, 'metrics.json') and the like);
      everything else reads a run through analysis.runs.Run, so the run format has one owner.
+ 15. Size: no function is longer than MAX_FUNCTION_LINES, so a long one is split into named steps while it is still easy.
 
 Waivers: add (rule, module, reason, expiry YYYY-MM-DD) to WAIVERS. An expired waiver fails the check.
 Standard library only.
@@ -91,6 +92,7 @@ USER_FILES = ('config_file', 'events_file', 'event_links_file', 'activity_correc
 OUTBOUND_OWNERS = ('trainingload.connectors',)
 SERVERS = {'http.server', 'socketserver', 'xmlrpc.server'}
 SERVER_OWNERS = ('trainingload.web', 'trainingload.cli.oauth')
+MAX_FUNCTION_LINES = 120   # rule 15
 WAIVERS: list[tuple[str, str, str, str]] = []   # e.g. ('purity', 'trainingload.domain.x', 'reason', '2027-03-31')
 
 
@@ -154,6 +156,8 @@ def check():
             if pkg is None and dep != PKG and not waived('layers', mod, problems):
                 problems.append(f'layers: the package root {mod} must not import {dep}')
 
+        problems += [f'size: {mod}.{name} is {n} lines long (line {line}); split it into named steps of at most '
+                     f'{MAX_FUNCTION_LINES}' for name, line, n in long_functions(tree) if not waived('size', mod, problems)]
         pure = mod.startswith(PURE)
         path_aliases, default_aliases = paths_aliases(tree)
         for node in ast.walk(tree):
@@ -219,6 +223,13 @@ def check():
     problems += [f'opt-out: {p}:{line} has "{kind}" with no reason (say why after it, or on the line above)'
                  for p, line, kind in bare_opt_outs()]
     return problems, len(mods)
+
+
+def long_functions(tree):
+    """[(name, line, length)] of the functions over the limit, docstring and comments included."""
+    sizes = [(n.name, n.lineno, (n.end_lineno or n.lineno) - n.lineno + 1) for n in ast.walk(tree)
+             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    return [x for x in sizes if x[2] > MAX_FUNCTION_LINES]
 
 
 def writes(call, name, attr):

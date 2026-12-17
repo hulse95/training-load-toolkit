@@ -213,51 +213,72 @@ def parser():
     return parsers()[0]
 
 
+def _shared(*flags, **kw):
+    """An option several commands take, for add_parser(parents=)."""
+    p = argparse.ArgumentParser(add_help=False)
+    p.add_argument(*flags, action='store_true', **kw)
+    return p
+
+
+NO_OPEN = _shared('--no-open', help="touch nothing on screen: no dashboard, browser tab or clipboard (agents, scripts)")
+JSON = _shared('--json', help='print one JSON result on stdout (messages go to stderr)')
+APPLY = _shared('--apply', help='write the change (without it, a change is shown and, at a terminal, asked about)')
+
+
 def parsers():
-    """(the parser, {command: its own parser})."""
+    """(the parser, {command: its own parser}). The help lists the commands in this order."""
     ap = argparse.ArgumentParser(prog='tl', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest='cmd', required=True, metavar='command')
-    no_open = argparse.ArgumentParser(add_help=False)
-    no_open.add_argument('--no-open', action='store_true',
-                         help="touch nothing on screen: no dashboard, browser tab or clipboard (agents, scripts)")
-    as_json = argparse.ArgumentParser(add_help=False)
-    as_json.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
-    apply = argparse.ArgumentParser(add_help=False)
-    apply.add_argument('--apply', action='store_true',
-                       help='write the change (without it, a change is shown and, at a terminal, asked about)')
-
-    r = sp.add_parser('refresh', parents=[no_open, as_json], help='pull, ingest, analyse, open the dashboard')
+    r = sp.add_parser('refresh', parents=[NO_OPEN, JSON], help='pull, ingest, analyse, open the dashboard')
     r.add_argument('--source', action='append', metavar='CONNECTOR', help='only this connector (repeatable)')
     r.set_defaults(f=cmd_refresh)
+    _look_commands(sp)
+    _front_end_commands(sp)
+    _fetch_commands(sp)
+    _upkeep_commands(sp)
+    _event_and_activity_commands(sp)
+    _threshold_commands(sp)
+    _plan_command(sp)
+    return ap, sp.choices
 
-    sp.add_parser('status', parents=[no_open, as_json], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
-    ck = sp.add_parser('check', parents=[no_open, as_json, apply], help='data that looks wrong; mark a finding as fine')
+
+def _look_commands(sp):
+    """status, check, export, open"""
+    sp.add_parser('status', parents=[NO_OPEN, JSON], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
+    ck = sp.add_parser('check', parents=[NO_OPEN, JSON, APPLY], help='data that looks wrong; mark a finding as fine')
     ck.add_argument('action', nargs='?', choices=['list', 'ok', 'reopen'], default='list')
     ck.add_argument('ids', nargs='*', help='ok/reopen: the finding ids tl check shows')
     ck.add_argument('--all', action='store_true', help='list: the whole history, not only the last 90 days')
     ck.add_argument('--note', help='ok: why it is fine, kept with it')
     ck.set_defaults(f=cmd_check)
-    ex = sp.add_parser('export', parents=[no_open, as_json], help='all your data in one zip, to read or take elsewhere')
+    ex = sp.add_parser('export', parents=[NO_OPEN, JSON], help='all your data in one zip, to read or take elsewhere')
     ex.add_argument('folder', help='where to put the zip (outside the toolkit folder)')
     ex.add_argument('--tables-only', action='store_true', help='leave out the samples and the original files, which can hold GPS tracks')
     ex.set_defaults(f=cmd_export)
-    o = sp.add_parser('open', parents=[no_open], help='rebuild the dashboard for a run (default: the latest) and open it')
+    o = sp.add_parser('open', parents=[NO_OPEN], help='rebuild the dashboard for a run (default: the latest) and open it')
     o.add_argument('run', nargs='?')
     o.set_defaults(f=cmd_open)
+
+
+def _front_end_commands(sp):
+    """mcp, tools, serve"""
     mc = sp.add_parser('mcp', help='an MCP server on stdio for AI assistants (Claude, ChatGPT desktop, VS Code, Cursor)')
     mc.add_argument('--print-config', action='store_true', help="print the settings to add to an MCP client, and stop")
     mc.set_defaults(f=cmd_mcp)
-    tt = sp.add_parser('tools', parents=[no_open], help='the assistant tools as definitions for any model API, or run one')
+    tt = sp.add_parser('tools', parents=[NO_OPEN], help='the assistant tools as definitions for any model API, or run one')
     tt.add_argument('action', nargs='?', choices=['list', 'call'], default='list')
     tt.add_argument('args', nargs='*', help='for call: the tool name')
     tt.add_argument('--format', default='mcp', choices=assist_formats.FORMATS)
     tt.add_argument('--args', dest='call_args', metavar='JSON', help='for call: the tool\'s arguments as a JSON object')
     tt.set_defaults(f=cmd_tools)
-    sv = sp.add_parser('serve', parents=[no_open], help='the dashboard as a local app you can change the plan from')
+    sv = sp.add_parser('serve', parents=[NO_OPEN], help='the dashboard as a local app you can change the plan from')
     sv.add_argument('--port', type=int, default=8765, help='port on 127.0.0.1 (default 8765; 0 picks a free one)')
     sv.set_defaults(f=cmd_serve)
 
-    pl = sp.add_parser('pull', parents=[no_open], help='pull from one connector and ingest')
+
+def _fetch_commands(sp):
+    """pull, ingest, sources"""
+    pl = sp.add_parser('pull', parents=[NO_OPEN], help='pull from one connector and ingest')
     pl.add_argument('connector', help='e.g. garmin, inbox (tl sources lists them)')
     pl.add_argument('--print-script', action='store_true', help='print the filled-in browser script and stop')
     pl.add_argument('--full', action='store_true', help='request all history again, not just what is new (quarterly)')
@@ -267,7 +288,7 @@ def parsers():
     pl.add_argument('--analyse', action='store_true', help='analyse afterwards')
     pl.set_defaults(f=cmd_pull)
 
-    i = sp.add_parser('ingest', parents=[no_open], help='ingest one file you already have')
+    i = sp.add_parser('ingest', parents=[NO_OPEN], help='ingest one file you already have')
     i.add_argument('bundle', metavar='file')
     i.add_argument('--source', help='force an adapter (default: detect from the file)')
     i.add_argument('--option', action='append', metavar='KEY=VALUE', help='adapter setting, e.g. tz=Europe/London')
@@ -277,8 +298,12 @@ def parsers():
     i.add_argument('--analyse', action='store_true', help='analyse afterwards')
     i.set_defaults(f=cmd_ingest)
 
-    sp.add_parser('sources', parents=[no_open], help='list connectors and readable formats').set_defaults(f=cmd_sources)
-    ch = sp.add_parser('changes', parents=[no_open, as_json],
+    sp.add_parser('sources', parents=[NO_OPEN], help='list connectors and readable formats').set_defaults(f=cmd_sources)
+
+
+def _upkeep_commands(sp):
+    """changes, connect, prune, data, analyse"""
+    ch = sp.add_parser('changes', parents=[NO_OPEN, JSON],
                        help='what was changed in your files, and what is proposed and waiting for your yes')
     ch.add_argument('action', nargs='?', choices=['pending', 'apply', 'discard'],
                     help='pending: changes proposed (by tl serve or an assistant) and not yet applied; apply or discard '
@@ -293,7 +318,7 @@ def parsers():
                     help='show which API paths answer the stored credentials, with field names only (e.g. garmin)')
     cn.add_argument('--json', action='store_true', help='with --check: one JSON object on stdout')
     cn.set_defaults(f=cmd_connect)
-    pr = sp.add_parser('prune', parents=[no_open], help='list or delete old analysis runs')
+    pr = sp.add_parser('prune', parents=[NO_OPEN], help='list or delete old analysis runs')
     pr.add_argument('--keep', type=int, default=runs.KEEP_LAST, help=f'newest runs always kept (default {runs.KEEP_LAST})')
     pr.add_argument('--delete', action='store_true', help='delete the runs listed as "could go" (default: only list them)')
     pr.add_argument('--yes', action='store_true', help='with --delete: don\'t ask (on a terminal it asks once)')
@@ -302,12 +327,15 @@ def parsers():
     d.add_argument('args', nargs=argparse.REMAINDER)
     d.set_defaults(f=lambda p, a, host: ingest_cli.main([x for x in a.args if x != '--no-open'] or ['--help']))
 
-    an = sp.add_parser('analyse', parents=[no_open], help='a new analysis run')
+    an = sp.add_parser('analyse', parents=[NO_OPEN], help='a new analysis run')
     an.add_argument('--as-of', help='YYYY-MM-DD (default today)')
     an.add_argument('--label', default='analysis')
     an.set_defaults(f=cmd_analyse)
 
-    ev = sp.add_parser('events', parents=[no_open, as_json, apply],
+
+def _event_and_activity_commands(sp):
+    """events, activities"""
+    ev = sp.add_parser('events', parents=[NO_OPEN, JSON, APPLY],
                        help='list and check events.csv; add or edit an event; import old config events')
     ev.add_argument('action', nargs='?', choices=['list', 'add', 'edit', 'remove', 'import', 'link', 'unlink'], default='list',
                     help='add --name --start --type ...; edit <id> --field ...; remove <id>; link <event id> <uid>...: those '
@@ -321,7 +349,7 @@ def parsers():
                               'priority': 'A (the goal), B or C'}.get(f))
     ev.set_defaults(f=cmd_events)
 
-    ac = sp.add_parser('activities', parents=[no_open, as_json, apply],
+    ac = sp.add_parser('activities', parents=[NO_OPEN, JSON, APPLY],
                        help='recent sessions; correct one, or add one no device recorded')
     ac.add_argument('action', nargs='?', choices=['list', 'correct', 'uncorrect', 'add', 'remove'], default='list')
     ac.add_argument('args', nargs='*', help='correct/uncorrect: the activity id or date[#n]; add: the date; '
@@ -339,7 +367,10 @@ def parsers():
                     help='uncorrect: only this field (repeatable)')
     ac.set_defaults(f=cmd_activities)
 
-    th = sp.add_parser('thresholds', parents=[no_open, as_json, apply], help='list or record dated thresholds')
+
+def _threshold_commands(sp):
+    """thresholds, strength"""
+    th = sp.add_parser('thresholds', parents=[NO_OPEN, JSON, APPLY], help='list or record dated thresholds')
     th.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
     th.add_argument('--from', dest='date', metavar='DATE', help='the date the values hold from (default today)')
     for f in THRESHOLD_ARGS:
@@ -348,13 +379,16 @@ def parsers():
                     help='remove this field from the entry dated --from')
     th.set_defaults(f=cmd_thresholds)
 
-    sg = sp.add_parser('strength', parents=[no_open, as_json, apply], help='the exercise library and your strength maxes')
+    sg = sp.add_parser('strength', parents=[NO_OPEN, JSON, APPLY], help='the exercise library and your strength maxes')
     sg.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
     sg.add_argument('values', nargs='*', metavar='EXERCISE=KG', help='back_squat=100, or back_squat=8x80 (reps x kg)')
     sg.add_argument('--from', dest='date', metavar='DATE', help='the date the maxes hold from (default today)')
     sg.set_defaults(f=cmd_strength)
 
-    pn = sp.add_parser('plan', parents=[no_open, as_json, apply],
+
+def _plan_command(sp):
+    """plan"""
+    pn = sp.add_parser('plan', parents=[NO_OPEN, JSON, APPLY],
                        help='make, build, change or adapt a training plan')
     pn.add_argument('args', nargs='+', metavar='folder',
                     help='<folder>: build it. adapt [<folder>]: propose changes from what was done and readiness '
@@ -393,7 +427,6 @@ def parsers():
     pn.add_argument('--working', action='append', metavar='FIELD=VALUE',
                     help='new: a threshold the sessions are written for, e.g. ftp_w=245 (default: your current ones)')
     pn.set_defaults(f=cmd_plan)
-    return ap, sp.choices
 
 
 def main(argv=None, host=None):

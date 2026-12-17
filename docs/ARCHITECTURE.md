@@ -115,6 +115,7 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 12 | **Data folder:** only `cli` calls `paths.default()`; everything else is given a `Paths` | the same code serves any folder: a test's, or another front-end's or athlete's |
 | 13 | **Writes:** only `platform/files` opens a file to write; everything else uses `atomic_write`, `write_json`, `write_csv`, `write_text` or `append_line` (the adapters' `trim()` into ingest's scratch folder is exempt) | a write is all or nothing, and the file is readable by its owner only (ADR 0033) |
 | 14 | **Analysis runs:** only `analysis` names a run's files (`metrics.json`, `daily_load.csv`, ...); everything else reads a run through `analysis.runs.Run` | the run format has one owner, and its contract test covers every reader (ADR 0034) |
+| 15 | **Size:** no function is longer than 120 lines | a long function hides its steps; splitting it early is cheap |
 
 **Waivers.** If a rule must be broken temporarily, add `(rule, module, reason, expiry)` to `WAIVERS`. An expired
 waiver fails the check, so exceptions can't become permanent by accident.
@@ -334,7 +335,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
 | 1.13 | 2026-12-16 | Export: `domain/dictionary.py` (pure), `ingestion/takeout.py`, `ops/export.py`; `files.private_zip`; ADR 0045 |
-| 1.14 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047. Health checks out of the CLI: `ops/health.py`, `ingestion/health.py` |
+| 1.14 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047. Health checks out of the CLI: `ops/health.py`, `ingestion/health.py`. Rule 15 (function size); the toolkit is an installable package |
 | 1.12 | 2026-12-16 | Data checks: `domain/checks.py` (pure), `ops/checks.py`; `athlete/data_reviews.py` owns `data_reviews.csv`; ADR 0044 |
 | 1.11 | 2026-12-15 | `ops` may use `ingestion` (a session added by hand is an extract); `athlete/activity_corrections.py` owns `activity_corrections.csv`; ADR 0036 |
 | 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `athlete/event_links.py`; ADRs 0032–0034 |

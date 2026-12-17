@@ -57,6 +57,18 @@ class Rules(unittest.TestCase):
         self.assertEqual([re.search(r':(\d+) ', p).group(1) for p in bare], ['1', '5'], problems)
 
 
+    def test_a_function_has_a_size_limit(self):
+        with tempfile.TemporaryDirectory() as d:
+            body = lambda n: 'def f():\n' + '    x = 1\n' * (n - 1)
+            plant(d, {'trainingload/__init__.py': '',
+                      'trainingload/platform/__init__.py': '',
+                      'trainingload/platform/fits.py': body(120),
+                      'trainingload/platform/long.py': body(121)})
+            problems, _ = checker(d).check()
+        size = [p for p in problems if p.startswith('size')]
+        self.assertEqual(len(size), 1, problems)
+        self.assertIn('trainingload.platform.long.f is 121 lines', size[0])
+
     def test_only_the_clock_module_reads_the_clock(self):
         with tempfile.TemporaryDirectory() as d:
             plant(d, {'trainingload/__init__.py': '',

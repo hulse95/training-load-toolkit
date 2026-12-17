@@ -181,6 +181,20 @@ def validate(bundle):
     meta, acts = bundle.get('meta') or {}, bundle.get('activities')
     if not isinstance(meta, dict):
         return errs + ['meta must be an object'], warns
+    _check_meta(meta, errs)
+    if not isinstance(acts, list):
+        errs.append('activities missing or not a list')
+        return errs, warns
+    if any(not isinstance(a, dict) for a in acts):
+        errs.append(f'{sum(not isinstance(a, dict) for a in acts)} activities are not objects')
+        return errs, warns
+    _check_activities(acts, meta, errs, warns)
+    _check_daily(bundle, errs, warns)
+    _check_thresholds(bundle.get('thresholds'), errs)
+    return errs, warns
+
+
+def _check_meta(meta, errs):
     if not meta.get('source'):
         errs.append('meta.source missing (short source key, e.g. "strava")')
     elif not (isinstance(meta['source'], str) and SOURCE_KEY.match(meta['source'])):
@@ -197,61 +211,16 @@ def validate(bundle):
     done = meta.get('complete')
     if done is not None and not (isinstance(done, list) and all(d in DAILY and meta.get(f'{d}_since') for d in done)):
         errs.append(f'meta.complete {done!r}: expected a list of daily datasets, each with its meta.<name>_since')
-    if not isinstance(acts, list):
-        errs.append('activities missing or not a list')
-        return errs, warns
-    if any(not isinstance(a, dict) for a in acts):
-        errs.append(f'{sum(not isinstance(a, dict) for a in acts)} activities are not objects')
-        return errs, warns
+
+
+def _check_activities(acts, meta, errs, warns):
     uids = [a.get('uid') for a in acts]
     if len(uids) != len(set(uids)):
         errs.append(f'{len(uids) - len(set(uids))} duplicate activity uids inside bundle')
-    bad_acts = 0
-    for a in acts:
-        issues = []
-        miss = [k for k, (_, req) in ACTIVITY_FIELDS.items() if req and a.get(k) in (None, '')]
-        if miss:
-            issues.append(f'missing {miss}')
-        wrong = [k for k, (t, _) in ACTIVITY_FIELDS.items() if a.get(k) is not None
-                 and not (_is_num(a[k]) if t is float else isinstance(a[k], t))]
-        if wrong:
-            issues.append(f'wrong type for {wrong} (numbers must be JSON numbers, not strings)')
-        if a.get('uid') != f"{a.get('source')}:{a.get('source_id')}":
-            issues.append("uid must be '<source>:<source_id>'")
-        elif meta.get('source') and a.get('source') != meta['source']:   # it would overwrite the other source's record
-            issues.append(f"source {a.get('source')!r} must be the same as meta.source ({meta['source']!r})")
-        below = [k for k in NOT_NEGATIVE if _is_num(a.get(k)) and a[k] < 0]
-        if below:
-            issues.append(f"{', '.join(below)} can't be negative")
-        st = a.get('streams')
-        if isinstance(st, dict):
-            bad = [k for k in st if k not in STREAM_KEYS]
-            lens = {len(v) for v in st.values() if isinstance(v, list)}
-            if bad:
-                issues.append(f'streams: unknown keys {bad} (use {list(STREAM_KEYS)})')
-            if len(lens) > 1 or any(not isinstance(v, list) for v in st.values()):
-                issues.append('streams: every stream must be a list, all the same length')
-            elif not all(_SAMPLE_TYPES.issuperset(map(type, v)) for v in st.values()):
-                issues.append('streams: samples must be numbers or null')
-        for k in ('start_local', 'start_utc'):
-            v = a.get(k)
-            if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' ' and _is_time(v[11:])))):
-                issues.append(f"{k} must be 'YYYY-MM-DD HH:MM:SS', a real date and time")
-        if isinstance(a.get('recorded'), list) and any(x not in RECORDED for x in a['recorded']):
-            issues.append(f'recorded: use only {list(RECORDED)}')
-        if _is_num(a.get('rpe')) and not 0 <= a['rpe'] <= 10:
-            issues.append('rpe must be from 0 to 10')
-        if _is_num(a.get('manual_tss')) and not 0 <= a['manual_tss'] <= 1000:
-            issues.append('manual_tss must be from 0 to 1000')
-        if a.get('sport') and a['sport'] not in SPORTS:
-            issues.append(f"sport '{a['sport']}' is not canonical; use one of schema.SPORTS or 'unknown' "
-                          "(keep the source's name in sport_raw)")
-        if issues:
-            bad_acts += 1
-            if bad_acts <= 5:
-                errs.append(f"activity {a.get('uid')}: " + '; '.join(issues))
-    if bad_acts > 5:
-        errs.append(f'... {bad_acts - 5} more invalid activities')
+    bad = [(a.get('uid'), issues) for a in acts if (issues := _activity_issues(a, meta))]
+    errs.extend(f'activity {uid}: ' + '; '.join(issues) for uid, issues in bad[:5])
+    if len(bad) > 5:
+        errs.append(f'... {len(bad) - 5} more invalid activities')
     unknown = sorted({a.get('sport_raw') or '?' for a in acts if a.get('sport') == 'unknown'})
     if unknown:
         warns.append(f'unclassified activity types counted as "unknown" (group other): {unknown}')
@@ -262,6 +231,52 @@ def validate(bundle):
                  and a.get('uid') not in carried]
         if early:
             warns.append(f'{len(early)} activities start before since={since} (kept)')
+
+
+def _activity_issues(a, meta):
+    """What is wrong with one activity."""
+    issues = []
+    miss = [k for k, (_, req) in ACTIVITY_FIELDS.items() if req and a.get(k) in (None, '')]
+    if miss:
+        issues.append(f'missing {miss}')
+    wrong = [k for k, (t, _) in ACTIVITY_FIELDS.items() if a.get(k) is not None
+             and not (_is_num(a[k]) if t is float else isinstance(a[k], t))]
+    if wrong:
+        issues.append(f'wrong type for {wrong} (numbers must be JSON numbers, not strings)')
+    if a.get('uid') != f"{a.get('source')}:{a.get('source_id')}":
+        issues.append("uid must be '<source>:<source_id>'")
+    elif meta.get('source') and a.get('source') != meta['source']:   # it would overwrite the other source's record
+        issues.append(f"source {a.get('source')!r} must be the same as meta.source ({meta['source']!r})")
+    below = [k for k in NOT_NEGATIVE if _is_num(a.get(k)) and a[k] < 0]
+    if below:
+        issues.append(f"{', '.join(below)} can't be negative")
+    st = a.get('streams')
+    if isinstance(st, dict):
+        bad = [k for k in st if k not in STREAM_KEYS]
+        lens = {len(v) for v in st.values() if isinstance(v, list)}
+        if bad:
+            issues.append(f'streams: unknown keys {bad} (use {list(STREAM_KEYS)})')
+        if len(lens) > 1 or any(not isinstance(v, list) for v in st.values()):
+            issues.append('streams: every stream must be a list, all the same length')
+        elif not all(_SAMPLE_TYPES.issuperset(map(type, v)) for v in st.values()):
+            issues.append('streams: samples must be numbers or null')
+    for k in ('start_local', 'start_utc'):
+        v = a.get(k)
+        if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' ' and _is_time(v[11:])))):
+            issues.append(f"{k} must be 'YYYY-MM-DD HH:MM:SS', a real date and time")
+    if isinstance(a.get('recorded'), list) and any(x not in RECORDED for x in a['recorded']):
+        issues.append(f'recorded: use only {list(RECORDED)}')
+    if _is_num(a.get('rpe')) and not 0 <= a['rpe'] <= 10:
+        issues.append('rpe must be from 0 to 10')
+    if _is_num(a.get('manual_tss')) and not 0 <= a['manual_tss'] <= 1000:
+        issues.append('manual_tss must be from 0 to 1000')
+    if a.get('sport') and a['sport'] not in SPORTS:
+        issues.append(f"sport '{a['sport']}' is not canonical; use one of schema.SPORTS or 'unknown' "
+                      "(keep the source's name in sport_raw)")
+    return issues
+
+
+def _check_daily(bundle, errs, warns):
     for k, cols in DAILY.items():
         rows = bundle.get(k) or []
         if not isinstance(rows, list):
@@ -280,7 +295,9 @@ def validate(bundle):
         _limited(errs, k, bad)
         if not bad and len({r['date'] for r in rows}) != len(rows):
             warns.append(f'{k}: duplicate dates inside bundle (last one wins)')
-    th = bundle.get('thresholds')
+
+
+def _check_thresholds(th, errs):
     if th is not None and not isinstance(th, dict):
         errs.append('thresholds must be an object or null')
     elif th:
@@ -289,7 +306,6 @@ def validate(bundle):
             if th.get(f) is not None and not (isinstance(th[f], str) and _is_date(th[f][:10])):
                 bad.append(f"{f} {th[f]!r} must be \"YYYY-MM-DD\"")
         _limited(errs, 'thresholds', bad)
-    return errs, warns
 
 
 # Web pages for one activity, by source. Only numeric ids are linked: a FIT/TCX/GPX file filed under one of these

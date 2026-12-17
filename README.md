@@ -310,7 +310,7 @@ or two.
 
 | Path | What it is |
 |---|---|
-| `scripts/` | The commands you run: `tl.py` (everything), plus the single-purpose `ingest.py`/`garmin.py`, `analyse.py`, `dashboard.py` and `plan.py`; `config.example.json` |
+| `scripts/` | `tl.py`, the command you run for everything; `config.example.json` |
 | `trainingload/` | The toolkit's code, a Python package (see Development). `trainingload/connectors/` holds the connectors, including the Garmin pull script |
 | `examples/plan/` | A 4-week example plan to copy |
 | `examples/plan-generate/` | An example generated plan: goal, weekly hours and availability |
@@ -339,7 +339,7 @@ pip-audit -r requirements.txt                                     # known vulner
 
 The tests on the newest Python also measure coverage, shown on each run's summary page, with a floor in `pyproject.toml` that fails only on a real drop. A further CI job scans every commit in the history for secrets with [gitleaks](https://github.com/gitleaks/gitleaks). CI also runs every Monday, so a newly published vulnerability or leak pattern is found even when nothing is pushed, and [CodeQL](https://codeql.github.com/) scans the code on each push to main and weekly (Security → Code scanning). On GitHub, secret scanning with push protection refuses a push that contains a known kind of token, and Dependabot raises alerts for vulnerable dependencies and keeps the Action and tool pins current.
 
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the structure and its rules, and [`docs/adr/`](docs/adr/) records the decisions behind it. `scripts/*.py` are thin entry points, so the commands above work exactly as before.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the structure and its rules, and [`docs/adr/`](docs/adr/) records the decisions behind it. `scripts/tl.py` is the one entry point.
 
 ## Privacy by design
 
