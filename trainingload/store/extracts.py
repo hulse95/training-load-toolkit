@@ -47,7 +47,6 @@ def find(man, extract_id):
         or next((e for e in man['extracts'] if extract_id in former_ids(e)), None)
 
 
-OLD_ID = re.compile(r'\d{4}_\d{2}_\d{2}(_\d+)?')   # an id from before labels: the date alone
 STAMP = '%Y-%m-%d-%H-%M'   # an id starts with when the data was retrieved, local time, to the minute
 CURRENT_ID = re.compile(r'\d{4}-\d{2}-\d{2}-\d{2}-\d{2}_[a-z0-9_-]+')   # YYYY-MM-DD-HH-MM_<source>_<method>[_mode][_n]
 

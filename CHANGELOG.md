@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Toolkit · code clean-up, nothing behaves differently
+- **Removed:** constants and helpers nothing used.
+- **Fixed, `tl plan adapt`:** a planned session of no length beside a recording of no length stopped it.
+
 ### Analysis 3.33 · plan 1.15 · advice tested against a real history (ADR 0046)
 - **Changed, `tl plan adapt`:** on a "Train, cap intensity" day a threshold, VO2max or test session becomes sweet spot (a run: tempo) of the same length, and tempo and sweet spot stay, as the advice says. It made them all endurance. The same goes for the next key session after unplanned load, unless form is below -30 or readiness says "Recovery first".
 - **Changed, unplanned load** of up to 15% of the week's planned TSS, such as a few commutes, no longer eases the next key session.

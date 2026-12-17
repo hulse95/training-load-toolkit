@@ -72,11 +72,6 @@ def write_text(path, text, encoding='utf-8'):
         f.write(text)
 
 
-def write_bytes(path, data):
-    with atomic_write(path, 'wb') as f:
-        f.write(data)
-
-
 def exposed(path):
     """Whether group or others can reach path (a folder or file)."""
     try:

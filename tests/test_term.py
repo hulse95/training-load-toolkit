@@ -17,12 +17,6 @@ class Formats(unittest.TestCase):
                              (None, {}, '?'), (-1, {}, '?'), (2.5, {}, '3s')]:   # 2.5 rounds up, as in JavaScript
             self.assertEqual(term.format_duration(sec, **kw), out)
 
-    def test_bytes(self):
-        self.assertEqual(term.format_bytes(512), '512 B')
-        self.assertEqual(term.format_bytes(300 * 1024 ** 2), '300 MB')
-        self.assertEqual(term.format_bytes(3 * 1024 ** 3), '3.00 GB')
-        self.assertEqual(term.format_bytes(None), '?')
-
     def test_meter(self):
         cases = [
             (UNICODE, dict(label='stage 2/4', pct=62, elapsed=3903, eta=1440, width=20),

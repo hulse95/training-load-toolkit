@@ -17,7 +17,6 @@ from trainingload.platform.errors import DataError
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.plan import adapt, build, library, periodise, place, workout
 
-MATCH_COLUMNS = ['date', 'slot', 'uid', 'note']
 
 
 def propose(paths, folder=None, apply=False):
