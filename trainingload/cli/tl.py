@@ -411,6 +411,11 @@ def main(argv=None, host=None):
         raise
 
 
-if __name__ == '__main__':
+def entry():
+    """The installed tl command (pyproject.toml): the same as scripts/tl.py."""
     from trainingload.cli import run
     run(main)
+
+
+if __name__ == '__main__':
+    entry()

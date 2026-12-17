@@ -105,7 +105,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   └── platform/               paths, errors, file helpers, the clock, the FIT reader
 ├── tests/                      unit tests (python3 -m unittest discover -s tests -t .)
 ├── tools/check_architecture.py the layering rules, checked in CI
-├── pyproject.toml              settings for the static checks (lint, types, security scan); requirements-dev.txt pins them
+├── pyproject.toml              the package (pip install -e . gives a tl command) and settings for the static checks; requirements-dev.txt pins them
 └── docs/                       ARCHITECTURE.md and decision records (adr/)
 ```
 
@@ -370,7 +370,7 @@ Every change to `scripts/` or `trainingload/`, to the meaning of a `config.json`
    - **Analysis:** `ANALYSIS_VERSION` in `trainingload/analysis/report.py`. Bump the minor version for new outputs or a method change. Bump the major version if old runs are no longer comparable. Update the "Method" heading here too.
    - **Dashboard:** `DASHBOARD_VERSION` in `trainingload/dashboard/build.py`. Bump the minor version for a new section or capability, and the patch version for a fix or refinement.
    - **Pipeline:** bump `CANONICAL_SCHEMA` / `MASTER_SCHEMA` in `trainingload/domain/schema.py` only if the canonical format breaks, and update `SCHEMA.md`. Raw formats are versioned by their adapter (`RAW_SCHEMA` in `trainingload/sources/garmin.py`). Because extracts are stored raw and `rebuild` re-runs the adapters, a schema change needs only a rebuild, never a migration of extracts. Adding an optional field or dataset is backward-compatible: list it in the changelog, no bump needed.
-3. **Release:** move the `[Unreleased]` items under a dated heading (`## YYYY-MM-DD`) and a `### <Component> <version> · <title>` line.
+3. **Release:** move the `[Unreleased]` items under a dated heading (`## YYYY-MM-DD`) and a `### <Component> <version> · <title>` line, and set `version` in `pyproject.toml` to the release's.
 4. **Check before committing:** `python3 tools/check_architecture.py` and `python3 -m unittest discover -s tests -t .` must pass (CI runs both, and the static checks in README → Development). If you meant to change outputs, `tests/test_golden.py` will fail: regenerate it with `UPDATE_GOLDEN=1 python3 -m unittest tests.test_golden`, review the diff of `tests/golden/`, and bump the version. Follow the conformance checklist in `docs/ARCHITECTURE.md`. For a refactor that should not change results, rebuild and re-run an analysis on a scratch copy, then compare the run files byte for byte with the previous code's output.
 5. **Keep the rest of the docs in step:** update this runbook (foreword, layout, method, dashboard, endpoints) wherever the change shows up.
 

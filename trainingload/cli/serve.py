@@ -9,15 +9,14 @@ from trainingload.dashboard import build as dashboard
 from trainingload.web import server as web_server
 from trainingload.assist import catalogue as assist_catalogue, formats as assist_formats, mcp as assist_mcp
 from trainingload.athlete import config
-from trainingload.platform import files
+from trainingload.platform import files, paths
 from trainingload.platform.errors import DataError
 
 
 def tl_command():
-    """How a client starts tl: (python, [scripts/tl.py])."""
-    import trainingload
-    return sys.executable, [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(trainingload.__file__))),
-                                         'scripts', 'tl.py')]
+    """How a client starts tl: (python, [scripts/tl.py]), or the module where the package is installed without it."""
+    script = os.path.join(paths.REPO_ROOT, 'scripts', 'tl.py')
+    return sys.executable, [script] if os.path.isfile(script) else ['-m', 'trainingload.cli.tl']
 
 
 def _shell_line(words):

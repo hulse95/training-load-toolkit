@@ -65,6 +65,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    ```bash
    echo "alias tl='python3 \"$PWD/scripts/tl.py\"'" >> ~/.zshrc && source ~/.zshrc
    ```
+   Or, if you use a virtual environment, `python3 -m pip install -e .` from the project folder installs the same command there. Keep the `-e`: your data stays in this folder.
 3. **Pull, analyse, open.**
    ```bash
    tl refresh
