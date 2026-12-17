@@ -1,7 +1,8 @@
 """The readiness verdict: today's recovery signals against the plan's rules (config readiness_rules). Pure.
 A value older than STALE_DAYS says nothing about today: it is shown as out of date and doesn't count.
 
-Levels: good < warning < serious; the verdict is the worst signal's level.
+Levels: good < warning < serious; the verdict is the worst signal's level. Without any recent HRV, resting HR or sleep
+there is nothing to call good: the level is neutral, unless form (TSB) alone is serious.
 """
 from datetime import date
 
@@ -11,7 +12,8 @@ TSB_ZONES = [(25, 'Transition', 'Very fresh: fitness is fading. Fine after a bre
              (-10, 'Neutral', 'Maintaining.'),
              (-30, 'Productive', 'Building fitness. Typical training load.'),
              (-999, 'Overreaching risk', 'High fatigue. Plan rule: swap the hard session.')]
-VERDICTS = {'good': ('Green light', 'Do the planned session as written.'),
+VERDICTS = {'neutral': ('No recovery data', 'No recent HRV, resting HR or sleep to judge today by. Go by how you feel, and ease off if in doubt.'),
+            'good': ('Green light', 'Do the planned session as written.'),
             'warning': ('Train, cap intensity', 'Train as planned but keep quality at tempo or sweet spot, below threshold, and keep an eye on recovery.'),
             'serious': ('Recovery first', 'Swap any hard session for Z1–Z2 or rest today.')}
 SOURCE_NAMES = {'garmin': 'Garmin', 'strava': 'Strava', 'apple_health': 'Apple Health', 'config': 'config.json', 'computed': 'computed', 'file': 'activity files'}
@@ -38,6 +40,10 @@ def age(m, day):
         return 0
 
 
+def out_of_date(key, day):
+    return dict(key=key, value='–', **status('neutral', 'Out of date', f'Last reading {day}; not counted.'))
+
+
 def hm(hours):
     mins = round(hours * 60)
     return f'{mins // 60}h {mins % 60:02d}m'
@@ -49,7 +55,7 @@ def assess(m, cfg, rhr):
     sig = []
     h = m.get('hrv_latest')
     if h and h.get('weekly_avg') is not None and age(m, h.get('date')) > STALE_DAYS:
-        sig.append(dict(key='HRV 7-day', value='–', **status('neutral', 'Out of date', f"Last reading {h['date']}; not counted.")))
+        sig.append(out_of_date('HRV 7-day', h['date']))
     elif h and h.get('weekly_avg') is not None:
         lo, hi = h['baseline']
         v = h['weekly_avg']
@@ -61,9 +67,12 @@ def assess(m, cfg, rhr):
         elif lo and v < lo:
             sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('warning', 'Below baseline', band)))
         else:
-            sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('good', 'Within baseline' if lo else 'Above plan threshold', band)))
+            sig.append(dict(key='HRV 7-day', value=f'{v:.0f} ms', **status('good', 'Above baseline' if hi and v > hi else 'Within baseline' if lo else 'Above plan threshold', band)))
     r = m.get('rhr')
-    if r and r.get('last_7d_avg') is not None:
+    newest = rhr[-1][0] if rhr else ((r or {}).get('latest') or [None])[0]
+    if r and r.get('last_7d_avg') is not None and age(m, newest) > STALE_DAYS:
+        sig.append(out_of_date('Resting HR 7-day', newest))
+    elif r and r.get('last_7d_avg') is not None:
         v, base = r['last_7d_avg'], r['baseline_avg']
         last = rhr[-1][1] if rhr and age(m, rhr[-1][0]) <= STALE_DAYS else None   # the single-day rule is about now
         delta = f"{v - base:+.1f} bpm vs {cfg['baseline_window']['name']} ({base:.1f})" if base else ''
@@ -78,7 +87,10 @@ def assess(m, cfg, rhr):
         else:
             sig.append(dict(key='Resting HR 7-day', value=f'{v:.1f} bpm', **status('good', 'Normal', delta)))
     sl = m.get('sleep')
-    if sl and sl.get('last_7d_hours') is not None:
+    newest = ((sl or {}).get('latest') or {}).get('date')
+    if sl and sl.get('last_7d_hours') is not None and age(m, newest) > STALE_DAYS:
+        sig.append(out_of_date('Sleep 7-day', newest))
+    elif sl and sl.get('last_7d_hours') is not None:
         hrs, score, need = sl['last_7d_hours'], sl.get('last_7d_score'), sl.get('need_hours')
         short = round(need - hrs, 1) if need else None
         val = hm(hrs)
@@ -91,10 +103,12 @@ def assess(m, cfg, rhr):
             sig.append(dict(key='Sleep 7-day', value=val, **status('warning', f'{short} h short of need', ctx)))
         else:
             sig.append(dict(key='Sleep 7-day', value=val, **status('good', 'Adequate', ctx)))
+    judged = any(s['level'] != 'neutral' for s in sig)
     tsb = m['now']['tsb']
     zname, zdesc = tsb_zone(tsb)
     tsb_level = 'serious' if tsb < rules.get('tsb_min', -999) else 'neutral'
     sig.append(dict(key='Form (TSB)', value=f'{tsb:+.0f}', **status(tsb_level, zname, zdesc)))
-    worst = 'serious' if any(s['level'] == 'serious' for s in sig) else 'warning' if any(s['level'] == 'warning' for s in sig) else 'good'
+    worst = 'serious' if any(s['level'] == 'serious' for s in sig) else 'warning' if any(s['level'] == 'warning' for s in sig) \
+        else 'good' if judged else 'neutral'
     verdict = VERDICTS[worst]
     return sig, worst, verdict[0], verdict[1], zname

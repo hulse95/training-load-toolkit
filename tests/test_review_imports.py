@@ -52,7 +52,7 @@ class StaleRecovery(unittest.TestCase):
         self.assertEqual(self.assess('2026-02-09', [['2026-02-10', 46]])[1], 'warning')
 
     def test_one_high_resting_hr_days_ago_is_not_today(self):
-        self.assertEqual(self.assess('2026-02-01', [['2026-02-05', 70]])[1], 'good')
+        self.assertEqual(self.assess('2026-02-01', [['2026-02-05', 70]])[1], 'neutral')   # nothing recent at all
         self.assertEqual(self.assess('2026-02-01', [['2026-02-10', 70]])[1], 'serious')
 
     def test_hours_round_to_whole_minutes(self):

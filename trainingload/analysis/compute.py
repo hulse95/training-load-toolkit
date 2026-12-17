@@ -362,6 +362,8 @@ def race_matches(e, rows):
     cand = [r for r in rows if lo <= r['date'] <= hi]
     if e['sport'] not in ('', 'multi'):
         cand = [r for r in cand if r['group'] == e['sport']]
+    # the athlete says it wasn't a race (a source's own "not a race" only means it wasn't tagged)
+    cand = [r for r in cand if not (r['a'].get('race') is False and 'race' in (r['a'].get('_corrected') or ()))]
     tagged = [r for r in cand if r['a'].get('race')]
     if tagged:
         return [(r, 'race_tag') for r in tagged]
@@ -558,9 +560,14 @@ def weight_metrics(weight, th, as_of):
                 per_kg=wkg)
 
 
+def to_come(e):
+    """A race that hasn't started and that you haven't withdrawn from (status dns)."""
+    return e['type'] == 'race' and e['days_to_go'] > 0 and e['status'] != 'dns'
+
+
 def next_race(events, priority=None):
-    """The next race (of that priority) that hasn't started, as {name, date, priority, days, sport}; or None."""
-    up = [e for e in events if e['type'] == 'race' and e['days_to_go'] > 0 and (priority is None or e['priority'] == priority)]
+    """The next race (of that priority) to come, as {name, date, priority, days, sport}; or None."""
+    up = [e for e in events if to_come(e) and (priority is None or e['priority'] == priority)]
     e = min(up, key=lambda e: e['start'], default=None)
     return dict(name=e['name'], date=e['start'], priority=e['priority'], days=e['days_to_go'], sport=e['sport']) if e else None
 
@@ -723,6 +730,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
             sp = spans[name].setdefault(r.get('source'), [r['date'], r['date']])
             sp[0], sp[1] = min(sp[0], r['date']), max(sp[1], r['date'])
     wk = as_of - timedelta(days=6)
+    # the newest night with a 7-day average: a night without the watch leaves a blank row, which says nothing
+    night = next((h for h in reversed(hrv) if h[2] is not None), hrv[-1] if hrv else None)
     aside = [r['date'] for r in rows if r['set_aside']]
     return dict(
         as_of=str(as_of), thresholds=dict(
@@ -750,7 +759,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         benchmarks=res.benchmarks,
         races=dict(next=next_race(res.events), next_a=next_race(res.events, 'A'),
                    past=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] <= 0),
-                   upcoming=sum(1 for e in res.events if e['type'] == 'race' and e['days_to_go'] > 0),
+                   upcoming=sum(1 for e in res.events if to_come(e)),
                    suggestions=res.race_suggestions, link_problems=res.link_problems),
         # a baseline window outside the data (e.g. a new source with short history) gives empty values, not a crash
         baseline=dict(name=bw['name'], avg_ctl=round(statistics.mean(p['ctl'] for p in bdays), 1) if bdays else None,
@@ -768,9 +777,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
                     baseline_median=round(statistics.median(res.ef_base[g]), 2) if res.ef_base[g] else None,
                     recent=res.ef_recent[g],
                     **({'by_setting': ef_by_setting(res.ef[g], blo, bhi, as_of)} if g == 'bike' else {})) for g in res.ef},
-        hrv_latest=dict(date=str(hrv[-1][0]), weekly_avg=hrv[-1][2], baseline=[hrv[-1][3], hrv[-1][4]],
-                        source=hrv_row_src.get(hrv[-1][0]),
-                        baseline_source=hrv_band_src.get(hrv[-1][0])) if hrv else None,
+        hrv_latest=dict(date=str(night[0]), weekly_avg=night[2], baseline=[night[3], night[4]],
+                        source=hrv_row_src.get(night[0]), baseline_source=hrv_band_src.get(night[0])) if night else None,
         hrv_computed=dict(weekly_avg_days=hrv_nw, band_days=hrv_nb),
         rhr=dict(last_7d_avg=rhr_mean(wk, as_of)[0],
                  baseline_avg=rhr_mean(blo, bhi)[0], last_365d_avg=rhr_mean(as_of - timedelta(days=364), as_of)[0],

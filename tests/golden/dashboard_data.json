@@ -2527,7 +2527,7 @@
    {
     "detail": "Computed band 53\u201355 ms",
     "key": "HRV 7-day",
-    "label": "Within baseline",
+    "label": "Above baseline",
     "level": "good",
     "value": "55 ms"
    },

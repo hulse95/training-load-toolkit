@@ -7,13 +7,13 @@ import glob, hashlib, os
 from datetime import timedelta
 
 from trainingload.analysis import charts
-from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS
+from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS, to_come
 from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT,
                                        WEIGHT_COLUMNS)
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.31'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.32'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -194,7 +194,7 @@ def races_summary(res):
     if not races and not sugg and not res.link_problems:
         return []
     pri = lambda e: f" ({e['priority']})" if e['priority'] else ''
-    up = sorted((e for e in races if e['days_to_go'] > 0), key=lambda e: e['start'])
+    up = sorted((e for e in races if to_come(e)), key=lambda e: e['start'])
     past = sorted((e for e in races if e['days_to_go'] <= 0), key=lambda e: e['start'], reverse=True)[:5]
     lines = ['## Races', '']
     lines += [f"- **{e['start']}** {e['name']}{pri(e)}: in {e['days_to_go']} days"
@@ -238,7 +238,8 @@ def write_summary(res, cfg, out):
              '## Data coverage', '',
              f"- **Activities:** {len(res.acts)} summaries, {min(r['date'] for r in rows)} – {m['last_session']} "
              f"(TSS from the source {tc['power']}, from NP and FTP {tc['np']}, from pace {tc['pace']}, from HR {tc['hr']}, "
-             f"flat-rate estimate {tc['est']}).",
+             f"flat-rate estimate {tc['est']}{', your own TSS ' + str(tc['manual']) if tc.get('manual') else ''}"
+             f"{', your RPE ' + str(tc['rpe']) if tc.get('rpe') else ''}).",
              *([f"- **Recorded on two devices:** {twice['left_out']} recording(s) left out, as another from the same source covers "
                 "the same time" + (f", {twice['speed_sensor']} of them only recognised as a speed sensor's own copy (speed and distance, "
                                     "its clock off)" if twice.get('speed_sensor') else '')
@@ -298,9 +299,11 @@ def write_summary(res, cfg, out):
 
 
 def write_provenance(res, cfg, out, prov):
-    """prov: config_sha256, master_activities_sha256, extracts_in_master (from the store and config owners)."""
+    """prov: config_sha256, master_activities_sha256, extracts_in_master (from the store and config owners), and
+    back_dated: made for a day already past (tl analyse --as-of), so it doesn't become the current run."""
     files.write_json(os.path.join(out, 'run_meta.json'), dict(
         run_folder=os.path.basename(out), as_of=str(res.as_of), run_at=clock.now().isoformat(timespec='seconds'),
+        run_at_utc=clock.utc_now().isoformat(timespec='seconds'), back_dated=prov.get('back_dated', False),
         analysis_version=ANALYSIS_VERSION, run_format=RUN_FORMAT, code_sha256=code_sha256(),
         config_sha256=prov['config_sha256'], config=cfg,
         master_activities_sha256=prov['master_activities_sha256'], extracts_in_master=prov['extracts_in_master'],

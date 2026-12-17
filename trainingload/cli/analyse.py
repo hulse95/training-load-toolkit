@@ -2,7 +2,8 @@
 
 Usage
   tl analyse                    # as of today
-  tl analyse --as-of 2026-12-06 # reproduce a past run (activities after that date are ignored)
+  tl analyse --as-of 2026-12-06 # reproduce a past run (activities after that date are ignored). Dashboard.html, tl status
+                                # and the plan stay on the newest day analysed
 
 Output: "02_Fitness analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if that date already has a run)
   summary.md          auto-generated headline numbers (narrative commentary goes in a separate .md)
@@ -22,7 +23,7 @@ from trainingload.analysis import charts, compute, report
 from trainingload.cli import term
 from trainingload.cli.host import open_file
 from trainingload.dashboard import build as dashboard
-from trainingload.platform import config, events
+from trainingload.platform import clock, config, events
 from trainingload.ops.queries import run_summary
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, master
@@ -38,14 +39,19 @@ def run_analysis(p, as_of, label='analysis'):
                         '(see RUNBOOK.md).')
     res = compute.analyse(m, cfg, as_of)
     out = report.new_run_folder(p.runs, as_of, label)
-    report.write_data(res, out)
-    charts.draw(res, cfg, os.path.join(out, 'charts'))
-    report.write_summary(res, cfg, out)
-    report.write_provenance(res, cfg, out, dict(
-        config_sha256=config.raw_text_sha256(p), master_activities_sha256=master.activities_sha256(p),
-        extracts_in_master=[e['id'] for e in extracts.active(extracts.load_manifest(p))]))
-    config.snapshot(p, runs.Run(out).path(runs.CONFIG_USED))
-    dashboard.build(p, out)
+    try:
+        report.write_data(res, out)
+        charts.draw(res, cfg, os.path.join(out, 'charts'))
+        report.write_summary(res, cfg, out)
+        report.write_provenance(res, cfg, out, dict(
+            config_sha256=config.raw_text_sha256(p), master_activities_sha256=master.activities_sha256(p),
+            extracts_in_master=[e['id'] for e in extracts.active(extracts.load_manifest(p))],
+            back_dated=as_of < clock.today(p)))
+        config.snapshot(p, runs.Run(out).path(runs.CONFIG_USED))
+        dashboard.build(p, out, current=runs.latest_run(p) == out)
+    except BaseException:   # a chart that fails, Ctrl-C: no half-written run is left
+        runs.discard(out)
+        raise
     return out, res
 
 
@@ -66,7 +72,7 @@ def today_facts(s):
 def finish_with_dashboard(p, run, host, open_it):
     """Close with today's numbers and where the dashboard is (opening it if asked). Returns the run summary."""
     s = run_summary(run)
-    page = p.dashboard_copy
+    page = p.dashboard_copy if runs.latest_run(p) == run else runs.Run(run).path('dashboard.html')   # a past day: its own page
     opened = open_it and open_file(page)
     term.reporter_for(host).footer(f"Readiness: {s['readiness']['verdict']}",
                                    level=LEVEL_MARK.get(s['readiness']['level'], 'info'),

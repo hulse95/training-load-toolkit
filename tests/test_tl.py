@@ -293,7 +293,7 @@ class Refresh(unittest.TestCase):
             self.assertTrue(d['ok'] and d['analysed'])
             [ing] = d['connectors']['inbox']['ingested']
             self.assertEqual((ing['file'], ing['merge']['activities_new']), ('a.json', 1))
-            self.assertIn(d['today']['readiness']['level'], ('good', 'warning', 'serious'))
+            self.assertIn(d['today']['readiness']['level'], ('neutral', 'good', 'warning', 'serious'))
             self.assertIn('ctl', d['today'])
             self.assertIn('Readiness:', host.text())   # the human lines still went to the host
 

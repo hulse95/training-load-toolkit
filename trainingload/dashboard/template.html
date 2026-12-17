@@ -1673,7 +1673,7 @@ function renderBench() {
 }
 // the next A race, else the next race: days to go, and fitness now against the plan's projection for race day
 function raceTile() {
-  const up = races.filter((e) => e.t > AS_OF).sort((a, b) => a.t - b.t);
+  const up = races.filter((e) => e.t > AS_OF && e.status !== 'dns').sort((a, b) => a.t - b.t);
   const e = up.find((r) => r.priority === 'A') || up[0];
   if (!e) return [];
   const f = formIn(e), days = Math.round((e.t - AS_OF) / DAY);
