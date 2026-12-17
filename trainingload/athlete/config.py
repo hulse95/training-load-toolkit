@@ -34,18 +34,18 @@ def _strip(x):
 def load_config(paths):
     """config.json alone, validated, with defaults filled. Raises ConfigError listing every problem."""
     if not os.path.exists(paths.config_file):
-        raise ConfigError('No scripts/config.json. Copy scripts/config.example.json to scripts/config.json and edit it '
+        raise ConfigError(f'No config.json. Copy examples/config.example.json to {paths.config_file} and edit it '
                           '(see docs/RUNBOOK.md).')
     try:
         raw = files.read_json(paths.config_file)
     except ValueError as e:
-        raise ConfigError(f'scripts/config.json is not valid JSON: {e}')
+        raise ConfigError(f'config.json is not valid JSON: {e}')
     if not isinstance(raw, dict):
-        raise ConfigError('scripts/config.json must be a JSON object (see scripts/config.example.json).')
+        raise ConfigError('config.json must be a JSON object (see examples/config.example.json).')
     cfg = {**DEFAULTS, **_strip(raw)}
     problems = config_checks.validate(cfg)
     if problems:
-        raise ConfigError(f'scripts/config.json has {len(problems)} problem(s):', problems)
+        raise ConfigError(f'config.json has {len(problems)} problem(s):', problems)
     return cfg
 
 
@@ -103,15 +103,21 @@ def file_path(paths):
     return paths.config_file
 
 
+def unused_file(paths):
+    """The scripts/config.json that a config.json beside it replaces, or None: an edit there would do nothing."""
+    old = paths.config_file_before
+    return old if paths.config_file != old and os.path.exists(old) else None
+
+
 # ---------------------------------------------------------------- writing (tl thresholds set; ADR 0028)
 def raw(paths):
     """config.json as written, comments included (for an edit)."""
     try:
         cfg = files.read_json(paths.config_file)
     except ValueError as e:
-        raise ConfigError(f'scripts/config.json is not valid JSON: {e}')
+        raise ConfigError(f'config.json is not valid JSON: {e}')
     if not isinstance(cfg, dict):
-        raise ConfigError('scripts/config.json must be a JSON object (see scripts/config.example.json).')
+        raise ConfigError('config.json must be a JSON object (see examples/config.example.json).')
     return cfg
 
 

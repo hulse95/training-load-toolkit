@@ -206,7 +206,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the p
                                                      ▼
  ③ ANALYSE                     analysis.compute (pure) · tl analyse, or tl refresh when something arrived
  ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
- │ in: master/ · scripts/config.json · events.csv + event_activities.csv (athlete.events)                    │
+ │ in: master/ · config.json · events.csv + event_activities.csv (athlete.events)                            │
  │                                                                                                            │
  │ domain.combine.dedupe: one record per real session                                                         │
  │   1. fallback_sources (default whoop): dropped where they overlap another source at all; lend nothing      │

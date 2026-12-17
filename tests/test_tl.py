@@ -231,7 +231,7 @@ class Refresh(unittest.TestCase):
         with TempRoot() as r:
             dl = tempfile.mkdtemp()
             self.addCleanup(shutil.rmtree, dl)
-            r.write('scripts/config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
+            r.write('config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
             path = garmin_bundle(os.path.join(dl, 'garmin_bundle_2026-03-01T08-00-00.json'), acts=2)
             host = FakeHost(arrives=path)
             self.run_tl(r, ['refresh', '--source', 'garmin', '--no-open'], host)
@@ -243,7 +243,7 @@ class Refresh(unittest.TestCase):
         with TempRoot() as r:
             dl = tempfile.mkdtemp()
             self.addCleanup(shutil.rmtree, dl)
-            r.write('scripts/config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
+            r.write('config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
             self.drop(r, 'a.json', bundle([activity('strava:1', '2026-02-01 07:00:00')], source='strava'))
             host = FakeHost(arrives=None)   # the Garmin download never arrives
             with self.assertRaisesRegex(ToolkitError, 'garmin failed'):
@@ -272,7 +272,7 @@ class Refresh(unittest.TestCase):
             self.addCleanup(shutil.rmtree, dl)
             host = FakeHost(arrives=None)
             host.copy = lambda text: False
-            r.write('scripts/config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
+            r.write('config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
             with self.assertRaises(ToolkitError):
                 self.run_tl(r, ['pull', 'garmin', '--no-open'], host)
             self.assertIn('tl pull garmin --print-script', host.text())
@@ -327,7 +327,7 @@ class Refresh(unittest.TestCase):
         with TempRoot() as r:
             dl = tempfile.mkdtemp()
             self.addCleanup(shutil.rmtree, dl)
-            r.write('scripts/config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
+            r.write('config.json', {**CFG, 'connectors': {'garmin': {'downloads': dl}}})
             self.drop(r, 'a.json', bundle([activity('strava:1', '2026-02-01 07:00:00')], source='strava'))
             d, _ = self.json_of(r, ['refresh', '--no-open', '--json'])
             self.assertFalse(d['ok'])

@@ -81,6 +81,7 @@ WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 # the clock reads one setting, the time zone: every layer needs the date, so it can't depend on athlete.config
 OWNERS = {'raw': 'trainingload.store', 'config_file': ('trainingload.athlete.config', 'trainingload.platform.clock'),
+          'config_file_before': 'trainingload.athlete.config',
           'events_file': 'trainingload.athlete.events',
           'event_links_file': 'trainingload.athlete.event_links',
           'activity_corrections_file': 'trainingload.athlete.activity_corrections',
@@ -88,7 +89,7 @@ OWNERS = {'raw': 'trainingload.store', 'config_file': ('trainingload.athlete.con
 # rule 9: outbound network modules, and where they may be imported; local servers, and where
 OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
             'requests', 'httpx', 'urllib3', 'aiohttp'}
-USER_FILES = ('config_file', 'events_file', 'event_links_file', 'activity_corrections_file', 'data_reviews_file')
+USER_FILES = ('config_file', 'config_file_before', 'events_file', 'event_links_file', 'activity_corrections_file', 'data_reviews_file')
 OUTBOUND_OWNERS = ('trainingload.connectors',)
 SERVERS = {'http.server', 'socketserver', 'xmlrpc.server'}
 SERVER_OWNERS = ('trainingload.web', 'trainingload.cli.oauth')

@@ -43,17 +43,20 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 
 ## Folder layout
 
-The git-ignored items below, `scripts/config.json` included, are in `<repo>/data/`, or in the folder `TRAININGLOAD_ROOT`
-names (ADR 0048). Data kept straight in `<repo>`, as before, is still found there.
+The git-ignored items below are in `<repo>/data/`, or in the folder `TRAININGLOAD_ROOT`
+names (ADR 0048). Data kept straight in `<repo>`, as before, is still found there, and so is a
+`scripts/config.json`.
 
 ```
 <repo>/                          tracked in git: only the toolkit (see .gitignore)
 ├── README.md, CHANGELOG.md, LICENSE
+├── examples/                   config.example.json and events.example.csv: templates for config.json and events.csv
 ├── examples/plan/              example plan.json + sessions.csv for tl plan <folder>
 ├── examples/plan-generate/     example plan.json + availability.csv for a generated plan (sessions are generated)
 │
 │                               git-ignored: your data and outputs, never committed
 ├── Dashboard.html              ← open this: interactive dashboard for the latest analysis run
+├── config.json                 YOUR comparison windows, goal, thresholds
 ├── LOCAL_NOTES.md              your personal notes (coverage, caveats, context)
 ├── change_log.jsonl            every change written to your plan, events, thresholds and data: when, what, and from where (tl changes)
 ├── tl-serve-open.html          opens the dashboard's link while tl serve runs (it holds the session's key; removed when it stops)
@@ -86,10 +89,7 @@ names (ADR 0048). Data kept straight in `<repo>`, as before, is still found ther
 │                               tl plan adapt --apply: progression.json, revisions/<date>_<n>/ (previous files
 │                                + changes.json); plan_matches.csv you write to correct a match
 ├── scripts/
-│   ├── tl.py                   the one entry point: refresh, status, pull, ingest, analyse, plan, open, data, ...
-│   ├── config.example.json     template: copy to config.json
-│   ├── config.json             YOUR comparison windows, goal, thresholds (git-ignored)
-│   └── events.example.csv      template: copy to events.csv in the project folder
+│   └── tl.py                   the one entry point: refresh, status, pull, ingest, analyse, plan, open, data, ...
 ├── trainingload/               the code, by layer (docs/ARCHITECTURE.md)
 │   ├── cli/                    argument parsing and output for each command; tl.py, and host.py (clipboard, browser, waiting)
 │   ├── connectors/             fetch data: garmin (Personal API, garmin_api.py; else browser-assisted, garmin_pull.js), strava, inbox
@@ -124,7 +124,7 @@ names (ADR 0048). Data kept straight in `<repo>`, as before, is still found ther
 ## First-time setup
 
 1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum) with `pip install matplotlib` (optional: the PNG charts), a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and a Garmin Connect account with a recent watch.
-2. **Config:** `cp scripts/config.example.json scripts/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and copy `scripts/events.example.csv` to `events.csv` for your races and other events.
+2. **Config:** `mkdir -m 700 data`, then `cp examples/config.example.json data/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and copy `examples/events.example.csv` to `data/events.csv` for your races and other events.
 3. **First pull and analysis:** `python3 scripts/tl.py refresh` (see the routine refresh below). With no master yet, it requests your full history, which can take a few minutes. It then analyses and opens `Dashboard.html`.
 4. **A plan (optional):** see step 6 of the routine refresh. Without a plan, the dashboard hides the plan projection and plan tiles.
 

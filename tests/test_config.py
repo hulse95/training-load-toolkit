@@ -1,8 +1,13 @@
 """config.json and the other hand-written inputs: every problem is reported, none crashes."""
-import os, unittest
+import os, tempfile, unittest, zipfile
+from datetime import datetime
 
 from tests.helpers import CONFIG, TempRoot
 from trainingload.athlete import config, config_checks
+from trainingload.ingestion import backup
+from trainingload.ops import health
+from trainingload.platform import files
+from trainingload.platform.paths import Paths
 from trainingload.plan import build as plan_build
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.domain import thresholds as th_mod
@@ -67,3 +72,33 @@ class PaceRanges(unittest.TestCase):
         self.assertEqual(garmin_src.THRESHOLD_PACE_S_KM, config_checks.RANGES['run_threshold_pace'])
         self.assertEqual(set(th_mod.PACES), set(config_checks.PACE_FIELDS))
         self.assertTrue(set(th_mod.PACES) <= set(config_checks.RANGES))
+
+
+class KeptInScripts(unittest.TestCase):
+    """scripts/config.json, where settings were before config.json (ADR 0048)."""
+
+    def setUp(self):
+        self.t = self.enterContext(TempRoot())
+        self.old = os.path.join(self.t.dir, 'scripts', 'config.json')
+        os.makedirs(os.path.dirname(self.old))
+        os.rename(os.path.join(self.t.dir, 'config.json'), self.old)
+
+    def test_is_read_and_written_where_it_is(self):
+        self.assertEqual(config.load(self.t.paths)['goal'], CONFIG['goal'])
+        config.write_raw(self.t.paths, dict(CONFIG, timezone='Asia/Tokyo'))
+        self.assertEqual(files.read_json(self.old)['timezone'], 'Asia/Tokyo')
+        self.assertFalse(os.path.exists(os.path.join(self.t.dir, 'config.json')))
+        self.assertNotIn('two settings files', str(health._computer(self.t.paths, False)))
+
+    def test_an_older_backup_restores(self):
+        with tempfile.TemporaryDirectory() as out, tempfile.TemporaryDirectory() as new:
+            made = backup.backup(self.t.paths, out, now=datetime(2026, 1, 5))
+            with zipfile.ZipFile(made['path']) as z:
+                self.assertIn('scripts/config.json', z.namelist())
+                z.extractall(new)
+            self.assertEqual(config.load(Paths(new)), config.load(self.t.paths))
+
+    def test_gives_way_to_config_json_and_says_so(self):
+        self.t.write('config.json', dict(CONFIG, timezone='Asia/Tokyo'))
+        self.assertEqual(config.load(self.t.paths)['timezone'], 'Asia/Tokyo')
+        self.assertIn('two settings files', str(health._computer(self.t.paths, False)))

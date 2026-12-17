@@ -1,6 +1,6 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
-Included: the raw-data folder's extracts, manifest, connector state and inbox; scripts/config.json; events.csv and event_activities.csv;
+Included: the raw-data folder's extracts, manifest, connector state and inbox; config.json; events.csv and event_activities.csv;
 activity_corrections.csv and data_reviews.csv; the change log; your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents you keep alongside (00_*/) are never included.

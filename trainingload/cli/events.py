@@ -97,7 +97,7 @@ def cmd_events(p, a, host):
                        race_suggestions=sugg))
         return
     if not os.path.exists(events.file_path(p)):
-        host.say(f"No events.csv yet. Create {events.file_path(p)} (copy scripts/events.example.csv) or run "
+        host.say(f"No events.csv yet. Create {events.file_path(p)} (copy examples/events.example.csv) or run "
                  '`tl events import` to start it from config.json.')
     n_links = {}
     for ln in links:

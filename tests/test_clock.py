@@ -36,7 +36,7 @@ class Today(unittest.TestCase):
 
     def test_a_missing_config_file_is_no_zone(self):
         with TempRoot() as t:
-            os.remove(os.path.join(t.dir, 'scripts', 'config.json'))
+            os.remove(t.paths.config_file)
             self.assertIsNone(clock.zone_name(t.paths))
 
     def test_now_is_naive_local_time(self):

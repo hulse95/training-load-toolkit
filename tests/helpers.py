@@ -31,15 +31,14 @@ def bundle(acts, source='garmin', **kw):
 
 
 class TempRoot:
-    """A throwaway toolkit root with scripts/config.json; use as a context manager. .paths is its Paths."""
+    """A throwaway toolkit root with config.json; use as a context manager. .paths is its Paths."""
 
     def __init__(self, cfg=CONFIG):
         self.cfg = cfg
 
     def __enter__(self):
         self.dir = tempfile.mkdtemp(prefix='trainingload-test-')
-        os.makedirs(os.path.join(self.dir, 'scripts'))
-        with open(os.path.join(self.dir, 'scripts', 'config.json'), 'w') as f:
+        with open(os.path.join(self.dir, 'config.json'), 'w') as f:
             json.dump(self.cfg, f)
         self.paths = Paths(self.dir)
         return self
