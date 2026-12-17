@@ -193,7 +193,7 @@ class Strava(unittest.TestCase):
         for where in ('/activities/3/streams', '/api/v3/athlete'):
             with self.subTest(where), TempRoot() as self.t:
                 fake = s.FakeStrava(self.rides(1, 2, 3))
-                cut = lambda url: url.endswith('/athlete') if where.endswith('/athlete') else where in url
+                cut = lambda url, where=where: url.endswith(where) or ('/streams' in where and where in url)
                 state = self.run_tl(self.failing(fake, cut, TimeoutError('read timed out')), 'pull', 'strava')
                 self.assertTrue({'1', '2'} <= set(state['streams_done']))
                 self.assertEqual(len(master.load(self.t.paths).activities), 3)
