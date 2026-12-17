@@ -9,7 +9,8 @@ from trainingload.cli import analyse
 from trainingload.dashboard import page
 from trainingload.domain import combine, schema
 from trainingload.ingestion import service
-from trainingload.platform import config, files
+from trainingload.athlete import config
+from trainingload.platform import files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.plan import build as plan_build
 from trainingload.platform import fit

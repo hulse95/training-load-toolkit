@@ -9,7 +9,8 @@ from trainingload.cli import analyse
 from trainingload.domain import load
 from trainingload.ingestion import service
 from trainingload.ops import activities as op_act, commands
-from trainingload.platform import activity_corrections as fixes, changelog, config, files
+from trainingload.athlete import activity_corrections as fixes, config
+from trainingload.platform import changelog, files
 from trainingload.platform.errors import DataError
 from trainingload.ingestion import backup
 from trainingload.plan import matching, strength

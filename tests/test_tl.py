@@ -9,7 +9,7 @@ from trainingload.cli.host import TerminalHost
 from trainingload.cli import ingest as ingest_cli
 from trainingload.connectors import garmin, inbox
 from trainingload.ingestion import service
-from trainingload.platform import config, config_checks
+from trainingload.athlete import config, config_checks
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
 

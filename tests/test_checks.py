@@ -10,7 +10,8 @@ from trainingload.cli import analyse, ingest as ingest_cli, tl
 from trainingload.domain import checks
 from trainingload.ingestion import backup, service
 from trainingload.ops import checks as ops
-from trainingload.platform import clock, data_reviews, files
+from trainingload.athlete import data_reviews
+from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 
 TH = {'lthr': 170, 'resting_hr': 50}

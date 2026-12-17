@@ -101,7 +101,8 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, apple_health, activity_files (FIT/TCX/GPX)
 │   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/
 │   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe)
-│   └── platform/               paths, config validation, errors, file helpers, the FIT reader
+│   ├── athlete/                your own files: config.json, events, corrections, data reviews
+│   └── platform/               paths, errors, file helpers, the clock, the FIT reader
 ├── tests/                      unit tests (python3 -m unittest discover -s tests -t .)
 ├── tools/check_architecture.py the layering rules, checked in CI
 ├── pyproject.toml              settings for the static checks (lint, types, security scan); requirements-dev.txt pins them

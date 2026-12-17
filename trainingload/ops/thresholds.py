@@ -1,7 +1,7 @@
 """Record a threshold from a date: an entry in config.json's thresholds.history (ADR 0028). Every session from that
 date is scored with it at the next analysis; the dashboard shows which value each session used."""
 from trainingload.ops import changes, result
-from trainingload.platform import config
+from trainingload.athlete import config
 from trainingload.platform.errors import ConfigError
 
 

@@ -7,7 +7,7 @@ from trainingload.analysis import compute
 from trainingload.domain import readiness
 from trainingload.domain import load
 from trainingload.plan import projection
-from trainingload.platform import config, config_checks
+from trainingload.athlete import config, config_checks
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.store import master
 

@@ -4,7 +4,8 @@ import os
 from trainingload.analysis import runs
 from trainingload.cli.change import cmd_event_change
 from trainingload.cli.term import emit_json
-from trainingload.platform import changelog, clock, config, event_links, events
+from trainingload.athlete import config, event_links, events
+from trainingload.platform import changelog, clock
 from trainingload.platform.errors import DataError
 from trainingload.store import master
 

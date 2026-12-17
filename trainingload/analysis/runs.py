@@ -39,7 +39,7 @@ OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
 # Three related tables, each optional (older runs lack them and readers fall back). Keys: an event's id, an
 # activity's uid (its key in the master, e.g. "garmin:123").
 # events.csv (Analysis 3.10+; id from 3.11, when act_uids moved to event_activities.csv): one row per event, the
-# user's events.csv columns, then what the data says about it (platform/events.py, compute.event_results).
+# user's events.csv columns, then what the data says about it (athlete/events.py, compute.event_results).
 EVENT_COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target',
                  'result', 'status', 'notes', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before',
                  'act_n', 'act_hours', 'act_km', 'act_elev_m', 'act_tss']

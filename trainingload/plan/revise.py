@@ -12,7 +12,8 @@ from datetime import date, timedelta
 
 from trainingload.analysis import runs
 from trainingload.domain import readiness as readiness_mod
-from trainingload.platform import events as events_mod, files
+from trainingload.athlete import events as events_mod
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.plan import adapt, build, library, matching, periodise, place, workout

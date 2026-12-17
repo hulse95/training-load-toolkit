@@ -7,7 +7,8 @@ from tests import test_activity_corrections, test_ops
 from tests.test_ops import write_text
 from trainingload.ops import activities as op_act, commands, events as op_events, pending, queries
 from trainingload.plan import build
-from trainingload.platform import activity_corrections as fixes, changelog, events as events_mod, files
+from trainingload.athlete import activity_corrections as fixes, events as events_mod
+from trainingload.platform import changelog, files
 from trainingload.platform.errors import DataError, ToolkitError
 
 TODAY = date(2026, 12, 10)   # a Thursday

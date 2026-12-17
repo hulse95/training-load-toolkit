@@ -1,9 +1,10 @@
-"""Add, change or remove an event in events.csv (ADR 0028). platform/events validates and writes; this says what
+"""Add, change or remove an event in events.csv (ADR 0028). athlete/events validates and writes; this says what
 changes."""
 import glob, os
 
 from trainingload.ops import changes, result
-from trainingload.platform import event_links, events as events_mod, files
+from trainingload.athlete import event_links, events as events_mod
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 

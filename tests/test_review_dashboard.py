@@ -9,7 +9,8 @@ from trainingload.analysis import compute, report
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import commands
 from trainingload.plan import build as plan_build, revise
-from trainingload.platform import events as events_mod, files
+from trainingload.athlete import events as events_mod
+from trainingload.platform import files
 from trainingload.platform.paths import Paths
 from trainingload.web import server
 

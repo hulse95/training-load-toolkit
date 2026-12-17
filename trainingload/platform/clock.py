@@ -12,12 +12,36 @@ Entry points (the CLI, the web server, the assistant tools) call these and pass 
 """
 from datetime import date, datetime, timezone
 
-from trainingload.platform import config
+from trainingload.platform import files
+
+
+def zone_ok(name):
+    """Whether this is a time zone name this computer knows."""
+    if not isinstance(name, str) or not name.strip():
+        return False
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(name)
+        return True
+    except (ValueError, KeyError, OSError, ImportError):   # unknown name, or no time zone data on this system
+        return False
+
+
+def zone_name(paths):
+    """config.json -> timezone if it is set and valid, else None (this computer's own zone). Never raises: a bad value
+    is reported by athlete.config, and the clock falls back meanwhile. The one setting read here: every layer needs the
+    date, so this can't depend on the module that reads the rest."""
+    try:
+        cfg = files.read_json(paths.config_file)
+    except (OSError, ValueError):
+        return None
+    name = cfg.get('timezone') if isinstance(cfg, dict) else None
+    return name if name and zone_ok(name) else None
 
 
 def zone(paths=None):
     """The athlete's time zone (a tzinfo), or None for this computer's own."""
-    name = config.timezone(paths) if paths is not None else None
+    name = zone_name(paths) if paths is not None else None
     if not name:
         return None
     from zoneinfo import ZoneInfo

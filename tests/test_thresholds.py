@@ -8,7 +8,8 @@ from trainingload.analysis import compute, runs
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import service
-from trainingload.platform import config, config_checks, events as events_mod, files
+from trainingload.athlete import config, config_checks, events as events_mod
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.store import master
 

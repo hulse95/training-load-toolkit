@@ -8,7 +8,8 @@ from trainingload import sources
 from trainingload.assist import catalogue, formats, mcp
 from trainingload.dashboard import page
 from trainingload.ops import pending
-from trainingload.platform import config, events as events_mod, files, secrets, unpack
+from trainingload.athlete import config, events as events_mod
+from trainingload.platform import files, secrets, unpack
 from trainingload.platform.errors import ToolkitError
 from trainingload.sources import activity_files, strava_export
 from trainingload.web import server

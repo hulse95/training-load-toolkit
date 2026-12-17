@@ -7,7 +7,8 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.cli import analyse
 from trainingload.ingestion import service
 from trainingload.ops import commands, plan as op_plan, strength as op_strength
-from trainingload.platform import config, events as events_mod, files
+from trainingload.athlete import config, events as events_mod
+from trainingload.platform import files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.plan import build, revise, strength, workout
 

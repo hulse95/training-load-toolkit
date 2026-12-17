@@ -9,7 +9,8 @@ from trainingload.analysis import charts
 from trainingload.cli import analyse, tl
 from trainingload.domain import load
 from trainingload.ingestion import service
-from trainingload.platform import events, files
+from trainingload.athlete import events
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build as plan_build, demand, periodise
 

@@ -52,3 +52,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0044](0044-data-checks.md) | Look for data that imported cleanly but can't be right; warn when a backup is overdue | Accepted |
 | [0045](0045-data-export.md) | One export of everything, described by the toolkit's own definitions | Accepted |
 | [0046](0046-advice-against-history.md) | Advice tested against a real history: a cap means a cap, scraps aren't sessions, long rides score less | Accepted |
+| [0047](0047-athlete-package.md) | A package for the athlete's own files: settings, events, corrections, reviews | Accepted |

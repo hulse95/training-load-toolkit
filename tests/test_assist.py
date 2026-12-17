@@ -4,7 +4,7 @@ import io, json, unittest
 from tests.helpers import CONFIG, TempRoot
 from trainingload.assist import catalogue, formats, mcp, schema
 from trainingload.ops import pending
-from trainingload.platform import events as events_mod
+from trainingload.athlete import events as events_mod
 
 
 class Catalogue(unittest.TestCase):

@@ -8,7 +8,8 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
 from trainingload.cli import analyse, ingest as ingest_cli, plan as plan_cli, run, tl
 from trainingload.ingestion import service
-from trainingload.platform import changelog, events as events_mod
+from trainingload.athlete import events as events_mod
+from trainingload.platform import changelog
 from trainingload.platform.errors import DataError
 
 TODAY = date.today()

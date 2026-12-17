@@ -1,6 +1,6 @@
 """Correct an activity, or add one the watch never recorded (ADR 0036).
 
-Corrections go to activity_corrections.csv (platform/activity_corrections.py) and the analysis applies them; the
+Corrections go to activity_corrections.csv (athlete/activity_corrections.py) and the analysis applies them; the
 extracts and the master stay as the sources said. A session added by hand is a one-activity bundle from the source
 `manual`, ingested as an extract like any other, so `remove` (tl data forget) takes it out again.
 """
@@ -12,7 +12,8 @@ from trainingload.analysis import runs
 from trainingload.domain import schema
 from trainingload.ingestion import lifecycle, service
 from trainingload.ops import changes, dates, result
-from trainingload.platform import activity_corrections as fixes, clock, files
+from trainingload.athlete import activity_corrections as fixes
+from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 
 SPORTS = tuple(schema.SPORTS)

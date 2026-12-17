@@ -72,7 +72,7 @@ SPORTS = {
     'unknown': 'other',
 }
 INDOOR_RIDES = {'virtual_ride', 'indoor_ride'}
-GROUPS = ('bike', 'run', 'swim', 'low', 'other')   # in reporting order (the same list as platform/config.GROUPS)
+GROUPS = ('bike', 'run', 'swim', 'low', 'other')   # in reporting order (the same list as athlete/config_checks.GROUPS)
 # the aerobic-efficiency trend uses only comparable sessions: road-style rides (no MTB/gravel noise) and road or
 # track runs (no trail runs; no treadmill, whose speed depends on its calibration)
 EF_SPORTS = {'ride', 'virtual_ride', 'indoor_ride'}

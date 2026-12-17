@@ -10,7 +10,7 @@ from trainingload.cli import analyse
 from trainingload.cli import status as status_cli
 from trainingload.domain import load, schema, thresholds as thr
 from trainingload.ingestion import service
-from trainingload.platform import config, config_checks
+from trainingload.athlete import config, config_checks
 from trainingload.platform.errors import ConfigError
 from trainingload.sources import garmin
 from trainingload.store import master

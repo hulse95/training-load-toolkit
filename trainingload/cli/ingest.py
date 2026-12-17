@@ -45,7 +45,8 @@ import argparse, json, os, sys
 from trainingload.cli import term
 from trainingload.ingestion import lifecycle, service
 from trainingload.ops.checks import BACKUP_OP
-from trainingload.platform import changelog, config, files, paths as paths_mod
+from trainingload.athlete import config
+from trainingload.platform import changelog, files, paths as paths_mod
 from trainingload.store import layout, lock
 from trainingload.platform.errors import DataError
 

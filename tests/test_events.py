@@ -1,4 +1,4 @@
-"""events.csv and event_activities.csv (platform/events.py), matching races to sessions (analysis/compute.py), the
+"""events.csv and event_activities.csv (athlete/events.py), matching races to sessions (analysis/compute.py), the
 run's event tables, tl events and its health notes."""
 import contextlib, io, json, os, unittest
 from datetime import date
@@ -9,7 +9,8 @@ from trainingload.analysis import compute
 from trainingload.cli import analyse, tl
 from trainingload.dashboard import build as dashboard
 from trainingload.ingestion import service
-from trainingload.platform import config, event_links, events, files
+from trainingload.athlete import config, event_links, events
+from trainingload.platform import files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.sources import garmin, strava_api
 from trainingload.store import master

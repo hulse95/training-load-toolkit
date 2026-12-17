@@ -4,7 +4,8 @@ from datetime import date, timedelta
 from trainingload.analysis import runs
 from trainingload.domain import checks
 from trainingload.ops import changes, result
-from trainingload.platform import changelog, clock, data_reviews
+from trainingload.athlete import data_reviews
+from trainingload.platform import changelog, clock
 from trainingload.platform.errors import DataError
 
 RECENT_DAYS = 90            # findings older than this only with everything=True
