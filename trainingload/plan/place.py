@@ -5,7 +5,7 @@ with the most minutes left, at most max_key_sessions, never on consecutive hard 
 hours on the days left; other sports' easy sessions go on free days or as a second session on an easy day. Races,
 pinned sessions and limits are fixed first. Everything placed is a dict(date, slot, sport, session...) with a `why`.
 
-Rules (reports/Adaptive training plan design.md, "The algorithm"): no hard sessions on consecutive days (practice);
+Rules (data/reports/Adaptive training plan design.md, "The algorithm"): no hard sessions on consecutive days (practice);
 at most 2-3 intensity sessions a week, 1 when time is short (Runna's experience); key sessions scaled, not swapped;
 the day before a race is short with openers; nothing after the goal race. Strength (ADR 0035) goes after a key
 session on its day or on an easy day, never the day before a key or long session, never on consecutive days, and not

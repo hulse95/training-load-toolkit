@@ -4,7 +4,7 @@ Each week gets, per sport: hours, a long session (main sport), minutes in each z
 projected CTL as a check, not the target. Every clamp or warning is a decision (week, rule, severity, message), so
 the plan can say why week 7 has fewer hours than the line it was on.
 
-Rules and where they come from (reports/Adaptive training plan design.md):
+Rules and where they come from (data/reports/Adaptive training plan design.md):
 - Phases count back from the event: taper (the profile's), Specific (up to 6 weeks), Build (up to 8), Base (the rest).
   Short runways lose Base first, then Build, never the taper. (Vendor practice: TrainingPeaks, TrainerRoad.)
 - Recovery weeks every cadence+1 weeks at 60% of the week before (practice: 3:1, or 2:1 for "conservative").

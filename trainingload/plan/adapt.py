@@ -4,7 +4,7 @@ Inputs are plain values: the plan's sessions (dated), the latest run's activitie
 events (illness, injury, medical), availability and thresholds. Nothing here writes; plan/revise.py shows the
 proposal and applies it only when asked (--apply), keeping the previous version.
 
-Policy (reports/Adaptive training plan design.md, "Adaptation"; vendor practice: TrainAsONE's no catch-up, Runna's
+Policy (data/reports/Adaptive training plan design.md, "Adaptation"; vendor practice: TrainAsONE's no catch-up, Runna's
 structured return, AI Endurance's propose-then-apply):
 - A session is matched to an activity of the same sport on its day, else a day either side. One under a third of its
   time (a ride to the shops) is matched only when nothing better is there. Done (at least 85% of

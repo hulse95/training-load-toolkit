@@ -67,7 +67,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    ```
    Or, if you use a virtual environment, `python3 -m pip install -e .` from the project folder installs the same command there. Keep the `-e`: your data stays in this folder.
 
-   **Your data in a folder of its own** (optional): put that folder's path in a file called `data-folder.txt` beside this README, and `tl` uses it from anywhere. It then holds everything that is yours: `scripts/config.json`, `events.csv`, `Dashboard.html` and the numbered folders. "The project folder" below means that folder.
+   **Your data in a folder of its own** (optional): put that folder's path in a file called `data-folder.txt` beside this README, and `tl` uses it from anywhere. A folder inside this one works too: make `data/`, move your files there and write just `data` in the file (git ignores both). It then holds everything that is yours: `scripts/config.json`, `events.csv`, `Dashboard.html` and the numbered folders. "The project folder" below means that folder.
 3. **Pull, analyse, open.**
    ```bash
    tl refresh

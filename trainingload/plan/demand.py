@@ -2,7 +2,7 @@
 plan's zone minutes into watts, pace and heart rate.
 
 The numbers are editable defaults, not evidence: peer-reviewed time-in-zone data doesn't exist for most event types
-(reports/Adaptive training plan design.md, "Event demands"). What is evidenced: a taper of about two weeks that cuts
+(data/reports/Adaptive training plan design.md, "Event demands"). What is evidenced: a taper of about two weeks that cuts
 volume by 41-60% and keeps intensity (Bosquet 2007); polarised and pyramidal distributions do equally well (Rosenblat
 2025), so the distributions below are soft targets; for long events, volume and long-session time matter more than
 intensity. Zones are the same six buckets for every sport; each sport anchors them to its own threshold.
