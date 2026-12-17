@@ -96,7 +96,7 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │   ├── connectors/             fetch data: garmin (Personal API, garmin_api.py; else browser-assisted, garmin_pull.js), strava, inbox
 │   ├── ingestion/              ingest, rebuild, window, status
 │   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
-│   ├── dashboard/              readiness verdict, page builder, template.html
+│   ├── dashboard/              readiness verdict, page builder; page/: index.html, styles.css, js/
 │   ├── plan/                   projection and plan files
 │   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, apple_health, activity_files (FIT/TCX/GPX)
 │   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/

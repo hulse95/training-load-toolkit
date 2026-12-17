@@ -1,0 +1,142 @@
+// ---------------- plan calendar: the plan by week or month, a vertical lane per weekday; full screen on request
+const CAL_KEY = 'tl-cal-view';
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const RECENT_FROM = AS_OF - 89 * DAY;   // the page holds activities for the last 90 days
+let calView = (() => { try { return localStorage.getItem(CAL_KEY) === 'month' ? 'month' : 'week'; } catch (e) { return 'week'; } })();
+let calAnchor = AS_OF;
+const monthStart = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
+function plannedOn(ms) {
+  const date = new Date(ms).toISOString().slice(0, 10), p = pIdx.get(ms);
+  const ss = ((DATA.plan_info || {}).sessions || {})[date];
+  if (ss) return ss;
+  return p && p.session && p.hours && !/^rest\b/i.test(p.session) ? [{ session: p.session, sport: p.sport || (DATA.plan_info || {}).sport || '', hours: p.hours, planned_tss: p.planned_tss }] : [];
+}
+const groupOf = (sport) => SPORTS[sport] ? sport : (sport === 'strength' ? 'other' : sport || 'other');
+// a day's planned sessions with a status from that day's activities of the same sport, and the activities no session explains
+function dayStatus(ms) {
+  const planned = plannedOn(ms), acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
+  const byG = {};
+  for (const a of acts) { const g = a.group || 'other'; (byG[g] = byG[g] || []).push(a); }
+  const out = planned.map((s) => ({ s, st: null }));
+  const known = ms <= AS_OF && ms >= RECENT_FROM;
+  for (const g of new Set(planned.map((s) => groupOf(s.sport)))) {
+    const mine = out.filter((o) => groupOf(o.s.sport) === g), want = mine.reduce((x, o) => x + (o.s.hours || 0), 0);
+    const got = (byG[g] || []).reduce((x, a) => x + Number(a.hours || 0), 0);
+    if (known) for (const o of mine) o.st = ms === AS_OF && !got ? 'today' : got >= 0.85 * want ? 'done' : got > 0 ? 'part' : 'miss';
+  }
+  const extras = acts.filter((a) => !planned.some((s) => groupOf(s.sport) === (a.group || 'other')));
+  const matched = acts.filter((a) => !extras.includes(a));
+  return { items: out, extras, matched };
+}
+const ST = { done: ['✓', 'done'], part: ['◐', 'partly done'], miss: ['✗', 'missed'], today: ['•', 'today'] };
+function calItem(o, full, ms) {
+  const s = o.s, g = groupOf(s.sport);
+  const it = h('div', { className: 'cal-it', title: [s.session, s.structure, s.why].filter(Boolean).join('\n') });
+  it.style.setProperty('--c', sportColor(g));
+  const st = o.st ? h('span', { className: 'st ' + o.st, textContent: ST[o.st][0], title: ST[o.st][1] }) : '';
+  it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), s.key ? h('span', { className: 'key', textContent: 'key' }) : '', st),
+    h('div', { className: 'meta', textContent: [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).join(' · ') }));
+  if (full && s.structure) it.append(h('div', { className: 'sub', textContent: s.structure }));
+  if (full && s.why) it.append(h('div', { className: 'sub', textContent: s.why }));
+  if (LIVE && full && ms != null && ms >= TODAY_MS) {
+    it.append(sessTools(s, ms));
+    it.draggable = true;
+    it.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/plain', JSON.stringify({ ms, slot: s.slot ?? null })); ev.dataTransfer.effectAllowed = 'move'; });
+  }
+  return it;
+}
+function calAct(a, full, extra) {
+  const it = h('div', { className: 'cal-it' + (extra ? ' extra' : ''), title: `${a.name}\n${durH(a.hours)} · ${fmtN(Number(a.tss) || 0)} TSS` });
+  it.style.setProperty('--c', sportColor(a.group || 'other'));
+  it.append(h('div', { className: 'nm' }, h('span', { textContent: (extra ? '+ ' : '') + a.name })),
+    h('div', { className: 'meta' }, [a.start.slice(11, 16), durH(a.hours), `${fmtN(Number(a.tss) || 0)} TSS`].join(' · ') + ' ', full && (a.links || []).length ? srcLinks(a.links) : ''));
+  return it;
+}
+function calCell(ms, full, inMonth) {
+  const dow = (new Date(ms).getUTCDay() + 6) % 7, d = new Date(ms);
+  const cell = h('div', { className: `day lane${dow}${dow >= 5 ? ' we' : ''}${ms === AS_OF ? ' today' : ''}${inMonth === false ? ' out' : ''}` });
+  const label = d.getUTCDate() === 1 || full ? fmtD(ms, { day: 'numeric', month: 'short' }) : String(d.getUTCDate());
+  const p = pIdx.get(ms);
+  cell.append(h('div', { className: 'cal-day-n' }, h('b', { textContent: label }), ms === AS_OF ? h('span', { textContent: 'today' }) : ''));
+  for (const e of cal.filter((e) => ms >= e.t && ms <= e.t1)) {
+    const kind = e.type === 'race' ? 'race' : ['illness', 'injury', 'medical'].includes(e.type) ? 'medical' : '';
+    cell.append(h('span', { className: 'cal-ev ' + kind, textContent: (e.type === 'race' ? '⚑ ' : '') + e.name, title: `${e.name} (${e.type})${e.limits ? ' · ' + e.limits : ''}` }));
+  }
+  const ds = dayStatus(ms);
+  for (const o of ds.items) cell.append(calItem(o, full, ms));
+  if (LIVE && full && ms >= TODAY_MS) {
+    cell.addEventListener('dragover', (ev) => { ev.preventDefault(); cell.classList.add('drop'); });
+    cell.addEventListener('dragleave', () => cell.classList.remove('drop'));
+    cell.addEventListener('drop', (ev) => {
+      ev.preventDefault(); cell.classList.remove('drop');
+      try { const d = JSON.parse(ev.dataTransfer.getData('text/plain')); if (d.ms !== ms) openMove(d.ms, d.slot, ms); } catch (e) {}
+    });
+  }
+  if (full) for (const a of ds.matched) cell.append(calAct(a, true, false));
+  for (const a of ds.extras) cell.append(calAct(a, full, true));
+  if (!ds.items.length && !ds.extras.length && !ds.matched.length && (p || full)) cell.append(h('div', { className: 'cal-it', style: 'opacity:.6' }, h('div', { className: 'meta', textContent: 'Rest' })));
+  if (!full) cell.addEventListener('click', () => { calView = 'week'; calAnchor = ms; saveCalView(); renderCal(); });
+  return cell;
+}
+function weekTotals(mon) {
+  let ph = 0, pt = 0, dh = 0, dt = 0;
+  for (let i = 0; i < 7; i++) {
+    const ms = mon + i * DAY;
+    for (const s of plannedOn(ms)) { ph += s.hours || 0; pt += s.planned_tss || 0; }
+    const d = dIdx.get(ms); if (d && ms <= AS_OF) { dh += d.hours || 0; dt += d.tss || 0; }
+  }
+  return { ph, pt, dh, dt, past: mon <= AS_OF };
+}
+const saveCalView = () => { try { localStorage.setItem(CAL_KEY, calView); } catch (e) {} };
+function renderCal() {
+  const P = DATA.plan_info, sec = $('#sec-cal');
+  if (!P) { sec.hidden = true; return; }
+  sec.hidden = false;
+  const seg = $('#cal-view');
+  seg.replaceChildren(...[['week', 'Week'], ['month', 'Month']].map(([v, label]) => {
+    const b = h('button', { type: 'button', textContent: label }); b.setAttribute('aria-pressed', String(calView === v));
+    b.addEventListener('click', () => { calView = v; saveCalView(); renderCal(); }); return b; }));
+  const grid = h('div', { className: 'cal-grid ' + calView });
+  const head = (names) => names.forEach((n, i) => grid.append(h('div', { className: `hd lane${i}`, textContent: n })));
+  let title, sub = '';
+  if (calView === 'week') {
+    const mon = weekOf(calAnchor), p = pIdx.get(mon) || plan.find((q) => q.t >= mon && q.t < mon + 7 * DAY);
+    head(DOW.map((n, i) => `${n} ${new Date(mon + i * DAY).getUTCDate()}`));
+    for (let i = 0; i < 7; i++) grid.append(calCell(mon + i * DAY, true));
+    title = `Week of ${fmtD(mon, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+    sub = p ? `Plan week ${p.week} of ${P.weeks} · ${p.phase}` : 'Outside the plan';
+    const w = weekTotals(mon), end = pIdx.get(mon + 6 * DAY);
+    const sum = h('div', { className: 'cal-sum' },
+      h('span', {}, 'Planned ', h('b', { textContent: `${fmtN(w.ph, 1)} h · ${fmtN(w.pt)} TSS` })),
+      ...(w.past ? [h('span', {}, 'Done so far ', h('b', { textContent: `${fmtN(w.dh, 1)} h · ${fmtN(w.dt)} TSS` }))] : []),
+      ...(end ? [h('span', {}, 'Planned CTL at the week’s end ', h('b', { textContent: fmtN(end.projected_ctl, 1) }))] : []));
+    $('#cal').replaceChildren(grid, sum);
+  } else {
+    const m0 = monthStart(calAnchor), d1 = new Date(m0), m1 = Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth() + 1, 1);
+    grid.append(h('div', { className: 'hd lane-wk', textContent: 'Week' })); DOW.forEach((n, i) => grid.append(h('div', { className: `hd lane${i}`, textContent: n })));
+    for (let mon = weekOf(m0); mon < m1; mon += 7 * DAY) {
+      const w = weekTotals(mon), p = plan.find((q) => q.t >= mon && q.t < mon + 7 * DAY);
+      grid.append(h('div', { className: 'cal-wk lane-wk' }, ...(p ? [h('div', {}, h('b', { textContent: `Wk ${p.week}` }), ' ' + p.phase)] : []),
+        h('div', { textContent: `Plan ${fmtN(w.ph, 1)} h · ${fmtN(w.pt)} TSS` }),
+        ...(w.past ? [h('div', { textContent: `Done ${fmtN(w.dh, 1)} h · ${fmtN(w.dt)} TSS` })] : [])));
+      for (let i = 0; i < 7; i++) { const ms = mon + i * DAY; grid.append(calCell(ms, false, ms >= m0 && ms < m1)); }
+    }
+    title = fmtD(m0, { month: 'long', year: 'numeric' });
+    sub = `${P.folder} · ${fmtD(t(P.start), { day: 'numeric', month: 'short' })} – ${fmtD(t(P.end), { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    $('#cal').replaceChildren(grid);
+  }
+  $('#cal-title').textContent = title; $('#cal-sub').textContent = sub;
+  $('#cal-fs').textContent = document.fullscreenElement === sec || sec.classList.contains('fs') ? 'Exit full screen' : 'Full screen';
+}
+$('#cal-prev').addEventListener('click', () => { if (calView === 'week') calAnchor -= 7 * DAY; else { const d = new Date(monthStart(calAnchor)); calAnchor = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1); } renderCal(); });
+$('#cal-next').addEventListener('click', () => { if (calView === 'week') calAnchor += 7 * DAY; else { const d = new Date(monthStart(calAnchor)); calAnchor = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); } renderCal(); });
+$('#cal-today').addEventListener('click', () => { calAnchor = AS_OF; renderCal(); });
+$('#cal-fs').addEventListener('click', () => {
+  const sec = $('#sec-cal');
+  if (document.fullscreenElement === sec) document.exitFullscreen();
+  else if (sec.classList.contains('fs')) { sec.classList.remove('fs'); renderCal(); }
+  else if (sec.requestFullscreen) sec.requestFullscreen().catch(() => { sec.classList.add('fs'); renderCal(); });
+  else { sec.classList.add('fs'); renderCal(); }
+});
+document.addEventListener('fullscreenchange', renderCal);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sec-cal').classList.contains('fs')) { $('#sec-cal').classList.remove('fs'); renderCal(); } });

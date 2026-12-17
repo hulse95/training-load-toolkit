@@ -9,7 +9,7 @@ The rules for keeping this file are in `RUNBOOK.md → Change management`.
 |---|---|---|---|
 | **Pipeline** | `trainingload/{ingestion,store,sources,domain,connectors}`, `trainingload/connectors/garmin_pull.js` | `CANONICAL_SCHEMA` / `MASTER_SCHEMA` in `domain/schema.py`, `RAW_SCHEMA` per adapter + entries below | every bundle (`schema`), manifest entry (`adapter`) and `master/master_meta.json` |
 | **Analysis** | `trainingload/analysis`, `trainingload/domain` | `ANALYSIS_VERSION` in `analysis/report.py` | `run_meta.json`, `summary.md` |
-| **Dashboard** | `trainingload/dashboard` (incl. `template.html`) | `DASHBOARD_VERSION` in `dashboard/build.py` | dashboard footer → Provenance |
+| **Dashboard** | `trainingload/dashboard` (incl. the page, `page/`) | `DASHBOARD_VERSION` in `dashboard/build.py` | dashboard footer → Provenance |
 | **Config** | `config.json` | listed here when keys are added or change meaning | `config_used.json` in each run |
 | **Plan builder** | `trainingload/plan` | `PLAN_VERSION` in `plan/build.py` (from 1.2) | `plan_meta.json` (from 1.2) |
 | **Assistant tools** | `trainingload/assist` (tool names, descriptions and schemas included) | `VERSION` in `assist/__init__.py` | MCP `serverInfo.version` |
@@ -22,6 +22,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ### Toolkit · code clean-up, nothing behaves differently
 - **Removed:** constants and helpers nothing used.
+- **Changed, dashboard source:** `template.html` is now `dashboard/page/`: the markup, the styles and a script for each part, put together into the same single offline page.
 - **Fixed, `tl plan adapt`:** a planned session of no length beside a recording of no length stopped it.
 
 ### Analysis 3.33 · plan 1.15 · advice tested against a real history (ADR 0046)

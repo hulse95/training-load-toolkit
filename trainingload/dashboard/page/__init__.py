@@ -1,0 +1,40 @@
+"""The dashboard page's source: index.html (the markup), styles.css and js/, put together into one page that works offline.
+
+The scripts share one scope and run in the order of SCRIPTS: each may use the functions of any other, but at load time
+only the constants of those before it. There is no build step and nothing to install.
+"""
+import functools, os
+
+from trainingload.platform import files
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = (
+    'helpers',       # formatting, units, making elements
+    'chart',         # time charts: scales, tooltip, crosshair, legend, the table under a chart
+    'data',          # the embedded data, indexed by day
+    'fitness_day',   # the fitness chart's pinned day, and the plan projected from today
+    'series',        # events, recovery and weekly series; sport names, colours and switches
+    'header',        # readiness and the tiles
+    'fitness',       # the fitness chart, its zoom and navigator
+    'whatif',        # the CTL what-if
+    'weekly',        # weekly volume
+    'plan_week',     # this week of the plan
+    'recovery',      # HRV, resting HR, weight, sleep
+    'performance',   # efficiency, the power curve
+    'events',        # races, events, benchmarks
+    'activities',    # the activities table
+    'footer',        # coverage and provenance
+    'controls',      # range and units
+    'calendar',      # the plan calendar
+    'changes',       # forms that change things, under tl serve (ADR 0028)
+    'app',           # draws everything; theme, navigation, printing
+)
+
+
+@functools.cache
+def template():
+    """The page with /*__DATA__*/null where a run's data goes."""
+    read = lambda *parts: files.read_text(os.path.join(HERE, *parts))
+    scripts = ''.join(read('js', name + '.js') for name in SCRIPTS)
+    return (read('index.html').replace('/*__STYLES__*/\n', read('styles.css'))
+            .replace('/*__SCRIPTS__*/\n', scripts))

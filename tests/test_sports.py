@@ -198,7 +198,7 @@ if __name__ == '__main__':
 
 
 # ---------------------------------------------------------------- step 2: outputs per sport
-from trainingload.dashboard import build as dash_build
+from trainingload.dashboard import build as dash_build, page as page_source
 from trainingload.domain import readiness
 from trainingload.platform import files
 
@@ -249,7 +249,7 @@ class OutputsPerSport(unittest.TestCase):
         self.assertEqual([r['setting'] for r in rows], ['outdoor', 'outdoor', 'indoor', 'indoor'])
         self.assertEqual([r[3] for r in series], ['outdoor', 'outdoor', 'indoor', 'indoor'])
         # the page keeps the setting when it reads the rows; without it the card shows one mixed series
-        self.assertRegex(files.read_text(dash_build.TEMPLATE), r"const ef = DATA\.ef\.map\(.*r\[3\]")
+        self.assertRegex(page_source.template(), r"const ef = DATA\.ef\.map\(.*r\[3\]")
         self.assertIn('EF 1.55 outdoor (2 rides), 1.2 indoor (1 ride)', summary)
         self.assertIn('| EF on recent steady indoor rides (W per bpm) | 1.3 (02-20) |', summary)
 
@@ -403,7 +403,7 @@ class DisplayUnits(unittest.TestCase):
             self.assertTrue(os.path.exists(dash_build.build(t.paths, out)))
 
     def test_the_settings_cover_distance_elevation_and_paces(self):
-        page = files.read_text(dash_build.TEMPLATE)
+        page = page_source.template()
         for setting in ('distance:', 'elevation:', 'run_pace:', 'swim_pace:', "'All imperial'", 'id="sec-units"'):
             self.assertIn(setting, page)
         # the pace unit is written once, in the conversion; nowhere else hard-codes it
