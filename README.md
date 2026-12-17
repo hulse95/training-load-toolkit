@@ -100,7 +100,7 @@ dashboard shows the change. Or edit the file yourself: start from `cp scripts/ev
 | `name`, `start` | Required. Dates as `YYYY-MM-DD` (in a spreadsheet, format the column as text so it isn't changed) |
 | `type` | Required: `race`, `camp`, `block`, `travel`, `holiday`, `illness`, `injury`, `medical`, `test` or `other` |
 | `end` | For events over several days, such as a 100-mile race through the night or a training camp |
-| `priority` | Races, as in TrainingPeaks: **A** the goal you peak and taper for, **B** a short taper, **C** a training race you train through |
+| `priority` | Races, as in TrainingPeaks: **A** the goal you peak and taper for, **B** a short taper, **C** a training race you train through. Blank counts as C in a generated plan |
 | `sport` | `run`, `bike`, `swim`, `other`, or `multi` for triathlon and adventure racing |
 | `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. `status`: `finished`, `dnf` or `dns` |
 | `discipline`, `duration_h` | Races, for a generated plan: `crit`, `road_race`, `time_trial`, `hill_climb`, `gran_fondo`, `gravel`, `mtb_xc`, `ultra_bike`, `5k`, `10k`, `half`, `marathon`, `trail` or `ultra_run`, and how long you expect it to take. Left blank, the discipline is worked out from the sport and duration |

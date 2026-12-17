@@ -11,24 +11,12 @@ from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported fo
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import clock, config, events as events_mod, files
+from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.26.1'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.27'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
-
-
-def find_plan(paths, as_of):
-    if not os.path.isdir(paths.plans):
-        return None
-    cands = []
-    for name in os.listdir(paths.plans):
-        m = re.match(r'(\d{4})_(\d{2})_(\d{2}) ', name)
-        if m and os.path.exists(os.path.join(paths.plans, name, 'plan_schedule.csv')):
-            dd = date(*map(int, m.groups()))
-            if dd <= as_of:
-                cands.append((dd, name))
-    return os.path.join(paths.plans, max(cands)[1]) if cands else None
 
 
 def read_run(run_dir):
@@ -84,9 +72,12 @@ def activity_links(source_ids):
 
 
 def read_plan(plan_dir, as_of, goal_ctl):
+    """(schedule rows, plan info), or ([], None) for a schedule with no rows (cut short: tl plan writes it again)."""
     plan = [dict(r, hours=num(r['hours']), planned_tss=num(r['planned_tss']), projected_ctl=num(r['projected_ctl']),
                  projected_tsb=num(r['projected_tsb']), week=int(r['week']))
             for r in files.read_csv(os.path.join(plan_dir, 'plan_schedule.csv'))]
+    if not plan:
+        return [], None
     # working thresholds: plan.json "working" / "working_ftp" (plan builder format), else a FTP0 = ... line in a
     # hand-written plan.py. Unreadable values are left out here; the plan builder reports them.
     pj = files.read_json(os.path.join(plan_dir, 'plan.json')) or {}
@@ -95,14 +86,14 @@ def read_plan(plan_dir, as_of, goal_ctl):
     if ftp0 and 'ftp_w' not in working:
         working['ftp_w'] = int(ftp0.group(1))
     upcoming = [p for p in plan if p['date'] >= str(as_of)]
-    sessions = plan_sessions(plan_dir, pj if isinstance(pj, dict) else {}, plan[0]['date'] if plan else None)
+    sessions = plan_sessions(plan_dir, pj if isinstance(pj, dict) else {}, plan[0]['date'])
     info = dict(folder=os.path.basename(plan_dir), working_ftp=working.get('ftp_w'), working=working,
                 sport=pj.get('sport') if isinstance(pj, dict) else None,
                 start=plan[0]['date'], end=plan[-1]['date'], weeks=plan[-1]['week'],
                 current_week=upcoming[0]['week'] if upcoming else plan[-1]['week'],
-                started=plan[0]['date'] <= str(as_of),
+                started=plan[0]['date'] <= str(as_of), finished=plan[-1]['date'] < str(as_of),
                 tests=[p for p in plan if 'test' in p['session'].lower()],
-                goal_ctl_date=next((p['date'] for p in plan if p['projected_ctl'] >= goal_ctl), None),
+                goal_ctl_date=next((p['date'] for p in plan if (p['projected_ctl'] or 0) >= goal_ctl), None),
                 sessions=sessions)
     return plan, info
 
@@ -114,7 +105,7 @@ def plan_sessions(plan_dir, pj, first_day):
     """{date: [session]} from the plan's sessions.csv, for the fitness chart's day panel: each session's sport, name,
     hours, planned TSS, structure (generated or adapted sessions; a hand-written one has its name only), whether it's a
     key session, and why it's there. A row without a date is dated from plan.json's start, week and day. No file or an
-    unreadable row: left out (tl plan reports it)."""
+    unreadable row: left out (tl plan reports it). So is a written rest day: there is nothing to do or to tick off."""
     path = os.path.join(plan_dir, 'sessions.csv')
     if not os.path.exists(path):
         return {}
@@ -127,6 +118,8 @@ def plan_sessions(plan_dir, pj, first_day):
         try:
             d = r.get('date') or str(start + timedelta(days=(int(r['week']) - 1) * 7 + DAYS.index(r['day'][:3].title())))
         except (KeyError, TypeError, ValueError):
+            continue
+        if re.match(r'rest\b', (r.get('session') or '').strip(), re.I) and not num(r.get('hours')):
             continue
         out.setdefault(d, []).append(dict(
             sport=r.get('sport') or pj.get('sport') or '', session=r.get('session') or '', hours=num(r.get('hours')),

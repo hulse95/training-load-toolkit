@@ -2386,6 +2386,7 @@
  "plan_info": {
   "current_week": 1,
   "end": "2026-04-26",
+  "finished": false,
   "folder": "2026_03_31 plan",
   "goal_ctl_date": null,
   "sessions": {

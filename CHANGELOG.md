@@ -20,6 +20,15 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.27 · review of the dashboard layer
+- **Fixed, editing an event under `tl serve`:** the form shows the event as `events.csv` has it, limits and expected hours included, and sends only the fields you change. It showed both blank and cleared them when you applied.
+- **Fixed, forms under `tl serve`:** a field changed while a preview is loading needs a new preview before *Apply*. Enter previews; in the *Skip* form it closed the form and skipped nothing.
+- **Fixed, plan folders:** one whose name isn't a real date, or whose `plan_schedule.csv` has no rows, no longer stops the dashboard (or, for the name, `tl plan`).
+- **Changed, a plan that has ended** says it has finished, instead of showing its last week as the current one. A rest day written in `sessions.csv` isn't ticked as a session done.
+- **Fixed, races:** one you've withdrawn from (`dns`) no longer stretches the fitness chart and isn't offered for a new plan. The tile for a race tomorrow says your CTL going in, not the plan's.
+- **Fixed, charts:** a resting HR baseline above the recent values is inside the chart; every power-curve window has a colour, and low power has grid lines; with less history than the range, the fitness and weekly charts start where the data does and *Reset zoom* goes away.
+- **Fixed:** the menu leaves out the plan calendar without a plan, no "vs baseline" without a sleep score, and no times such as `7h 60m`.
+
 ### Plan 1.13 · review of the plan layer
 - **Fixed, `tl plan adapt` and limits:** `max_h` shortens sessions, and zone caps look at each session's steps (VO2max under `cap:z4`, tempo blocks in a long ride under `cap:z2`). Limits also apply to sessions adapted before and to the gradual return after a break.
 - **Fixed, `tl plan adapt`:** a missed key session no longer moves onto an illness day, or a day whose limits or availability rule it out. An easier version is rounded down to 5 minutes, so it is never left out for being a little longer. The return after an illness counts from its end, not from the day you adapt.
@@ -27,6 +36,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Fixed, generated plans:** `cap:z1` is kept; a week emptied by a limit no longer shrinks the recovery or taper week after it, and the ramp cap covers those weeks too; the long session moves to another day when the long day is off; a plan shorter than its taper uses the taper's last weeks; no day gets more than its available hours by rounding.
 - **Fixed, rebuilding a plan:** pinned long, strength and support sessions count towards their week, and no two sessions share a slot.
 - **Changed, races in a generated plan:** one you've withdrawn from (`dns`) isn't planned for or picked as the goal. A second A race is in the plan as a race, its week planned as for a B race. A swim or triathlon goal is refused instead of getting a cycling plan.
+- **Fixed, races without a priority:** in a generated plan they are trained through as C races; they were left out of the plan.
 - **Changed, `sessions.csv`:** negative hours or TSS, and a `date` that isn't the row's week and day, are reported. A plan's CSV files saved as "CSV UTF-8" are read.
 - **Fixed:** a rest of a minute and a half reads `1m30s`, not `2m`.
 

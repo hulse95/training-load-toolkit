@@ -90,7 +90,7 @@ class App:
             self.busy.release()
 
 
-READS = {'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings}
+READS = {'info/events': lambda paths, today: queries.events(paths), 'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings}
 
 
 def handler(app, port):
