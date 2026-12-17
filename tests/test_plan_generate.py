@@ -1,7 +1,7 @@
 """The plan generator, phase 1 (ADR 0024): event demand profiles, phases and weekly targets, guardrails, inputs."""
 import contextlib, io, json, os, unittest
 from unittest import mock
-from datetime import date
+from datetime import date, timedelta
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
@@ -12,7 +12,8 @@ from trainingload.ingestion import service
 from trainingload.athlete import events
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
-from trainingload.plan import build as plan_build, demand, periodise
+from trainingload.plan import build as plan_build, demand, guard, library, periodise, place
+from tests.test_plan_adapt import TH
 
 ULTRA = dict(id='ultra', name='600k', start='2027-05-15', end='2027-05-16', type='race', priority='A', sport='bike',
              discipline='ultra_bike', duration_h=30.0)
@@ -237,3 +238,99 @@ class ReviewFixes(unittest.TestCase):
         longs = [w['sports']['run']['long_h'] for w in p['weeks']]
         self.assertEqual(longs[4:8], [0, 0, 0, 0])            # the injury
         self.assertTrue(all(x > 0 for x in longs[8:-1]), longs)   # rebuilt after it
+
+
+START = date(2026, 12, 14)
+
+
+def event(name, start, end=None, type='race', limits='', **kw):
+    return dict(dict(id=name, name=name, start=str(start), end=str(end or start), type=type, priority='', sport='',
+                     discipline='', duration_h=None, status='', _limits=events.parse_limits(limits)[0]), **kw)
+
+
+def generate(evs=(), start=START, availability=None, pinned=(), strength=False):
+    """(targets, sessions) of a plan for the ULTRA event."""
+    evs, prof, hours = [ULTRA, *evs], demand.profile(ULTRA), {'max': 12, 'min': 6}
+    st = dict(profile='bike_ultra', equipment='gym', sessions='auto', maxes=[]) if strength else None
+    t = periodise.targets(start, ULTRA, prof, 'balanced', hours, ['bike'], STATE, availability, 'Sat', evs, strength=st)
+    s, _ = place.plan_weeks(t, prof, ULTRA, evs, availability or {}, TH, 'balanced', 3, 'Sat', pinned, STATE, strength=st)
+    return t, guard.check(s, t, STATE, hours, evs, TH)[0]
+
+
+def off(hours=0, sport='any'):
+    return dict(max_h=hours, sport=sport, slots=2)
+
+
+class WeeksAndLimits(unittest.TestCase):
+    def test_cap_z1(self):
+        _, s = generate([event('ill', START, START + timedelta(days=13), 'medical', 'cap:z1')])
+        self.assertEqual({z for x in s if x['week'] <= 2 for z in x['zones']}, {'z1'})
+
+    def test_vo2_rests_as_long_as_it_works(self):
+        s = library.key_session('bike_vo2', 25, 8)
+        self.assertEqual([x[0] for x in s['steps'][1][2]], [5, 5])
+        self.assertIn('1m30s', library.render('bike', [(1.5, 'z1', '')], TH))
+
+    def test_a_week_lost_to_a_limit_does_not_shrink_the_taper(self):
+        usual, _ = generate()
+        t, _ = generate([event('inj', '2027-04-26', '2027-05-02', 'injury', 'no:bike')])
+        self.assertGreater(t['weeks'][-2]['hours'], 0.8 * usual['weeks'][-2]['hours'])
+
+    def test_a_recovery_week_after_a_long_layoff_keeps_to_the_ramp_cap(self):
+        t, _ = generate([event('inj', '2027-01-18', '2027-04-04', 'injury', 'no:bike')])
+        ctl = STATE['ctl']
+        for w in t['weeks']:
+            self.assertLessEqual(w['ctl_end'] - ctl, 5.0 + 0.11, w['week'])
+            ctl = w['ctl_end']
+
+    def test_the_long_session_moves_when_the_long_day_is_off(self):
+        _, s = generate(availability={'Sat': off()})
+        longs = [x for x in s if x['family'] == 'long']
+        self.assertGreater(len(longs), 10)
+        self.assertNotIn(5, {x['date'].weekday() for x in longs})
+
+    def test_a_plan_shorter_than_its_taper_is_its_last_weeks(self):
+        t, s = generate(start=date(2027, 5, 10))
+        self.assertEqual(t['weeks'][0]['sports']['bike']['long_h'], 0)
+        self.assertFalse([x for x in s if x['family'] == 'long'])
+
+    def test_no_day_is_rounded_over_its_hours(self):
+        _, s = generate(availability={d: off(0.9) for d in ('Mon', 'Wed', 'Fri')})
+        for d in {x['date'] for x in s if x['date'].weekday() in (0, 2, 4)}:
+            self.assertLessEqual(sum(x['hours'] for x in s if x['date'] == d), 0.9 + 0.01)
+
+    def test_pinned_sessions_count(self):
+        _, s = generate(strength=True)
+        wk = [x for x in s if x['week'] == 3]
+        kind = lambda x: 'long' if '_long' in x['template'] else 'strength' if x['template'].startswith('strength') else x['sport']
+        count = lambda ss, k: sum(1 for x in ss if x['week'] == 3 and kind(x) == k)
+        for k in ('long', 'strength', 'run'):
+            pin = dict(next(x for x in wk if kind(x) == k), family='pinned')
+            _, again = generate(strength=True, pinned=[pin])
+            self.assertEqual(count(again, k), count(s, k), k)
+
+    def test_no_two_sessions_share_a_slot(self):
+        few = {d: off() for d in ('Mon', 'Wed', 'Fri', 'Sun')}
+        _, s = generate(availability=few, strength=True)
+        for pin in [x for x in s if x['slot'] == 2][:6]:
+            _, again = generate(availability=few, strength=True, pinned=[dict(pin, family='pinned')])
+            keys = [(x['date'], x['slot']) for x in again]
+            self.assertEqual(len(keys), len(set(keys)))
+
+    def test_a_pinned_race_is_not_planned_twice(self):
+        b = event('B', '2027-02-14', priority='B', sport='bike')
+        _, s = generate([b])
+        race = next(x for x in s if x['date'] == date(2027, 2, 14))
+        _, again = generate([b], pinned=[dict(race, family='pinned')])
+        self.assertEqual(sum(x['date'] == race['date'] for x in again), 1)
+
+    def test_a_second_a_race_is_in_the_plan(self):
+        _, s = generate([event('A2', '2027-02-13', priority='A', sport='bike')])
+        self.assertEqual([x['template'] for x in s if x['date'] == date(2027, 2, 13)], ['race'])
+
+
+    def test_a_race_without_a_priority_is_a_c_race(self):
+        t, s = generate([event('Local', '2027-02-14', sport='bike')])
+        race, = [x for x in s if x['date'] == date(2027, 2, 14)]
+        self.assertEqual((race['template'], race['priority']), ('race', 'C'))
+        self.assertTrue(any('no priority, so a C race' in d['message'] for d in t['decisions']))

@@ -1,7 +1,7 @@
 """events.csv and event_activities.csv (athlete/events.py), matching races to sessions (analysis/compute.py), the
 run's event tables, tl events and its health notes."""
 import contextlib, io, json, os, unittest
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
@@ -14,6 +14,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.sources import garmin, strava_api
 from trainingload.store import master
+from trainingload.ops import events as op_events
 
 CFG = {**CONFIG, 'thresholds': {**CONFIG['thresholds'], 'ftp_override_w': 250}}
 HEAD = 'name,start,end,type,priority,sport,distance_km,elevation_m,target,result,status,notes\n'
@@ -411,6 +412,52 @@ class Command(unittest.TestCase):
             out, _ = analyse.run_analysis(r.paths, date(2026, 3, 31))
             pairs = files.read_csv(os.path.join(out, 'event_activities.csv'))
             self.assertEqual([(p['uid'], p['matched_by']) for p in pairs], [('garmin:1', 'race_tag')])
+
+
+TODAY = date.today()
+
+
+def ago(n):
+    return str(TODAY - timedelta(days=n))
+
+
+class WithdrawnRaces(unittest.TestCase):
+    def test_a_race_withdrawn_from_is_not_next(self):
+        race = lambda name, days, status: dict(name=name, type='race', priority='A', start=ago(-days), sport='', status=status,
+                                               days_to_go=days)
+        self.assertEqual(compute.next_race([race('withdrawn', 10, 'dns'), race('real', 40, '')])['name'], 'real')
+
+
+COLUMNS = 'id,name,start,end,type,limits\n'
+
+
+def put(path, text, encoding='utf-8'):
+    with open(path, 'wb') as f:
+        f.write(text.encode(encoding))
+
+
+class EventsFile(unittest.TestCase):
+    def test_a_date_without_zeros_is_normalised(self):
+        with TempRoot() as t:
+            put(t.paths.events_file, COLUMNS + ',Race,2026-7-4,2026-7-5,race,\n,Test,2026-12-01,,test,\n'
+                                            ',Knee,2026-8-1,,injury,cleared:2026-9-1\n')
+            evs = events.load(t.paths, {})
+            self.assertEqual([(e['name'], e['start'], e['end']) for e in evs],
+                             [('Race', '2026-07-04', '2026-07-05'), ('Knee', '2026-08-01', '2026-08-01'),
+                              ('Test', '2026-12-01', '2026-12-01')])
+            self.assertEqual(evs[1]['_limits']['cleared'], '2026-09-01')
+
+    def test_a_name_that_would_be_a_comment_is_refused(self):
+        with TempRoot() as t:
+            put(t.paths.events_file, COLUMNS + 'ev-1,Race,2026-07-04,,race,\n')
+            with self.assertRaises(DataError) as cm:
+                op_events.add(t.paths, dict(name='#1 goal', start='2026-08-01', type='race'))
+            self.assertIn('#', cm.exception.details[0])
+            with self.assertRaises(DataError) as cm:
+                op_events.edit(t.paths, 'ev-1', dict(name='#1 goal'))
+            self.assertIn('#', cm.exception.details[0])
+            with self.assertRaises(DataError):
+                op_events.add(t.paths, {})
 
 
 if __name__ == '__main__':

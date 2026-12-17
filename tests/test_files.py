@@ -4,6 +4,9 @@ from unittest import mock
 
 from trainingload.cli import run
 from trainingload.platform import files
+from tests.helpers import CONFIG, TempRoot
+from trainingload.athlete import activity_corrections, config, data_reviews, event_links, events
+from trainingload.platform.errors import ConfigError
 
 
 def mode(p):
@@ -76,6 +79,42 @@ class Writes(unittest.TestCase):
             um.assert_any_call(0o077)
         finally:
             os.umask(before)
+
+
+HEAD = 'id,name,start,end,type,limits\n'
+
+
+def put(path, text, encoding='utf-8'):
+    with open(path, 'wb') as f:
+        f.write(text.encode(encoding))
+
+
+class NotUtf8(unittest.TestCase):
+    """A CSV an older Excel saved in its own encoding is reported, not a traceback."""
+
+    def test_each_file_says_what_to_do(self):
+        with TempRoot() as t:
+            put(t.paths.events_file, HEAD + ',Côte,2026-07-04,,race,\n', 'cp1252')
+            put(t.paths.event_links_file, 'event_id,uid,note\nev-1,garmin:1,Côte\n', 'cp1252')
+            put(t.paths.activity_corrections_file, 'uid,name\ngarmin:1,Côte\n', 'cp1252')
+            put(t.paths.data_reviews_file, 'id,note,at\nspeed:garmin:1,Côte,\n', 'cp1252')
+            for read in (events.read, event_links.read_links, activity_corrections.read):
+                rows, problems = read(t.paths)
+                self.assertEqual(rows, [])
+                self.assertIn('UTF-8', problems[0])
+            with self.assertRaisesRegex(ConfigError, 'data_reviews.csv.*UTF-8'):
+                data_reviews.read(t.paths)
+            self.assertEqual(config.load_optional(t.paths)['goal'], CONFIG['goal'])   # tl status still runs
+
+
+class Csv(unittest.TestCase):
+    def test_csv_is_replaced_whole(self):
+        with TempRoot() as t:
+            path = os.path.join(t.dir, 'sessions.csv')
+            files.write_csv(path, ['a'], [[1]])
+            with mock.patch('csv.writer', side_effect=OSError('disk full')), self.assertRaises(OSError):
+                files.write_csv(path, ['a'], [[2]])
+            self.assertEqual(files.read_csv(path), [{'a': '1'}])   # the old file, whole
 
 
 if __name__ == '__main__':

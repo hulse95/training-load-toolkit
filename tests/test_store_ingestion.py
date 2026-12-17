@@ -1,11 +1,13 @@
 """Master merge (pure) and the ingest / rebuild / window use cases against a temporary root."""
 import copy, os, unittest
+from unittest import mock
 
-from tests.helpers import TempRoot, activity, bundle
+from tests.helpers import activity, bundle, fit_file, T0, TempRoot
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError, ToolkitError
-from trainingload.store import extracts, master
+from trainingload.store import cache, extracts, master
+from trainingload import sources
 
 
 class Merge(unittest.TestCase):
@@ -91,3 +93,83 @@ class Ingestion(unittest.TestCase):
                 service.ingest(t.paths, '/no/such/file.json')
         with self.assertRaises(ToolkitError):
             service.parse_options(['tz'])
+
+
+class IngestSafety(unittest.TestCase):
+    def test_failure_after_storing_leaves_no_extract(self):
+        """Minor: a failure part-way left a read-only extract the manifest didn't list."""
+        with TempRoot() as t:
+            service.ingest(t.paths, t.write('a.json', bundle([activity('garmin:1')])))
+            before = sorted(os.listdir(t.paths.extracts))
+            with mock.patch.object(extracts, 'save_manifest', side_effect=OSError('disk full')):
+                with self.assertRaises(OSError):
+                    service.ingest(t.paths, t.write('b.json', bundle([activity('garmin:2')])))
+            self.assertEqual(sorted(os.listdir(t.paths.extracts)), before)
+            self.assertEqual(list(master.load(t.paths).activities), ['garmin:1'])   # master restored
+
+    def test_user_files_kept_garmin_downloads_removed(self):
+        """Minor: ingest deleted a user's own FIT file or export zip by default."""
+        garmin = {'schema': 1, 'meta': {'source': 'Garmin Connect (garmin_pull.js)'},
+                  'activities': [{'activityId': 5, 'startTimeLocal': '2026-01-05 07:00:00',
+                                  'activityType': {'typeKey': 'cycling'}, 'duration': 3600}]}
+        with TempRoot() as t:
+            g = t.write('garmin_bundle.json', garmin)
+            ride = os.path.join(t.dir, 'ride.fit')
+            with open(ride, 'wb') as f:
+                f.write(fit_file(T0, [200] * 60, [140] * 60))
+            self.assertTrue(service.ingest(t.paths, g)['removed_input'])
+            self.assertFalse(service.ingest(t.paths, ride)['removed_input'])
+            self.assertTrue(os.path.exists(ride))
+
+
+class RebuildCache(unittest.TestCase):
+    """Major (performance): rebuild re-ran every adapter; now it reuses each extract's conversion."""
+
+    def test_rebuild_reuses_conversions_and_prunes(self):
+        with TempRoot() as t:
+            service.ingest(t.paths, t.write('a.json', bundle([activity()])))
+            stored = master.load(t.paths)
+            with mock.patch.object(sources, 'load', side_effect=AssertionError('adapter re-run')):
+                service.rebuild(t.paths)                               # served from the cache written at ingest
+            self.assertEqual(master.load(t.paths), stored)
+            with mock.patch.object(sources, 'code_version', return_value='new-code'):
+                service.rebuild(t.paths)                               # code changed: converted again
+            self.assertEqual(len(os.listdir(os.path.join(t.paths.raw, 'cache'))), 1)   # the stale entry pruned
+
+    def test_key_covers_everything_that_changes_the_result(self):
+        k = cache.key('sha', 'file', {'tz': 'UTC'}, 'v1')
+        for other in (('sha2', 'file', {'tz': 'UTC'}, 'v1'), ('sha', 'garmin', {'tz': 'UTC'}, 'v1'),
+                      ('sha', 'file', {'tz': 'Europe/London'}, 'v1'), ('sha', 'file', {'tz': 'UTC'}, 'v2')):
+            self.assertNotEqual(cache.key(*other), k)
+
+
+class FailedStore(unittest.TestCase):
+    def test_a_copy_that_fails_leaves_no_folder(self):
+        def full(src, dest):
+            with open(dest, 'w') as f:
+                f.write('half')
+            raise OSError(28, 'No space left on device')
+        with TempRoot() as t:
+            src = t.write('a.json', bundle([activity()]))
+            with mock.patch('shutil.copy2', full), self.assertRaises(OSError):
+                service.ingest(t.paths, src)
+            self.assertEqual(os.listdir(t.paths.extracts), [])
+            self.assertEqual(service.ingest(t.paths, src)['after'], 1)
+
+
+class ExtractModes(unittest.TestCase):
+    """CodeQL: extracts hold health data, so only their owner may read them."""
+
+    def test_a_stored_and_a_trimmed_extract_are_owner_read_only(self):
+        import stat
+        from tests.helpers import TempRoot, activity, bundle
+        from tests.test_garmin_trim import raw, untrimmed
+        from trainingload.ingestion import lifecycle, service
+        from trainingload.store import extracts
+        mode = lambda t, e: stat.S_IMODE(os.stat(extracts.path_of(t.paths, e)).st_mode)
+        with TempRoot() as t:
+            eid = service.ingest(t.paths, t.write('b.json', bundle([activity('garmin:1')])))['extract_id']
+            self.assertEqual(mode(t, extracts.find(extracts.load_manifest(t.paths), eid)), 0o400)
+            eid = untrimmed(t, 'garmin_bundle.json', raw())
+            lifecycle.trim(t.paths, eid)
+            self.assertEqual(mode(t, extracts.find(extracts.load_manifest(t.paths), eid)), 0o400)

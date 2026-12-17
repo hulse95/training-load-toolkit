@@ -121,3 +121,17 @@ class Architecture(unittest.TestCase):
         problems, n = mod.check()
         self.assertEqual(problems, [])
         self.assertGreater(n, 30)
+
+
+TODAY = date.today()
+
+
+def ago(n):
+    return str(TODAY - timedelta(days=n))
+
+
+class HrvLabel(unittest.TestCase):
+    def test_above_the_band_is_called_that(self):
+        m = {'as_of': ago(0), 'now': {'tsb': 0}, 'hrv_latest': {'date': ago(0), 'weekly_avg': 90, 'baseline': [50, 65]}}
+        signals, level, *_ = readiness.assess(m, {'baseline_window': {'name': 'B'}}, [])
+        self.assertEqual((signals[0]['label'], level), ('Above baseline', 'good'))

@@ -1,18 +1,14 @@
-"""Regression tests for the review of the dashboard layer: the page build, and the page itself in headless Chrome
-(skipped where there is no Chrome or Chromium; CI installs it for one of its jobs)."""
+"""The dashboard page in headless Chrome (skipped where there is no Chrome or Chromium; CI installs it for one of its
+jobs)."""
 import copy, html, json, os, re, shutil, subprocess, tempfile, unittest
 from datetime import date, timedelta
 
 from tests import test_golden as golden
-from tests.helpers import TempRoot
 from trainingload.analysis import compute, report
 from trainingload.dashboard import build as dashboard
-from trainingload.ops import commands
-from trainingload.plan import build as plan_build, revise
-from trainingload.athlete import events as events_mod
+from trainingload.plan import build as plan_build
 from trainingload.platform import files
 from trainingload.platform.paths import Paths
-from trainingload.web import server
 
 CHROME = next((p for p in (shutil.which('google-chrome'), shutil.which('chromium'), shutil.which('chromium-browser'),
                            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if p and os.path.exists(p)), None)
@@ -43,42 +39,6 @@ class Folder:
 
 def payload(page):
     return json.loads(DATA.search(page).group(1))
-
-
-class Build(unittest.TestCase):
-    def test_a_folder_with_an_impossible_date_is_not_a_plan(self):
-        with Folder() as f:
-            shutil.copytree(f.plan, os.path.join(f.paths.plans, '2026_13_01 plan'))
-            self.assertEqual(payload(f.page())['plan_info']['folder'], '2026_03_31 plan')
-            self.assertEqual(revise.find_plan(f.paths, golden.AS_OF), f.plan)
-
-    def test_a_schedule_without_rows_is_no_plan(self):
-        with Folder() as f:
-            path = os.path.join(f.plan, 'plan_schedule.csv')
-            for text in ('', files.read_text(path).splitlines()[0] + '\n'):
-                files.write_text(path, text)
-                self.assertIsNone(payload(f.page())['plan_info'])
-
-    def test_a_written_rest_day_is_not_a_session(self):
-        with Folder() as f:
-            path = os.path.join(f.plan, 'sessions.csv')
-            files.write_text(path, files.read_text(path).rstrip() + '\n1,Build,Mon,Rest,0,0,\n1,Build,Wed,Rest or 20 min walk,0.33,5,\n')
-            s = payload(f.page())['plan_info']['sessions']
-            self.assertNotIn('2026-04-06', s)
-            self.assertIn('2026-04-08', s)   # it has hours
-
-
-class EventForm(unittest.TestCase):
-    def test_the_form_reads_limits_and_hours_from_the_file(self):
-        with TempRoot() as t:
-            e, problems = events_mod.prepare_add(t.paths, dict(name='Trip', start='2026-12-20', end='2027-01-03',
-                                                               type='travel', limits='only:run'))
-            self.assertEqual(problems, [])
-            events_mod.add(t.paths, e)
-            code, d = server.App(t.paths, on_change=None, today=date(2026, 12, 1)).run('info/events', {})
-            self.assertEqual((code, d['result']['events'][0]['limits']), (200, 'only:run'))
-            r = commands.call(t.paths, 'events.edit', dict(id=e['id'], notes='new'))   # what the form now sends
-            self.assertEqual(list(r['changes'][0]['fields']), ['notes'])
 
 
 HEAD = """<script>window.__err=[];addEventListener('error',e=>__err.push(e.message));if(LIVE){window.TL={token:'x'};window.__sent=[];
@@ -237,5 +197,23 @@ class Page(unittest.TestCase):
         self.assertIn('8 days', self.run_js("return txt('#pmc-zoom-label')", first_day))
 
 
-if __name__ == '__main__':
-    unittest.main()
+@unittest.skipUnless(CHROME, 'needs Chrome')
+class ChangeForm(unittest.TestCase):
+    """The change form tl serve adds to the page."""
+    setUpClass = classmethod(Page.setUpClass.__func__)
+    run_js, flu = Page.run_js, Page.flu
+    REPLY = """const sent=[];window.fetch=async(u,o)=>{const b=JSON.parse(o.body);sent.push(b);return{json:async()=>({ok:true,
+      result:{op:'events.add',summary:'S',warnings:['Saved, but broke'],changes:[{}],applied:!!b.apply&&DONE,preview:'key'+sent.length,
+      ...(b.apply?EXTRA:{})}})}};menu('Undo');await wait(50);button('Apply').click();await wait(50);"""
+
+    def test_apply_names_the_preview_and_shows_a_new_one(self):
+        r = self.run_js(self.REPLY.replace('DONE', 'false').replace('EXTRA', "{note:'New preview'}")
+                        + "button('Apply').click();await wait(50);return{sent,text:txt('#tl-dlg .tl-out')}", live=True)
+        self.assertEqual([x.get('expect') for x in r['sent']], [None, 'key1', 'key2'])
+        self.assertIn('New preview', r['text'])
+
+    def test_a_saved_change_whose_analysis_failed_cannot_be_applied_again(self):
+        r = self.run_js(self.REPLY.replace('DONE', 'true').replace('EXTRA', "{follow_up_error:'x'}")
+                        + "return{text:txt('#tl-dlg .tl-out'),buttons:$$('#tl-dlg button').map(b=>b.textContent)}", live=True)
+        self.assertIn('Saved, but broke', r['text'])
+        self.assertEqual(r['buttons'], ['Close'])

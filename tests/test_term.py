@@ -1,9 +1,9 @@
 """cli/term.py: the same rendered strings as Ultraroute's term.fixtures.json (the grammar it was ported from), and
 plain output when nothing is a terminal."""
-import io, os, unittest
+import contextlib, io, os, subprocess, sys, unittest
 from unittest import mock
 
-from trainingload.cli import term
+from trainingload.cli import run, term
 
 UNICODE = {'NO_COLOR': '', 'NO_UNICODE': '', 'TERM': 'xterm-256color'}
 ASCII = dict(UNICODE, NO_UNICODE='1')
@@ -116,6 +116,24 @@ class Reporter(unittest.TestCase):
         with mock.patch.object(term, '_isatty', return_value=True):
             self.assertTrue(term.confirm('Delete?', read=lambda q: 'y'))
             self.assertFalse(term.confirm('Delete?', read=lambda q: ''))
+
+
+class Terminal(unittest.TestCase):
+    def test_ctrl_d_is_not_a_yes_and_not_a_crash(self):
+        with mock.patch.object(term, '_isatty', lambda s: True):
+            self.assertFalse(term.confirm('Apply?', default=True, read=mock.Mock(side_effect=EOFError)))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
+            run(mock.Mock(side_effect=EOFError))
+        self.assertEqual(e.exception.code, 130)
+
+    def test_an_encoding_without_the_marks_still_works(self):
+        code = ("import sys; from trainingload.cli import run, term\n"
+                "def main(argv):\n    r = term.Reporter(sys.stdout); r.ok('Caf\\u00e9 \\u2192 \\u5c71'); r.rule()\nrun(main)")
+        env = {k: v for k, v in os.environ.items() if k not in ('NO_UNICODE', 'NO_COLOR')}
+        for enc in ('cp1252', 'ascii'):
+            r = subprocess.run([sys.executable, '-c', code], env=dict(env, PYTHONIOENCODING=enc, TERM='xterm'), check=False,
+                               capture_output=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            self.assertEqual((r.returncode, r.stdout[:6]), (0, b'+ Caf' + ('é'.encode(enc, 'replace'))), r.stderr)
 
 
 if __name__ == '__main__':

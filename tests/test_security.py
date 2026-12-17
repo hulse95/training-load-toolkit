@@ -1,5 +1,5 @@
 """Security by design (ADR 0042, SECURITY.md): each test is one way in that stays shut."""
-import contextlib, gzip, http.client, io, json, os, re, socket, unittest, zipfile
+import contextlib, email.message, gzip, http.client, io, json, os, re, socket, unittest, urllib.request, zipfile
 from unittest import mock
 
 from tests import test_web
@@ -13,6 +13,7 @@ from trainingload.platform import files, secrets, unpack
 from trainingload.platform.errors import ToolkitError
 from trainingload.sources import activity_files, strava_export
 from trainingload.web import server
+from trainingload.connectors import net
 
 EVENT = {'name': 'Fondo', 'start': '2027-04-17', 'type': 'race'}
 
@@ -165,6 +166,40 @@ class DashboardPage(unittest.TestCase):
         self.assertIn("default-src 'none'", html)
         self.assertEqual(re.findall(r'<script[^>]+>', html, re.I), [])   # tl serve marks plain <script> tags as its own
         self.assertEqual(re.findall(r'innerHTML|insertAdjacentHTML|outerHTML|document\.write|\seval\(|\son\w+="', html), [])
+
+
+def redirected(url, to, code=302):
+    req = urllib.request.Request(url, headers={'Authorization': 'Bearer tok', 'Accept': '*/*'})
+    new = net._KeepCredentials().redirect_request(req, None, code, 'Found', email.message.Message(), to)
+    return {k.lower(): v for k, v in new.header_items()}
+
+
+class Redirects(unittest.TestCase):
+    def test_credentials_go_only_where_they_were_meant_for(self):
+        same = redirected('https://api.example.com/a', 'https://api.example.com/b')
+        self.assertEqual(same.get('authorization'), 'Bearer tok')                 # the same host: kept
+        for to in ('https://cdn.example.net/file', 'http://api.example.com/b', 'https://api.example.com:8443/b'):
+            h = redirected('https://api.example.com/a', to)
+            self.assertNotIn('authorization', h, to)                               # elsewhere: dropped
+            self.assertEqual(h.get('accept'), '*/*', to)                           # the rest still goes
+
+
+class StaticChecks(unittest.TestCase):
+    """Findings of the security scanner (bandit) that were changed rather than accepted."""
+
+    def test_xml_declaring_entities_is_refused_before_parsing(self):
+        from trainingload.sources import activity_files
+        bomb = (b'<?xml version="1.0"?><!DOCTYPE g [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;">]>'
+                b'<gpx><trk><name>&b;</name></trk></gpx>')
+        for name in ('x.gpx', 'x.tcx'):
+            with self.assertRaisesRegex(ValueError, 'entities'):
+                activity_files.parse(name, bomb, {})
+
+    def test_event_ids_are_unchanged(self):
+        import hashlib
+        from trainingload.athlete import events
+        self.assertEqual(events.derived_id('2027-05-01', ' Spring Race '),
+                         'ev-' + hashlib.sha1(b'2027-05-01|spring race').hexdigest()[:8])
 
 
 if __name__ == '__main__':

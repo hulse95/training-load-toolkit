@@ -6,10 +6,15 @@ from datetime import date, timedelta
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.cli import analyse
 from trainingload.ingestion import service
-from trainingload.ops import queries
+from trainingload.ops import activities as op_act, queries
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build as plan_build
+from tests import test_ops
+from trainingload.analysis import runs
+from trainingload.assist import catalogue
+from trainingload.athlete import events as events_mod
+from trainingload.web import server
 
 AS_OF = date(2026, 12, 2)
 SUMMARY_FIELDS = {'uid', 'start', 'name', 'sport', 'type', 'hours', 'km', 'elevation_m', 'tss', 'np_w', 'avg_hr',
@@ -93,3 +98,78 @@ class Queries(unittest.TestCase):
         th = queries.thresholds(self.t.paths)
         self.assertEqual(th['as_of'], str(AS_OF))
         self.assertIn('ftp_w', th['units'])
+
+
+TODAY = date(2026, 12, 10)
+CAMP = dict(name='Camp', start='2027-01-04', type='camp')
+
+
+def fails(*a):
+    raise ValueError('charts broke')
+
+
+class OnThePlan(unittest.TestCase):
+    """With the plan and the analysis of tests/test_ops.py (as of 2026-11-27)."""
+    setUp, tearDown = test_ops.Plan.setUp, test_ops.Plan.tearDown
+
+    def test_every_form_can_apply_its_own_preview(self):
+        app = server.App(self.t.paths, lambda r: None, today=TODAY)
+        day = next(r['date'] for r in self.rows() if r['date'] > '2026-12-10')
+        for op, q in (('plan.skip', dict(date=day)), ('plan.undo', {}), ('plan.new', dict(hours_max=8, start='2027-01-04')),
+                      ('thresholds.set', dict(ftp_w=255)), ('strength.set', dict(maxes={'back_squat': 100})),
+                      ('activities.add', dict(date='2026-12-08', sport='strength', minutes=45, rpe=7))):
+            with self.subTest(op):
+                key = app.run(op, q)[1]['result']['preview']
+                r = app.run(op, dict(q, apply=True, expect=key))[1]
+                self.assertTrue(r['ok'] and r['result']['applied'], r)
+
+    def test_today_is_today_not_the_day_of_the_analysis(self):
+        r = queries.today(self.t.paths, TODAY)
+        plan = queries.plan(self.t.paths, TODAY, TODAY + timedelta(days=1), today=TODAY)
+        self.assertTrue(r['planned'])
+        self.assertEqual((r['planned'], r['today'], r['as_of']), (plan['sessions'], '2026-12-10', '2026-11-27'))
+        self.assertIn('13 day(s) ago', r['note'])
+
+    def test_answers_say_how_old_they_are_and_weeks_add_up(self):
+        ai = catalogue.Assistant(self.t.paths, today=lambda: TODAY)
+        for tool in ('get_today', 'get_plan', 'get_activities', 'get_fitness', 'get_weeks', 'get_thresholds'):
+            self.assertEqual(ai.call(tool)[0]['as_of'], '2026-11-27', tool)
+        self.assertIn('low_hours', ai.call('get_weeks')[0]['weeks'][-1])
+        self.assertIn('low_hours', runs.latest(self.t.paths).rows('weekly')[0])
+
+    def test_numbers_can_be_cleared(self):
+        ai = catalogue.Assistant(self.t.paths, today=lambda: TODAY)
+        eid = next(e['id'] for e in events_mod.read(self.t.paths)[0] if e['name'] == 'Fondo')
+        for blank in (None, ''):
+            r, bad = ai.call('propose_edit_event', dict(id=eid, duration_h=blank))
+            self.assertFalse(bad, r)
+            self.assertIsNone(r['changes'][0]['fields']['duration_h']['after'])
+        op_act.correct(self.t.paths, 'garmin:1', dict(tss=80, race='yes'), apply=True, today=TODAY)
+        r, bad = ai.call('propose_correct_activity', dict(activity='garmin:1', tss='', race=None))
+        self.assertFalse(bad, r)
+        self.assertEqual(set(r['changes'][0]['fields']), {'tss', 'race'})
+        self.assertIn('null', schema_type('propose_edit_event', 'distance_km'))
+        r, bad = ai.call('propose_correct_activity', dict(activity='garmin:2', tss=None))   # it has no correction
+        self.assertIn('Nothing to change', r['summary'])
+
+    def test_strength_settings_exercises_and_availability(self):
+        ai = catalogue.Assistant(self.t.paths, today=lambda: TODAY)
+        for v in ({'sessions': 1, 'equipment': 'gym'}, False):   # every value used to crash the argument check
+            r, bad = ai.call('propose_plan_settings', dict(strength=v))
+            self.assertFalse(bad, r)
+        ids = {x['id']: x['takes_max'] for x in ai.call('get_strength')[0]['exercises']}
+        self.assertTrue(ids['back_squat'])
+        self.assertFalse(ids['side_plank'])
+        self.assertTrue(ai.call('get_plan_settings')[0]['generated'])
+        r, bad = ai.call('propose_availability', dict(days={'Mon': {'max_h': 1, 'sport': ['x']}}))
+        self.assertTrue(bad)
+
+    def test_a_failed_follow_up_is_not_a_failed_change(self):
+        ai = catalogue.Assistant(self.t.paths, fails, today=lambda: TODAY, may_apply=True)
+        cid = ai.call('propose_add_event', CAMP)[0]['change_id']
+        r, bad = ai.call('apply_change', dict(change_id=cid))
+        self.assertEqual((bad, r['applied'], r['follow_up_error']), (False, True, 'ValueError: charts broke'))
+
+
+def schema_type(tool, field):
+    return catalogue.BY_NAME[tool].input_schema['properties'][field]['type']

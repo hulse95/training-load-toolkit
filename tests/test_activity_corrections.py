@@ -6,15 +6,16 @@ from datetime import date
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.analysis import compute, runs
 from trainingload.cli import analyse
-from trainingload.domain import load
+from trainingload.domain import combine, load, schema
 from trainingload.ingestion import service
 from trainingload.ops import activities as op_act, commands
 from trainingload.athlete import activity_corrections as fixes, config
 from trainingload.platform import changelog, files
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.ingestion import backup
 from trainingload.plan import matching, strength
 from trainingload.store import master
+from tests.test_ops import write_text
 
 AS_OF = date(2026, 1, 20)
 
@@ -247,6 +248,52 @@ class Operations(unittest.TestCase):
         fixes.put(self.t.paths, dict(uid='garmin:51', sport='strength'))
         cfg = config.load(self.t.paths)
         self.assertEqual(cfg['activity_corrections'][0]['uid'], 'garmin:51')
+
+
+class Scores(unittest.TestCase):
+    def test_the_kept_copys_own_score_stands_alone(self):
+        g, s = activity('garmin:1', rpe=7), activity('strava:1', manual_tss=80)
+        a = combine.dedupe([g, s], {'source_priority': ['garmin', 'strava']})[0][0]
+        self.assertEqual((a.get('rpe'), a.get('manual_tss')), (7, None))
+
+    def test_a_corrected_session_drops_the_sources_intensity(self):
+        th = compute.thresholds([], dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': 250}), date(2026, 2, 1))
+        a = activity(intensity_factor=1.2, manual_tss=50, _corrected=['tss'])
+        row = lambda a: compute.activity_rows([a], th, schema.sport_group, True)[0]
+        self.assertNotEqual(row(a)['if_'], 1.2)
+        self.assertEqual(row(activity(intensity_factor=0.8, vendor_tss=64))['if_'], 0.8)
+
+
+class TakingBack(unittest.TestCase):
+    def setUp(self):
+        Operations.setUp(self)
+
+    def tearDown(self):
+        Operations.tearDown(self)
+
+    def test_a_note_alone_is_refused_unless_there_is_a_correction(self):
+        p = self.t.paths
+        with self.assertRaises(DataError):
+            op_act.correct(p, 'garmin:51', {}, note='hi', apply=True)
+        op_act.correct(p, 'garmin:51', {'sport': 'strength'}, apply=True)
+        op_act.correct(p, 'garmin:51', {}, note='hi', apply=True)
+        self.assertEqual(fixes.read(p)[0][0]['note'], 'hi')
+
+    def test_one_field_taken_back(self):
+        p = self.t.paths
+        op_act.correct(p, 'garmin:51', {'sport': 'strength', 'name': 'Gym'}, apply=True)
+        op_act.uncorrect(p, 'garmin:51', ['name'], apply=True)
+        self.assertTrue(changelog.read(p)[-1]['summary'].startswith('Took back part of the correction to 2026-01-14'))
+        write_text(p.activity_corrections_file, 'uid,sport,name\ngarmin:999,run,Gone\n')   # no longer in the data
+        op_act.uncorrect(p, 'garmin:999', ['name'], apply=True)
+        self.assertEqual([(c['uid'], c['sport'], c['name']) for c in fixes.read(p)[0]], [('garmin:999', 'run', None)])
+        op_act.uncorrect(p, 'garmin:999', apply=True)
+        self.assertEqual(fixes.read(p)[0], [])
+
+    def test_a_file_with_problems_is_reported_at_the_preview(self):
+        write_text(self.t.paths.activity_corrections_file, 'uid,sport\nbad,run\n')
+        with self.assertRaises(ToolkitError):
+            op_act.correct(self.t.paths, 'garmin:51', {'sport': 'run'})
 
 
 if __name__ == '__main__':

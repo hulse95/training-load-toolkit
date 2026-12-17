@@ -7,9 +7,9 @@ from unittest import mock
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.analysis import runs
 from trainingload.cli import analyse, tl
-from trainingload.ingestion import backup, service
+from trainingload.ingestion import backup, lifecycle, service
 from trainingload.plan import build as plan_build
-from trainingload.platform import files, paths as paths_mod
+from trainingload.platform import changelog, files, paths as paths_mod
 from trainingload.platform.errors import DataError
 from trainingload.store import connector_state, extracts, master
 
@@ -169,6 +169,60 @@ class PlanReadsACheckedRun(unittest.TestCase):
 def tl_host():
     from tests.test_tl import FakeHost
     return FakeHost()
+
+
+class OldDatesAndTrims(unittest.TestCase):
+    def test_a_file_dated_before_1980_can_be_backed_up(self):
+        with TempRoot() as t, tempfile.TemporaryDirectory() as dest:
+            service.ingest(t.paths, t.write('a.json', bundle([activity()])))
+            os.makedirs(t.paths.inbox, exist_ok=True)
+            p = os.path.join(t.paths.inbox, 'ride.fit')
+            with open(p, 'wb') as f:
+                f.write(b'x')
+            os.utime(p, (0, 0))
+            self.assertTrue(os.path.isfile(backup.backup(t.paths, dest)['path']))
+
+    def test_a_trim_is_in_the_change_log(self):
+        done = dict(unchanged=False, bytes_before=2_000_000, bytes_after=1_000_000)
+        with mock.patch.object(lifecycle, '_trim', return_value=done), mock.patch.object(changelog, 'record') as record:
+            lifecycle.trim(None, 'x')
+            self.assertEqual(record.call_args.args[1], 'data.trim')
+            record.reset_mock()
+            lifecycle._trim.return_value = dict(done, unchanged=True)
+            lifecycle.trim(None, 'x')
+            record.assert_not_called()
+
+
+class BackupContents(unittest.TestCase):
+    def test_the_change_log_is_in_it(self):
+        with TempRoot() as t:
+            with open(t.paths.change_log, 'w') as f:
+                f.write('{}\n')
+            self.assertIn('change_log.jsonl', [name for _, name in backup.members(t.paths)])
+
+    def test_another_windows_drive_is_outside_the_toolkit(self):
+        with TempRoot() as t, TempRoot() as other:
+            service.ingest(t.paths, t.write('a.json', bundle([activity()])))
+            with mock.patch.object(backup.os.path, 'commonpath', side_effect=ValueError("Paths don't have the same drive")):
+                self.assertTrue(os.path.isfile(backup.backup(t.paths, other.dir)['path']))
+
+
+class FailedBackupLeavesNothing(unittest.TestCase):
+    """Nit: a failure while writing the zip left a partial .part file of health data."""
+
+    def test_no_partial_file(self):
+        dest = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, dest)
+        with TempRoot(CFG) as t:
+            service.ingest(t.paths, t.write('a.json', bundle([activity()])))
+            real_write = __import__('zipfile').ZipFile.write
+
+            def fail_late(self, *a, **kw):
+                real_write(self, *a, **kw)
+                raise OSError('disk full')
+            with mock.patch('zipfile.ZipFile.write', fail_late), self.assertRaises(OSError):
+                backup.backup(t.paths, dest)
+            self.assertEqual(os.listdir(dest), [])
 
 
 if __name__ == '__main__':

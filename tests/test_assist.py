@@ -133,3 +133,34 @@ class Protocol(unittest.TestCase):
         self.assertEqual(rs[0]['result']['protocolVersion'], mcp.PROTOCOLS[0])
         self.assertEqual(rs[1]['result']['structuredContent'], {'events': [], 'problems': []})
         self.assertEqual(rs[2], [{'jsonrpc': '2.0', 'id': 3, 'result': {}}])   # a batch gets a batch
+
+
+class Answers(unittest.TestCase):
+    def setUp(self):
+        self.t = TempRoot(CONFIG).__enter__()
+        self.srv = mcp.Server(catalogue.Assistant(self.t.paths))
+
+    def tearDown(self):
+        self.t.__exit__(None, None, None)
+
+    def test_apply_change_is_not_mentioned_where_it_is_not_offered(self):
+        self.assertFalse([t.name for t in catalogue.tools(False) if 'apply_change' in t.description])
+
+    def test_a_field_of_several_types_is_left_to_the_operation(self):
+        self.assertEqual(schema.problems({'properties': {'x': {'description': 'a or b'}}}, {'x': 1}), [])
+
+    def test_malformed_requests_are_bad_parameters(self):
+        def code(method, params):
+            return self.srv.handle(dict(jsonrpc='2.0', id=1, method=method, params=params))['error']['code']
+        self.assertEqual(code('initialize', [1]), mcp.BAD_PARAMS)
+        self.assertEqual(code('tools/call', dict(name=['x'])), mcp.BAD_PARAMS)
+        self.assertEqual(code('tools/call', dict(name='get_events', arguments=[1])), mcp.BAD_PARAMS)
+        self.assertIn('result', self.srv.handle(dict(jsonrpc='2.0', id=1, method='initialize', params=dict(clientInfo='x'))))
+        self.assertIsNone(self.srv.handle(dict(jsonrpc='2.0', id=1, result={})))
+
+    def test_an_unreadable_line_does_not_stop_the_server(self):
+        ping = b'{"jsonrpc":"2.0","id":2,"method":"ping"}\n'
+        out = io.StringIO()
+        self.srv.serve(io.TextIOWrapper(io.BytesIO(b'\xff\xfe\n[]\n' + b'[' * 100000 + b'\n' + ping), encoding='utf-8'), out)
+        got = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([g.get('error', {}).get('code') for g in got], [mcp.PARSE, mcp.INVALID, mcp.PARSE, None])
