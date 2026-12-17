@@ -28,6 +28,13 @@ jobs:
       - run: pip list | grep -iE '^(matplotlib|numpy) '
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
+      # tests/test_review_dashboard.py loads the dashboard in headless Chrome and skips without one. Once is enough:
+      # the page doesn't depend on the Python version.
+      - name: Chromium, for the page tests
+        if: matrix.python == '3.15'
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium > /dev/null
+          chromium --version
       - name: Tests
         if: matrix.python != '3.15'
         run: python -W error::ResourceWarning -m unittest discover -s tests -t . -v
