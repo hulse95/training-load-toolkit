@@ -86,10 +86,12 @@ def normalise(r, start, meta):
     family = ('race' if template == 'race' else library.KEYS[template]['family'] if template in library.KEYS
               else 'long' if '_long' in template or (not template and r.get('session', '').lower().startswith('long'))
               else 'easy')
-    return dict(date=d, slot=slot, week=week, day=periodise.DAYS[d.weekday()], sport=r.get('sport') or meta.get('sport') or 'bike',
+    steps = workout.decode(r.get('steps'))
+    sport = r.get('sport') or meta.get('sport') or 'bike'
+    return dict(date=d, slot=slot, week=week, day=periodise.DAYS[d.weekday()], sport=sport,
                 session=r.get('session') or '', name=r.get('session') or '', hours=hours, planned_tss=tss, key=key,
-                template=template, family=family, structure=r.get('structure') or '', zones={},
-                steps=workout.decode(r.get('steps')),
+                template=template, family=family, structure=r.get('structure') or '', zones=library.zone_minutes(sport, steps),
+                steps=steps,
                 pinned=(r.get('pinned') or '') in ('1', 'yes', 'true'), why=r.get('why') or '', row=r,
                 adapted=(r.get('why') or '').startswith('Adapted '))
 
@@ -100,7 +102,8 @@ def read_matches(folder):
     if not os.path.exists(path):
         return []
     out = []
-    for n, r in enumerate(files.read_csv(path), start=2):
+    _, rows, lines = files.read_user_csv(path)
+    for n, r in zip(lines, rows):
         try:
             date.fromisoformat(r.get('date') or '')
             int(r.get('slot') or 1)

@@ -1,5 +1,6 @@
 """Pure: sessions + starting CTL/ATL -> dated schedule rows with projected CTL and TSB."""
-from datetime import timedelta
+import math
+from datetime import date, timedelta
 from typing import Any
 
 from trainingload.domain import load, schema
@@ -10,13 +11,15 @@ COLUMNS = ['week', 'phase', 'date', 'day', 'session', 'hours', 'planned_tss', 'p
            'sport']   # sport: the session's sport group (sessions.csv sport, else plan.json sport); blank for rest days
 
 
-def parse_sessions(records, plan_sport=None):
+def parse_sessions(records, plan_sport=None, lines=None, start=None):
     """sessions.csv rows -> {(week, day, slot): row}. Omitted days are rest. An optional sport column (a sport group,
     e.g. for a multisport plan) overrides plan.json's sport for that session; an optional slot column (1, 2) allows a
-    second session on a day. Other columns (key, template, structure, pinned, why...) are kept."""
+    second session on a day. Other columns (key, template, structure, pinned, why...) are kept.
+    lines: each row's line in the file, for messages (default: one after the other). start:
+    the plan's first day, to check a date column against week and day."""
     sessions: dict[Any, Any] = {}
     line: dict[Any, Any] = {}
-    for n, r in enumerate(records, start=2):   # line numbers as a spreadsheet shows them (header is line 1)
+    for n, r in zip(lines or range(2, len(records) + 2), records):   # the header is line 1
         r = dict(r, sport=(r.get('sport') or '').strip() or plan_sport or '')
         if r['sport'] and r['sport'] not in schema.GROUPS:
             raise DataError(f"sessions.csv line {n}: sport must be one of {', '.join(schema.GROUPS)}, got {r['sport']!r}")
@@ -25,11 +28,22 @@ def parse_sessions(records, plan_sport=None):
         try:
             week = int(r.get('week') or '')
             slot = int(r.get('slot') or 1)
-            float(r.get('hours') or 0); float(r.get('planned_tss') or 0)
+            hours, tss = float(r.get('hours') or 0), float(r.get('planned_tss') or 0)
         except ValueError:
             raise DataError(f'sessions.csv line {n}: week and slot must be whole numbers, hours and planned_tss numbers')
         if week < 1 or slot < 1:
             raise DataError(f'sessions.csv line {n}: week and slot start at 1')
+        if not (math.isfinite(hours) and math.isfinite(tss) and hours >= 0 and tss >= 0):
+            raise DataError(f"sessions.csv line {n}: hours and planned_tss can't be negative")
+        if start and (r.get('date') or '').strip():   # tl plan adapt goes by the date, the projection by week and day
+            on = start + timedelta(days=7 * (week - 1) + DAYS.index(r['day']))
+            try:
+                same = date.fromisoformat(r['date'].strip()) == on
+            except ValueError:
+                raise DataError(f"sessions.csv line {n}: date is YYYY-MM-DD, got {r['date']!r}")
+            if not same:
+                raise DataError(f"sessions.csv line {n}: date {r['date']} isn't {r['day']} of week {week} ({on}): change "
+                                'one of them.')
         key = (week, r['day'], slot)
         if key in line:   # a second row for the same slot used to replace the first without a word
             raise DataError(f"sessions.csv line {n}: week {week} {r['day']} already has a session (line {line[key]}). "

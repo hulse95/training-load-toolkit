@@ -9,7 +9,7 @@ value stands:
 then a note (why) and when it was written. Corrections never touch the extracts or the master: the analysis overlays
 them (analysis/compute.corrected). A row with nothing left to correct is dropped.
 """
-import csv, io, os, re
+import os, re
 
 from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
@@ -87,15 +87,14 @@ def read(paths):
     if not os.path.exists(path):
         return [], []
     try:
-        rd = csv.DictReader(io.StringIO(files.read_user_text(path)))
+        names, rows, lines = files.read_user_csv(path)
     except ConfigError as e:
         return [], [str(e)]
-    head = [h.strip().lower() for h in (rd.fieldnames or [])]
+    head = [h.strip().lower() for h in names]
     if 'uid' not in head:
         return [], [f"activity_corrections.csv: the first line must name the columns ({','.join(COLUMNS)})"]
-    rows = list(rd)
     out, problems = {}, []
-    for i, r in enumerate(rows, start=2):
+    for i, r in zip(lines, rows):
         r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
         if not any(r.values()) or r.get('uid', '').startswith('#'):
             continue

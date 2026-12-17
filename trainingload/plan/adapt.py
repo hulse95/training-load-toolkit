@@ -16,9 +16,9 @@ structured return, AI Endurance's propose-then-apply):
 - Readiness only subtracts: "Train, cap intensity" turns today's key session into endurance of the same length;
   "Recovery first" turns today's sessions into at most an hour of Z1.
 - Seven days without training, or an illness that ended in the last week, start a return ramp: 7 days at Z1-Z2,
-  half the planned time for 3 days, three quarters for 4 (BJSM's graded return, simplified; practice, not evidence).
+  half the planned time for 3 days, three quarters for 4, counted from the end of the illness (BJSM's graded return, simplified; practice, not evidence).
   During an illness, nothing is planned. Limits in events.csv apply day by day, to the whole plan ahead: a sport
-  a limit rules out is dropped, or, when the limit says what is possible (only:run on a trip), becomes a session of
+  a limit rules out is dropped, a session over its zone cap or hours a day becomes easier or shorter, or, when the limit says what is possible (only:run on a trip), becomes a session of
   that sport (SWAP: shorter, as running loads more per hour; one key session a week, the rest easy).
 - Progression is derived, never stored state to drift: each key family starts at the approach's level, rises a step
   for each one done, holds for a miss, drops a step for a second miss in a row, and drops a step for each full week
@@ -135,9 +135,26 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         if new['session'] == s['session'] and abs(new['hours'] - s['hours']) < 1e-9:
             return True    # already so
         plan[(s['date'], s['slot'])] = new
-        changes.append(dict(action='replace', date=s['date'], slot=s['slot'], before=s, after=new, to_date=None,
+        before, reason = first_version(s, reason)
+        changes.append(dict(action='replace', date=s['date'], slot=s['slot'], before=before, after=new, to_date=None,
                             rule=rule, reason=reason))
         return True
+
+    def first_version(s, reason):
+        """(the session as planned, reason) when a rule above already replaced s: the two become one change."""
+        old = next((c for c in changes if c['action'] == 'replace' and c['after'] is s), None)
+        if old is None:
+            return s, reason
+        changes.remove(old)
+        return old['before'], f"{old['reason']} {reason}"
+
+    def ease(s, hours, zone, rule, reason):
+        """s as an easy session of at most `hours`: in `zone`, shorter or in Z1 where that would add load. False if none
+        fits."""
+        zone = zone if over_cap(s, 'z1') else 'z1'   # a recovery session stays one
+        most = int((min(hours, s['hours']) * 60 + 0.5) / 5) * 5   # whole 5 minutes, never longer
+        options = [(m, zone) for m in range(most, int(most * 0.75) - 1, -5)] + [(m, 'z1') for m in range(most, 9, -5)]
+        return any(m >= 10 and replace(s, library.easy(s['sport'], m / 60, z), rule, reason) for m, z in options)
 
     swap_keys = set()   # weeks (Mondays) that already have a swapped key session
     longest: dict[Any, Any] = {}        # (Monday, sport) -> the week's longest session: the long one, in a plan that doesn't say
@@ -160,7 +177,8 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         kind = 'key' if is_key(s) and tid and hard_ok and monday not in swap_keys else 'long' if is_long else 'easy'
         hours = min(hours, caps.get(kind, 99), lim.get('max_h') or 99)
         hours = round(max(library.SHORT.get(sport, 0.5), hours) * 12) / 12   # whole 5 minutes
-        if hours > s['hours'] + 1e-9:
+        hours = library.within(hours, lim.get('max_h'))
+        if hours > s['hours'] + 1e-9 or hours < 0.25:
             return False
         where = ', '.join(names)
         new = _fit_key(tid, hours) if kind == 'key' else None
@@ -185,7 +203,8 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
 
     def drop(s, rule, reason):
         plan.pop((s['date'], s['slot']), None)
-        changes.append(dict(action='drop', date=s['date'], slot=s['slot'], before=s, after=None, to_date=None,
+        before, _ = first_version(s, reason)
+        changes.append(dict(action='drop', date=s['date'], slot=s['slot'], before=before, after=None, to_date=None,
                             rule=rule, reason=reason))
 
     # 1. illness: nothing while it lasts; a return ramp after it, or after a gap of a week without training
@@ -198,7 +217,7 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
             for s in ahead():
                 if start <= s['date'] <= end and s['family'] != 'race':
                     drop(s, 'illness', f"{e['name']}: no training while ill.")
-            begin = max(today, end + timedelta(days=1))   # ended in the last week, or still going
+            begin = end + timedelta(days=1)   # ended in the last week, or still going
             if ramp_from is None or begin > ramp_from:
                 ramp_from, why_ramp = begin, f"Back after {e['name']}"
     last = max((a['date'] for a in activities if a['date'] < today), default=None)
@@ -214,14 +233,22 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
                 elif h < 0.25:
                     drop(s, 'return_ramp', f'{why_ramp}: day {i + 1} of a gradual return, rest.')
                 else:
-                    replace(s, library.easy(s['sport'], h), 'return_ramp',
-                            f'{why_ramp}: day {i + 1} of 7 of a gradual return; easy, {int(RAMP[i] * 100)}% of the time.')
+                    ease(s, h, 'z2', 'return_ramp',
+                         f'{why_ramp}: day {i + 1} of 7 of a gradual return; easy, {int(RAMP[i] * 100)}% of the time.')
 
-    # 2. limits from events.csv, day by day, over the whole plan ahead (they're known in advance)
-    for s in fresh(date.max):
+    # 2. limits from events.csv, day by day, over the whole plan ahead (they're known in advance), sessions already
+    # adapted included: a limit may be newer, and the ramp above doesn't know them
+    for s in ahead(date.max):
         lim, names = periodise.limits_on(s['date'], events)
         if not names or s['family'] == 'race':
             continue
+        where = ', '.join(names)
+        if lim.get('max_h'):   # what the day's earlier sessions leave
+            room = lim['max_h'] - sum(x['hours'] for (d, sl), x in plan.items() if d == s['date'] and sl < s['slot'])
+            if room < 0.25 or strength_mod.is_strength(s) and s['hours'] > room + 1e-9:
+                drop(s, 'limit', f"{where}: at most {lim['max_h']:g} h a day.")
+                continue
+            lim = dict(lim, max_h=room)
         if strength_mod.is_strength(s) and lim.get('strength') == 'none':
             drop(s, 'limit', f"{', '.join(names)}: no strength.")
             continue
@@ -250,10 +277,15 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
                 drop(s, 'limit', f"{', '.join(names)}: no {s['sport']}.")
             continue
         top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s['sport'])) if c] or ['z6'])
-        zones = s.get('zones') or ({'z4': 1} if is_key(s) else {})
-        if any(zones.get(z) for z in demand.ZONES[demand.ZONES.index(top) + 1:]):
-            replace(s, library.easy(s['sport'], min(s['hours'], lim.get('max_h') or 99)), 'limit',
-                    f"{', '.join(names)}: nothing above {top.upper()}.")
+        easy_zone, room = 'z1' if top == 'z1' else 'z2', lim.get('max_h') or 99
+        if over_cap(s, top):
+            if not ease(s, room, easy_zone, 'limit', f"{where}: nothing above {top.upper()}."):
+                drop(s, 'limit', f"{where}: nothing above {top.upper()}, and no easier version fits.")
+        elif s['hours'] > room + 0.01:
+            why = f"{where}: shortened to the hours a day it allows."
+            key = _fit_key(s['template'], room) if is_key(s) and s.get('template') in library.KEYS else None
+            if not (key and replace(s, key, 'limit', why, sport=s['sport'])) and not ease(s, room, easy_zone, 'limit', why):
+                drop(s, 'limit', f"{where}: no version short enough.")
 
     # 3. missed key sessions this week move, once, if a day keeps the spacing; missed load is never made up
     monday = today - timedelta(days=today.weekday())
@@ -261,7 +293,7 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         s = m['session']
         if m['status'] != 'missed' or not is_key(s) or s['family'] == 'race' or s['date'] < monday or s.get('adapted'):
             continue   # once: a session adapt already moved or changed isn't moved again
-        target = _free_day(plan, s, today, monday + timedelta(days=6), availability, status, ramp_from)
+        target = _free_day(plan, s, today, monday + timedelta(days=6), availability, status, ramp_from, events)
         if target is None:
             changes.append(dict(action='missed', date=s['date'], slot=s['slot'], before=s, after=None, to_date=None,
                                 rule='missed_key', reason='Missed; no day left this week keeps a day between hard '
@@ -287,7 +319,7 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         nxt = next((s for s in fresh() if is_key(s) and s['family'] != 'race' and s['date'] > today), None)
         if nxt:
             tss = sum(a['tss'] or 0 for a in recent_extra)
-            replace(nxt, library.easy(nxt['sport'], nxt['hours']), 'extra_load',
+            ease(nxt, nxt['hours'], 'z2', 'extra_load',
                     f"{len(recent_extra)} unplanned session(s) this week ({tss:.0f} TSS) and "
                     f"{'form ' + format(tsb, '.0f') if tsb is not None and tsb < OVERREACHING_TSB else 'readiness'} "
                     'say ease off: endurance instead.')
@@ -295,18 +327,33 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
     # 5. readiness: today only, and only ever less
     for s in [x for x in ahead() if x['date'] == today and x['family'] != 'race']:
         if readiness == 'warning' and is_key(s):
-            replace(s, library.easy(s['sport'], s['hours']), 'readiness',
-                    'Readiness says train but cap intensity: the same time, at endurance.')
+            ease(s, s['hours'], 'z2', 'readiness',
+                 'Readiness says train but cap intensity: the same time, at endurance.')
         elif readiness == 'serious':
-            h = min(s['hours'], 1.0)
-            replace(s, library.easy(s['sport'], h, 'z1'), 'readiness',
-                    'Readiness says recovery first: at most an hour of Z1, or rest.')
+            ease(s, 1.0, 'z1', 'readiness',
+                 'Readiness says recovery first: at most an hour of Z1, or rest.')
     return changes
 
 
-def _free_day(plan, s, first, last, availability, status, ramp_from):
+def over_cap(s, top):
+    """Whether a session has work above zone `top`. One without steps (written by hand) is judged by what it is: a key
+    session as Z4, other endurance sessions as Z2."""
+    zones = s.get('zones') or ({'z4': 1} if is_key(s) else {'z2': 1} if s['sport'] in periodise.ENDURANCE else {})
+    return any(zones.get(z) for z in demand.ZONES[demand.ZONES.index(top) + 1:])
+
+
+def _ruled_out(s, day, events):
+    """Whether an illness or a limit in events.csv rules session s out on `day`, for its sport or its intensity."""
+    if any(e.get('type') == 'illness' and e['start'] <= str(day) <= (e.get('end') or e['start']) for e in events):
+        return True
+    lim, _ = periodise.limits_on(day, events)
+    top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s['sport'])) if c] or ['z6'])
+    return s['sport'] in lim.get('no', ()) or over_cap(s, top)
+
+
+def _free_day(plan, s, first, last, availability, status, ramp_from, events=()):
     """The first day from `first` to `last` with no hard session on it or either side (a missed one didn't happen),
-    whose sessions are easy ones of the same sport (replaced) or none, within the day's hours. An easy session of
+    whose sessions are easy ones of the same sport (replaced) or none, within the day's hours, sports and limits. An easy session of
     another sport (a short run, ADR 0031) stays: the moved one takes the other slot, if the day has time for both.
     (day, [sessions replaced], slot) or None."""
     d = first
@@ -314,12 +361,15 @@ def _free_day(plan, s, first, last, availability, status, ramp_from):
         on = [x for (dd, _), x in plan.items() if dd == d and status.get((dd, x['slot'])) not in ('done', 'partial')]
         done = [x for (dd, _), x in plan.items() if dd == d and status.get((dd, x['slot'])) in ('done', 'partial')]
         near = [x for (dd, sl), x in plan.items() if abs((dd - d).days) == 1 and status.get((dd, sl)) != 'missed']
-        cap = (availability.get(str(d)) or availability.get(periodise.DAYS[d.weekday()]) or {}).get('max_h')
+        a = availability.get(str(d)) or availability.get(periodise.DAYS[d.weekday()]) or {}
+        most = [h for h in (a.get('max_h'), periodise.limits_on(d, events)[0].get('max_h')) if h is not None]
+        cap = min(most) if most else None
         in_ramp = ramp_from is not None and 0 <= (d - ramp_from).days < len(RAMP)
         same = [x for x in on if x['sport'] == s['sport']]
         kept = [x for x in on if x['sport'] != s['sport']]
         slot = next((n for n in (1, 2) if all(x['slot'] != n for x in kept)), None)
-        ok = (not done and not in_ramp and not any(is_hard(x) for x in on + near) and slot is not None
+        suits = a.get('sport', 'any') in ('any', s['sport']) and len(kept) < a.get('slots', 2) and not _ruled_out(s, d, events)
+        ok = (suits and not done and not in_ramp and not any(is_hard(x) for x in on + near) and slot is not None
               and (cap is None or cap >= s['hours'] + sum(x['hours'] for x in kept)) and cap != 0)
         if ok:
             return d, same, slot

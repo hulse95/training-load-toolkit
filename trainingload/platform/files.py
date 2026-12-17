@@ -4,7 +4,7 @@ Every file the toolkit writes goes through atomic_write or append_line (tools/ch
 is never left half-done (a crash or a full disk leaves the old file), and the file is readable by its owner only (it
 is the athlete's health data). make_private() takes group and other access off what is already there.
 """
-import contextlib, csv, hashlib, json, os, stat, tempfile, zipfile
+import contextlib, csv, hashlib, io, json, os, stat, tempfile, zipfile
 
 from trainingload.platform.errors import ConfigError, DataError
 
@@ -123,13 +123,13 @@ def write_json(path, obj, indent=1):
 def read_csv(path):
     if not os.path.exists(path):
         return []
-    with open(path, newline='') as f:
+    with open(path, newline='', encoding='utf-8-sig') as f:   # a spreadsheet may have added a byte-order mark
         return list(csv.DictReader(f))
 
 
 def read_csv_header(path):
     """The column names of a CSV file ([] if it is empty)."""
-    with open(path, newline='') as f:
+    with open(path, newline='', encoding='utf-8-sig') as f:
         return next(csv.reader(f), [])
 
 
@@ -162,6 +162,18 @@ def read_user_text(path):
     except UnicodeDecodeError:
         raise ConfigError(f'{os.path.basename(path)} is not saved as UTF-8: in the spreadsheet, save it again as '
                           '"CSV UTF-8 (Comma delimited)"') from None
+
+
+def read_user_csv(path):
+    """(column names, rows, the line each row starts on) of a CSV the athlete may have edited. The csv module leaves
+    out blank lines, so counting the rows would name the wrong line in a message."""
+    rd = csv.DictReader(io.StringIO(read_user_text(path), newline=''))
+    rows, lines = [], []
+    for r in rd:
+        cells = [c for v in r.values() for c in (v if isinstance(v, list) else [v]) if c]
+        rows.append(r)
+        lines.append(rd.line_num - sum(len(c.splitlines()) - 1 for c in cells if '\n' in c or '\r' in c))
+    return list(rd.fieldnames or []), rows, lines
 
 
 def read_text(path, default=None):

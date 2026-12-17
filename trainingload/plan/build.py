@@ -18,9 +18,9 @@ from trainingload.analysis.runs import latest_run
 from trainingload.domain import schema, thresholds as thr
 from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.errors import DataError
-from trainingload.plan import demand, guard, periodise, place, projection, strength as strength_mod, workout
+from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.12'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.13'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -65,7 +65,8 @@ def starting_state(paths, meta, start):
 
 def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal):
     """sessions.csv -> plan_schedule.csv, plan_meta.json and projected_ctl.png. Returns (rows, plan_meta)."""
-    sessions = projection.parse_sessions(files.read_csv(os.path.join(folder, 'sessions.csv')), meta.get('sport'))
+    _, records, lines = files.read_user_csv(os.path.join(folder, 'sessions.csv'))
+    sessions = projection.parse_sessions(records, meta.get('sport'), lines, start)
     rows = projection.project(sessions, start, ctl0, atl0)
     files.write_csv(os.path.join(folder, 'plan_schedule.csv'), projection.COLUMNS, rows)
     goal_date = projection.goal_date(rows, goal)
@@ -84,7 +85,9 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     if problems:
         raise DataError(f'events.csv has {len(problems)} problem(s):', problems)
     event = pick_event(evs, meta['goal'].get('event_id'), start)
+    demand.require_supported(event)
     prof = demand.profile(event)
+    evs = [e for e in evs if not (e['type'] == 'race' and e.get('status') == 'dns')]   # withdrawn: not planned for
     sports = meta.get('sports') or [prof['sport']]
     if prof['sport'] not in sports:
         sports = [prof['sport']] + sports
@@ -187,12 +190,12 @@ def read_pinned(folder, start):
     path = os.path.join(folder, 'sessions.csv')
     if not os.path.exists(path):
         return []
-    rows = files.read_csv(path)
+    _, rows, lines = files.read_user_csv(path)
     if rows and 'template' not in rows[0]:
         raise DataError(f'{path} was written by hand (no template column); "mode": "generate" would replace it. Move it '
                         'out of the folder, or start a new plan folder.')
     out = []
-    for n, r in enumerate(rows, start=2):
+    for n, r in zip(lines, rows):
         if (r.get('pinned') or '').strip() not in ('1', 'yes', 'true'):
             continue
         try:
@@ -200,12 +203,15 @@ def read_pinned(folder, start):
             hours, tss = float(r['hours'] or 0), float(r['planned_tss'] or 0)
         except (KeyError, ValueError):
             raise DataError(f'sessions.csv line {n}: a pinned row needs date (YYYY-MM-DD), hours and planned_tss.')
+        if not (0 <= hours < 1000 and 0 <= tss < 100000):
+            raise DataError(f"sessions.csv line {n}: hours and planned_tss can't be negative")
         if d < start:
             continue
-        out.append(dict(date=d, slot=int(r.get('slot') or 1), sport=r.get('sport') or 'bike', name=r['session'],
+        sport, steps = r.get('sport') or 'bike', workout.decode(r.get('steps'), f'sessions.csv line {n}')
+        out.append(dict(date=d, slot=int(r.get('slot') or 1), sport=sport, name=r['session'],
                         hours=hours, planned_tss=round(tss), key=(r.get('key') or '') in ('1', 'yes', 'true'),
                         template=r.get('template') or 'pinned', family='pinned', structure=r.get('structure') or '',
-                        zones={}, steps=workout.decode(r.get('steps'), f'sessions.csv line {n}'), why=r.get('why') or ''))
+                        zones=library.zone_minutes(sport, steps), steps=steps, why=r.get('why') or ''))
     return out
 
 
@@ -217,8 +223,11 @@ def pick_event(evs, event_id, start):
             raise DataError(f'plan.json goal.event_id {event_id!r} is not in events.csv (tl events lists the ids).')
         if e['type'] not in ('race', 'test'):   # a test as the goal: "raise my FTP" (ADR 0035)
             raise DataError(f"plan.json goal.event_id {event_id!r} is a {e['type']}, not a race or a test.")
+        if e.get('status') == 'dns':
+            raise DataError(f"You have withdrawn from the plan's goal, {e['name']} (status dns in events.csv): choose another.")
         return e
-    races = sorted((e for e in evs if e['type'] == 'race' and e['priority'] == 'A' and e['start'] >= str(start)),
+    races = sorted((e for e in evs if e['type'] == 'race' and e['priority'] == 'A' and e['start'] >= str(start)
+                    and e.get('status') != 'dns'),
                    key=lambda e: e['start'])
     if not races:
         raise DataError('No A race on or after the plan\'s start in events.csv: add one (type race, priority A) or set '
@@ -244,7 +253,10 @@ def recent(acts, as_of):
 def read_availability(folder):
     """availability.csv in the plan folder, if any: {Mon..Sun or YYYY-MM-DD: max hours}."""
     path = os.path.join(folder, 'availability.csv')
-    return periodise.parse_availability(files.read_csv(path)) if os.path.exists(path) else {}
+    if not os.path.exists(path):
+        return {}
+    _, rows, lines = files.read_user_csv(path)
+    return periodise.parse_availability(rows, lines)
 
 
 def read_plan_json(folder):

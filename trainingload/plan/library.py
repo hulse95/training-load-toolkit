@@ -22,7 +22,7 @@ WARM, COOL = 15, 10
 NOUN = {'bike': 'ride', 'run': 'run', 'swim': 'swim', 'other': 'session', 'multi': 'session'}
 
 # key-session templates: sport, family, the zone the work counts in, work target (a zone or a fraction range),
-# interval ladder by level (minutes), rest (minutes, or a fraction of the interval), bounds on accumulated work (min),
+# interval ladder by level (minutes), rest (minutes) or rest_frac (a fraction of the interval), bounds on accumulated work (min),
 # repeats bounds, and a name
 KEYS: dict[str, dict[str, Any]] = {
     'bike_tempo':      dict(sport='bike', family='tempo', zone='z3', work=(0.80, 0.86), ladder=[15, 15, 20, 20, 25, 30, 30, 40, 45, 60],
@@ -30,9 +30,9 @@ KEYS: dict[str, dict[str, Any]] = {
     'bike_sweet_spot': dict(sport='bike', family='sweet_spot', zone='z3', work=(0.87, 0.92), ladder=[10, 12, 12, 15, 15, 20, 20, 25, 30, 40],
                             rest=5, work_min=20, work_max=75, reps=(1, 5), name='Sweet spot'),
     'bike_threshold':  dict(sport='bike', family='threshold', zone='z4', work=(0.95, 1.02), ladder=[6, 8, 8, 10, 10, 12, 15, 15, 20, 20],
-                            rest=0.5, work_min=16, work_max=60, reps=(2, 6), name='Threshold'),
+                            rest_frac=0.5, work_min=16, work_max=60, reps=(2, 6), name='Threshold'),
     'bike_vo2':        dict(sport='bike', family='vo2', zone='z5', work=(1.06, 1.15), ladder=[2, 3, 3, 3, 4, 4, 5, 5, 6, 6],
-                            rest=1.0, work_min=10, work_max=30, reps=(3, 8), name='VO2max'),
+                            rest_frac=1.0, work_min=10, work_max=30, reps=(3, 8), name='VO2max'),
     'bike_30_15':      dict(sport='bike', family='anaerobic', zone='z6', work=(1.20, 1.35), ladder=None,
                             rest=None, work_min=4, work_max=12, reps=(1, 3), name='30/15s'),
     'run_tempo':       dict(sport='run', family='tempo', zone='z3', work='z3', ladder=[15, 15, 20, 20, 25, 25, 30, 30, 35, 40],
@@ -40,9 +40,9 @@ KEYS: dict[str, dict[str, Any]] = {
     'run_marathon_pace': dict(sport='run', family='marathon_pace', zone='z3', work=(0.89, 0.93), ladder=[10, 12, 15, 15, 20, 20, 25, 30, 30, 40],
                             rest=3, work_min=20, work_max=60, reps=(1, 4), name='Marathon pace'),
     'run_threshold':   dict(sport='run', family='threshold', zone='z4', work=(0.97, 1.01), ladder=[5, 6, 6, 8, 8, 10, 10, 12, 15, 15],
-                            rest=0.25, work_min=15, work_max=40, reps=(2, 6), name='Threshold'),
+                            rest_frac=0.25, work_min=15, work_max=40, reps=(2, 6), name='Threshold'),
     'run_vo2':         dict(sport='run', family='vo2', zone='z5', work=(1.03, 1.08), ladder=[2, 3, 3, 3, 4, 4, 4, 5, 5, 5],
-                            rest=0.8, work_min=10, work_max=24, reps=(3, 8), name='Intervals'),
+                            rest_frac=0.8, work_min=10, work_max=24, reps=(3, 8), name='Intervals'),
     'run_hills':       dict(sport='run', family='hills', zone='z5', work='z5', ladder=[1, 1, 1.5, 1.5, 2, 2, 2.5, 2.5, 3, 3],
                             rest=1.5, work_min=8, work_max=20, reps=(6, 12), name='Hill repeats'),
 }
@@ -80,7 +80,7 @@ def key_session(tid, target_min, level, pad_to_h=None):
         reps = max(t['reps'][0], min(t['reps'][1], round(work / length)))
         while reps > t['reps'][0] and reps * length > t['work_max']:
             reps -= 1
-        rest = t['rest'] if t['rest'] >= 1 else max(1, round(length * t['rest'] * 2) / 2)
+        rest = t['rest'] if 'rest' in t else max(1, round(length * t['rest_frac'] * 2) / 2)
         main = [('repeat', reps, [(length, t['work'], ''), (rest, 'z1', 'easy')])]
         name = f"{t['name']} {reps}x{length:g} min"
     steps = [(WARM, 'z2', 'warm up')] + main + [(COOL, 'z1', 'cool down')]
@@ -178,6 +178,11 @@ def flat(steps, times=1):
     return out
 
 
+def within(hours, most, step=5):
+    """hours, or where it is over `most` (None: no limit), `most` rounded down to whole `step` minutes."""
+    return hours if most is None or hours <= most + 1e-9 else int(most * 60 / step + 0.01) * step / 60
+
+
 def minutes(steps):
     return sum(m for m, _, _ in flat(steps))
 
@@ -261,6 +266,8 @@ def pace(seconds):
 
 
 def fmt_m(m):
+    if m < 60 and abs(m - round(m)) >= 0.05:   # a 1.5 min rest: '1m30s'
+        return f'{int(m)}m{round(m % 1 * 60):02d}s'
     m = round(m)
     return f'{m}m' if m < 60 else f'{m // 60}h{m % 60:02d}' if m % 60 else f'{m // 60}h'
 

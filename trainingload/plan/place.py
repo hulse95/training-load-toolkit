@@ -101,8 +101,8 @@ def plan_weeks(targets, prof, event, events, availability, th, approach, max_key
 
 
 def fixed_sessions(event, prof, events, pinned, th, first_monday, event_end):
-    """Races (the goal and any B or C race in the plan) and pinned rows, as placed sessions."""
-    out = []
+    """Races (the goal and any other in the plan) and pinned rows, as placed sessions, each in a slot of its own."""
+    out: list[Any] = []
     start = date.fromisoformat(event['start'])
     n = (event_end - start).days + 1
     for i in range(n):
@@ -110,18 +110,37 @@ def fixed_sessions(event, prof, events, pinned, th, first_monday, event_end):
                         why='The goal event.'))
     first = date.fromisoformat(first_monday)
     for e in events:
-        if e.get('type') != 'race' or e.get('id') == event.get('id') or e.get('priority') not in ('B', 'C'):
+        if e.get('type') != 'race' or e.get('id') == event.get('id') or not e.get('priority'):
             continue
         d = date.fromisoformat(e['start'])
         if not first <= d < start:
             continue
         p = demand.profile(e)
-        out.append(dict(race_session(e, p, th), date=d, slot=1, pinned=0, priority=e['priority'],
-                        why=f"{e['priority']} race: " + ('a short taper into it.' if e['priority'] == 'B'
-                                                         else 'trained through; it is the week\'s hard session.')))
+        out.append(dict(race_session(e, p, th), date=d, slot=_slot(out, d), pinned=0, priority='B' if e['priority'] == 'A' else e['priority'],
+                        why=f"{e['priority']} race: " + ('trained through; it is the week\'s hard session.' if e['priority'] == 'C'
+                                                         else 'a short taper into it.')))
+    races = {s['date'] for s in out}
     for p in pinned:
-        out.append(dict(p, pinned=1, why=p.get('why') or 'Pinned: kept when the plan is regenerated.'))
+        if p['template'] == 'race' and p['date'] in races:
+            continue   # the same race, kept from before
+        out.append(dict(p, pinned=1, slot=_slot(out, p['date'], p['slot']), why=p.get('why') or 'Pinned: kept when the plan is regenerated.'))
     return out
+
+
+def _slot(placed, day, want=1):
+    """Slot `want` on that day, or the first free one if it is taken."""
+    taken = {p['slot'] for p in placed if p['date'] == day}
+    return want if want not in taken else next(n for n in range(1, len(taken) + 2) if n not in taken)
+
+
+def _is_long(p):
+    """Whether a pinned row is the week's long session (by its template, or its name if written by hand)."""
+    return '_long' in p['template'] or (p['template'] == 'pinned' and p['name'].lower().startswith('long'))
+
+
+def _is_strength(p):
+    return strength_mod.is_strength(p) or p['template'].startswith('strength') or (
+        p['sport'] == 'other' and p['name'].lower().startswith('strength'))
 
 
 def week_days(monday, availability, lim, event_end):
@@ -172,6 +191,8 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
             hard.add(i)
         if f['sport'] == main and f.get('priority') != 'A':   # a B or C race counts towards its week; the goal doesn't
             hours_left -= f['hours']
+            if f.get('pinned'):
+                _take(zones, f['zones'])
     race_days = sorted(i for i in used if any(p['template'] == 'race' and (p['date'] - days[0]['date']).days == i for p in placed))
     if race_days:
         first_race = race_days[0]
@@ -184,6 +205,10 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
     # 1. the long session
     long_h = tgt.get('long_h') or 0
     long_i, long_hours = None, None
+    own_long = next((f for f in fixed if f.get('pinned') and f['sport'] == main and _is_long(f)), None)
+    if own_long:   # you pinned the week's long session: no second one
+        long_h, long_hours = 0, own_long['hours']
+        hard.add((own_long['date'] - days[0]['date']).days)
     if any(f['template'] == 'race' and f['family'] == 'race' and f.get('priority') == 'B' for f in fixed):
         long_h = 0   # a B race week: the race is the week's long session
     if long_h >= library.SHORT.get(main, 0.5):
@@ -282,7 +307,7 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
     z1_left = zones.get('z1', 0) / 60
     rec = next((d for d in easy_days if (d['i'] - 1 in hard or (d['i'] == 0 and prev_hard))), None)
     if rec and z1_left >= 0.4 and hours_left >= short:
-        h_rec = round(min(max(short, z1_left), 1.0, rec['cap'] if rec['cap'] is not None else 1.0) * 4) / 4
+        h_rec = library.within(round(min(max(short, z1_left), 1.0) * 4) / 4, rec['cap'])
         f = put(rec, library.finish(main, library.easy(main, h_rec, 'z1'), th), 'Recovery the day after a hard session.')
         hours_left -= f['hours']
         easy_days = [d for d in easy_days if d is not rec]
@@ -331,7 +356,9 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
             continue
         h_left, n = t['hours'], t.get('sessions')
         size = t['hours'] / n if n else 1.0
-        mine: list[Any] = []
+        own = [f for f in fixed if f.get('pinned') and f['sport'] == sport and f['template'] != 'race']   # they count
+        mine: list[Any] = [(f['date'] - days[0]['date']).days for f in own]
+        h_left = size * max(0, n - len(own)) if n else h_left - sum(f['hours'] for f in own)
         for spread in ((True, False) if n else (False,)):
             for d in sorted(days, key=lambda d: (d['i'] in used, d['i'] in hard, d['i'])):
                 if h_left < 0.25 or not allows(d, sport) or d['i'] in hard or d['i'] in mine:
@@ -342,12 +369,13 @@ def week(w, days, fixed, main, prof, th, levels, start_level, max_key, long_day,
                 if len(slots) >= d['slots'] or (slots and d['slots'] < 2):
                     continue
                 room = (d['cap'] if d['cap'] is not None else 99) - sum(p['hours'] for p in placed if p['date'] == d['date'])
-                h = round(min(h_left, size, room) * (60 if n else 4)) / (60 if n else 4)   # minimum runs: whole minutes
+                h = round(min(h_left, size) * (60 if n else 4)) / (60 if n else 4)   # minimum runs: whole minutes
+                h = library.within(h, room, 1 if n else 5)
                 if h < 0.25:
                     continue
                 why = (f'Minimum running dose: short and easy (heart rate in Z2). Impact keeps bones strong, which '
                        f'{main} does not (ADR 0031).' if t.get('minimum') else f'Cross-training: easy {sport}.')
-                put(d, library.finish(sport, library.easy(sport, h, step=1 if n else 5), th), why, slot=len(slots) + 1)
+                put(d, library.finish(sport, library.easy(sport, h, step=1 if n else 5), th), why, slot=_slot(placed, d['date']))
                 mine.append(d['i'])
                 h_left -= h
         if h_left >= 0.25:
@@ -361,6 +389,13 @@ def strength_week(w, days, placed, cfg, events, event_start, note):
     nor on a race or openers day. Each day's limits pick the exercises (bodyweight only, no strength, what equipment
     is there)."""
     t = w['sports']['strength']
+    own = [(p['date'] - days[0]['date']).days for p in placed if p.get('pinned') and _is_strength(p)]
+    want = t['sessions'] - len(own)   # the ones you pinned count
+    last_week = cfg.get('_last')
+    if own:
+        cfg['_last'] = max(cfg.get('_last') or days[0]['date'], days[max(own)]['date'])
+    if want <= 0:
+        return []
     hard = {(p['date'] - days[0]['date']).days for p in placed if p.get('key') or p.get('family') == 'long'}
     keyday = {(p['date'] - days[0]['date']).days for p in placed if p.get('key') and p.get('family') != 'long'}
     busy = {(p['date'] - days[0]['date']).days for p in placed if p.get('template') == 'race' or p.get('family') == 'opener'}
@@ -370,7 +405,7 @@ def strength_week(w, days, placed, cfg, events, event_start, note):
         i = d['i']
         if not allows(d, 'other') or i in busy or d['date'] > last or i + 1 in hard:
             continue
-        if cfg.get('_last') and (d['date'] - cfg['_last']).days < 2:   # last week's Sunday
+        if any(abs(i - j) < 2 for j in own) or last_week and (d['date'] - last_week).days < 2:   # last week's Sunday
             continue
         on = [p for p in placed if p['date'] == d['date']]
         if len(on) >= d['slots'] or (on and d['slots'] < 2):
@@ -384,9 +419,9 @@ def strength_week(w, days, placed, cfg, events, event_start, note):
         if room + 1e-9 < s['hours']:
             continue
         rank = 0 if i in keyday else 1 if not on else 2   # after a key session, then a free day, then a second session
-        cands.append((rank, i, d, s, len(on) + 1))
+        cands.append((rank, i, d, s, _slot(placed, d['date'])))
     best = None
-    for n in range(t['sessions'], 0, -1):
+    for n in range(want, 0, -1):
         for combo in combinations(sorted(cands, key=lambda c: c[1]), n):
             if any(b[1] - a[1] < 2 for a, b in zip(combo, combo[1:])):
                 continue
@@ -396,14 +431,14 @@ def strength_week(w, days, placed, cfg, events, event_start, note):
         if best:
             break
     chosen = best[1] if best else ()
-    if len(chosen) < t['sessions']:
-        note(w['week'], 'strength', 'info', f"{t['sessions'] - len(chosen)} strength session(s) left out: no day free "
+    if len(chosen) < want:
+        note(w['week'], 'strength', 'info', f"{want - len(chosen)} strength session(s) left out: no day free "
                                             'that isn\'t the day before a hard session, next to another strength '
                                             'day, or in the last days before the event.')
     why = strength_mod.STAGE_WHY[t['stage']] + (' Recovery week: half the sets, the same load.' if w['recovery'] else '')
     out = []
     if chosen:
-        cfg['_last'] = chosen[-1][2]['date']
+        cfg['_last'] = max([chosen[-1][2]['date']] + [days[j]['date'] for j in own])
     for rank, _i, d, s, slot in chosen:
         lim, names = periodise.limits_on(d['date'], events)
         extra = f" {', '.join(names)}: bodyweight only." if lim.get('strength') == 'bodyweight' else ''
@@ -465,4 +500,4 @@ def _water_fill(total, caps):
         if len(nxt) == len(open_):
             break
         open_ = nxt
-    return [round(x * 4) / 4 for x in out]
+    return [library.within(round(x * 4) / 4, cap) for x, cap in zip(out, caps)]

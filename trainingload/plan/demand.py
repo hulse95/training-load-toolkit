@@ -9,6 +9,8 @@ intensity. Zones are the same six buckets for every sport; each sport anchors th
 """
 from typing import Any
 
+from trainingload.platform.errors import DataError
+
 ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
 ZONE_NAMES = {'z1': 'Recovery', 'z2': 'Endurance', 'z3': 'Tempo / sweet spot', 'z4': 'Threshold', 'z5': 'VO2max',
               'z6': 'Anaerobic / sprint'}
@@ -87,6 +89,14 @@ def discipline_for(event):
         return ('marathon' if sport == 'run' else 'gran_fondo'), f'guessed from sport {sport} (no duration_h)'
     name = next(n for upto, n in DEFAULT_BY_SPORT[sport] if upto is None or dur <= upto)
     return name, f'guessed from sport {sport} and {dur:g} h'
+
+
+def require_supported(event):
+    """A goal the generator has no plan for (swimming, triathlon) is refused rather than planned as a bike event."""
+    if event.get('sport') in ('swim', 'multi', 'other') and not event.get('discipline'):
+        raise DataError(f"Plans can be generated for cycling and running events; {event['name']} is sport "
+                        f"{event['sport']}. Write its plan by hand (examples/plan/), or give the event a discipline "
+                        'to plan for that part of it.')
 
 
 def profile(event):

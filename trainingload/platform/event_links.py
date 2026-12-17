@@ -5,7 +5,7 @@ an optional note. For an event with links, they are its sessions; without, the a
 (compute.race_sessions). A link to an id events.csv doesn't have is reported and left out. Split from events.py
 (ADR 0034).
 """
-import csv, io, os, re
+import os, re
 
 from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
@@ -25,15 +25,14 @@ def read_links(paths):
     if not os.path.exists(path):
         return [], []
     try:
-        rd = csv.DictReader(io.StringIO(files.read_user_text(path)))
+        names, rows, lines = files.read_user_csv(path)
     except ConfigError as e:
         return [], [str(e)]
-    head = [h.strip().lower() for h in (rd.fieldnames or [])]
+    head = [h.strip().lower() for h in names]
     if 'event_id' not in head or 'uid' not in head:
         return [], ['event_activities.csv: the first line must name the columns (event_id,uid,note)']
-    rows = list(rd)
     out, problems, seen = [], [], set()
-    for i, r in enumerate(rows, start=2):
+    for i, r in zip(lines, rows):
         r = {k.strip().lower(): (v or '').strip() for k, v in r.items() if k}
         if not any(r.values()) or r.get('event_id', '').startswith('#'):
             continue
