@@ -6,14 +6,16 @@ proposal and applies it only when asked (--apply), keeping the previous version.
 
 Policy (reports/Adaptive training plan design.md, "Adaptation"; vendor practice: TrainAsONE's no catch-up, Runna's
 structured return, AI Endurance's propose-then-apply):
-- A session is matched to an activity of the same sport on its day, else a day either side. Done (at least 85% of
+- A session is matched to an activity of the same sport on its day, else a day either side. One under a third of its
+  time (a ride to the shops) is matched only when nothing better is there. Done (at least 85% of
   the planned hours and TSS), partial, missed, or pending (today, not yet done). plan_matches.csv corrects a match.
 - Missed load is never redistributed or stacked. A missed easy session is dropped. A missed key session moves to
   the next day this week that keeps a day between hard sessions, replacing an easy session there; otherwise it is
   dropped.
-- Unplanned activities count. If you did extra in the last 7 days and today's form (TSB) is below -30 or readiness
-  isn't green, the next key session becomes endurance.
-- Readiness only subtracts: "Train, cap intensity" turns today's key session into endurance of the same length;
+- Unplanned activities count. If they came to over 15% of this week's planned TSS in the last 7 days and today's form (TSB) is below -30 or readiness
+  isn't green, the next key session is eased: to endurance for form or "Recovery first", as below for "cap intensity".
+- Readiness only subtracts: "Train, cap intensity" turns today's key session above sweet spot (threshold, VO2max, a
+  test) into sweet spot (a run: tempo) of the same length, and leaves tempo and sweet spot as they are (ADR 0046);
   "Recovery first" turns today's sessions into at most an hour of Z1.
 - Seven days without training, or an illness that ended in the last week, start a return ramp: 7 days at Z1-Z2,
   half the planned time for 3 days, three quarters for 4, counted from the end of the illness (BJSM's graded return, simplified; practice, not evidence).
@@ -24,11 +26,16 @@ structured return, AI Endurance's propose-then-apply):
   for each one done, holds for a miss, drops a step for a second miss in a row, and drops a step for each full week
   without training.
 """
+import math
 from datetime import date, timedelta
 from typing import Any
 
 from trainingload.plan import demand, library, periodise, strength as strength_mod
 
+SCRAP = 1 / 3                # of the planned hours: a shorter activity is the session only if nothing better is there
+CAPPED = {'bike': 'bike_sweet_spot', 'run': 'run_tempo'}   # what a harder key session becomes under "cap intensity"
+BELOW_THRESHOLD = ('tempo', 'sweet_spot', 'marathon_pace')
+EXTRA_MIN = 0.15             # of the week's planned TSS: unplanned load up to this (commutes) changes nothing
 DONE = 0.85                  # of planned hours and TSS: done as planned
 HORIZON_DAYS = 14            # changes reach this far ahead
 OVERREACHING_TSB = -30       # domain.readiness: below this, "Overreaching risk"
@@ -86,15 +93,14 @@ def match(sessions, activities, today, overrides=()):
             found[id(s)] = by_uid.get(uid) if uid else None
             if uid:
                 claimed.add(uid)
-    for spread in (0, 1):   # same day first, then a day either side; the closest durations pair up first
-        pairs = sorted(((_ratio(a['hours'], s['hours']), i, j) for i, s in enumerate(past) for j, a in enumerate(acts)
-                        if id(s) not in found and a['uid'] not in claimed and a['sport'] == s['sport']
-                        and abs((a['date'] - s['date']).days) == spread))
-        for _, i, j in pairs:
-            s, a = past[i], acts[j]
-            if id(s) not in found and a['uid'] not in claimed:
-                found[id(s)] = a
-                claimed.add(a['uid'])
+    # same day first, then a day either side; a scrap of a ride only after both, so a commute doesn't take the session
+    # from the long ride done the day before
+    for scrap, spread in ((False, 0), (False, 1), (True, 0), (True, 1)):
+        left = [s for s in past if id(s) not in found]
+        free = [a for a in acts if a['uid'] not in claimed]
+        for s, a in _pair(left, free, _fits(today, spread, 0 if scrap else SCRAP)):
+            found[id(s)] = a
+            claimed.add(a['uid'])
     out = []
     for s in past:
         a = found.get(id(s))
@@ -107,6 +113,36 @@ def match(sessions, activities, today, overrides=()):
         out.append(dict(session=s, activity=a, status=status))
     extras = [a for a in acts if a['uid'] not in claimed]
     return out, extras
+
+
+def _fits(today, spread, least):
+    """(session, activity) -> could it be the session, `spread` days from it and at least that share of its time?
+    Today's session is still to come unless a ride the day before was as good as all of it."""
+    def fits(s, a):
+        share = max(least, DONE) if spread and s['date'] == today else least
+        return (a['sport'] == s['sport'] and abs((a['date'] - s['date']).days) == spread
+                and a['hours'] >= share * s['hours'])
+    return fits
+
+
+def _pair(sessions, activities, fits):
+    """[(session, activity)]: as many sessions as can have one of their own, and of those ways the closest durations.
+    Taking the closest pair first could leave a session without one while another ride was free. sessions: by date."""
+    ways: dict[Any, Any] = {frozenset(): (0, 0.0, ())}   # activities used, of those still in reach -> the best way
+    for s in sessions:
+        near = [a for a in activities if fits(s, a)]
+        if not near:
+            continue
+        after: dict[Any, Any] = {}
+        for used, (n, off, pairs) in ways.items():
+            for a in [None] + [x for x in near if x['uid'] not in {u for _, u in used}]:
+                way = (n, off, pairs) if a is None else (n + 1, off - math.log(_ratio(a['hours'], s['hours'])), pairs + ((s, a),))
+                key = frozenset(x for x in (used if a is None else used | {(a['date'], a['uid'])})
+                                if (s['date'] - x[0]).days <= 1)   # later sessions can't reach further back
+                if key not in after or way[:2] > after[key][:2]:
+                    after[key] = way
+        ways = after
+    return max(ways.values(), key=lambda w: w[:2])[2]
 
 
 def _ratio(a, b):
@@ -155,6 +191,19 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
         most = int((min(hours, s['hours']) * 60 + 0.5) / 5) * 5   # whole 5 minutes, never longer
         options = [(m, zone) for m in range(most, int(most * 0.75) - 1, -5)] + [(m, 'z1') for m in range(most, 9, -5)]
         return any(m >= 10 and replace(s, library.easy(s['sport'], m / 60, z), rule, reason) for m, z in options)
+
+    def cap_intensity(s, rule, reason):
+        """A key session kept below threshold, as the readiness advice says: tempo and sweet spot stay; threshold, VO2max
+        and tests become sweet spot (a run: tempo) in the same time. Endurance when that doesn't fit, would add load,
+        or the session doesn't say what it is."""
+        named = any(word in (s.get('session') or '').lower() for word, _ in KEY_WORDS)   # written by hand: by its name
+        if s.get('zones') and not over_cap(s, 'z3') or not s.get('zones') and named and family_of(s) in BELOW_THRESHOLD:
+            return
+        tid = CAPPED.get(s['sport']) if s.get('zones') or named else None
+        new = _fit_key(tid, s['hours']) if tid else None
+        if not (new and replace(s, new, rule, f'{reason}: {"tempo" if s["sport"] == "run" else "sweet spot"} instead, '
+                                              'below threshold.', sport=s['sport'])):
+            ease(s, s['hours'], 'z2', rule, f'{reason}: endurance instead.')
 
     swap_keys = set()   # weeks (Mondays) that already have a swapped key session
     longest: dict[Any, Any] = {}        # (Monday, sport) -> the week's longest session: the long one, in a plan that doesn't say
@@ -313,22 +362,25 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
             changes.append(dict(action='missed', date=s['date'], slot=s['slot'], before=s, after=None, to_date=None,
                                 rule='missed_easy', reason='Missed; dropped (missed load is not made up).'))
 
-    # 4. extra load: the next key session becomes endurance if form or readiness says so
+    # 4. extra load: the next key session is eased if form or readiness says so
     recent_extra = [a for a in extras if a['date'] > today - timedelta(days=7)]
-    if recent_extra and (tsb is not None and tsb < OVERREACHING_TSB or readiness in ('warning', 'serious')):
+    extra_tss = sum(a['tss'] or 0 for a in recent_extra)
+    planned = sum(s['planned_tss'] or 0 for s in sessions if monday <= s['date'] < monday + timedelta(days=7))
+    if extra_tss > EXTRA_MIN * planned and (tsb is not None and tsb < OVERREACHING_TSB or readiness in ('warning', 'serious')):
         nxt = next((s for s in fresh() if is_key(s) and s['family'] != 'race' and s['date'] > today), None)
         if nxt:
-            tss = sum(a['tss'] or 0 for a in recent_extra)
-            ease(nxt, nxt['hours'], 'z2', 'extra_load',
-                    f"{len(recent_extra)} unplanned session(s) this week ({tss:.0f} TSS) and "
-                    f"{'form ' + format(tsb, '.0f') if tsb is not None and tsb < OVERREACHING_TSB else 'readiness'} "
-                    'say ease off: endurance instead.')
+            deep = tsb is not None and tsb < OVERREACHING_TSB
+            why = (f"{len(recent_extra)} unplanned session(s) in the last 7 days ({extra_tss:.0f} TSS) and "
+                   f"{f'form {tsb:.0f}' if deep else 'readiness'} say ease off")
+            if deep or readiness == 'serious':
+                ease(nxt, nxt['hours'], 'z2', 'extra_load', f'{why}: endurance instead.')
+            else:
+                cap_intensity(nxt, 'extra_load', why)
 
     # 5. readiness: today only, and only ever less
     for s in [x for x in ahead() if x['date'] == today and x['family'] != 'race']:
         if readiness == 'warning' and is_key(s):
-            ease(s, s['hours'], 'z2', 'readiness',
-                 'Readiness says train but cap intensity: the same time, at endurance.')
+            cap_intensity(s, 'readiness', 'Readiness says train but cap intensity')
         elif readiness == 'serious':
             ease(s, 1.0, 'z1', 'readiness',
                  'Readiness says recovery first: at most an hour of Z1, or rest.')
@@ -451,7 +503,7 @@ def _fit_key(tid, hours):
     for level in range(SWAP_LEVEL, 0, -1):
         for work in range(SWAP_WORK_MIN, 0, -5):
             k = library.key_session(tid, work, level, pad_to_h=hours)
-            if library.minutes(k['steps']) <= hours * 60 + 1e-6:
+            if library.minutes(k['steps']) <= hours * 60 + 0.3:   # hours are kept to 0.01: 65 min is 1.08 h
                 return k
     return None
 

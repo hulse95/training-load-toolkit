@@ -18,6 +18,9 @@ MODEL = {'ctl_days': CTL_DAYS, 'atl_days': ATL_DAYS, 'k_ctl': K_CTL, 'k_atl': K_
 
 # TSS rules, in order of preference for each sport group (see tss_for)
 FALLBACK_TSS_PER_H = {'bike': 50, 'run': 60, 'swim': 40, 'low': 20, 'other': 40}
+# nobody holds an hour's effort all day: from 6 to 12 hours a ride's flat rate eases to this, what rides of 10 hours
+# and more score from power (ADR 0046). Eased, not stepped, so a longer ride never scores less than a shorter one
+LONG_RIDE_FROM_H, LONG_RIDE_FULL_H, LONG_RIDE_TSS_PER_H = 6, 12, 37
 LOW_INTENSITY_CAP_PER_H = 30   # yoga, walking and similar never score more than this from heart rate
 HR_TSS_MIN_ABOVE_RHR = 10      # below resting HR + 10 bpm the HR is too low to say anything about load
 PACE_MAX_CLIMB_M_PER_KM = 20   # pace says little about effort on hilly runs (no grade adjustment): use HR there
@@ -95,6 +98,15 @@ def rpe_tss(seconds, rpe):
     return seconds / 3600 * i_f * i_f * 100, i_f
 
 
+def fallback_rate(group, hours):
+    """TSS per hour for a session with nothing to score it from."""
+    rate = FALLBACK_TSS_PER_H.get(group, FALLBACK_TSS_PER_H['other'])
+    if group != 'bike':
+        return rate
+    far = min(1.0, max(0.0, (hours - LONG_RIDE_FROM_H) / (LONG_RIDE_FULL_H - LONG_RIDE_FROM_H)))
+    return rate - (rate - LONG_RIDE_TSS_PER_H) * far
+
+
 def lthr_for(group, th):
     """The LTHR field that scores this group from heart rate: a run-specific one when known."""
     return 'run_lthr' if group == 'run' and th.get('run_lthr') else 'lthr'
@@ -131,7 +143,7 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True):
              pace without grade adjustment understates hills) or swim_css (s/100 m, IF cubed; a swim
              faster than SWIM_MAX_IF uses its total time, and goes on to hr or est if that is too fast as well)
       hr     heart-rate reserve against the LTHR (run_lthr for runs when known, else lthr); capped for low intensity
-      est    a flat rate per hour for the group"""
+      est    a flat rate per hour for the group, lower for a long ride (fallback_rate)"""
     secs = moving_seconds(a)
     hours = secs / 3600
     if a.get('manual_tss') is not None:
@@ -167,4 +179,4 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True):
     if hr and rhr and th.get(lthr_f) and th[lthr_f] > rhr + HR_TSS_MIN_ABOVE_RHR and hr > rhr + HR_TSS_MIN_ABOVE_RHR:
         t = hr_tss(hours, hr, rhr, th[lthr_f])
         return Score(min(t, hours * LOW_INTENSITY_CAP_PER_H) if group == 'low' else t, 'hr', (lthr_f, 'resting_hr'))
-    return Score(hours * FALLBACK_TSS_PER_H.get(group, FALLBACK_TSS_PER_H['other']), 'est')
+    return Score(hours * fallback_rate(group, hours), 'est')

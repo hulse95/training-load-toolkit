@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.33 · plan 1.15 · advice tested against a real history (ADR 0046)
+- **Changed, `tl plan adapt`:** on a "Train, cap intensity" day a threshold, VO2max or test session becomes sweet spot (a run: tempo) of the same length, and tempo and sweet spot stay, as the advice says. It made them all endurance. The same goes for the next key session after unplanned load, unless form is below -30 or readiness says "Recovery first".
+- **Changed, unplanned load** of up to 15% of the week's planned TSS, such as a few commutes, no longer eases the next key session.
+- **Fixed, matching a plan to what you did:** a short ride no longer takes a planned session from the real one done a day earlier or later, which then counted as unplanned. Nor does one planned session take the ride another needs while a second ride is free.
+- **Changed, load:** a ride without power or heart rate scores less an hour the longer it is, from 50 TSS at 6 hours to 37 at 12, as rides with power do. Past fitness changes if you have such rides.
+
 ## 2026-12-17 · v0.14 (pre-release)
 
 > **Upgrading:** run `tl data rebuild`, then `tl analyse`: sports, trainer rides, rides recorded on two devices and dropped speed sensors are read better, so some past load and CTL will change. Restart `tl serve` and any connected assistant. An assistant can no longer write changes itself: you apply them (`config.json → assistant.may_apply: true` restores it). In scripts, an option a `tl` action doesn't use is now an error, and `tl plan adapt` needs today's analysis.

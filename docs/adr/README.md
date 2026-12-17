@@ -18,7 +18,7 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0010](0010-connector-state-and-health.md) | Connectors keep state between pulls; `tl status` reports pipeline health | Accepted |
 | [0011](0011-stream-store.md) | A derived stream store, built when the first consumer needs it | Proposed |
 | [0012](0012-backup-and-pruning.md) | One verified backup of what can't be regenerated; pruning keeps the record | Accepted |
-| [0013](0013-sport-specific-scoring.md) | Each sport is scored with its own thresholds | Accepted |
+| [0013](0013-sport-specific-scoring.md) | Each sport is scored with its own thresholds | Accepted (amended by 0046) |
 | [0014](0014-events-csv.md) | Races and other events live in events.csv; the analysis matches past races to their sessions | Accepted; superseded in part by 0024 |
 | [0015](0015-event-keys-and-links.md) | Events have permanent ids; event_activities.csv links them to activities | Accepted |
 | [0016](0016-store-only-the-activities-of-an-export.md) | A Strava export is stored cut down to its activities | Accepted |
@@ -32,7 +32,7 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0024](0024-event-anchored-plan-generation.md) | The plan builder can generate weekly targets for a goal event: hours, a long session and time in each zone | Accepted |
 | [0025](0025-session-library-and-computed-load.md) | A generated plan's sessions come from a library, are placed on days, and their load is computed from their structure | Accepted |
 | [0027](0027-thresholds-after-a-break.md) | Thresholds after a break: FTP estimates restart, and an all-out effort flags an FTP that's too high | Accepted |
-| [0026](0026-plan-adaptation.md) | A plan adapts to what was done and to readiness: readiness only subtracts, missed load isn't made up, changes are proposed before they are applied | Accepted |
+| [0026](0026-plan-adaptation.md) | A plan adapts to what was done and to readiness: readiness only subtracts, missed load isn't made up, changes are proposed before they are applied | Accepted (amended by 0046) |
 | [0028](0028-operations-layer.md) | One operations layer for every change; the CLI, a local web app and an MCP server are thin front-ends | Accepted |
 | [0029](0029-assistant-tools.md) | Tools for AI assistants: one provider-neutral catalogue, served over MCP; changes are proposed, then applied by id | Accepted |
 | [0030](0030-garmin-extracts-without-locations.md) | Garmin extracts are stored without locations; `tl data trim` removes them from older ones | Accepted |
@@ -51,3 +51,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0043](0043-what-a-recording-holds.md) | Keep what each recording holds, and use it: lost speed signals, speed-sensor copies, device | Accepted |
 | [0044](0044-data-checks.md) | Look for data that imported cleanly but can't be right; warn when a backup is overdue | Accepted |
 | [0045](0045-data-export.md) | One export of everything, described by the toolkit's own definitions | Accepted |
+| [0046](0046-advice-against-history.md) | Advice tested against a real history: a cap means a cap, scraps aren't sessions, long rides score less | Accepted |

@@ -13,13 +13,14 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.32'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.33'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
               '(bike, run, swim); NP x FTP (bike: ftp_w; run: run_ftp_w); pace vs threshold pace (flat runs: '
               'run_threshold_pace; swims: swim_css, IF cubed); hrTSS from HR reserve vs LTHR (run_lthr for runs when '
-              'known), capped for low-intensity sessions; else a flat rate per hour for the sport group')
+              'known), capped for low-intensity sessions; else a flat rate per hour for the sport group, '
+              'lower for rides over 6 h')
 
 
 
