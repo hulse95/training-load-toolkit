@@ -201,7 +201,7 @@ The RUNBOOK's *Method* section gives the exact formulas.
 
 ## Other sources
 
-The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`SCHEMA.md`](SCHEMA.md)) at ingest. The easy way: drop the file into `01_Raw fitness files/inbox/` and run `tl refresh`. Or ingest it directly:
+The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`docs/SCHEMA.md`](docs/SCHEMA.md)) at ingest. The easy way: drop the file into `01_Raw fitness files/inbox/` and run `tl refresh`. Or ingest it directly:
 
 ```bash
 tl ingest ~/Downloads/export_12345.zip       # Strava account export (below), zipped or unzipped
@@ -213,7 +213,7 @@ tl ingest my_bundle.json                     # a canonical bundle from anything 
 # your files are kept after `tl ingest` (--remove deletes them); inbox files are moved into extracts/
 ```
 
-`tl sources` lists the connectors (where `tl refresh` pulls from) and the formats ingest reads. New connectors, e.g. a service's API or an MCP server, plug in as one module each (SCHEMA.md → Adding a connector).
+`tl sources` lists the connectors (where `tl refresh` pulls from) and the formats ingest reads. New connectors, e.g. a service's API or an MCP server, plug in as one module each (docs/SCHEMA.md → Adding a connector).
 
 Sources can be mixed. A ride recorded by both Garmin and Strava is counted once, and you choose which source wins in `config.json → source_priority`. Power TSS, NP and the power curve are computed from the samples when a source doesn't provide them.
 
@@ -302,8 +302,8 @@ or two.
 
 | Document | Read it for |
 |---|---|
-| [`RUNBOOK.md`](RUNBOOK.md) | The full workflow: first-time setup, the routine refresh, other sources, plans, the method behind every number, the dashboard, config, troubleshooting, and the Garmin endpoints used |
-| [`SCHEMA.md`](SCHEMA.md) | The canonical data format, what ingest checks, how sources are combined, and how to add a new source |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | The full workflow: first-time setup, the routine refresh, other sources, plans, the method behind every number, the dashboard, config, troubleshooting, and the Garmin endpoints used |
+| [`docs/SCHEMA.md`](docs/SCHEMA.md) | The canonical data format, what ingest checks, how sources are combined, and how to add a new source |
 | [`CLAUDE.md`](CLAUDE.md) | For AI agents (Claude Code reads it automatically): how to run a refresh, answer "how am I doing", bring in data from an MCP connector, and the rules for working on the code |
 | [`CHANGELOG.md`](CHANGELOG.md) | Every change, by version. [Releases](../../releases) have upgrade notes |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/adr/`](docs/adr/) | How the code is organised, the rules CI enforces, and the decisions behind them |
@@ -358,7 +358,7 @@ Check `git status` before committing. If a data file ever shows up, add it to `.
 
 - **Terminal output:** colour and the live progress line appear only in a terminal. Set `NO_COLOR=1` for plain text, or `NO_UNICODE=1` for ASCII marks and bars. `--json` prints only the JSON result on stdout.
 
-- **Garmin endpoints:** with a personal API key, pulls use Garmin's Personal API, which is for your own data only. Without one, the browser pull uses Garmin Connect's web endpoints through your logged-in session, not an official API, and Garmin can change them. `RUNBOOK.md → API endpoints` lists what's used. Respect Garmin's terms of use, and only pull your own data.
+- **Garmin endpoints:** with a personal API key, pulls use Garmin's Personal API, which is for your own data only. Without one, the browser pull uses Garmin Connect's web endpoints through your logged-in session, not an official API, and Garmin can change them. `docs/RUNBOOK.md → API endpoints` lists what's used. Respect Garmin's terms of use, and only pull your own data.
 - **Not medical advice:** the readiness verdict is training guidance based on your own thresholds. If you're returning from illness, injury or surgery, your clinician's guidance takes priority.
 
 ## License

@@ -41,7 +41,7 @@ def _check_no_secrets(obj, where='state'):
         for k, v in obj.items():
             if SECRETISH.search(str(k)):
                 raise DataError(f'Connector {where}.{k} looks like a credential and was not saved. Keep tokens in the '
-                                'OS keychain, never in files (SCHEMA.md -> Adding a connector).')
+                                'OS keychain, never in files (docs/SCHEMA.md -> Adding a connector).')
             _check_no_secrets(v, f'{where}.{k}')
     elif isinstance(obj, list):
         for i, v in enumerate(obj):

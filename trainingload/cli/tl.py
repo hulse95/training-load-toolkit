@@ -75,7 +75,7 @@ elsewhere --apply writes. The previous plan is kept in its revisions/ folder, co
 Most commands open the dashboard when they change it. --no-open touches nothing on screen: no dashboard, no browser
 tab, no clipboard (for agents and scripts). tl status --json and tl refresh --json print one JSON object on stdout,
 with progress messages on stderr.
-Settings: config.json -> connectors (which connectors `refresh` uses, and each one's settings; see RUNBOOK.md).
+Settings: config.json -> connectors (which connectors `refresh` uses, and each one's settings; see docs/RUNBOOK.md).
 """
 import argparse, os, re, sys
 

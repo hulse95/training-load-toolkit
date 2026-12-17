@@ -1,6 +1,6 @@
 # 0048 · One engine, two shells: how the code would grow into a hosted service
 
-**Status:** Proposed (2026-12-17). Step 1 is done. Builds on [0028](0028-operations-layer.md) and
+**Status:** Proposed (2026-12-17). Step 1 is supported, and optional. Builds on [0028](0028-operations-layer.md) and
 [0032](0032-seams-for-other-hosts.md).
 
 ## Context

@@ -19,7 +19,7 @@ stderr.
 | "refresh my data" / "run a new analysis" | The Garmin refresh below. |
 | "connect Garmin" / they have a Garmin API key | Ask the user to run `python3 scripts/tl.py connect garmin` themselves in a separate terminal window (not with `!`: it needs a real terminal, so it refuses there). It opens Garmin's Personal API Key page and reads the key without echo. Never ask for, see or type the key; if they paste it in chat, tell them to delete that key at Garmin and create a new one. Then `tl connect garmin --check --json` (field names only) shows what the key can reach. |
 | "connect Strava" | Ask the user to run `python3 scripts/tl.py connect strava` themselves in a separate terminal window (not with `!`, which it refuses). It asks for their Strava app's client ID and secret. Never ask for, see or type those values. Afterwards `tl pull strava --no-open` (or `tl refresh`) fetches. |
-| Something from an MCP connector (e.g. Strava) | Fetch it, save it into `01_Raw fitness files/inbox/` in a format an adapter reads (SCHEMA.md → Getting data from an MCP connector), then `tl refresh --source inbox --no-open --json`. |
+| Something from an MCP connector (e.g. Strava) | Fetch it, save it into `01_Raw fitness files/inbox/` in a format an adapter reads (docs/SCHEMA.md → Getting data from an MCP connector), then `tl refresh --source inbox --no-open --json`. |
 | A file they have (export zip, FIT/TCX/GPX) | `tl ingest <file> --analyse --no-open`. |
 | A Strava, WHOOP or Apple Health export in the inbox (zip or unzipped folder) | `tl refresh --source inbox --no-open --json` (not a plain refresh, which waits for Garmin). It analyses straight after, so for a first export check `source_priority` in config.json beforehand and ask if it's unset. Only its activities are stored; a repeat is recognised and removed. `tl status` suggests `tl data trim` / `tl data retire` for old exports: ask before retiring. |
 | "adjust my plan" / "I missed a session" / "I'm ill" | `tl plan adapt --no-open --json` (record an illness first, as below). Show the proposed `changes` with their reasons; only on the user's yes, `tl plan adapt --apply --no-open --json`. It never adds load; the previous version is kept in the plan's `revisions/`. `needs_analysis`: the last analysis is from an earlier day, so refresh (or `tl analyse`) first. |
@@ -77,7 +77,7 @@ waiting out rate limits); it keeps every finished tranche if stopped.
 - If `tl status` says the data folder needs a format change, ask before `tl data migrate`, and suggest
   `tl data backup <folder>` first.
 - **Never store credentials** (no passwords, tokens or cookies on disk or in config). Future API connectors use the
-  OS keychain (SCHEMA.md → Adding a connector).
+  OS keychain (docs/SCHEMA.md → Adding a connector).
 - **Don't edit `01_Raw fitness files/extracts/`** or the manifest by hand; extracts are immutable. Use `tl data`.
 - **Ask before `tl prune --delete`** (show the `tl prune` list first) and before writing a backup anywhere but a
   folder the user named; never to a cloud-synced or shared folder unless they ask for it.
