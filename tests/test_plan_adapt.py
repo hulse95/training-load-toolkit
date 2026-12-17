@@ -9,7 +9,7 @@ from trainingload.cli import analyse, tl
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
-from trainingload.plan import adapt, build, library, strength, workout
+from trainingload.plan import adapt, build, library, matching, strength, workout
 
 TH = {'ftp_w': 250, 'run_threshold_pace': 260}
 MON = date(2027, 1, 4)
@@ -46,7 +46,7 @@ def did(sessions, upto, skip=()):
 
 
 def run(sessions, acts, today, readiness='good', tsb=-10, events=(), availability=None):
-    matched, extras = adapt.match(sessions, acts, today)
+    matched, extras = matching.match(sessions, acts, today)
     return matched, extras, adapt.propose(sessions, matched, extras, acts, today, readiness, tsb, list(events),
                                           availability or {}, TH)
 
@@ -90,11 +90,11 @@ class Matching(unittest.TestCase):
         tue, wed = MON + timedelta(days=1), MON + timedelta(days=2)
         plan = [session(wed, 'easy', 1.5)]
         for hours, want in ((0.7, 'pending'), (1.5, 'done')):
-            self.assertEqual(adapt.match(plan, [act('x', tue, hours, 90)], wed)[0][0]['status'], want)
+            self.assertEqual(matching.match(plan, [act('x', tue, hours, 90)], wed)[0][0]['status'], want)
 
     def test_a_session_and_a_recording_of_no_length(self):
         rest = dict(session(MON, 'easy', 1.0), hours=0, planned_tss=0)
-        m, _ = adapt.match([rest], [act('x', MON, 0, 0)], MON + timedelta(days=1))
+        m, _ = matching.match([rest], [act('x', MON, 0, 0)], MON + timedelta(days=1))
         self.assertEqual(m[0]['status'], 'done')
 
     def test_matching_a_long_busy_plan_is_quick(self):
@@ -102,14 +102,14 @@ class Matching(unittest.TestCase):
         plan = [session(d(i), 'easy', 1.0, slot=n) for i in range(0, 360, 2) for n in (1, 2)]
         acts = [act(f'{i}-{n}', d(i), 0.5 + n / 4, 30) for i in range(1, 360, 2) for n in range(4)]
         start = time.monotonic()
-        m, _ = adapt.match(plan, acts, d(360))
+        m, _ = matching.match(plan, acts, d(360))
         self.assertTrue(all(x['activity'] for x in m))
         self.assertLess(time.monotonic() - start, 5)
 
     def test_overrides_and_pending_today(self):
         plan = week()
         acts = [act('x', MON + timedelta(days=1), 1.2, 70)]
-        m, extras = adapt.match(plan, acts, MON + timedelta(days=1), [dict(date=str(MON + timedelta(days=1)), slot=1, uid='')])
+        m, extras = matching.match(plan, acts, MON + timedelta(days=1), [dict(date=str(MON + timedelta(days=1)), slot=1, uid='')])
         self.assertEqual(m[0]['status'], 'pending')   # today, and the override says it wasn't this activity
         self.assertEqual([a['uid'] for a in extras], ['x'])
 
@@ -273,7 +273,7 @@ class Progression(unittest.TestCase):
         acts = [act('a', plan[0]['date'], 1.2, plan[0]['planned_tss']), act('b', plan[1]['date'], 1.2, plan[1]['planned_tss'])]
         # weeks 3 and 4 missed: down a step; week 5 missed again but the count restarted
         acts += [act(f'e{i}', plan[0]['date'] + timedelta(days=i), 1.0, 40, 'run') for i in range(2, 34, 3)]   # still training
-        m, _ = adapt.match(plan, acts, today)
+        m, _ = matching.match(plan, acts, today)
         levels, steps = adapt.progression(m, acts, 3, today)
         self.assertEqual([s['level'] for s in steps], [4, 5, 5, 4, 4])
         self.assertEqual(levels, {'threshold': 4})
@@ -401,7 +401,7 @@ class ReviewFixes(unittest.TestCase):
         old = [act(f'o{i}', date(2022, 1, 1) + timedelta(days=30 * i), 1.0, 50) for i in range(10)]   # month-long gaps
         acts = old + [act(f'a{i}', plan[i]['date'], 1.2, plan[i]['planned_tss']) for i in range(2)]
         acts += [act(f'e{i}', MON + timedelta(days=i), 1.0, 40, 'run') for i in range(0, 10, 2)]
-        m, _ = adapt.match(plan, acts, today)
+        m, _ = matching.match(plan, acts, today)
         levels, steps = adapt.progression(m, acts, 3, today, since=MON)
         self.assertEqual(levels, {'threshold': 5})   # two done; no gap since the plan began
         self.assertFalse([s for s in steps if s['family'] == 'all'])

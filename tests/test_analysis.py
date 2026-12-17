@@ -7,7 +7,7 @@ from trainingload.analysis import compute
 from trainingload.domain import readiness
 from trainingload.domain import load
 from trainingload.plan import projection
-from trainingload.platform import config
+from trainingload.platform import config, config_checks
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.store import master
 
@@ -105,11 +105,11 @@ class Config(unittest.TestCase):
         import json, os
         ex = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'scripts', 'config.example.json')
         with open(ex) as f:
-            self.assertEqual(config.validate({**config.DEFAULTS, **config._strip(json.load(f))}), [])
+            self.assertEqual(config_checks.validate({**config.DEFAULTS, **config._strip(json.load(f))}), [])
 
     def test_every_problem_reported(self):
         bad = {**cfg(), 'goal': {'name': 'x'}, 'chart_start': '01/01/2026', 'sport_groups': {'yoga': 'zen'}}
-        self.assertEqual(len(config.validate(bad)), 3)
+        self.assertEqual(len(config_checks.validate(bad)), 3)
 
 
 class Architecture(unittest.TestCase):

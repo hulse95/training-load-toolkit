@@ -1,0 +1,82 @@
+"""Pure: which activity was which planned session (ADR 0026, 0046): same sport, on the day or a day either side.
+plan_matches.csv corrects a match."""
+import math
+from datetime import timedelta
+from typing import Any
+
+SCRAP = 1 / 3                # of the planned hours: a shorter activity is the session only if nothing better is there
+DONE = 0.85                  # of planned hours and TSS: done as planned
+
+
+def match(sessions, activities, today, overrides=()):
+    """Sessions dated up to today, each with an activity or none: [dict(session, activity, status)], plus activities
+    no session claimed (extras). overrides: [dict(date, slot, uid)] from plan_matches.csv (uid '' = missed)."""
+    past = sorted((s for s in sessions if s['date'] <= today), key=lambda s: (s['date'], s['slot']))
+    if not past:
+        return [], []
+    first = past[0]['date'] - timedelta(days=1)
+    acts = [a for a in activities if first <= a['date'] <= today]
+    by_uid = {a['uid']: a for a in acts}
+    claimed, found = set(), {}
+    forced = {(str(o['date']), int(o.get('slot') or 1)): (o.get('uid') or '').strip() for o in overrides}
+    for s in past:
+        uid = forced.get((str(s['date']), s['slot']))
+        if uid is not None:
+            found[id(s)] = by_uid.get(uid) if uid else None
+            if uid:
+                claimed.add(uid)
+    # same day first, then a day either side; a scrap of a ride only after both, so a commute doesn't take the session
+    # from the long ride done the day before
+    for scrap, spread in ((False, 0), (False, 1), (True, 0), (True, 1)):
+        left = [s for s in past if id(s) not in found]
+        free = [a for a in acts if a['uid'] not in claimed]
+        for s, a in _pair(left, free, _fits(today, spread, 0 if scrap else SCRAP)):
+            found[id(s)] = a
+            claimed.add(a['uid'])
+    out = []
+    for s in past:
+        a = found.get(id(s))
+        if a is None:
+            status = 'pending' if s['date'] == today else 'missed'
+        elif a['hours'] >= DONE * s['hours'] and (not s['planned_tss'] or (a['tss'] or 0) >= DONE * s['planned_tss']):
+            status = 'done'
+        else:
+            status = 'partial'
+        out.append(dict(session=s, activity=a, status=status))
+    extras = [a for a in acts if a['uid'] not in claimed]
+    return out, extras
+
+
+def _fits(today, spread, least):
+    """(session, activity) -> could it be the session, `spread` days from it and at least that share of its time?
+    Today's session is still to come unless a ride the day before was as good as all of it."""
+    def fits(s, a):
+        share = max(least, DONE) if spread and s['date'] == today else least
+        return (a['sport'] == s['sport'] and abs((a['date'] - s['date']).days) == spread
+                and a['hours'] >= share * s['hours'])
+    return fits
+
+
+def _pair(sessions, activities, fits):
+    """[(session, activity)]: as many sessions as can have one of their own, and of those ways the closest durations.
+    Taking the closest pair first could leave a session without one while another ride was free. sessions: by date."""
+    ways: dict[Any, Any] = {frozenset(): (0, 0.0, ())}   # activities used, of those still in reach -> the best way
+    for s in sessions:
+        near = [a for a in activities if fits(s, a)]
+        if not near:
+            continue
+        after: dict[Any, Any] = {}
+        for used, (n, off, pairs) in ways.items():
+            for a in [None] + [x for x in near if x['uid'] not in {u for _, u in used}]:
+                way = (n, off, pairs) if a is None else (n + 1, off - math.log(_ratio(a['hours'], s['hours'])), pairs + ((s, a),))
+                key = frozenset(x for x in (used if a is None else used | {(a['date'], a['uid'])})
+                                if (s['date'] - x[0]).days <= 1)   # later sessions can't reach further back
+                if key not in after or way[:2] > after[key][:2]:
+                    after[key] = way
+        ways = after
+    return max(ways.values(), key=lambda w: w[:2])[2]
+
+
+def _ratio(a, b):
+    """How far apart two durations are, as a ratio (1 = the same)."""
+    return max(a, b, 1e-6) / max(min(a, b), 1e-6)

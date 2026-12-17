@@ -16,7 +16,7 @@ Version 1.9 · adapted from the Ultra Router Architecture Principles (v1.7) for 
    the only dependency. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
    lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator.
-   Config validation lives in `platform/config.py`, events in `platform/events.py` (`events.csv`) and `platform/event_links.py` (`event_activities.csv`), and the folder
+   Config validation lives in `platform/config_checks.py`, events in `platform/events.py` (`events.csv`) and `platform/event_links.py` (`event_activities.csv`), and the folder
    layout in `platform/paths.py`. Docs describe the
    code; if they disagree, the code wins and the docs get fixed.
 4. **Raw data is immutable; everything else is derived.** Extracts are never edited, and the master and every run
@@ -46,8 +46,9 @@ trainingload/
 ├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
 ├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
 ├── dashboard/    readiness (pure) + build (run folder → offline HTML)            │ (use cases)
-├── plan/         projection, demand, periodise, library, place, guard, adapt    │
-│                 (pure) + build (plan folder → sessions, schedule + chart) and  │
+├── plan/         projection, demand, periodise, library, place, guard,          │
+│                 matching, adapt (pure) + build (plan folder → sessions,        │
+│                 schedule + chart) and                                          │
 │                 revise (tl plan adapt: propose, apply with a revision kept)   ─┘
 │
 ├── connectors/   fetch raw data from a service into files (garmin, strava, inbox; later MCP)       ports & adapters
@@ -99,7 +100,7 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 1 | **Layers:** imports follow the table above | keeps the core independent of I/O and the UI |
 | 2 | **Acyclic:** no import cycles between modules | cycles make modules impossible to change one at a time |
 | 3 | **Completeness:** every package has a row in the table | a new package must be placed deliberately, not drift in |
-| 4 | **Purity:** `domain/*` (readiness included), `analysis/compute` and `plan/projection`, `demand`, `periodise`, `library`, `place`, `guard`, `adapt` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
+| 4 | **Purity:** `domain/*` (readiness included), `analysis/compute` and `plan/projection`, `demand`, `periodise`, `library`, `place`, `guard`, `matching`, `adapt` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
 | 5 | **Output:** only `cli` prints or exits; library code returns or raises `ToolkitError` | use cases are callable from tests, agents and other code |
 | 6 | **Ownership:** only `store` uses the raw-data paths; only `platform/config` reads the config file | one owner per file set, so a format change touches one module |
 | 7 | **Bootstrap:** no `sys.path` changes inside the package | imports resolve the same way everywhere |

@@ -8,7 +8,7 @@ from trainingload.analysis import compute, runs
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import service
-from trainingload.platform import config, events as events_mod, files
+from trainingload.platform import config, config_checks, events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.store import master
 
@@ -146,9 +146,12 @@ class Series(unittest.TestCase):
     def test_config_validation(self):
         bad = dict(config.DEFAULTS, **{k: v for k, v in CONFIG.items()})
         bad['thresholds'] = {'history': [{'from': '2024-01-01'}], 'estimate': ['lthr']}
-        problems = config.validate(bad)
+        problems = config_checks.validate(bad)
         self.assertTrue(any('history[0]' in p for p in problems))
         self.assertTrue(any('thresholds.estimate' in p for p in problems))
+        for odd in ([['ftp_w']], [{'ftp_w': 1}]):   # a list or an object inside the list: reported, not a crash
+            problems = config_checks.validate(dict(bad, thresholds={'estimate': odd}))
+            self.assertTrue(any('thresholds.estimate: expected a list' in p for p in problems))
 
 
 class ScoringUsesTheDay(unittest.TestCase):
@@ -198,7 +201,7 @@ class ScoringUsesTheDay(unittest.TestCase):
         self.assertIsNone(c['likely_low'])
         note = dashboard.estimate_note(c)
         self.assertTrue(note.startswith('Garmin 330 W · own estimate 380 W'), note)
-        both = config.validate(dict(cfg, thresholds=dict(cfg['thresholds'], estimate=['run_ftp_w'])))
+        both = config_checks.validate(dict(cfg, thresholds=dict(cfg['thresholds'], estimate=['run_ftp_w'])))
         self.assertTrue(any('also in thresholds.estimate' in x for x in both), both)
 
     def test_an_estimate_beaten_by_a_long_session_is_flagged_likely_too_low(self):

@@ -70,7 +70,7 @@ def _warnings(sessions, s, day, events, folder):
     if s['sport'] in lim.get('no', ()):
         out.append(f"{day:%a %d %b} is in {', '.join(names)}, which rules out {s['sport']}: tl plan adapt would swap "
                    'or drop it there.')
-    top = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s['sport'])) if c] or ['z6'])
+    top = periodise.top_zone(lim, s['sport'])
     if adapt_mod.over_cap(s, top):
         out.append(f"{day:%a %d %b} is in {', '.join(names)}, with nothing above {top.upper()}: this session is harder.")
     if lim.get('strength') == 'none' and strength_mod.is_strength(s):

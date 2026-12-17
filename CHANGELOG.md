@@ -23,6 +23,8 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 ### Toolkit · code clean-up, nothing behaves differently
 - **Removed:** constants and helpers nothing used.
 - **Changed, dashboard source:** `template.html` is now `dashboard/page/`: the markup, the styles and a script for each part, put together into the same single offline page.
+- **Changed, plan and config source:** the longest functions are now named steps: one method for each rule of `plan/adapt.py`, each part of a week's targets (`plan/periodise.py`) and each kind of session placed (`plan/place.py`). Matching activities to sessions is in `plan/matching.py`, and the checks on `config.json`, one function a section, in `platform/config_checks.py`.
+- **Fixed, `config.json` checks:** a list or an object inside `thresholds.estimate` stopped the check instead of being reported.
 - **Fixed, `tl plan adapt`:** a planned session of no length beside a recording of no length stopped it.
 
 ### Analysis 3.33 · plan 1.15 · advice tested against a real history (ADR 0046)

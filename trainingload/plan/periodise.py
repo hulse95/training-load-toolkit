@@ -182,6 +182,11 @@ def limits_on(day, events):
     return limits_in(day, events, days=1)
 
 
+def top_zone(lim, sport):
+    """The hardest zone these limits allow in this sport."""
+    return min([c for c in (lim.get('cap_all'), lim.get('cap_' + sport)) if c] or ['z6'])
+
+
 def _capped(minutes, cap):
     """Zone minutes with nothing above `cap`: the excess goes to Z2 (Z1 if the cap is Z1)."""
     keep = demand.ZONES[:demand.ZONES.index(cap) + 1]
@@ -200,214 +205,263 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
     targets ('strength') carry sessions, stage, stage_week and tss; None: none."""
     if approach not in APPROACHES:
         raise DataError(f"plan.json approach: one of {', '.join(APPROACHES)}, got {approach!r}")
-    cap_ramp, cadence = APPROACHES[approach]
-    main = profile['sport']
-    others = [s for s in sports if s != main]
-    event_day = date.fromisoformat(event['start'])
-    weeks = layout(start, event_day, profile['taper_weeks'], cadence)
-    availability = availability or {}
-    decisions = []
-    note = lambda wk, rule, sev, msg: decisions.append(dict(week=wk, rule=rule, severity=sev, message=msg))
+    t = _Targets(start, event, profile, approach, weekly_hours, sports, state, availability or {}, long_day, events,
+                 run_minimum, strength)
+    out = [t.week(i, w) for i, w in enumerate(t.weeks)]
+    summary = t.summary(out)   # adds decisions of its own
+    return dict(weeks=out, decisions=merged(t.decisions), summary=summary)
 
-    h_peak, h_min = float(weekly_hours['max']), float(weekly_hours.get('min') or 0)
-    h0 = sum(state['hours_4wk'].get(s, 0) for s in sports)
-    h_start = min(max(h0, h_min), h_peak)
-    if h0 < h_min:
-        note(None, 'start', 'info', f'Recent training is {h0:.1f} h/week, below weekly_hours.min {h_min:g}; the plan '
-                                    f'starts at {h_start:.1f} h and the ramp cap decides how fast it rises.')
-    load_idx = [w['week'] for w in weeks if w['phase'] != 'Taper' and not w['recovery']]
-    line = {wk: h_start + (h_peak - h_start) * (i / (len(load_idx) - 1) if len(load_idx) > 1 else 1.0)
-            for i, wk in enumerate(load_idx)}
 
-    others_events = [e for e in events if e.get('id') != event.get('id')]
-    b_weeks, a_weeks = {}, set()
-    for e in others_events:
-        if e.get('type') == 'race' and e.get('start') and start <= date.fromisoformat(e['start']) < event_day:
-            wk = (date.fromisoformat(e['start']) - start).days // 7 + 1
+class _Targets:
+    """The weeks' targets, worked out in order: each week builds on the load, the long session and the CTL of the ones
+    before it."""
+
+    def __init__(self, start, event, profile, approach, weekly_hours, sports, state, availability, long_day, events,
+                 run_minimum, strength):
+        self.start, self.event, self.profile, self.state = start, event, profile, state
+        self.availability, self.long_day, self.events, self.strength = availability, long_day, events, strength
+        self.approach = approach
+        self.cap_ramp, self.cadence = APPROACHES[approach]
+        self.main = profile['sport']
+        self.others = [s for s in sports if s != self.main]
+        self.event_day = date.fromisoformat(event['start'])
+        self.weeks = layout(start, self.event_day, profile['taper_weeks'], self.cadence)
+        self.decisions: list[Any] = []
+
+        self.h_peak, h_min = float(weekly_hours['max']), float(weekly_hours.get('min') or 0)
+        h0 = sum(state['hours_4wk'].get(s, 0) for s in sports)
+        h_start = min(max(h0, h_min), self.h_peak)
+        if h0 < h_min:
+            self.note(None, 'start', 'info', f'Recent training is {h0:.1f} h/week, below weekly_hours.min {h_min:g}; the plan '
+                                             f'starts at {h_start:.1f} h and the ramp cap decides how fast it rises.')
+        load_idx = [w['week'] for w in self.weeks if w['phase'] != 'Taper' and not w['recovery']]
+        self.line = {wk: h_start + (self.h_peak - h_start) * (i / (len(load_idx) - 1) if len(load_idx) > 1 else 1.0)
+                     for i, wk in enumerate(load_idx)}   # a load week's hours, before the guardrails
+        self.a_weeks, self.b_weeks = self._other_races()
+
+        # what carries over from week to week
+        self.ctl, self.atl = state['ctl'], state['atl']
+        self.last_load_h, self.last_long = h_start, None
+        self.longs: list[Any] = []
+        self.l0 = state['longest_30d'].get(self.main) or 0
+        if not self.l0:
+            self.l0 = LONG_START_H.get(self.main, LONG_START_DEFAULT_H)
+            self.note(None, 'long_start', 'info', f'No {self.main} session in the last 30 days: the long session starts at {self.l0:g} h.')
+        self.taper_i = profile['taper_weeks'] - sum(1 for w in self.weeks if w['phase'] == 'Taper')   # a short plan has only the last
+        self.dose = run_minimum and self.main != 'run'
+        lo, hi = RUN_MINIMUM_MIN
+        self.run_m = hi if (state['longest_30d'].get('run') or 0) >= hi / 60 else lo
+        if self.dose:
+            self.note(None, 'run_minimum', 'info', 'A minimum of easy running (2 short runs a week in Base, 1 in Build, recovery and '
+                                                   'taper weeks, none in race week; 20-30 min each): cycling and swimming load '
+                                                   'bones too little to keep them strong, and running does (ADR 0031). Its time '
+                                                   'comes out of the main sport\'s hours. "run_minimum": false in plan.json turns '
+                                                   'it off.')
+        self.n_adapt = strength_mod.adapt_weeks(self.weeks) if strength else 0
+        self.stage_weeks: dict[str, int] = {}
+        if strength:
+            self.note(None, 'strength', 'info', f"Strength ({strength_mod.PROFILES[strength['profile']]['name']}): 2 sessions a "
+                                                'week in adaptation, Base and Build, 1 in Specific and the first taper week, none '
+                                                'in the last days before the event. Its time comes out of the weekly hours (ADR '
+                                                '0035). "strength": false in plan.json turns it off.')
+
+    def note(self, week, rule, severity, message):
+        self.decisions.append(dict(week=week, rule=rule, severity=severity, message=message))
+
+    def _other_races(self):
+        """(weeks with a second A race, {week: name} of B races)."""
+        a_weeks, b_weeks = set(), {}
+        for e in self.events:
+            if e.get('id') == self.event.get('id') or e.get('type') != 'race' or not e.get('start'):
+                continue
+            day = date.fromisoformat(e['start'])
+            if not self.start <= day < self.event_day:
+                continue
+            wk = (day - self.start).days // 7 + 1
             if e.get('priority') == 'A':
                 a_weeks.add(wk)
-                note(wk, 'two_a_races', 'warn', f"{e['name']} is also an A race, {(event_day - date.fromisoformat(e['start'])).days} "
-                     f"days before {event['name']}. This plan peaks for {event['name']} only; its week keeps {int(B_RACE_FRACTION * 100)}% of its hours, as for a B race.")
+                self.note(wk, 'two_a_races', 'warn', f"{e['name']} is also an A race, {(self.event_day - day).days} "
+                          f"days before {self.event['name']}. This plan peaks for {self.event['name']} only; its week keeps {int(B_RACE_FRACTION * 100)}% of its hours, as for a B race.")
             elif e.get('priority') == 'B':
                 b_weeks[wk] = e['name']
             else:
-                note(wk, 'c_race', 'info', f"{e['name']} ({'C race' if e.get('priority') else 'no priority, so a C race'}): train through it; it counts as that week's hard session.")
+                self.note(wk, 'c_race', 'info', f"{e['name']} ({'C race' if e.get('priority') else 'no priority, so a C race'}): train through it; it counts as that week's hard session.")
+        return a_weeks, b_weeks
 
-    ctl, atl = state['ctl'], state['atl']
-    last_load_h, last_long = h_start, None
-    longs: list[Any] = []
-    l0 = state['longest_30d'].get(main) or 0
-    if not l0:
-        l0 = LONG_START_H.get(main, LONG_START_DEFAULT_H)
-        note(None, 'long_start', 'info', f'No {main} session in the last 30 days: the long session starts at {l0:g} h.')
-    long_share = 0.65 if profile['duration_h'] >= 5 else 0.5
-    taper_i = profile['taper_weeks'] - sum(1 for w in weeks if w['phase'] == 'Taper')   # a short plan has only the last
-    dose = run_minimum and main != 'run'
-    lo, hi = RUN_MINIMUM_MIN
-    run_m = hi if (state['longest_30d'].get('run') or 0) >= hi / 60 else lo
-    if dose:
-        note(None, 'run_minimum', 'info', 'A minimum of easy running (2 short runs a week in Base, 1 in Build, recovery and '
-                                          'taper weeks, none in race week; 20-30 min each): cycling and swimming load '
-                                          'bones too little to keep them strong, and running does (ADR 0031). Its time '
-                                          'comes out of the main sport\'s hours. "run_minimum": false in plan.json turns '
-                                          'it off.')
-    n_adapt = strength_mod.adapt_weeks(weeks) if strength else 0
-    stage_weeks: dict[str, int] = {}
-    if strength:
-        note(None, 'strength', 'info', f"Strength ({strength_mod.PROFILES[strength['profile']]['name']}): 2 sessions a "
-                                       'week in adaptation, Base and Build, 1 in Specific and the first taper week, none '
-                                       'in the last days before the event. Its time comes out of the weekly hours (ADR '
-                                       '0035). "strength": false in plan.json turns it off.')
-    out = []
-    for i_w, w in enumerate(weeks):
-        wk, kind = w['week'], ('taper' if w['phase'] == 'Taper' else 'recovery' if w['recovery'] else 'load')
-        # 1. hours for the week, before guardrails
-        if kind == 'load':
-            hours = line[wk]
-        elif kind == 'recovery':
-            hours = last_load_h * RECOVERY_FRACTION
-        else:
-            hours = last_load_h * TAPER_HOURS[profile['taper_weeks']][taper_i]
-        if wk in b_weeks or wk in a_weeks:
-            hours *= B_RACE_FRACTION
-        if wk in b_weeks:
-            note(wk, 'b_race', 'info', f'{b_weeks[wk]} (B race): {int(B_RACE_FRACTION * 100)}% of the week\'s hours, '
-                                       'a short taper into it.')
-        caps = day_caps(w['start'], availability)
-        if all(v is not None for v in caps.values()) and hours > sum(caps.values()):
-            note(wk, 'availability', 'warn', f'{hours:.1f} h planned but {sum(caps.values()):g} h available: '
-                                             f'capped to {sum(caps.values()):g} h.')
-            hours = float(sum(caps.values()))
-        lim, lim_names = limits_in(w['start'], events)
-        if lim.get('max_h') and hours > lim['max_h'] * 7:
-            hours = lim['max_h'] * 7
-            note(wk, 'limit', 'warn', f"{', '.join(lim_names)}: at most {lim['max_h']:g} h a day.")
-
-        # 2. split by sport and zone
-        dist = profile['dist']['base' if kind == 'recovery' else 'specific' if kind == 'taper' else w['phase'].lower()]
-        split = {main: (hours - SUPPORT_SHARE * hours * len(others), dist)}   # the event's sport first
-        split.update({s: (SUPPORT_SHARE * hours, SUPPORT_DIST) for s in others})
-        runs = 0
-        if dose:
-            race_week = w is weeks[-1]
-            runs = 0 if race_week else RUN_MINIMUM['recovery' if kind == 'recovery' else w['phase']]
-            if kind == 'load' and wk != weeks[0]['week']:
-                run_m = min(hi, math.floor(run_m * RUN_LONG_SPIKE))
-            need = runs * run_m / 60
-            have = split['run'][0] if 'run' in split else 0.0
-            if need > have:
-                split[main] = (max(0.0, split[main][0] - (need - have)), split[main][1])
-                split['run'] = (need, split['run'][1] if 'run' in split else RUN_MINIMUM_DIST)
-        st = None
-        if strength:
-            stage = strength_mod.stage_for(w['phase'], w['recovery'], i_w, n_adapt)
-            n = strength_mod.PER_WEEK[stage] if strength['sessions'] == 'auto' else int(strength['sessions'])
-            if kind == 'taper':
-                n = 0 if w is weeks[-1] else min(n, 1)
-            if lim.get('strength') == 'none' and n:
-                note(wk, 'limit', 'warn', f"{', '.join(lim_names)}: no strength this week.")
-                n = 0
-            if n:
-                i_s = stage_weeks.get(stage, 0)
-                one = strength_mod.session(strength['profile'], stage, i_s, w['recovery'],
-                                           lim.get('equipment') or strength['equipment'], lim.get('strength'))
-                if one:
-                    st = dict(hours=round(n * one['hours'], 2), zones={}, long_h=0.0, sessions=n, minimum=True,
-                              stage=stage, stage_week=i_s, tss_fixed=n * one['planned_tss'])
-                    split[main] = (max(0.0, split[main][0] - st['hours']), split[main][1])
-            if kind == 'load':
-                stage_weeks[stage] = stage_weeks.get(stage, 0) + 1
-        sports_out = {}
-        for s, (h, dd) in split.items():
-            if s in lim.get('no', ()):
-                note(wk, 'limit', 'warn', f"{', '.join(lim_names)}: no {s} this week.")
-                h = 0.0
-            zones = {z: round(h * 60 * f) for z, f in dd.items()}
-            cap = min([c for c in (lim.get('cap_all'), lim.get('cap_' + s)) if c] or ['z6'])
-            if cap != 'z6' and any(zones.get(z) for z in demand.ZONES[demand.ZONES.index(cap) + 1:]):
-                zones = _capped(zones, cap)
-                note(wk, 'limit', 'warn', f"{', '.join(lim_names)}: {s} kept to {cap.upper()} and below.")
-            sports_out[s] = dict(hours=round(h, 2), zones=zones, long_h=0.0)
-            if s == 'run' and runs and h:
-                sports_out[s].update(sessions=runs, minimum=True)
+    def week(self, i, w):
+        """One week's targets."""
+        kind = 'taper' if w['phase'] == 'Taper' else 'recovery' if w['recovery'] else 'load'
+        lim, lim_names = limits_in(w['start'], self.events)
+        where = ', '.join(lim_names)
+        hours = self._hours(w, kind, lim, where)
+        split, runs = self._split(w, kind, hours)
+        st = self._strength(i, w, kind, lim, where) if self.strength else None
         if st:
-            sports_out['strength'] = st
-
-        # 3. the long session (main sport)
-        if kind == 'load':
-            step = LONG_STEP_H.get(main, LONG_STEP_DEFAULT_H)
-            lng = min((last_long if last_long is not None else l0) + step, profile['long_target_h'])
-        elif kind == 'recovery':
-            lng = 0.75 * (last_long if last_long is not None else l0)
-        else:
-            lng = TAPER_LONG[profile['taper_weeks']][taper_i] * (last_long if last_long is not None else l0)
-        if main == 'run' and lng:
-            recent = [x for x in longs[-4:] if x > 0] + ([l0] if wk <= 4 else [])
-            base = max(recent) if any(recent) else (l0 or last_long or 0)   # after weeks without running: rebuild
-            spike = math.floor(RUN_LONG_SPIKE * base * 100) / 100   # floored: the stored value obeys the rule
-            if lng > spike + 1e-9:
-                note(wk, 'run_spike', 'info', 'Long run held to 110% of the longest in the 30 days before (Frandsen 2025).')
-                lng = spike
-        long_cap = min([c for c in (long_room(w['start'], availability, long_day, main, lng), lim.get('max_h'),
-                                    long_share * sports_out[main]['hours']) if c is not None])
-        if lng > long_cap + 1e-9:
-            if kind == 'load':
-                note(wk, 'long_cap', 'info', f'Long session held back by the {long_day} slot, limits, or '
-                                             f'{int(long_share * 100)}% of the week\'s hours.')
-            lng = long_cap
-        if main in lim.get('no', ()):
-            lng = 0.0
-        lng = round(lng, 2)
-        sports_out[main]['long_h'] = lng
-        if kind == 'load' and lng > 0:   # a week without the sport (a limit) doesn't reset the progression
-            last_long = lng
-        longs.append(lng)
-
-        # 4. the ramp cap: scale the week down until CTL rises by no more than the tier allows
-        tss = sum(_tss(s, sp) for s, sp in sports_out.items())
-        ctl_end = _week(ctl, atl, tss)[0]
-        if ctl_end - ctl > cap_ramp + 1e-9 and tss > 0:
-            allowed = _ramp_fraction(ctl, cap_ramp, tss) * tss
-            fixed = sum(_tss(s, sp) for s, sp in sports_out.items() if sp.get('minimum'))   # a minimum is never cut
-            f = max(0.0, (allowed - fixed) / (tss - fixed)) if tss > fixed else 1.0
-            note(wk, 'ramp_cap', 'warn', f'{tss:.0f} TSS would raise CTL by {ctl_end - ctl:.1f}; the {approach} cap is '
-                                         f'{cap_ramp:g}/week, so the week is cut to {allowed / tss * 100:.0f}% ({allowed:.0f} TSS).')
-            for sp in sports_out.values():
-                if not sp.get('minimum'):
-                    sp['hours'] = round(sp['hours'] * f, 2)
-                    sp['zones'] = {z: round(m * f) for z, m in sp['zones'].items()}
-            tss = fixed + (tss - fixed) * f
-        ctl, atl = _week(ctl, atl, tss)
-        hours = sum(sp['hours'] for sp in sports_out.values())
-        if kind == 'load' and main not in lim.get('no', ()):   # a week a limit emptied says nothing about the next
-            last_load_h = hours
+            h, dist = split[self.main]
+            split[self.main] = (max(0.0, h - st['hours']), dist)
+        sports = self._sports(w['week'], split, runs, lim, where)
+        if st:
+            sports['strength'] = st
+        sports[self.main]['long_h'] = self._long(w, kind, sports[self.main]['hours'], lim)
+        tss = self._ramp_cap(w['week'], sports)
+        self.ctl, self.atl = _week(self.ctl, self.atl, tss)
+        hours = sum(sp['hours'] for sp in sports.values())
+        if kind == 'load' and self.main not in lim.get('no', ()):   # a week a limit emptied says nothing about the next
+            self.last_load_h = hours
         elif kind == 'taper':
-            taper_i += 1
-        for s, sp in sports_out.items():
+            self.taper_i += 1
+        for s, sp in sports.items():
             sp['tss'] = round(_tss(s, sp))
             sp.pop('tss_fixed', None)
-        out.append(dict(week=wk, start=str(w['start']), phase=w['phase'], recovery=w['recovery'], sports=sports_out,
-                        hours=round(hours, 2), tss=round(tss), ctl_end=round(ctl, 1), atl_end=round(atl, 1),
-                        limits=lim_names))
+        return dict(week=w['week'], start=str(w['start']), phase=w['phase'], recovery=w['recovery'], sports=sports,
+                    hours=round(hours, 2), tss=round(tss), ctl_end=round(self.ctl, 1), atl_end=round(self.atl, 1),
+                    limits=lim_names)
 
-    first_build = next((w for w in out if w['phase'] != 'Base'), out[-1])
-    base_end = out[out.index(first_build) - 1] if out.index(first_build) else None
-    if base_end and base_end['ctl_end'] < state['ctl'] - 5:
-        note(None, 'easier_than_now', 'info', f"CTL falls from {state['ctl']:.0f} to {base_end['ctl_end']:.0f} by the end of "
-                                              'Base: the plan is easier than your recent training (mostly Z2). That is the '
-                                              'design for a base phase; raise weekly_hours.min to hold more load.')
-    peak = max(w['hours'] for w in out)
-    if peak < h_peak - 0.25:
-        note(None, 'feasibility', 'warn', f'Weekly hours peak at {peak:.1f} h, short of weekly_hours.max {h_peak:g} h '
-                                          '(the ramp cap, availability or limits held them back).')
-    best_long = max(w['sports'][main]['long_h'] for w in out)
-    if best_long < profile['long_target_h'] - 0.05:
-        note(None, 'feasibility', 'warn', f"The long {main} session reaches {best_long:.2f} h of the {profile['long_target_h']:g} h "
-                                          f"this event calls for: more weeks, or more time on {long_day}, would close the gap.")
-    return dict(weeks=out, decisions=merged(decisions),
-                summary=dict(weeks=len(out), peak_hours=round(peak, 2), long_h=round(best_long, 2),
-                             long_target_h=profile['long_target_h'], ctl_at_event=out[-1]['ctl_end'],
-                             ramp_cap=cap_ramp, cadence=f'{cadence}:1'))
+    def _hours(self, w, kind, lim, where):
+        """The week's hours: its place in the build, less for a race, what is available and limits."""
+        wk = w['week']
+        if kind == 'load':
+            hours = self.line[wk]
+        elif kind == 'recovery':
+            hours = self.last_load_h * RECOVERY_FRACTION
+        else:
+            hours = self.last_load_h * TAPER_HOURS[self.profile['taper_weeks']][self.taper_i]
+        if wk in self.b_weeks or wk in self.a_weeks:
+            hours *= B_RACE_FRACTION
+        if wk in self.b_weeks:
+            self.note(wk, 'b_race', 'info', f'{self.b_weeks[wk]} (B race): {int(B_RACE_FRACTION * 100)}% of the week\'s hours, '
+                                            'a short taper into it.')
+        caps = day_caps(w['start'], self.availability)
+        if all(v is not None for v in caps.values()) and hours > sum(caps.values()):
+            self.note(wk, 'availability', 'warn', f'{hours:.1f} h planned but {sum(caps.values()):g} h available: '
+                                                  f'capped to {sum(caps.values()):g} h.')
+            hours = float(sum(caps.values()))
+        if lim.get('max_h') and hours > lim['max_h'] * 7:
+            hours = lim['max_h'] * 7
+            self.note(wk, 'limit', 'warn', f"{where}: at most {lim['max_h']:g} h a day.")
+        return hours
+
+    def _split(self, w, kind, hours):
+        """({sport: (hours, share of each zone)}, how many minimum runs), the event's sport first."""
+        main, others = self.main, self.others
+        dist = self.profile['dist']['base' if kind == 'recovery' else 'specific' if kind == 'taper' else w['phase'].lower()]
+        split = {main: (hours - SUPPORT_SHARE * hours * len(others), dist)}
+        split.update({s: (SUPPORT_SHARE * hours, SUPPORT_DIST) for s in others})
+        if not self.dose:
+            return split, 0
+        runs = 0 if w is self.weeks[-1] else RUN_MINIMUM['recovery' if kind == 'recovery' else w['phase']]   # none in race week
+        if kind == 'load' and w['week'] != self.weeks[0]['week']:
+            self.run_m = min(RUN_MINIMUM_MIN[1], math.floor(self.run_m * RUN_LONG_SPIKE))
+        need = runs * self.run_m / 60
+        have = split['run'][0] if 'run' in split else 0.0
+        if need > have:
+            split[main] = (max(0.0, split[main][0] - (need - have)), split[main][1])
+            split['run'] = (need, split['run'][1] if 'run' in split else RUN_MINIMUM_DIST)
+        return split, runs
+
+    def _strength(self, i, w, kind, lim, where):
+        """The week's strength target, or None."""
+        cfg = self.strength
+        stage = strength_mod.stage_for(w['phase'], w['recovery'], i, self.n_adapt)
+        n = strength_mod.PER_WEEK[stage] if cfg['sessions'] == 'auto' else int(cfg['sessions'])
+        if kind == 'taper':
+            n = 0 if w is self.weeks[-1] else min(n, 1)
+        if lim.get('strength') == 'none' and n:
+            self.note(w['week'], 'limit', 'warn', f'{where}: no strength this week.')
+            n = 0
+        stage_week = self.stage_weeks.get(stage, 0)
+        if kind == 'load':
+            self.stage_weeks[stage] = stage_week + 1
+        one = strength_mod.session(cfg['profile'], stage, stage_week, w['recovery'],
+                                   lim.get('equipment') or cfg['equipment'], lim.get('strength')) if n else None
+        if not one:
+            return None
+        return dict(hours=round(n * one['hours'], 2), zones={}, long_h=0.0, sessions=n, minimum=True,
+                    stage=stage, stage_week=stage_week, tss_fixed=n * one['planned_tss'])
+
+    def _sports(self, wk, split, runs, lim, where):
+        """{sport: its hours and minutes in each zone}, within the week's limits."""
+        out = {}
+        for s, (h, dist) in split.items():
+            if s in lim.get('no', ()):
+                self.note(wk, 'limit', 'warn', f'{where}: no {s} this week.')
+                h = 0.0
+            zones = {z: round(h * 60 * f) for z, f in dist.items()}
+            cap = top_zone(lim, s)
+            if cap != 'z6' and any(zones.get(z) for z in demand.ZONES[demand.ZONES.index(cap) + 1:]):
+                zones = _capped(zones, cap)
+                self.note(wk, 'limit', 'warn', f'{where}: {s} kept to {cap.upper()} and below.')
+            out[s] = dict(hours=round(h, 2), zones=zones, long_h=0.0)
+            if s == 'run' and runs and h:
+                out[s].update(sessions=runs, minimum=True)
+        return out
+
+    def _long(self, w, kind, main_hours, lim):
+        """The length of the week's long session, in the event's sport."""
+        wk, main, profile = w['week'], self.main, self.profile
+        before = self.last_long if self.last_long is not None else self.l0
+        if kind == 'load':
+            lng = min(before + LONG_STEP_H.get(main, LONG_STEP_DEFAULT_H), profile['long_target_h'])
+        elif kind == 'recovery':
+            lng = 0.75 * before
+        else:
+            lng = TAPER_LONG[profile['taper_weeks']][self.taper_i] * before
+        if main == 'run' and lng:
+            recent = [x for x in self.longs[-4:] if x > 0] + ([self.l0] if wk <= 4 else [])
+            base = max(recent) if any(recent) else (self.l0 or self.last_long or 0)   # after weeks without running: rebuild
+            spike = math.floor(RUN_LONG_SPIKE * base * 100) / 100   # floored: the stored value obeys the rule
+            if lng > spike + 1e-9:
+                self.note(wk, 'run_spike', 'info', 'Long run held to 110% of the longest in the 30 days before (Frandsen 2025).')
+                lng = spike
+        share = 0.65 if profile['duration_h'] >= 5 else 0.5
+        cap = min([c for c in (long_room(w['start'], self.availability, self.long_day, main, lng), lim.get('max_h'),
+                               share * main_hours) if c is not None])
+        if lng > cap + 1e-9:
+            if kind == 'load':
+                self.note(wk, 'long_cap', 'info', f'Long session held back by the {self.long_day} slot, limits, or '
+                                                  f'{int(share * 100)}% of the week\'s hours.')
+            lng = cap
+        lng = 0.0 if main in lim.get('no', ()) else round(lng, 2)
+        if kind == 'load' and lng > 0:   # a week without the sport (a limit) doesn't reset the progression
+            self.last_long = lng
+        self.longs.append(lng)
+        return lng
+
+    def _ramp_cap(self, wk, sports):
+        """Scales the week down until CTL rises by no more than the tier allows. Returns its TSS."""
+        tss = sum(_tss(s, sp) for s, sp in sports.items())
+        rise = _week(self.ctl, self.atl, tss)[0] - self.ctl
+        if rise <= self.cap_ramp + 1e-9 or tss <= 0:
+            return tss
+        allowed = _ramp_fraction(self.ctl, self.cap_ramp, tss) * tss
+        fixed = sum(_tss(s, sp) for s, sp in sports.items() if sp.get('minimum'))   # a minimum is never cut
+        f = max(0.0, (allowed - fixed) / (tss - fixed)) if tss > fixed else 1.0
+        self.note(wk, 'ramp_cap', 'warn', f'{tss:.0f} TSS would raise CTL by {rise:.1f}; the {self.approach} cap is '
+                                          f'{self.cap_ramp:g}/week, so the week is cut to {allowed / tss * 100:.0f}% ({allowed:.0f} TSS).')
+        for sp in sports.values():
+            if not sp.get('minimum'):
+                sp['hours'] = round(sp['hours'] * f, 2)
+                sp['zones'] = {z: round(m * f) for z, m in sp['zones'].items()}
+        return fixed + (tss - fixed) * f
+
+    def summary(self, out):
+        """The plan in a few numbers, noting where it falls short of what was asked."""
+        first_build = next((w for w in out if w['phase'] != 'Base'), out[-1])
+        base_end = out[out.index(first_build) - 1] if out.index(first_build) else None
+        if base_end and base_end['ctl_end'] < self.state['ctl'] - 5:
+            self.note(None, 'easier_than_now', 'info', f"CTL falls from {self.state['ctl']:.0f} to {base_end['ctl_end']:.0f} by the end of "
+                                                       'Base: the plan is easier than your recent training (mostly Z2). That is the '
+                                                       'design for a base phase; raise weekly_hours.min to hold more load.')
+        peak = max(w['hours'] for w in out)
+        if peak < self.h_peak - 0.25:
+            self.note(None, 'feasibility', 'warn', f'Weekly hours peak at {peak:.1f} h, short of weekly_hours.max {self.h_peak:g} h '
+                                                   '(the ramp cap, availability or limits held them back).')
+        best_long, want = max(w['sports'][self.main]['long_h'] for w in out), self.profile['long_target_h']
+        if best_long < want - 0.05:
+            self.note(None, 'feasibility', 'warn', f"The long {self.main} session reaches {best_long:.2f} h of the {want:g} h "
+                                                   f"this event calls for: more weeks, or more time on {self.long_day}, would close the gap.")
+        return dict(weeks=len(out), peak_hours=round(peak, 2), long_h=round(best_long, 2), long_target_h=want,
+                    ctl_at_event=out[-1]['ctl_end'], ramp_cap=self.cap_ramp, cadence=f'{self.cadence}:1')
 
 
 def _tss(sport, sp):
