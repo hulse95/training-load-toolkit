@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Assistant tools 1.9.0 · your own documents in the chat (ADR 0049)
+- **Added:** `list_documents` and `read_document` let an assistant read the letters, notes, scans and photos you keep in `data/documents/`. Off until `assistant.read_documents` is true in `config.json`. Photos are sent smaller and without their metadata. PDFs and pictures need `pip install pypdf pillow` (the `documents` extra).
+
 ### Toolkit · code clean-up: the same results, two rare crashes fixed
 - **Removed:** constants and helpers nothing used.
 - **Changed, dashboard source:** `template.html` is now `dashboard/page/`: the markup, the styles and a script for each part, put together into the same single offline page.

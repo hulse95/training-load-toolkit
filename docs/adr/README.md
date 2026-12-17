@@ -54,3 +54,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0046](0046-advice-against-history.md) | Advice tested against a real history: a cap means a cap, scraps aren't sessions, long rides score less | Accepted |
 | [0047](0047-athlete-package.md) | A package for the athlete's own files: settings, events, corrections, reviews | Accepted |
 | [0048](0048-towards-a-hosted-service.md) | One engine, two shells: how the code would grow into a hosted service; the data in a folder of its own | Proposed |
+| [0049](0049-documents-for-an-assistant.md) | The athlete's own documents, readable by an assistant only where they allow it | Accepted |

@@ -3,7 +3,7 @@
 Included: the raw-data folder's extracts, manifest, connector state and inbox; config.json; events.csv and event_activities.csv;
 activity_corrections.csv and data_reviews.csv; the change log; your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
-the code of the day. Personal documents you keep alongside (00_*/) are never included.
+the code of the day. Personal documents (documents/, or 00_*/ alongside) are never included.
 
 The zip is written under the store lock (so it is one consistent state), checked against the manifest's hashes
 after writing, and made readable only by you: it holds health data.

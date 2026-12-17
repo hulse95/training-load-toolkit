@@ -12,7 +12,7 @@ class Catalogue(unittest.TestCase):
         names = [t.name for t in catalogue.TOOLS]
         self.assertEqual(len(names), len(set(names)))
         for fmt in formats.FORMATS:
-            defs = formats.tools(fmt, may_apply=True)
+            defs = formats.tools(fmt, may_apply=True, read_documents=True)
             self.assertEqual(len(defs), len(names))
         for t in catalogue.TOOLS:
             self.assertIn(t.kind, ('read', 'propose', 'apply'))
@@ -95,7 +95,7 @@ class Flow(unittest.TestCase):
 class Protocol(unittest.TestCase):
     def setUp(self):
         self.t = TempRoot(CONFIG).__enter__()
-        self.srv = mcp.Server(catalogue.Assistant(self.t.paths, may_apply=True))
+        self.srv = mcp.Server(catalogue.Assistant(self.t.paths, may_apply=True, read_documents=True))
 
     def tearDown(self):
         self.t.__exit__(None, None, None)

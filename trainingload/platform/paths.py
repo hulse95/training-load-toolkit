@@ -36,6 +36,10 @@ class Paths:
     @property
     def inbox(self): return os.path.join(self.root, '01_Raw fitness files', 'inbox')
 
+    # ---- the athlete's letters, notes and photos, in any sub-folders: read by trainingload.ops.documents (ADR 0049)
+    @property
+    def documents(self): return os.path.join(self.root, 'documents')
+
     # ---- outputs
     @property
     def runs(self): return os.path.join(self.root, '02_Fitness analysis')
