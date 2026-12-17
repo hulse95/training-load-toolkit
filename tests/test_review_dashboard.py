@@ -1,5 +1,5 @@
 """Regression tests for the review of the dashboard layer: the page build, and the page itself in headless Chrome
-(skipped where there is no Chrome; CI's Linux runners have one)."""
+(skipped where there is no Chrome or Chromium; CI installs it for one of its jobs)."""
 import copy, html, json, os, re, shutil, subprocess, tempfile, unittest
 from datetime import date, timedelta
 
