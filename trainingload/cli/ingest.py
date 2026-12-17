@@ -20,7 +20,7 @@ Lifecycle (nothing is ever deleted; each is recorded in the manifest and can be 
   forget --deleted             forget everything `deleted` lists
   unforget <uid>...            bring them back
 
-Sources: a canonical bundle (schema 2, see SCHEMA.md) from anywhere, e.g. an agent using an MCP connector,
+Sources: a canonical bundle (schema 2, see docs/SCHEMA.md) from anywhere, e.g. an agent using an MCP connector,
 or a raw export with an adapter in trainingload/sources/: garmin (garmin_pull.js bundle), strava (Strava API JSON),
 strava_export (Strava account-export zip), whoop_export (WHOOP data-export zip),
 apple_health_export (Apple Health export.zip), file (one FIT / TCX / GPX file). --source forces the adapter;

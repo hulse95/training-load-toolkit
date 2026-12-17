@@ -3,9 +3,7 @@
 /*
 !/.gitignore
 !/README.md
-!/RUNBOOK.md
 !/CHANGELOG.md
-!/SCHEMA.md
 !/CLAUDE.md
 !/LICENSE
 !/SECURITY.md
@@ -20,6 +18,8 @@
 !/docs/
 /docs/*
 !/docs/ARCHITECTURE.md
+!/docs/RUNBOOK.md
+!/docs/SCHEMA.md
 !/docs/adr/
 !/.github/
 

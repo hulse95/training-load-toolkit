@@ -35,7 +35,7 @@ def load_config(paths):
     """config.json alone, validated, with defaults filled. Raises ConfigError listing every problem."""
     if not os.path.exists(paths.config_file):
         raise ConfigError('No scripts/config.json. Copy scripts/config.example.json to scripts/config.json and edit it '
-                          '(see RUNBOOK.md).')
+                          '(see docs/RUNBOOK.md).')
     try:
         raw = files.read_json(paths.config_file)
     except ValueError as e:

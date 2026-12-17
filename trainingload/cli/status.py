@@ -86,7 +86,7 @@ def cmd_sources(p, a, host):
         who = 'unattended' if kind in connectors.UNATTENDED else 'needs you'
         host.say(f'  {k:<8} {kind:<8} {who:<11} {m.SUMMARY}')
     host.say('File formats ingest reads (tl ingest <file>, or drop the file in the inbox):')
-    host.say('  canonical      a bundle in the toolkit\'s own format (SCHEMA.md), from any source or agent')
+    host.say('  canonical      a bundle in the toolkit\'s own format (docs/SCHEMA.md), from any source or agent')
     for k, m in sources.ADAPTERS.items():
         host.say(f"  {k:<14} {(m.__doc__ or '').strip().splitlines()[0]}")
 

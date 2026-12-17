@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to scripts/config.json (git-ignored) and edit. Dates are YYYY-MM-DD. See RUNBOOK.md -> Updating config.json.",
+  "_comment": "Copy to scripts/config.json (git-ignored) and edit. Dates are YYYY-MM-DD. See docs/RUNBOOK.md -> Updating config.json.",
   "thresholds": {
     "_comment": "Each session is scored with the thresholds in force on its day (RUNBOOK -> Thresholds over time). By default they come from your sources' snapshots (Garmin's profile, Strava's athlete FTP). A fixed value here overrides them for every day: use it only if no source provides that field.",
     "lthr": null,
@@ -49,9 +49,9 @@
     "sleep_7d_max_shortfall_h": 1.0
   },
   "source_priority": ["garmin", "strava"],
-  "_comment_source_priority": "Which source wins when several recorded the same session or night. Or per dataset: {\"default\": [\"garmin\", \"strava\"], \"hrv\": [\"oura\", \"garmin\"]}. See SCHEMA.md -> Several sources at once.",
+  "_comment_source_priority": "Which source wins when several recorded the same session or night. Or per dataset: {\"default\": [\"garmin\", \"strava\"], \"hrv\": [\"oura\", \"garmin\"]}. See docs/SCHEMA.md -> Several sources at once.",
   "fallback_sources": ["whoop"],
-  "_comment_fallback_sources": "Sources whose workouts count only where no other source recorded anything at the time: an overlap of any length drops them, and they fill nothing in (wrist HR is worse than a strap). The default is whoop; an empty list for none. See SCHEMA.md -> Several sources at once.",
+  "_comment_fallback_sources": "Sources whose workouts count only where no other source recorded anything at the time: an overlap of any length drops them, and they fill nothing in (wrist HR is worse than a strap). The default is whoop; an empty list for none. See docs/SCHEMA.md -> Several sources at once.",
   "connectors": {
     "_comment": "Where `tl refresh` pulls from, in order (tl sources lists them), and each connector's settings. All optional.",
     "refresh": ["inbox", "garmin"],
@@ -63,7 +63,7 @@
     "may_apply": false
   },
   "sport_groups": {
-    "_comment": "Optional: move a canonical sport (SCHEMA.md -> Sports) into another analysis group: bike, run, low or other. Example: count strength as light activity.",
+    "_comment": "Optional: move a canonical sport (docs/SCHEMA.md -> Sports) into another analysis group: bike, run, low or other. Example: count strength as light activity.",
     "strength": "other"
   },
   "dashboard_sleep_start": "2023-01-01",

@@ -119,7 +119,7 @@ def pull_browser(ctx):
                               timeout=float(ctx.settings.get('timeout_min') or 15) * 60)
     if not path:
         raise DataError('No Garmin bundle arrived. Run `tl pull garmin` again; if the script reported an error in '
-                        'the console, see RUNBOOK.md -> Troubleshooting.')
+                        'the console, see docs/RUNBOOK.md -> Troubleshooting.')
     partial = path.endswith('_PARTIAL.json')
     return [Pulled(path, adapter=KEY, remove_after_ingest=True,
                    note='partial pull: some data failed to download; ingest keeps what arrived, re-pull later' if partial else '')]

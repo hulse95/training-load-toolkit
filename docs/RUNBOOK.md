@@ -48,7 +48,7 @@ items below, `scripts/config.json` included, are then in that folder, in the sam
 
 ```
 <repo>/                          tracked in git: only the toolkit (see .gitignore)
-├── README.md, RUNBOOK.md (this file), SCHEMA.md, CHANGELOG.md, LICENSE, requirements.txt
+├── README.md, CHANGELOG.md, LICENSE, requirements.txt
 ├── examples/plan/              example plan.json + sessions.csv for tl plan <folder>
 ├── examples/plan-generate/     example plan.json + availability.csv for a generated plan (sessions are generated)
 │
@@ -107,7 +107,7 @@ items below, `scripts/config.json` included, are then in that folder, in the sam
 ├── tests/                      unit tests (python3 -m unittest discover -s tests -t .)
 ├── tools/check_architecture.py the layering rules, checked in CI
 ├── pyproject.toml              the package (pip install -e . gives a tl command) and settings for the static checks; requirements-dev.txt pins them
-└── docs/                       ARCHITECTURE.md and decision records (adr/)
+└── docs/                       RUNBOOK.md (this file), SCHEMA.md, ARCHITECTURE.md and decision records (adr/)
 ```
 
 ## Principles

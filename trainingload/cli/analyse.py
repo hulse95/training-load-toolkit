@@ -1,4 +1,4 @@
-"""TrainingPeaks-style analysis of the canonical master dataset (any source, see SCHEMA.md), written as one dated, self-contained run.
+"""TrainingPeaks-style analysis of the canonical master dataset (any source, see docs/SCHEMA.md), written as one dated, self-contained run.
 
 Usage
   tl analyse                    # as of today
@@ -37,7 +37,7 @@ def run_analysis(p, as_of, label='analysis'):
     m = master.load(p)
     if not m.activities:
         raise DataError('No data yet. Ingest a source first: python3 scripts/tl.py pull inbox, or tl ingest <file> '
-                        '(see RUNBOOK.md).')
+                        '(see docs/RUNBOOK.md).')
     res = compute.analyse(m, cfg, as_of)
     out = report.new_run_folder(p.runs, as_of, label)
     try:
