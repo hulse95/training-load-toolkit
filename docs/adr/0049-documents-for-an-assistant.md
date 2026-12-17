@@ -3,9 +3,9 @@
 **Status:** Accepted (2026-12-17). Extends [0029](0029-assistant-tools.md), whose tools read summaries of training data only.
 
 ## Context
-Some of what explains training isn't training data: a surgeon's letter, a physio's exercises, notes, photos of a wound
-healing. The athlete wants to keep such files with the rest and ask an assistant about them. They can be the most
-private files on the computer, and what an assistant opens goes to the company that runs it.
+Some of what explains training isn't training data: letters, notes, scans and photos. The athlete wants to keep such
+files with the rest and ask an assistant about them. They can be the most private files on the computer, and what an
+assistant opens goes to the company that runs it.
 
 ## Decision
 - **One folder:** `documents/` in the data folder, with whatever sub-folders suit. Not `docs/`, which is the toolkit's
