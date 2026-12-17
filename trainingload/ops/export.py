@@ -37,6 +37,7 @@ PLACES = {
     'root': 'the toolkit itself', 'raw': 'originals/', 'extracts': 'originals/', 'master': 'sources/',
     'manifest': 'left out: how the toolkit files its imports; a backup has it',
     'inbox': 'left out: files not imported yet', 'runs': 'training/ (the latest analysis)', 'plans': 'your-files/',
+    'serve_link': "left out: tl serve's link while it runs, with its key",
     'dashboard_copy': 'left out: made from the same data', 'config_file': 'your-files/', 'events_file': 'your-files/',
     'event_links_file': 'your-files/', 'activity_corrections_file': 'your-files/', 'data_reviews_file': 'your-files/',
     'change_log': 'your-files/', 'changes_lock': 'left out: empty',

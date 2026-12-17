@@ -20,6 +20,15 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.29, assistant tools 1.8.0 · review of `tl serve` and the assistant layer
+- **Fixed, a change written whose analysis then failed** was reported as failed, so it could be made twice. The dashboard and assistants now say it is saved, and what failed (`follow_up_error`).
+- **Fixed, *Apply* on the dashboard** writes only what was previewed. If something else changed in between, it shows a new preview instead.
+- **Fixed, `get_today`:** the planned sessions are for today and tomorrow themselves, not the day of the last analysis, and the note says how old the numbers are. `get_plan`, `get_activities`, `get_fitness` and `get_weeks` carry `as_of`; weekly totals include light activity.
+- **Added, assistant tools** `get_strength` (exercise ids, maxes) and `get_plan_settings` (settings, availability), both read-only.
+- **Fixed, assistant tools:** a plan's strength setting can be proposed (every value failed); null clears a number or a yes/no; malformed requests get a proper error, and an unreadable line no longer stops the server.
+- **Fixed, `tl serve`:** a bug gets a reply that says so, the list of waiting changes opens while a change runs, a port in use or impossible is a message, and `apply` must be true or false. The link is opened through a private file, so its key is never in the list of running programs.
+- **Fixed, `tl mcp --print-config`:** the Claude Code line quotes paths and includes `TRAININGLOAD_ROOT`.
+
 ### Operations, plan builder 1.14, dashboard 1.28, assistant tools 1.7.1 · review of the operations layer
 - **Fixed, removing an event:** refused at the preview when `event_activities.csv` has a bad row; it deleted the event, then failed. A plan whose `goal` is plain text no longer stops it.
 - **Fixed, changes waiting for a yes:** one that can't be written (another change is being written, say) keeps waiting instead of disappearing. Days given in words ("sat") are kept as dates, so approving it later means the same day, and a new plan can be approved the day after it was proposed.

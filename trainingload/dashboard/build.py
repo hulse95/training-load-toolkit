@@ -14,7 +14,7 @@ from trainingload.platform import clock, config, events as events_mod, files
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.28'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.29'   # bump with every dashboard change and add a CHANGELOG.md entry
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 

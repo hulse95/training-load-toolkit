@@ -43,6 +43,8 @@ class Paths:
 
     @property
     def dashboard_copy(self): return os.path.join(self.root, 'Dashboard.html')
+    @property
+    def serve_link(self): return os.path.join(self.root, 'tl-serve-open.html')   # tl serve's link, while it runs
 
     # ---- configuration: owned by trainingload.platform.config
     @property

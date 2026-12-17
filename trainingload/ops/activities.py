@@ -175,7 +175,7 @@ def correct(paths, ref, fields, note=None, apply=False, today=None):
     after = dict(before, **values, at=clock.now().isoformat(timespec='seconds'))
     if note is not None:
         after['note'] = note
-    if not have and not fixes.corrected_fields(after):
+    if note is not None and not have and not fixes.corrected_fields(after):
         raise DataError('Nothing to correct: a note goes with a correction to its sport, load, race flag or name.')
     _, by_run = _run_rows(paths)
     diff = {k: dict(before=_shown(before).get(k), after=_shown(after).get(k), source=_source_value(a, k))

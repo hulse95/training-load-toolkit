@@ -3,7 +3,8 @@
   GET  /?t=<token>      the dashboard (Dashboard.html, read on each request), with this server's token in the page:
                         only for the link tl serve opens, so another account on the computer can't read either
   GET  /api/health      {"ok": true}
-  POST /api/<operation> JSON in (with "apply": true to write), {"ok": true, "result": ...} or
+  POST /api/<operation> JSON in (with "apply": true to write, and "expect": the preview's "preview" key, so only what
+                        was previewed is written), {"ok": true, "result": ...} or
                         {"ok": false, "error": ..., "details": [...]} out
   POST /api/pending     the changes proposed elsewhere (an assistant, tl) and waiting for a yes (ADR 0034);
        /api/pending/apply {"id": ...} writes one if its preview still holds, /api/pending/discard {"id": ...} drops it
@@ -11,7 +12,8 @@
 It listens on 127.0.0.1 only. Requests must name this server as their Host (a page elsewhere can't reach it through
 DNS rebinding), and every POST must carry the token the page was served with, as an X-TL-Token header (a page on
 another site can't read the token or set the header). One change runs at a time; after a change is written,
-`on_change(result)` runs what it needs (a new analysis, or the dashboard) before the reply, so a reload shows it.
+`on_change(result)` runs what it needs (a new analysis, or the dashboard) before the reply, so a reload shows it; if
+that fails, the reply still says the change is saved (ops.follow_up).
 Nothing here prints: messages go to `log`.
 """
 import json
@@ -23,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from trainingload.platform import changelog
 from trainingload.platform.errors import ToolkitError
-from trainingload.ops import commands, pending, queries
+from trainingload.ops import commands, follow_up, pending, queries
 
 MAX_BODY = 64 * 1024
 IDLE_S = 20   # a connection that sends nothing for this long is closed
@@ -60,8 +62,6 @@ class App:
 
     def _pending(self, name, q):
         store, cid = pending.Pending(self.paths), str(q.get('id') or '')
-        if name == 'pending':
-            return dict(pending=store.list(), applied=None)
         if name == 'pending/discard':
             store.discard(cid)
             return dict(discarded=cid, applied=None)
@@ -69,8 +69,27 @@ class App:
             return store.apply(cid, self.today)
         raise ToolkitError(f'No operation {name!r}.', code='not_found')
 
+    def _change(self, name, q):
+        expect, q = q.get('expect'), {k: v for k, v in q.items() if k != 'expect'}
+        if q.get('apply') is True and expect:
+            r = pending.apply_previewed(self.paths, name, q, lambda now: pending.preview_key(now) == expect, self.today)
+        else:
+            r = commands.call(self.paths, name, q, self.today)
+        return r if r['applied'] else dict(r, preview=pending.preview_key(r))
+
     def run(self, name, q):
-        if name in READS:   # what a form needs to show; writes nothing
+        """(HTTP status, reply) of one request; a bug is a reply too, so the page can say what happened."""
+        if not isinstance(q, dict):
+            return 400, dict(ok=False, code='invalid_data', error='Expected a JSON object.')
+        try:
+            return self._run(name, q)
+        except Exception as e:   # noqa: BLE001 - a bug: told to the page, and logged with its type
+            self.log(f'{name} failed: {type(e).__name__}: {e}')
+            return 500, dict(ok=False, code='internal', error=f'Something went wrong in tl serve ({type(e).__name__}: {e}). '
+                                                             'tl changes shows whether anything was written.')
+
+    def _run(self, name, q):
+        if name in READS:   # what a form or list needs to show; writes nothing
             try:
                 return 200, dict(ok=True, result=READS[name](self.paths, self.today))
             except ToolkitError as e:
@@ -79,10 +98,12 @@ class App:
             return 409, dict(ok=False, code='busy', error='Another change is still running; try again when it has finished.')
         try:
             with changelog.via('web'):
-                r = self._pending(name, q) if name.startswith('pending') else commands.call(self.paths, name, q, self.today)
+                r = self._pending(name, q) if name.startswith('pending/') else self._change(name, q)
             if r.get('applied') and r['follow_up']:
                 self.log(f"{r['summary']} Running: {', '.join(r['follow_up'])}.")
-                self.on_change(r)
+                r = follow_up(r, self.on_change)
+                if r.get('follow_up_error'):
+                    self.log(r['warnings'][0])
             return 200, dict(ok=True, result=r)
         except ToolkitError as e:
             return 200, dict(ok=False, **e.as_dict())
@@ -90,7 +111,9 @@ class App:
             self.busy.release()
 
 
-READS = {'info/events': lambda paths, today: queries.events(paths), 'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings}
+READS = {'pending': lambda paths, today: dict(pending=pending.Pending(paths).list(), applied=None),
+         'info/events': lambda paths, today: queries.events(paths),
+         'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings}
 
 
 def handler(app, port):
@@ -165,7 +188,7 @@ def handler(app, port):
                 return self._send(413, dict(ok=False, error='Too large.'))
             try:
                 q = json.loads(self.rfile.read(n) or b'{}')
-            except ValueError:
+            except (ValueError, RecursionError):   # RecursionError: nested thousands deep
                 return self._send(400, dict(ok=False, error='Not valid JSON.'))
             code, body = app.run(self.path[len('/api/'):], q)
             self._send(code, body)

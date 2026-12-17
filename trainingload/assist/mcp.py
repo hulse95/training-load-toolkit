@@ -22,11 +22,15 @@ class Server:
     # -------------------------------------------------------------- one message
     def handle(self, msg):
         """A response dict, or None for a notification."""
+        if isinstance(msg, dict) and 'method' not in msg and ('result' in msg or 'error' in msg):
+            return None   # an answer, and this server asks nothing
         if not isinstance(msg, dict) or msg.get('jsonrpc') != '2.0' or not isinstance(msg.get('method'), str):
             return _error(msg.get('id') if isinstance(msg, dict) else None, INVALID, 'Not a JSON-RPC 2.0 request.')
         mid, method, params = msg.get('id'), msg['method'], msg.get('params') or {}
         if 'id' not in msg:   # a notification: never answered
             return None
+        if not isinstance(params, dict):
+            return _error(mid, BAD_PARAMS, 'params: expected an object')
         try:
             if method == 'initialize':
                 return _ok(mid, self.initialize(params))
@@ -46,7 +50,8 @@ class Server:
     def initialize(self, params):
         asked = params.get('protocolVersion')
         self.protocol = asked if asked in PROTOCOLS else PROTOCOLS[0]
-        client = (params.get('clientInfo') or {}).get('name', 'a client')
+        info = params.get('clientInfo')
+        client = info.get('name', 'a client') if isinstance(info, dict) else 'a client'
         self.log(f'mcp: {client} connected (protocol {self.protocol})')
         return {'protocolVersion': self.protocol, 'capabilities': {'tools': {'listChanged': False}},
                 'serverInfo': {'name': self.name, 'title': self.title, 'version': VERSION},
@@ -54,8 +59,10 @@ class Server:
 
     def call(self, mid, params):
         name, args = params.get('name'), params.get('arguments') or {}
-        if name not in BY_NAME:
+        if not isinstance(name, str) or name not in BY_NAME:
             return _error(mid, BAD_PARAMS, f'Unknown tool: {name}')
+        if not isinstance(args, dict):
+            return _error(mid, BAD_PARAMS, 'arguments: expected an object')
         result, is_error = self.ai.call(name, args)
         self.log(f"mcp: {name}{' (error)' if is_error else ''}")
         out = {'content': [{'type': 'text', 'text': json.dumps(result, indent=1, default=str)},
@@ -66,16 +73,20 @@ class Server:
 
     # -------------------------------------------------------------- the stream
     def serve(self, stdin, stdout):
+        if hasattr(stdin, 'reconfigure'):   # MCP is UTF-8 whatever the system's encoding; a stray byte spoils its line only
+            stdin.reconfigure(encoding='utf-8', errors='replace')
         for line in stdin:
             line = line.strip()
             if not line:
                 continue
             try:
                 msg = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):   # RecursionError: nested thousands deep
                 self._send(stdout, _error(None, PARSE, 'Parse error'))
                 continue
-            if isinstance(msg, list):   # a batch (2025-03-26)
+            if msg == []:
+                self._send(stdout, _error(None, INVALID, 'An empty batch.'))
+            elif isinstance(msg, list):   # a batch (2025-03-26)
                 replies = [r for r in (self.handle(m) for m in msg) if r is not None]
                 if replies:
                     self._send(stdout, replies)

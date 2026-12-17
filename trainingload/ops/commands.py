@@ -72,7 +72,7 @@ def plan_availability(paths, q, apply, today):
         else:
             if _num(v['max_h'], 'max_h') is None:
                 raise DataError(f'days.{k}.max_h: hours (0 for a day off), or null in place of the day for no limit')
-            out[k] = dict(max_h=_num(v['max_h'], 'max_h'), sport=v.get('sport') or '', slots=str(v.get('slots') or ''))
+            out[k] = dict(max_h=_num(v['max_h'], 'max_h'), sport=str(v.get('sport') or ''), slots=str(v.get('slots') or ''))
     return op_plan.set_availability(paths, out, apply=apply, today=today)
 
 
@@ -255,7 +255,9 @@ def call(paths, name, q, today=None):
         raise DataError(f'No operation {name!r}.', code='not_found')
     if not isinstance(q, dict):
         raise DataError('Expected a JSON object.')
-    r = OPS[name](paths, q, bool(q.get('apply')), today or clock.today(paths))
+    if not isinstance(q.get('apply', False), bool):   # "false" must not write
+        raise DataError(f"apply: true or false, got {q['apply']!r}")
+    r = OPS[name](paths, q, q.get('apply', False), today or clock.today(paths))
     bad = ops.problems(r)
     if bad:   # a bug in the operation, not the athlete's request
         raise ToolkitError(f'{name} returned a result that breaks the contract: {"; ".join(bad)}.')

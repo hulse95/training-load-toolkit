@@ -1975,7 +1975,7 @@ async function tlCall(op, body) {
   try {
     const r = await fetch('/api/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-TL-Token': window.TL.token }, body: JSON.stringify(body) });
     return await r.json();
-  } catch (e) { return { ok: false, error: 'tl serve is not answering: is it still running?' }; }
+  } catch (e) { return { ok: false, error: 'tl serve is not answering: is it still running? If you were applying a change, tl changes shows whether it was saved.' }; }
 }
 function tlField(f) {
   if (f.type === 'hidden') return h('input', { type: 'hidden', name: f.name, value: f.value ?? '' });
@@ -1995,6 +1995,14 @@ function tlCollect(form) {
     else out[el.name] = el.value.trim();
   }
   return out;
+}
+// Written, but the analysis after it failed: say both, and offer no second Apply.
+function tlSaved(r, out, status, dlg) {
+  const ok = h('button', { type: 'button', className: 'btn primary', textContent: 'Close' });
+  ok.addEventListener('click', () => location.reload());
+  dlg.oncancel = null; status.textContent = '';
+  out.replaceChildren(h('div', { className: 'sum', textContent: r.summary }), h('div', { className: 'err', textContent: r.warnings[0] }));
+  status.parentElement.replaceChildren(status, ok);
 }
 function tlResult(r) {
   const box = [h('div', { className: 'sum', textContent: r.summary })];
@@ -2029,11 +2037,13 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, pre
   const cancel = h('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
   const preview = h('button', { type: 'button', className: 'btn', textContent: 'Preview' });
   const apply = h('button', { type: 'button', className: 'btn primary', textContent: 'Apply', hidden: true });
-  let body = null, edits = 0, applying = false;   // edits: a preview asked for before the last edit is out of date
+  let body = null, expect = null, edits = 0, applying = false;   // expect: the preview shown, the only one Apply writes; edits: a preview asked for before the last edit is out of date
   out.setAttribute('aria-live', 'polite');
   const show = (res) => {
     if (!res.ok) { out.replaceChildren(h('div', { className: 'err', textContent: res.error }), ...(res.details ? [h('ul', {}, ...res.details.map((d) => h('li', { textContent: d })))] : [])); apply.hidden = true; return; }
     out.replaceChildren(...tlResult(res.result));
+    if (res.result.note) out.prepend(h('div', { className: 'err', textContent: res.result.note }));
+    expect = res.result.preview;
     apply.hidden = !res.result.changes.length || res.result.applied;
   };
   const run = async () => {
@@ -2053,7 +2063,8 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, pre
   apply.addEventListener('click', async () => {
     apply.disabled = preview.disabled = cancel.disabled = applying = true;
     status.textContent = 'Applying… (a new analysis can take a minute)';
-    const res = await tlCall(op, { ...body, apply: true });
+    const res = await tlCall(op, { ...body, apply: true, expect });
+    if (res.ok && res.result.follow_up_error) { tlSaved(res.result, out, status, dlg); return; }
     if (res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; location.reload(); return; }
     show(res); status.textContent = ''; apply.disabled = preview.disabled = cancel.disabled = applying = false;
   });
@@ -2257,6 +2268,7 @@ async function openPending() {
       out.querySelectorAll('button').forEach((b) => { b.disabled = true; }); close.disabled = true;
       status.textContent = what === 'apply' ? 'Applying… (a new analysis can take a minute)' : 'Discarding…';
       const res = await tlCall('pending/' + what, { id: c.id });
+      if (what === 'apply' && res.ok && res.result.follow_up_error) { tlSaved(res.result, out, status, dlg); return; }
       if (what === 'apply' && res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; location.reload(); return; }
       status.textContent = ''; close.disabled = false;
       await load(!res.ok ? err(res) : what === 'apply' ? h('div', { className: 'err', textContent: 'Your data changed since this was proposed, so nothing was written. Check the new preview.' }) : null);

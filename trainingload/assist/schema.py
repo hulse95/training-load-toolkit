@@ -1,5 +1,5 @@
 """A small JSON Schema check for tool arguments: the subset the catalogue uses (object, string, number, integer,
-boolean, array of strings, enum, required, no extra keys). Returns problems; an empty list is valid."""
+boolean, array of strings, a type or null, enum, required, no extra keys). Returns problems; an empty list is valid."""
 
 TYPES = {'string': str, 'number': (int, float), 'integer': int, 'boolean': bool, 'array': list, 'object': dict}
 
@@ -16,9 +16,11 @@ def problems(schema, args):
             if schema.get('additionalProperties') is False:
                 out.append(f"{k}: not an argument of this tool (it takes {', '.join(props) or 'none'})")
             continue
-        if v is None:
-            continue
         t = spec.get('type')
+        if isinstance(t, list):   # a type, or null to clear the field
+            t = next(x for x in t if x != 'null')
+        if v is None or t is None or v == '' and t != 'string':   # t None: several kinds, which the operation checks
+            continue
         ok = isinstance(v, TYPES[t]) and not (t in ('number', 'integer') and isinstance(v, bool))
         if t == 'integer' and isinstance(v, float) and v.is_integer():
             ok = True

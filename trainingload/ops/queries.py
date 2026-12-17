@@ -50,17 +50,21 @@ def run_summary(run):
                 next_race=(m.get('races') or {}).get('next'), next_a_race=(m.get('races') or {}).get('next_a'))
 
 
-def today(paths):
+def today(paths, today=None):
     """Readiness and its signals, fitness (CTL), fatigue (ATL), form (TSB), the goal, the next race, the last
-    session, and the plan's sessions for today and tomorrow."""
+    session, all as of the latest analysis, and the plan's sessions for today and tomorrow themselves."""
+    today = today or clock.today(paths)
     run = runs.latest(paths)
     s = run_summary(run.folder)
     m = run.metrics
-    as_of = date.fromisoformat(s['as_of'])
     s['last_session'] = m.get('last_session')
     s['last_28_days'] = m.get('last_28d')
-    s['planned'] = plan(paths, as_of, as_of + timedelta(days=1), today=as_of)['sessions']
-    s['note'] = ('Numbers are from the latest analysis, as of ' + s['as_of'] + '. Coaching guidance, not medical advice.')
+    s['today'] = str(today)
+    s['planned'] = plan(paths, today, today + timedelta(days=1), today=today)['sessions']
+    old = (today - date.fromisoformat(s['as_of'])).days
+    s['note'] = ('Numbers are from the latest analysis, as of ' + s['as_of']
+                 + (f', {old} day(s) ago: readiness and form are for then, not today; a refresh updates them' if old > 0 else '')
+                 + '. Coaching guidance, not medical advice.')
     return s
 
 
@@ -79,7 +83,7 @@ def activities(paths, start=None, end=None, sport=None, today=None):
                         intensity_factor=_num(a['if']), race=bool(a.get('race')), tss_method=a.get('tss_method'),
                         corrected=(a.get('corrected') or '').split()))
     out.sort(key=lambda a: a['start'], reverse=True)
-    return dict(start=str(start), end=str(end), sport=sport, count=len(out), truncated=len(out) > MAX_ACTIVITIES,
+    return dict(as_of=run.metrics['as_of'], start=str(start), end=str(end), sport=sport, count=len(out), truncated=len(out) > MAX_ACTIVITIES,
                 activities=out[:MAX_ACTIVITIES])
 
 
@@ -90,7 +94,7 @@ def fitness(paths, start=None, end=None, today=None):
     days = [dict(date=r['date'], tss=_num(r['tss'], 0), ctl=_num(r['ctl_fitness'], 1), atl=_num(r['atl_fatigue'], 1),
                  tsb=_num(r['tsb_form'], 1), hours=_num(r['hours']))
             for r in run.rows('daily') if str(start) <= r['date'] <= str(end)]
-    return dict(start=str(start), end=str(end), days=days)
+    return dict(as_of=run.metrics['as_of'], start=str(start), end=str(end), days=days)
 
 
 def weeks(paths, start=None, end=None, today=None):
@@ -98,10 +102,10 @@ def weeks(paths, start=None, end=None, today=None):
     run = runs.latest(paths)
     start, end = _range(start, end, 84, today or clock.today(paths))
     keep = ('week_start', 'activities', 'hours', 'tss', 'ctl_end_of_week', 'bike_hours', 'bike_km', 'run_hours',
-            'run_km', 'swim_hours', 'swim_km', 'other_hours')
+            'run_km', 'swim_hours', 'swim_km', 'low_hours', 'low_km', 'other_hours', 'other_km')
     out = [{k: (_num(r[k], 1) if k != 'week_start' else r[k]) for k in keep if k in r}
            for r in run.rows('weekly') if str(start - timedelta(days=6)) <= r['week_start'] <= str(end)]
-    return dict(start=str(start), end=str(end), weeks=out)
+    return dict(as_of=run.metrics['as_of'], start=str(start), end=str(end), weeks=out)
 
 
 def plan(paths, start=None, end=None, today=None):
@@ -125,14 +129,14 @@ def plan(paths, start=None, end=None, today=None):
                      phase=(sched.get(str(s['date'])) or {}).get('phase'))
                 for s in rows if start <= s['date'] <= end]
     sessions.sort(key=lambda s: (s['date'], s['slot']))
-    done = activities(paths, start, min(end, today), today=today)['activities'] if start <= today else []
+    past = activities(paths, start, min(end, today), today=today) if start <= today else dict(as_of=None, activities=[])
     dates_ = sorted(sched)
     return dict(plan=dict(folder=os.path.basename(folder), start=meta['start'], end=dates_[-1] if dates_ else None,
                           mode=meta.get('mode'), approach=meta.get('approach'), working=meta.get('working') or {},
                           goal_event_id=(meta.get('goal') or {}).get('event_id')),
-                start=str(start), end=str(end), sessions=sessions,
+                start=str(start), end=str(end), as_of=past['as_of'], sessions=sessions,
                 projected_ctl={d: _num(r.get('projected_ctl'), 1) for d, r in sched.items() if str(start) <= d <= str(end)},
-                done=[dict(start=a['start'], sport=a['sport'], name=a['name'], hours=a['hours'], tss=a['tss']) for a in done])
+                done=[dict(start=a['start'], sport=a['sport'], name=a['name'], hours=a['hours'], tss=a['tss']) for a in past['activities']])
 
 
 def events(paths):
@@ -154,15 +158,18 @@ def thresholds(paths):
                            run_threshold_pace='seconds per km', swim_css='seconds per 100 m'))
 
 
-def strength(paths, today=None):
-    """The exercises a max can be recorded for (id, name, equipment) with the max in force, and the recorded history."""
+def strength(paths, today=None, every=False):
+    """The exercises a max can be recorded for (id, name, equipment) with the max in force, and the recorded history.
+    every: the others too, which a strength session can also have (takes_max false)."""
     hist = config.strength_history(paths)
     day = today or clock.today(paths)
     out = []
     for k, v in strength_mod.EXERCISES.items():
-        if v['load'] in ('max', 'added'):
-            kg, frm = strength_mod.max_on(hist, k, day)
-            out.append(dict(id=k, name=v['name'], equipment=v['equipment'], max=kg, since=frm))
+        takes_max = v['load'] in ('max', 'added')
+        if takes_max or every:
+            kg, frm = strength_mod.max_on(hist, k, day) if takes_max else (None, None)
+            out.append(dict(id=k, name=v['name'], equipment=v['equipment'], max=kg, since=frm,
+                            **({'takes_max': takes_max} if every else {})))
     return dict(exercises=out, recorded=hist)
 
 
