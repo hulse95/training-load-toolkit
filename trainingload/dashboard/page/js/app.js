@@ -1,0 +1,103 @@
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCal(); renderCharts(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
+const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
+$('#theme').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = cur === 'dark' ? 'light' : 'dark', system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  // remembered in this browser; choosing the system's own theme goes back to following the system
+  try { if (next === system) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch (e) {}
+  renderAll();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
+// charts follow the main column's width (window resize and nav collapse/expand)
+let rt, lastW = 0;
+new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w === lastW) return; lastW = w; clearTimeout(rt); rt = setTimeout(renderCharts, 140); }).observe($('.wrap'));
+
+// ---------------- navigation
+const ICONS = {
+  'sec-readiness': 'M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z',
+  'tiles': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  'sec-pmc': 'M3 17l5-6 4 3 8-9M15 5h5v5',
+  'sec-volume': 'M5 20V10M10 20V4M15 20v-7M20 20v-11',
+  'sec-whatif': 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h2M16 15v3',
+  'sec-recovery': 'M3 12h4l2-5 4 10 2-5h6',
+  'sec-sleep': 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+  'sec-power': 'M13 2L4 14h7l-1 8 9-12h-7z',
+  'sec-activities': 'M4 6h16M4 12h16M4 18h10',
+  'sec-events': 'M5 21V4M5 4h12l-2.5 4L17 12H5',
+  'sec-units': 'M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4',
+  'foot': 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
+};
+// ---------------- capabilities: hide what no source provides; a section left with one card goes full width
+function applyCaps() {
+  const show = (id, on) => { $(id).hidden = !on; };
+  show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
+  show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
+  show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef);
+  show('#sec-cal', !!DATA.plan_info);   // before the menu is built from the sections shown
+  for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
+    const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
+    sec.hidden = visible === 0; sec.classList.toggle('solo', visible === 1);
+  }
+  if (CAPS.hrv) $('#hrv-desc').textContent = 'Nightly HRV and its 7-day average' + (CAPS.hrv_band
+    ? `, with your personal baseline band (${CAPS.hrv_band_source === 'computed' ? 'computed: mean ± 1 SD of the previous 60 days' : 'from ' + CAPS.hrv_band_source}).` : '.')
+    + ' Higher is better recovered.'
+    + ((CAPS.hrv_source || '').includes(',') ? ` Recorded by different devices over time (${CAPS.hrv_source}), which measure HRV differently: compare values within one device’s period.` : '');
+  if (CAPS.sleep_source) $('#ss-desc').textContent = $('#ss-desc').textContent.replace('The nightly sleep score', `${CAPS.sleep_source}'s nightly sleep score`);
+  if (!CAPS.sleep_stages) $('#card-sl-stages h2').textContent = 'Sleep duration';
+}
+applyCaps();
+const sections = [...document.querySelectorAll('[data-nav]')].filter((s) => !s.hidden);
+$('#nav-list').replaceChildren(...sections.map((sec) => {
+  const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
+  const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);
+  a.append(svg, h('span', { className: 'label', textContent: sec.dataset.nav }));
+  a.addEventListener('click', (ev) => { ev.preventDefault(); sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); history.replaceState(null, '', '#' + sec.id); document.body.classList.remove('nav-open'); });
+  return h('li', {}, a);
+}));
+$('#nav-note').textContent = `As of ${fmtD(AS_OF)}`;
+const setActive = (id) => document.querySelectorAll('#nav-list a').forEach((a) => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + id)));
+// active section = last one whose top has passed just below the sticky header
+const onScroll = () => {
+  $('#top').classList.toggle('scrolled', scrollY > 4);
+  const line = $('#top').offsetHeight + innerHeight * 0.3;   // a section is 'current' once it reaches the upper third
+  let cur = sections[0].id;
+  for (const s of sections) if (s.getBoundingClientRect().top <= line) cur = s.id;
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = sections[sections.length - 1].id;
+  setActive(cur);
+};
+addEventListener('scroll', onScroll, { passive: true });
+// collapse state persists between visits
+const KEY = 'training-dashboard-nav-collapsed';
+const applyCollapsed = (c) => {
+  document.body.classList.toggle('nav-collapsed', c);
+  $('#nav-toggle').setAttribute('aria-expanded', String(!c));
+  $('#nav-toggle').setAttribute('aria-label', c ? 'Expand navigation' : 'Collapse navigation');
+};
+try { applyCollapsed(localStorage.getItem(KEY) === '1'); } catch (e) { applyCollapsed(false); }
+$('#nav-toggle').addEventListener('click', () => {
+  if (matchMedia('(max-width: 800px)').matches) { document.body.classList.remove('nav-open'); return; }
+  const c = !document.body.classList.contains('nav-collapsed'); applyCollapsed(c);
+  try { localStorage.setItem(KEY, c ? '1' : '0'); } catch (e) {}
+});
+$('#menu-mobile').addEventListener('click', () => document.body.classList.add('nav-open'));
+$('#nav-scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.classList.remove('nav-open'); });
+
+// printing: light theme (charts bake their colours in when drawn) and every data table open; restored afterwards
+let beforePrint = null;
+addEventListener('beforeprint', () => {
+  const root = document.documentElement, closed = [...document.querySelectorAll('details:not([open])')];
+  beforePrint = { theme: root.getAttribute('data-theme'), closed };
+  closed.forEach((d) => { d.open = true; });
+  root.setAttribute('data-theme', 'light'); renderAll();
+});
+addEventListener('afterprint', () => {
+  if (!beforePrint) return;
+  const root = document.documentElement;
+  if (beforePrint.theme) root.setAttribute('data-theme', beforePrint.theme); else root.removeAttribute('data-theme');
+  beforePrint.closed.forEach((d) => { d.open = false; }); beforePrint = null; renderAll();
+});
+
+renderRange(); renderAll(); onScroll();
+if (location.hash && document.querySelector(location.hash)) setTimeout(() => document.querySelector(location.hash).scrollIntoView(), 50);

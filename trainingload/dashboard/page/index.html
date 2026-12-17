@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- nothing is loaded from or sent to anywhere else (ADR 0042); tl serve adds a stricter policy of its own -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Training dashboard</title>
+<script>/* saved theme, applied before first paint (no flash) */try { const th = localStorage.getItem('training-dashboard-theme'); if (th === 'light' || th === 'dark') document.documentElement.setAttribute('data-theme', th); } catch (e) {}</script>
+<style>
+/*__STYLES__*/
+</style>
+</head>
+<body>
+<nav class="nav" id="nav" aria-label="Dashboard sections">
+  <div class="brand">
+    <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true" aria-controls="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <b>Training</b>
+  </div>
+  <ul id="nav-list"></ul>
+  <div class="foot-note" id="nav-note"></div>
+</nav>
+<div class="nav-scrim" id="nav-scrim"></div>
+<div class="main">
+<div class="wrap">
+  <header class="top" id="top">
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="nav-toggle" id="menu-mobile" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div>
+      <h1>Training dashboard</h1>
+      <div class="sub" id="sub"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="tl-menu-wrap" id="tl-edit-wrap" hidden>
+        <button class="btn" id="tl-edit" type="button" aria-haspopup="menu" aria-expanded="false">Change ▾</button>
+        <div class="tl-menu" id="tl-menu" role="menu" hidden></div>
+      </div>
+      <div class="seg" id="range" role="group" aria-label="Date range"></div>
+      <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
+    </div>
+  </header>
+
+  <section class="grid g-ready anchor" id="sec-readiness" data-nav="Readiness">
+    <div class="card verdict" id="verdict"></div>
+    <div class="card"><h2>Readiness signals</h2><p class="desc">Plan rules from <span class="muted">config.json → readiness_rules</span>, evaluated on the latest data.</p><div class="sigs" id="sigs"></div></div>
+  </section>
+
+  <section class="grid g-tiles section anchor" id="tiles" data-nav="Key numbers"></section>
+
+  <section class="card section anchor" id="sec-pmc" data-nav="Fitness &amp; form">
+    <h2>Performance management</h2>
+    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan: grey as written up to today, then blue from today’s fitness with the plan’s remaining sessions; the dotted line is the goal. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
+      Click a day for its activities and planned sessions. Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
+    <div class="legend" id="pmc-legend"></div>
+    <div id="pmc"></div>
+    <div id="pmc-nav" class="pmc-nav"></div>
+    <div class="zoom-bar"><span id="pmc-zoom-label" aria-live="polite"></span><button type="button" class="btn" id="pmc-reset" hidden>Reset zoom</button></div>
+    <div class="day-pick" id="pmc-day" aria-live="polite" hidden></div>
+    <dialog class="tl-dlg" id="tl-dlg" aria-labelledby="tl-dlg-title"></dialog>
+  </section>
+
+  <section class="grid g-wk section anchor" id="sec-volume" data-nav="Volume &amp; plan">
+    <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week by sport. Outlined bars are planned weeks. Click a sport in the key to highlight it, or a week to list its activities.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div><div class="wk-pick" id="wk-pick" aria-live="polite"></div>
+      <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
+    <div class="card"><h2 id="plan-title">Plan</h2><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
+  </section>
+
+  <section class="card section anchor" id="sec-whatif" data-nav="What-if">
+    <h2>CTL what-if</h2>
+    <p class="desc">Repeat a training pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling.</p>
+    <div class="wi">
+      <div class="wi-in" id="wi-in"></div>
+      <div>
+        <div class="wi-out" id="wi-out"></div>
+        <div class="wi-note" id="wi-note"></div>
+        <div class="legend" id="wi-legend"></div>
+        <div id="wi-chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card section anchor cal-sec" id="sec-cal" data-nav="Plan calendar">
+    <div class="cal-bar">
+      <div><h2 id="cal-title">Plan calendar</h2><p class="desc" id="cal-sub"></p></div>
+      <div class="cal-ctl">
+        <div class="seg" id="cal-view" role="group" aria-label="Calendar view"></div>
+        <button type="button" class="btn" id="cal-prev" aria-label="Previous">‹</button>
+        <button type="button" class="btn" id="cal-today">Today</button>
+        <button type="button" class="btn" id="cal-next" aria-label="Next">›</button>
+        <button type="button" class="btn" id="cal-fs">Full screen</button>
+      </div>
+    </div>
+    <div id="cal"></div>
+    <p class="desc cal-key">✓ done · ◐ partly done · ✗ missed (compared with your activities of the same sport that day) · <b>key</b> a key session · dashed: not in the plan. Click a day in the month view to open its week.</p>
+  </section>
+
+  <section class="grid g-2 section anchor" id="sec-recovery" data-nav="Recovery">
+    <div class="card" id="card-hrv"><h2>Overnight HRV</h2><p class="desc" id="hrv-desc">Nightly HRV, its 7-day average and your personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>
+    <div class="card" id="card-rhr"><h2>Resting heart rate</h2><p class="desc">Daily resting HR and its 7-day average against your baseline-window average. Lower is fitter and better recovered.</p><div class="legend" id="rhr-legend"></div><div id="rhr"></div></div>
+  </section>
+
+  <section class="grid g-2 section anchor solo" id="sec-weight" data-nav="Weight">
+    <div class="card" id="card-weight"><h2>Weight</h2><p class="desc" id="weight-desc">Each day you weighed in (the day’s last weigh-in), and the average of the weigh-ins over the 28 days before each one. Day-to-day changes of a kilo or two are mostly water and food.</p><div class="legend" id="weight-legend"></div><div id="weight"></div></div>
+  </section>
+
+  <section class="grid g-2 section anchor" id="sec-sleep" data-nav="Sleep">
+    <div class="card" id="card-sl-stages"><h2>Sleep duration and stages</h2><p class="desc">Time asleep each night split into deep, REM and light sleep, with time awake on top.</p><div class="legend" id="sl-legend"></div><div id="sl-stages"></div>
+      <details><summary>View data table</summary><div class="scroll" id="sl-table"></div></details></div>
+    <div class="card" id="card-sl-score"><h2>Sleep score</h2><p class="desc" id="ss-desc">The nightly sleep score (0–100) and its average (7-day; weekly or monthly for ranges over a year) against your baseline-window average. Higher is better.</p><div class="legend" id="ss-legend"></div><div id="sl-score"></div></div>
+  </section>
+
+  <section class="grid g-2 section anchor" id="sec-power" data-nav="Power &amp; efficiency">
+    <div class="card" id="card-pc"><h2>Power-duration curve</h2><div id="pc-sports"></div><p class="desc" id="pc-desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
+      <details><summary>View data table</summary><div class="scroll" id="pc-table"></div></details></div>
+    <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div id="ef-sports"></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
+  </section>
+
+  <section class="card section anchor" id="sec-events" data-nav="Races &amp; events">
+    <h2>Races and events</h2>
+    <p class="desc">From <span class="muted">events.csv</span> in the project folder. Upcoming events first, then past ones with what the data says:
+      a race's time, distance and TSS come from the sessions recorded on its dates, and CTL / TSB is your form going in (planned, for races the plan covers).
+      Priority as in TrainingPeaks: <b>A</b> the goal you peak for, <b>B</b> a short taper, <b>C</b> train through.</p>
+    <div class="act-bar" id="ev-bar"></div>
+    <div id="events"></div>
+    <div class="ev-sugg" id="ev-sugg"></div>
+    <div id="bench" hidden>
+      <h3>Benchmarks</h3>
+      <p class="desc">Your <b>test</b> events (events.csv, type <span class="muted">test</span>, with a sport), each measured the same way, so a test at the start of every block shows what changed.
+        <b>Implied FTP</b> is 95% of the effort's best 20-minute equivalent (runs: any 15–60 minutes, scaled by Riegel's law, so a 5 km counts; rides: the best 20 minutes),
+        beside the FTP in force that day. <b>Closing HR</b> is the average over the last 10 minutes: in a hard 15–30 minute effort it sits at or just above LTHR.
+        Compare like with like: same course, warm-up and freshness.</p>
+      <div class="scroll" id="bench-table"></div>
+    </div>
+  </section>
+
+  <section class="card section anchor" id="sec-activities" data-nav="Activities">
+    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
+    <div id="recent"></div>
+  </section>
+
+  <section class="card section foot anchor" id="foot" data-nav="Data &amp; provenance"></section>
+
+  <section class="card section anchor" id="sec-units" data-nav="Display units">
+    <h2>Display units</h2><p class="desc">How distances, speeds, paces and elevation are shown. The data and the analysis stay metric; this only changes the display, and is remembered in this browser.</p>
+    <div class="units" id="units"></div>
+  </section>
+</div>
+</div>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+(() => {
+'use strict';
+/*__SCRIPTS__*/
+})();
+</script>
+</body>
+</html>

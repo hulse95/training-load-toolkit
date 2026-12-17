@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
+from trainingload.dashboard import page
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
 from trainingload.platform import clock, config, events as events_mod, files
@@ -15,7 +16,6 @@ from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
 DASHBOARD_VERSION = '1.29'   # bump with every dashboard change and add a CHANGELOG.md entry
-TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template.html')
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -278,7 +278,7 @@ def build(paths, run_dir, current=True):
                       weight=[s['weight'][0][0], s['weight'][-1][0]] if s['weight'] else None),
     )
     payload = json.dumps(data, separators=(',', ':'), default=str).replace('<', '\\u003c')   # no tag or comment can start inside the script
-    html = files.read_text(TEMPLATE).replace('/*__DATA__*/null', payload)
+    html = page.template().replace('/*__DATA__*/null', payload)
     out = os.path.join(run_dir, 'dashboard.html')
     files.write_text(out, html)
     if current:

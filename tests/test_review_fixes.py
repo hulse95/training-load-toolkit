@@ -6,6 +6,7 @@ from unittest import mock
 from tests.helpers import CONFIG, T0, TempRoot, activity, bundle, fit_file, strava_zip
 from trainingload import sources
 from trainingload.cli import analyse
+from trainingload.dashboard import page
 from trainingload.domain import combine, schema
 from trainingload.ingestion import service
 from trainingload.platform import config, files
@@ -296,9 +297,7 @@ class RebuildCache(unittest.TestCase):
 class DashboardWithoutGoalFtp(unittest.TestCase):
     def test_tile_handles_missing_goal_ftp(self):
         """Minor: goal.ftp_w is optional but the tile printed "goal undefined W"."""
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(here, 'trainingload', 'dashboard', 'template.html')) as f:
-            html = f.read()
+        html = page.template()
         self.assertIn("T.ftp_goal ? ' · goal '", html)
         self.assertNotIn('goal ${T.ftp_goal} W', html)
 

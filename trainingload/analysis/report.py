@@ -80,10 +80,10 @@ def weight_lines(w):
 
 
 def code_sha256():
-    """One hash over the toolkit's code (every .py and .html in the package, so the dashboard template too),
+    """One hash over the toolkit's code (every .py in the package, and the dashboard page's .html, .css and .js),
     recorded so a run can be traced to the exact code that produced it."""
     h = hashlib.sha256()
-    found = [p for ext in ('*.py', '*.html') for p in glob.glob(os.path.join(PACKAGE, '**', ext), recursive=True)]
+    found = [p for ext in ('*.py', '*.html', '*.css', '*.js') for p in glob.glob(os.path.join(PACKAGE, '**', ext), recursive=True)]
     for p in sorted(found):
         h.update(os.path.relpath(p, PACKAGE).encode())
         h.update(files.read_bytes(p))

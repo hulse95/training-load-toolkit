@@ -6,7 +6,7 @@ from tests import test_web
 from tests.helpers import CONFIG, TempRoot
 from trainingload import sources
 from trainingload.assist import catalogue, formats, mcp
-from trainingload.dashboard import build
+from trainingload.dashboard import page
 from trainingload.ops import pending
 from trainingload.platform import config, events as events_mod, files, secrets, unpack
 from trainingload.platform.errors import ToolkitError
@@ -160,7 +160,7 @@ class ServerHardening(test_web.Served):
 
 class DashboardPage(unittest.TestCase):
     def test_the_template_allows_nothing_from_elsewhere(self):
-        html = files.read_text(build.TEMPLATE)
+        html = page.template()
         self.assertIn("default-src 'none'", html)
         self.assertEqual(re.findall(r'<script[^>]+>', html, re.I), [])   # tl serve marks plain <script> tags as its own
         self.assertEqual(re.findall(r'innerHTML|insertAdjacentHTML|outerHTML|document\.write|\seval\(|\son\w+="', html), [])
