@@ -16,6 +16,7 @@ CODES = {
     'busy': 'another tl process is writing; try again when it has finished',
     'needs_approval': 'only the athlete may write this: they approve it with tl changes apply, or on the tl serve dashboard',
     'needs_connect': 'a service is not connected, or refused its key or token: the athlete runs tl connect <service>',
+    'needs_analysis': 'the latest analysis is from an earlier day: run tl refresh or tl analyse first',
     'rate_limited': 'a service asked to wait; try again later (the message says when)',
     'unreachable': 'a service could not be reached (network); try again later',
 }

@@ -21,7 +21,7 @@ stderr.
 | Something from an MCP connector (e.g. Strava) | Fetch it, save it into `01_Raw fitness files/inbox/` in a format an adapter reads (SCHEMA.md → Getting data from an MCP connector), then `tl refresh --source inbox --no-open --json`. |
 | A file they have (export zip, FIT/TCX/GPX) | `tl ingest <file> --analyse --no-open`. |
 | A Strava, WHOOP or Apple Health export in the inbox (zip or unzipped folder) | `tl refresh --source inbox --no-open --json` (not a plain refresh, which waits for Garmin). It analyses straight after, so for a first export check `source_priority` in config.json beforehand and ask if it's unset. Only its activities are stored; a repeat is recognised and removed. `tl status` suggests `tl data trim` / `tl data retire` for old exports: ask before retiring. |
-| "adjust my plan" / "I missed a session" / "I'm ill" | `tl plan adapt --no-open --json` (record an illness first, as below). Show the proposed `changes` with their reasons; only on the user's yes, `tl plan adapt --apply --no-open --json`. It never adds load; the previous version is kept in the plan's `revisions/`. |
+| "adjust my plan" / "I missed a session" / "I'm ill" | `tl plan adapt --no-open --json` (record an illness first, as below). Show the proposed `changes` with their reasons; only on the user's yes, `tl plan adapt --apply --no-open --json`. It never adds load; the previous version is kept in the plan's `revisions/`. `needs_analysis`: the last analysis is from an earlier day, so refresh (or `tl analyse`) first. |
 | "move Thursday's ride to Saturday" / "skip tomorrow" / "add a run on Sunday" / "make Thursday's ride shorter" | `tl plan move thu sat --no-open --json`, `tl plan skip tomorrow --no-open --json`, `tl plan add sun --sport run --session "Easy run 40 min" --hours 0.7 --tss 35 --no-open --json` or `tl plan edit thu [fri ...] --session "…" [--hours …] [--tss …] --no-open --json` (change sessions in place, several days in one revision; prefer it to a skip plus an add): show the `summary` and any `warnings`, and only on the user's yes run it again with `--apply`. Don't edit `sessions.csv` by hand. |
 | "make me a plan for <race>" | `tl plan new --hours <min-max> [--event <id>] --no-open --json` previews it (weeks, phases, warnings); on the user's yes, `--apply`. Ask for the hours a week if they haven't said. |
 | "my FTP / threshold is now …" (a test or race) | `tl thresholds set --from <date> --ftp-w <W> --no-open --json` (or `--lthr`, `--run-threshold-pace m:ss`, …); on the user's yes, `--apply`, which re-runs the analysis. Remind them to update Zwift or their bike computer. |
@@ -53,7 +53,7 @@ says the key was refused or `tl status` warns it expires soon, ask the user to c
 3. In the browser (Claude in Chrome): use a tab on `https://connect.garmin.com/` where the user is signed in (a
    `meta[name="csrf-token"]` is present). If they aren't, ask them to sign in; never enter credentials. Run the script
    with the JavaScript tool, then poll `window.__garminPull` until `status` is `done` (or `error`).
-4. Wait for the background `tl` to exit and read its JSON: `ok`, what each connector ingested, `today` (readiness and
+4. Wait for the background `tl` to exit and read its JSON: `ok`, what each connector ingested (`left_in_place`: files it couldn't read, and why), `today` (readiness and
    numbers). Report those. If `ok` is false, say which connector failed and why.
 
 `tl refresh` re-runs the analysis only if something new arrived or today isn't analysed yet; to force a new run, use
@@ -70,7 +70,8 @@ waiting out rate limits); it keeps every finished tranche if stopped.
   Test with scratch copies or the synthetic data in `tests/`.
 - Everything the toolkit writes is readable by the user only. If `tl status` warns the project folder is open to
   other accounts, offer `tl data private`. A `--json` error has a `code` (`not_found`, `busy`, `needs_connect`,
-  `rate_limited`, ...): act on it (wait and retry on `busy` or `rate_limited`; ask the user to run `tl connect` on
+  `rate_limited`, ...): act on it (a result with `follow_up_error` is saved, only the analysis after it failed: run `tl analyse`, never the
+  change again; wait and retry on `busy` or `rate_limited`; ask the user to run `tl connect` on
   `needs_connect`; on `needs_approval` show the change and let the user apply it).
 - If `tl status` says the data folder needs a format change, ask before `tl data migrate`, and suggest
   `tl data backup <folder>` first.

@@ -1,0 +1,200 @@
+"""Regression tests for the review of the command line."""
+import contextlib, io, json, os, subprocess, sys, unittest
+from datetime import date, timedelta
+from unittest import mock
+
+from tests import test_ops
+from tests.helpers import activity, bundle
+from tests.test_tl import FakeHost
+from trainingload.cli import analyse, run, status, term, tl
+from trainingload.connectors import strava
+from trainingload.ingestion import service
+from trainingload.ops import commands
+from trainingload.platform import changelog, config, events as events_mod
+from trainingload.platform.errors import DataError, ToolkitError
+
+TODAY = date(2026, 12, 10)
+
+
+class Base(unittest.TestCase):
+    """The plan and events of tests/test_ops.py, analysed as of today (2026-12-10)."""
+    def setUp(self):
+        test_ops.Plan.setUp(self)
+        for p in (mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}),
+                  mock.patch('trainingload.platform.clock.today', lambda paths=None: TODAY),
+                  mock.patch.object(strava, 'ready', lambda: (False, 'not connected'))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.analyse(TODAY)
+
+    def tearDown(self):
+        test_ops.Plan.tearDown(self)
+
+    def analyse(self, day):
+        return analyse.run_analysis(self.t.paths, day)[0]
+
+    def tl(self, *argv):
+        out, host = io.StringIO(), FakeHost()
+        with contextlib.redirect_stdout(out):
+            tl.main([*argv], host=host)
+        return out.getvalue(), host.text()
+
+    def json(self, *argv):
+        return json.loads(self.tl(*argv, '--json', '--no-open')[0])
+
+    def failed(self, *argv):
+        """The JSON a failing command prints: one object."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(ToolkitError):
+            tl.main([*argv, '--json'], host=FakeHost())
+        return json.loads(out.getvalue())
+
+    def new_ride(self):
+        service.ingest(self.t.paths, self.t.write('n.json', bundle([activity('garmin:900', '2026-12-10 07:00:00', hours=1, np_w=200)])))
+
+
+class Changes(Base):
+    ADD = ('activities', 'add', 'yesterday', '--sport', 'strength', '--minutes', '30', '--rpe', '5', '--no-open', '--apply')
+
+    def test_a_saved_change_whose_analysis_fails_says_it_is_saved(self):
+        with mock.patch('trainingload.cli.change.analyse', side_effect=RuntimeError('charts broke')):
+            self.assertIn("The change is saved; don't make it again", self.tl(*self.ADD)[1])
+            r = self.json('events', 'add', '--name', 'Camp', '--start', '2027-01-04', '--type', 'camp', '--apply')
+            self.assertEqual((r['ok'], r['applied'], r['follow_up_error']), (True, True, 'RuntimeError: charts broke'))
+            cid = json.loads(self.tl('tools', 'call', 'propose_add_event', '--args',
+                                     '{"name": "Trip", "start": "2027-02-04", "type": "travel"}')[0])['result']['change_id']
+            self.assertIn('charts broke', self.json('changes', 'apply', cid)['follow_up_error'])
+
+    def test_yes_writes_only_what_was_shown(self):
+        day = next(r['date'] for r in self.rows() if r['date'] > '2026-12-10')
+        self.tl('plan', 'skip', day, '--no-open', '--apply')
+        asked = []
+
+        def confirm(question):
+            if not asked:   # meanwhile, another front-end changes the plan
+                commands.call(self.t.paths, 'plan.add', dict(date='2026-12-11', sport='run', session='Easy', hours=0.5, apply=True))
+            asked.append(question)
+            return len(asked) == 1
+        with mock.patch.object(term, 'interactive', lambda: True), mock.patch.object(term, 'confirm', confirm):
+            _, said = self.tl('plan', 'undo', '--no-open')
+        self.assertEqual(len(asked), 2)   # asked again, about the new preview
+        self.assertIn('The data changed since the preview', said)
+        self.assertTrue(any(r['session'] == 'Easy' for r in self.rows()))
+
+    def test_adapt_is_recorded_like_any_change(self):
+        r = self.json('plan', 'adapt', '--apply')
+        self.assertTrue(r['applied'])
+        self.assertEqual(changelog.read(self.t.paths)[-1]['op'], 'plan.adapt')
+
+    def test_adapt_needs_todays_analysis(self):
+        with mock.patch('trainingload.platform.clock.today', lambda paths=None: TODAY + timedelta(days=1)):
+            self.assertEqual(self.failed('plan', 'adapt')['code'], 'needs_analysis')
+
+
+class Status(Base):
+    def test_new_data_or_a_new_day_is_something_to_do(self):
+        data = lambda: status.status_data(self.t.paths, FakeHost())['next']
+        with mock.patch.object(status, 'STALE_DAYS', 999):
+            self.assertIsNone(data())
+            self.new_ride()
+            self.assertIn('tl analyse', data())
+            self.analyse(TODAY)
+            self.assertIsNone(data())
+            with mock.patch('trainingload.platform.clock.today', lambda paths=None: TODAY + timedelta(days=1)):
+                self.assertIn('tl refresh', data())
+
+    def test_only_what_a_refresh_can_fetch_is_stale(self):
+        cfg = config.load_optional(self.t.paths)
+        self.assertEqual(status.refreshable(cfg), {'garmin'})
+        with mock.patch.object(strava, 'ready', lambda: (True, '')):
+            self.assertEqual(status.refreshable(cfg), {'garmin', 'strava'})
+
+    def test_refresh_analyses_what_an_earlier_ingest_left(self):
+        self.new_ride()
+        self.assertTrue(self.json('refresh', '--source', 'inbox')['analysed'])
+        self.assertFalse(self.json('refresh', '--source', 'inbox')['analysed'])
+
+    def test_refresh_reports_the_files_it_skipped(self):
+        inbox = os.path.join(self.t.dir, '01_Raw fitness files', 'inbox')
+        os.makedirs(inbox, exist_ok=True)
+        test_ops.write_text(os.path.join(inbox, 'note.json'), '{"a": 1}')
+        left = self.json('refresh', '--source', 'inbox')['connectors']['inbox']['left_in_place']
+        self.assertEqual([x['file'] for x in left], ['note.json'])
+        self.assertIn('rejected', left[0]['why'])
+
+
+class Options(Base):
+    def test_every_failure_in_json_mode_is_json(self):
+        for argv, code in ((['changes', 'apply', 'ch-x'], 'not_found'), (['activities', 'correct'], 'invalid_data'),
+                           (['plan', 'move', 'thu'], 'invalid_data'), (['refresh', '--source', 'nope'], None),
+                           (['events', 'link', 'x'], 'not_found'), (['thresholds', 'set', '--ftp-w', 'nan'], 'invalid_data'),
+                           (['plan', 'add', 'sun', '--sport', 'run', '--session', 'x', '--hours', 'inf'], 'invalid_data'),
+                           (['plan', 'no-such-folder'], 'not_found')):
+            with self.subTest(argv=argv):
+                r = self.failed(*argv)
+                self.assertFalse(r['ok'])
+                if code:
+                    self.assertEqual(r['code'], code)
+        out = io.StringIO()
+        with mock.patch.object(status, 'status_data', side_effect=KeyError('x')), contextlib.redirect_stdout(out), \
+                self.assertRaises(KeyError):   # a bug keeps its traceback
+            tl.main(['status', '--json'], host=FakeHost())
+        self.assertEqual(json.loads(out.getvalue())['code'], 'internal')
+
+    def test_every_json_answer_says_ok(self):
+        eid = events_mod.read(self.t.paths)[0][0]['id']
+        for argv in (['status'], ['changes'], ['changes', 'pending'], ['events'], ['thresholds'], ['events', 'import'],
+                     ['events', 'link', eid, 'garmin:1'], ['events', 'unlink', eid], ['plan', self.folder]):
+            with self.subTest(argv=argv):
+                self.assertIs(self.json(*argv)['ok'], True)
+
+    def test_an_option_that_does_nothing_is_refused(self):
+        for argv, says in ((['thresholds', '--ftp-w', '250', '--apply'], 'did you mean tl thresholds set'),
+                           (['events', '--name', 'X'], 'did you mean tl events add or edit'),
+                           (['activities', 'add', 'today', '--sport', 'run', '--minutes', '30', '--race', 'yes'], '--race'),
+                           (['plan', 'skip', 'sat', '--not-key'], '--not-key'), (['strength', 'list', 'back_squat=1'], 'strength set')):
+            with self.subTest(argv=argv), self.assertRaisesRegex(DataError, says):
+                self.tl(*argv)
+
+    def test_every_option_has_a_place(self):
+        _, commands_ = tl.parsers()
+        for cmd, actions in tl.TAKES.items():
+            dests = {x.dest for x in commands_[cmd]._actions} - {'help'} - tl.ALWAYS
+            self.assertEqual(dests, set().union(*actions.values()), cmd)
+            named = next((x.choices for x in commands_[cmd]._actions if x.dest == 'action'), None)
+            if named:
+                self.assertEqual(set(named), set(actions), cmd)
+
+    def test_analyse_checks_its_date_and_label(self):
+        before = os.listdir(self.t.paths.runs)
+        for argv in (['--as-of', 'junk'], ['--as-of', '2027-03-01'], ['--label', 'a/b'], ['--label', '../x'], ['--label', '']):
+            with self.subTest(argv=argv), self.assertRaises(DataError):
+                self.tl('analyse', '--no-open', *argv)
+        self.assertEqual(os.listdir(self.t.paths.runs), before)
+
+    def test_a_negative_count_is_refused(self):
+        for argv in (['changes', '--last', '-5'], ['activities', '--days', '-1']):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.tl(*argv)
+
+
+class Terminal(unittest.TestCase):
+    def test_ctrl_d_is_not_a_yes_and_not_a_crash(self):
+        with mock.patch.object(term, '_isatty', lambda s: True):
+            self.assertFalse(term.confirm('Apply?', default=True, read=mock.Mock(side_effect=EOFError)))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
+            run(mock.Mock(side_effect=EOFError))
+        self.assertEqual(e.exception.code, 130)
+
+    def test_an_encoding_without_the_marks_still_works(self):
+        code = ("import sys; from trainingload.cli import run, term\n"
+                "def main(argv):\n    r = term.Reporter(sys.stdout); r.ok('Caf\\u00e9 \\u2192 \\u5c71'); r.rule()\nrun(main)")
+        env = {k: v for k, v in os.environ.items() if k not in ('NO_UNICODE', 'NO_COLOR')}
+        for enc in ('cp1252', 'ascii'):
+            r = subprocess.run([sys.executable, '-c', code], env=dict(env, PYTHONIOENCODING=enc, TERM='xterm'), check=False,
+                               capture_output=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            self.assertEqual((r.returncode, r.stdout[:6]), (0, b'+ Caf' + ('é'.encode(enc, 'replace'))), r.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

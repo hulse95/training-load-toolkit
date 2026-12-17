@@ -9,6 +9,9 @@ def run(main, argv=None):
     """Call main(argv); a ToolkitError becomes its message (and details) on stderr and exit status 1.
     Everything this process creates (files, folders, charts, zips) is readable by its owner only: it is health data."""
     os.umask(0o077)
+    for s in (sys.stdout, sys.stderr):   # a mark or a name this terminal's encoding lacks shows as ?, not a crash
+        if hasattr(s, 'reconfigure'):
+            s.reconfigure(errors='replace')
     try:
         return main(argv)
     except ToolkitError as e:
@@ -16,7 +19,7 @@ def run(main, argv=None):
         for line in e.details:
             print(f'  - {line}', file=sys.stderr)
         sys.exit(1)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):   # Ctrl-C, or Ctrl-D where something was asked
         print('\nStopped.', file=sys.stderr)
         sys.exit(130)
     except BrokenPipeError:   # output piped into something that stopped reading (e.g. | head): not an error

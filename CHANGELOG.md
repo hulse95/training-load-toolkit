@@ -20,6 +20,16 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Command line · review of the `cli` layer
+- **Fixed, a change written whose analysis then failed** looked like a failed change, so it could be made twice. `tl` says it is saved, and `--json` returns it with `follow_up_error`.
+- **Fixed, *Apply?* at a terminal** writes only what was shown. If something else changed meanwhile, the new preview is shown and asked about.
+- **Changed, `tl plan adapt`** needs today's analysis (error code `needs_analysis`); with an older one it changed days already past. It is now recorded in `tl changes` and takes turns with other changes.
+- **Fixed, `tl status`:** data or days not yet analysed are something to do, not "Up to date", and only sources a refresh can fetch are called stale, not exports brought in by hand. `tl refresh` also analyses what an earlier ingest left.
+- **Fixed, `--json`:** every failure prints one JSON object, `tl refresh` lists the files it skipped (`left_in_place`) and its notes, `tl events link|unlink|import` answer, and every answer has `ok`.
+- **Changed, an option an action doesn't use** is an error instead of ignored, e.g. `tl thresholds --ftp-w 250` without `set`.
+- **Fixed, `tl analyse`** checks `--as-of` (also `yesterday`; never a future date) and `--label`.
+- **Fixed:** Ctrl-D at a question is a no, `nan` and `inf` and negative counts get a message, and a terminal whose encoding lacks the symbols gets plain ones.
+
 ### Dashboard 1.29, assistant tools 1.8.0 · review of `tl serve` and the assistant layer
 - **Fixed, a change written whose analysis then failed** was reported as failed, so it could be made twice. The dashboard and assistants now say it is saved, and what failed (`follow_up_error`).
 - **Fixed, *Apply* on the dashboard** writes only what was previewed. If something else changed in between, it shows a new preview instead.

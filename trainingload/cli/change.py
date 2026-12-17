@@ -1,43 +1,51 @@
 """tl events add/edit, tl thresholds, tl plan new/move/skip/add/edit: a change through the operations layer (ADR 0028),
 previewed, then written with --apply or after a yes at a terminal, then followed by what it needs."""
 
+import math
+
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
-from trainingload.ops import dates as op_dates, events as op_events, plan as op_plan, strength as op_strength, \
-    thresholds as op_thresholds
+from trainingload.ops import dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, \
+    strength as op_strength, thresholds as op_thresholds
 from trainingload.plan import strength as strength_mod
 from trainingload.platform import clock, config
-from trainingload.platform.errors import DataError, ToolkitError
+from trainingload.platform.errors import DataError
 
 
 def run_change(p, a, host, op):
     """op(apply) -> an ops result. Show the proposal; write with --apply, or after a yes at a terminal; then run what
     the change needs (a new analysis, or the dashboard)."""
-    try:
-        r = op(bool(a.apply))
-        if not r['applied'] and r['changes'] and not a.json and term.interactive():
-            show_change(host, r)
-            if not term.confirm('Apply?'):
-                host.say('Nothing written.')
-                return
-            r = op(True)
-    except ToolkitError as e:
-        if a.json:
-            emit_json(dict(ok=False, **e.as_dict()))
-        raise
+    r = op(bool(a.apply))
+    while not r['applied'] and r['changes'] and not a.json and term.interactive():
+        show_change(host, r)
+        if not term.confirm('Apply?'):
+            host.say('Nothing written.')
+            return
+        seen = pending.fingerprint(r)
+        r = pending.write_if(p, op, lambda now, seen=seen: pending.fingerprint(now) == seen)
+        if not r['applied']:   # something else changed while the question was on screen
+            host.say(r['note'])
     show_change(host, r, brief=r['applied'] and not a.apply)
     if r['applied']:
-        run = analyse(p, clock.today(p), host) if 'analyse' in r['follow_up'] else latest_run(p)
-        if 'analyse' not in r['follow_up']:
-            dashboard.build(p, run)
-        finish_with_dashboard(p, run, host, not a.no_open)
+        r = after_change(p, host, r, not a.no_open)
     elif r['changes']:
         host.say('Nothing written. To apply, run it again with --apply.')
     if a.json:
         emit_json(dict(ok=True, **r))
+
+
+def after_change(p, host, r, open_it):
+    """What an applied change needs next, then today's numbers. If that fails, say the change is saved (ops.follow_up)."""
+    def run(r):
+        follow_up(p, host)(r)
+        finish_with_dashboard(p, latest_run(p), host, open_it)
+    r = ops_follow_up(r, run)
+    if r.get('follow_up_error'):
+        term.reporter_for(host).fail(r['warnings'][0])
+    return r
 
 
 def show_change(host, r, brief=False):
@@ -116,7 +124,7 @@ def cmd_thresholds(p, a, host):
     if a.action == 'list':
         hist = (config.raw(p).get('thresholds') or {}).get('history') or []
         if a.json:
-            return emit_json(dict(history=hist))
+            return emit_json(dict(ok=True, history=hist))
         if not hist:
             host.say('No dated thresholds recorded yet: tl thresholds set --ftp-w 280 records one from today.')
         for e in hist:
@@ -138,6 +146,8 @@ def cmd_thresholds(p, a, host):
 def _number(v, name):
     try:
         x = float(v)
+        if not math.isfinite(x):   # nan, inf
+            raise ValueError
     except ValueError:
         raise DataError(f'--{name.replace("_", "-")}: expected a number, got {v!r}')
     return int(x) if x == int(x) else x

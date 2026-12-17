@@ -2,18 +2,12 @@
 from trainingload.cli import term
 from trainingload.cli.term import emit_json
 from trainingload.ops import export
-from trainingload.platform.errors import ToolkitError
 
 
 def cmd_export(p, a, host):
     ui = term.reporter_for(host)
-    try:
-        with ui.progress('exporting') as prog:
-            r = export.export(p, a.folder, tables_only=a.tables_only, progress=prog)
-    except ToolkitError as e:
-        if a.json:
-            emit_json(dict(ok=False, **e.as_dict()))
-        raise
+    with ui.progress('exporting') as prog:
+        r = export.export(p, a.folder, tables_only=a.tables_only, progress=prog)
     if a.json:
         return emit_json(dict(ok=True, **r))
     ui.ok(f"Exported to {r['path']} ({r['bytes'] / 1e6:.1f} MB)")

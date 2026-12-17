@@ -6,13 +6,13 @@ from trainingload import connectors, sources
 from trainingload.analysis import charts, runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import term
-from trainingload.cli.analyse import LEVEL_MARK, finish_with_dashboard, today_facts
+from trainingload.cli.analyse import LEVEL_MARK, finish_with_dashboard, today_facts, unreflected
 from trainingload.cli.change import follow_up
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import lifecycle, service
-from trainingload.ops import checks as op_checks, pending
+from trainingload.ops import checks as op_checks, follow_up as ops_follow_up, pending
 from trainingload.ops.queries import run_summary
 from trainingload.platform import changelog, clock, config, event_links, events, files
 from trainingload.platform.errors import DataError
@@ -39,7 +39,7 @@ def cmd_changes(p, a, host):
         return cmd_pending(p, a, host)
     rows = changelog.read(p, a.last)
     if a.json:
-        emit_json(dict(changes=rows))
+        emit_json(dict(ok=True, changes=rows))
         return
     if not rows:
         host.say('No changes recorded yet. Plan, event, threshold and data changes are recorded from this version on.')
@@ -53,7 +53,7 @@ def cmd_pending(p, a, host):
     if a.action == 'pending':
         rows = store.list()
         if a.json:
-            return emit_json(dict(pending=rows))
+            return emit_json(dict(ok=True, pending=rows))
         if not rows:
             return host.say('Nothing waiting for your yes.')
         for r in rows:
@@ -66,12 +66,13 @@ def cmd_pending(p, a, host):
         raise DataError(f'tl changes {a.action} needs a change id (tl changes pending lists them).')
     if a.action == 'discard':
         store.discard(a.id)
-        return emit_json(dict(discarded=a.id)) if a.json else host.say(f'Discarded {a.id}.')
+        return emit_json(dict(ok=True, discarded=a.id)) if a.json else host.say(f'Discarded {a.id}.')
     r = store.apply(a.id, clock.today(p))
-    if r.get('applied') and r['follow_up']:
-        follow_up(p, host)(r)
+    r = ops_follow_up(r, follow_up(p, host))
     if a.json:
-        return emit_json(r)
+        return emit_json(dict(ok=True, **r))
+    if r.get('follow_up_error'):
+        term.reporter_for(host).fail(r['warnings'][0])
     host.say(r['summary'] if r.get('applied') else r.get('note') or 'Nothing written.')
     if r.get('change_id'):
         host.say(f"New preview: {r['change_id']}. Apply it with tl changes apply {r['change_id']}.")
@@ -207,9 +208,8 @@ def health(p, src, latest, cfg=None):
             return out
         r = runs.Run(run)
         m = r.metrics
-        used = set(r.meta.get('extracts_in_master') or [])
-        new = [e['id'] for e in extracts.active(man) if e['id'] not in used]
-        if new or used - {e['id'] for e in extracts.active(man)}:
+        new, gone_since = unreflected(p, run)
+        if new or gone_since:
             add('warn', 'analysis', f"the latest analysis ({latest['run']}) doesn't reflect the current data"
                 + (f" ({len(new)} extract(s) ingested since)" if new else ' (extracts retired since)'), 'tl analyse')
         odd = op_checks.open_findings(p)['findings']
@@ -262,6 +262,13 @@ def health(p, src, latest, cfg=None):
     return out
 
 
+def refreshable(cfg):
+    """The sources tl refresh can fetch here: its connectors that are set up, the inbox aside."""
+    keys = (cfg.get('connectors') or {}).get('refresh') or connectors.DEFAULT_REFRESH
+    cons = {k: connectors.CONNECTORS[k] for k in keys if k in connectors.CONNECTORS}
+    return {k for k, con in cons.items() if con.KIND != 'folder' and (not hasattr(con, 'ready') or con.ready()[0])}
+
+
 def status_data(p, host):
     """Everything `tl status` reports, as data. Reads only; changes nothing."""
     cfg, today = config.load_optional(p), clock.today(p)
@@ -279,7 +286,8 @@ def status_data(p, host):
         latest = None
     plan = dashboard.find_plan(p, today)
     gone = len(lifecycle.deleted_at_source(p)) if src else 0
-    stale = [k for k, v in src.items() if v['days_since_pull'] is not None and v['days_since_pull'] >= STALE_DAYS]
+    can = refreshable(cfg)   # an export brought in by hand isn't something a refresh can renew
+    stale = [k for k, v in src.items() if k in can and v['days_since_pull'] is not None and v['days_since_pull'] >= STALE_DAYS]
     nxt = None
     if not src:
         nxt = 'tl refresh (nothing ingested yet; see README -> Your first hour)'
@@ -287,7 +295,11 @@ def status_data(p, host):
         nxt = 'tl refresh' + (f" ({', '.join(stale)} not pulled for {STALE_DAYS}+ days)" if stale else ' (files waiting in the inbox)')
     elif latest is None:
         nxt = 'tl analyse'
-    return dict(today=str(today), sources=src, inbox_waiting=[os.path.basename(f.path) for f in waiting],
+    elif latest['as_of'] < str(today):
+        nxt = f"tl refresh (today isn't analysed yet: the numbers are from {latest['as_of']})"
+    elif any(unreflected(p, os.path.join(p.runs, latest['run']))):
+        nxt = 'tl analyse (the data changed since the last analysis)'
+    return dict(ok=True, today=str(today), sources=src, inbox_waiting=[os.path.basename(f.path) for f in waiting],
                 deleted_at_source=gone, health=health(p, src, latest, cfg), latest_analysis=latest,
                 next_race=(latest or {}).get('next_race'), plan=os.path.basename(plan) if plan else None, next=nxt)
 

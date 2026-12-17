@@ -213,7 +213,7 @@ def activities_remove(paths, q, apply, today):
 
 
 def plan_adapt(paths, q, apply, today):
-    return op_plan.adapt(paths, apply=apply)
+    return op_plan.adapt(paths, apply=apply, today=today)
 
 
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
