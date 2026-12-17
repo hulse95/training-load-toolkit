@@ -1,7 +1,7 @@
 # Architecture
 
 How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
-Version 1.13 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+Version 1.14 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
 
 **Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
 (`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
@@ -252,7 +252,8 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
   clear error, not a KeyError.
 - Connectors keep state between pulls in `ctx.state`; `store/connector_state.py` persists it (only after a fully
   successful ingest, never anything credential-like) with a bounded log of each connector's runs. `tl status`
-  assembles a health report from those logs, the manifest and the latest run (ADR 0010).
+  shows a health report from those logs, the manifest and the latest run (ADR 0010): `ingestion/health.py` looks at the
+  data and its pulls, `ops/health.py` adds your files and the analysis, so any front-end can ask for it.
 - Lifecycle (ADR 0008): extracts are never edited or deleted. `retire` (per extract) and `forget` (per activity,
   as manifest tombstones) are manifest changes applied by rebuild; `service._change_manifest` saves the manifest,
   rebuilds, and puts the manifest back if the rebuild fails. `built_from` pins the active extracts and tombstones.
@@ -333,7 +334,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.6 | 2026-12-07 | Connector state and run log (`store/connector_state.py`), pipeline health in `tl status`; ADR 0010. Stream store proposed (ADR 0011) |
 | 1.8 | 2026-12-07 | §7: the end-to-end pipeline diagram (fetch, ingest, store, analyse, report). Export trimming (ADR 0016), WHOOP adapter, fallback sources, labelled extract names |
 | 1.13 | 2026-12-16 | Export: `domain/dictionary.py` (pure), `ingestion/takeout.py`, `ops/export.py`; `files.private_zip`; ADR 0045 |
-| 1.13 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047 |
+| 1.14 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047. Health checks out of the CLI: `ops/health.py`, `ingestion/health.py` |
 | 1.12 | 2026-12-16 | Data checks: `domain/checks.py` (pure), `ops/checks.py`; `athlete/data_reviews.py` owns `data_reviews.csv`; ADR 0044 |
 | 1.11 | 2026-12-15 | `ops` may use `ingestion` (a session added by hand is an extract); `athlete/activity_corrections.py` owns `activity_corrections.csv`; ADR 0036 |
 | 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `athlete/event_links.py`; ADRs 0032–0034 |

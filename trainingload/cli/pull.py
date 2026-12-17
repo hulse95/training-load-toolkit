@@ -6,11 +6,12 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import ingest as ingest_cli, term
 from trainingload.cli.check import after_refresh
-from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse, unreflected
+from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.ingest import merge_summary
 from trainingload.cli.term import emit_json
 from trainingload.ingestion import service
 from trainingload.athlete import config
+from trainingload.ops import health
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state
@@ -133,7 +134,7 @@ def cmd_refresh(p, a, host):
             for d in e.details[:5]:
                 ui.detail(f'- {d}', indent=4)
     today = str(clock.today(p))
-    analysed = bool(ingested or latest_as_of(p) != today or any(unreflected(p, latest_run(p))))
+    analysed = bool(ingested or latest_as_of(p) != today or any(health.unreflected(p, latest_run(p))))
     try:
         ui.section('Analysis')
         if analysed:

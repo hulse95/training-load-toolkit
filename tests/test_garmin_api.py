@@ -7,7 +7,7 @@ from unittest import mock
 from tests.helpers import TempRoot, fit_file
 from trainingload import sources
 from trainingload.cli import tl
-from trainingload.cli import status as status_cli
+from trainingload.ops import health
 from trainingload.cli import pull as pull_cli
 from trainingload.connectors import garmin, garmin_api, garmin_parse
 from trainingload.platform import secrets
@@ -372,7 +372,7 @@ class GarminApi(unittest.TestCase):
             last = connector_state.runs(t.paths, 'garmin')[-1]
             self.assertIn('stopped accepting the API key', last['stopped'])
             self.assertTrue(any('Stopped after tranche 1' in x for x in said), said)
-            items = status_cli.health(t.paths, None, None)
+            items = health.report(t.paths, False, None, connectors={'garmin': None})
             self.assertTrue(any(h['level'] == 'warn' and 'stopped early' in h['message'] for h in items), items)
 
     def test_an_unreadable_file_is_counted_as_done_and_backfill_stops_when_nothing_moves(self):

@@ -25,6 +25,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Changed, dashboard source:** `template.html` is now `dashboard/page/`: the markup, the styles and a script for each part, put together into the same single offline page.
 - **Changed, plan and config source:** the longest functions are now named steps: one method for each rule of `plan/adapt.py`, each part of a week's targets (`plan/periodise.py`) and each kind of session placed (`plan/place.py`). Matching activities to sessions is in `plan/matching.py`, and the checks on `config.json`, one function a section, in `athlete/config_checks.py`.
 - **Changed, source layout (ADR 0047):** the code that reads and writes your own files (`config.json`, events, corrections, data reviews) is now `trainingload/athlete`, out of `platform`, and connectors and file adapters may not import it. The next `tl data rebuild` converts every extract again, once, with the same result.
+- **Changed, health checks source:** what `tl status` reports under *Health* is worked out in `ops/health.py` and `ingestion/health.py`, not in the command line, so the dashboard and assistants could show it too.
 - **Fixed, `config.json` checks:** a list or an object inside `thresholds.estimate` stopped the check instead of being reported.
 - **Fixed, `tl plan adapt`:** a planned session of no length beside a recording of no length stopped it.
 

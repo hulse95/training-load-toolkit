@@ -3,7 +3,7 @@ trim a stored export to its activities, and list what is no longer at its source
 rebuilds the master under the store lock, and records itself in the change log.
 
 Split from service.py (ADR 0034); it calls service's rebuild and loaders through the module, so a test that
-patches service._rebuild patches it here too.
+patches service.rebuild_held patches it here too.
 """
 import json, os, shutil, zipfile, zlib
 
@@ -24,14 +24,14 @@ def _change_manifest(paths, change):
         result = change(man)
         extracts.save_manifest(paths, man)
         try:
-            m, n, _ = service._rebuild(paths)
+            m, n, _ = service.rebuild_held(paths)
         except BaseException:
             extracts.save_manifest(paths, before)
             try:   # a rebuild that failed after saving the master left it stamped with the undone change
                 master.require_in_step(paths)
             except Exception:   # noqa: BLE001 - any failure here means the master needs rebuilding
                 try:
-                    service._rebuild(paths)
+                    service.rebuild_held(paths)
                 except Exception:   # noqa: BLE001 - the original error is the one to report; tl data rebuild fixes the master
                     pass
             raise
