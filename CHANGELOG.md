@@ -20,6 +20,17 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Operations, plan builder 1.14, dashboard 1.28, assistant tools 1.7.1 · review of the operations layer
+- **Fixed, removing an event:** refused at the preview when `event_activities.csv` has a bad row; it deleted the event, then failed. A plan whose `goal` is plain text no longer stops it.
+- **Fixed, changes waiting for a yes:** one that can't be written (another change is being written, say) keeps waiting instead of disappearing. Days given in words ("sat") are kept as dates, so approving it later means the same day, and a new plan can be approved the day after it was proposed.
+- **Changed, editing a planned session:** a new name, sport or time takes out the written workout, which was for the old session, and says so. Changing only its load, key flag or note keeps it.
+- **Fixed, editing a session:** `--exercises` together with a name, hours or TSS works; `--key`/`--not-key` is saved in a hand-written plan without a `key` column.
+- **Added, warnings** when a session moved, added or edited lands on a day with an intensity cap, an illness, no strength allowed, or less room in `availability.csv`.
+- **Fixed, plan settings and availability:** one that changes no session yet is saved for later rebuilds, and can be undone. Changing a day keeps its notes and `indoor` value. Undo also covers a change to a workout alone.
+- **Fixed, `tl plan new`** passes over an A race you've withdrawn from (`dns`).
+- **Fixed, activity corrections:** a note alone, with nothing corrected, is refused instead of reported as saved; taking back one field of a correction to an activity no longer in the data keeps the rest; a bad row in `activity_corrections.csv` is reported at the preview; the summary reads properly.
+- **Fixed:** odd values (blank hours, `weekly_hours: 8`, a strength max of `nan`) get a message, and the plan can be asked for from a future date or up to a past one.
+
 ### Dashboard 1.27 · review of the dashboard layer
 - **Fixed, editing an event under `tl serve`:** the form shows the event as `events.csv` has it, limits and expected hours included, and sends only the fields you change. It showed both blank and cleared them when you applied.
 - **Fixed, forms under `tl serve`:** a field changed while a preview is loading needs a new preview before *Apply*. Enter previews; in the *Skip* form it closed the form and skipped nothing.

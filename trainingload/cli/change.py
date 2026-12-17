@@ -46,7 +46,10 @@ def show_change(host, r, brief=False):
     if not brief:
         for c in r['changes']:
             b, af = c.get('before'), c.get('after')
-            if r['op'] == 'strength.set':
+            if c.get('what'):   # a plan's settings or availability
+                host.say('  ' + ', '.join(f"{k}: {op_plan.show_value(b[k] if b[k] is not None else '(none)')} -> "
+                                          f"{op_plan.show_value(af[k] if af[k] is not None else '(none)')}" for k in af))
+            elif r['op'] == 'strength.set':
                 af = af or {}
                 host.say('  ' + ', '.join(f'{k} {v}' for k, v in af.items()))
             elif r['op'] in ('plan.settings', 'plan.availability'):

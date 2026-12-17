@@ -53,10 +53,11 @@ def _plans_with_goal(paths, event_id):
     out = []
     for f in sorted(glob.glob(os.path.join(paths.plans, '*', 'plan.json'))):
         try:
-            goal = (files.read_json(f) or {}).get('goal') or {}
+            meta = files.read_json(f)
         except (OSError, ValueError):
             continue
-        if str(goal.get('event_id') or '').lower() == event_id.lower():
+        goal = meta.get('goal') if isinstance(meta, dict) else None
+        if isinstance(goal, dict) and str(goal.get('event_id') or '').lower() == event_id.lower():
             out.append(os.path.basename(os.path.dirname(f)))
     return out
 
@@ -70,7 +71,10 @@ def remove(paths, event_id, apply=False):
     e = events_mod.find(evs, event_id)
     if not e:
         raise DataError(f'No event has the id {event_id!r} (tl events lists them).', code='not_found')
-    links = [ln['uid'] for ln in event_links.read_links(paths)[0] if ln['event_id'].lower() == e['id'].lower()]
+    all_links, problems = event_links.read_links(paths)
+    if problems:   # its links go with it: both files or neither
+        raise DataError(f'event_activities.csv has {len(problems)} problem(s); fix them first:', problems)
+    links = [ln['uid'] for ln in all_links if ln['event_id'].lower() == e['id'].lower()]
     warnings = []
     if links:
         warnings.append(f"Its {len(links)} link(s) to activities in event_activities.csv go with it: {', '.join(links)}.")

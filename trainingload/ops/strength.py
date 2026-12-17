@@ -1,7 +1,7 @@
 """Record the athlete's strength maxes (ADR 0035): config.json -> strength.history, dated like thresholds. A generated
 plan turns a prescription's % of max into kilograms with the max in force on the session's day; without one, loads
 are by reps in reserve alone. A max can be given in kg, or estimated from a set ("8x80": 8 reps at 80 kg, Epley)."""
-import re
+import math, re
 
 from trainingload.ops import changes, result
 from trainingload.plan import strength as strength_mod
@@ -45,6 +45,9 @@ def parse(values):
         try:
             kg = float(v)
         except (TypeError, ValueError):
+            problems.append(f'{ex}: kg (100) or a set, reps x kg (8x80), got {v!r}')
+            continue
+        if not math.isfinite(kg):
             problems.append(f'{ex}: kg (100) or a set, reps x kg (8x80), got {v!r}')
             continue
         out[ex], how[ex] = kg, 'as given'

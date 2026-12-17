@@ -20,7 +20,7 @@ from trainingload.platform import config, events as events_mod, files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.13'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.14'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -304,7 +304,7 @@ def check_generate_keys(meta):
     elif goal.get('event_id') is not None and not isinstance(goal['event_id'], str):
         problems.append('goal.event_id: expected an events.csv id (tl events lists them)')
     meta['approach'] = meta.get('approach') or 'balanced'
-    if meta['approach'] not in periodise.APPROACHES:
+    if not isinstance(meta['approach'], str) or meta['approach'] not in periodise.APPROACHES:
         problems.append(f"approach: one of {', '.join(periodise.APPROACHES)}, got {meta['approach']!r}")
     meta['max_key_sessions'] = meta.get('max_key_sessions', 2 if meta['approach'] == 'conservative' else 3)
     if not isinstance(meta['max_key_sessions'], int) or isinstance(meta['max_key_sessions'], bool) \

@@ -71,7 +71,7 @@ def normalise(r, start, meta):
     except (KeyError, ValueError):
         raise DataError('sessions.csv: a row without a valid week, day, hours or planned_tss; tl plan reports which.')
     template = r.get('template') or ''
-    key = (r.get('key') or '') in ('1', 'yes', 'true') if 'key' in r else bool(hours and tss / hours >= 75)
+    key = (r.get('key') or '') in ('1', 'yes', 'true') if 'key' in r else _key_by_load(dict(hours=hours, planned_tss=tss))
     family = ('race' if template == 'race' else library.KEYS[template]['family'] if template in library.KEYS
               else 'long' if '_long' in template or (not template and r.get('session', '').lower().startswith('long'))
               else 'easy')
@@ -83,6 +83,11 @@ def normalise(r, start, meta):
                 steps=steps,
                 pinned=(r.get('pinned') or '') in ('1', 'yes', 'true'), why=r.get('why') or '', row=r,
                 adapted=(r.get('why') or '').startswith('Adapted '))
+
+
+def _key_by_load(s):
+    """Whether a session counts as key when its plan doesn't say: 75 TSS an hour or more."""
+    return bool(s['hours'] and (s['planned_tss'] or 0) / s['hours'] >= 75)
 
 
 def read_matches(folder):
@@ -127,9 +132,13 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
     for col in ('slot', 'pinned', 'why') + (('sport', 'structure') if swapped else ()) + (('structure', 'steps') if restructured else ()):
         if col not in header:
             header.append(col)
+    # no key column: a session is key by its TSS an hour (normalise). One set otherwise needs the column, for every row
+    keyed = 'key' not in header and any(c['after'] is not None and bool(c['after']['key']) != _key_by_load(c['after']) for c in changes)
+    if keyed:
+        header.append('key')
     rows = []
     for s in new:
-        r = dict(s['row'])
+        r = dict(s['row'], **({'key': int(bool(s['key']))} if keyed else {}))
         reason = why.get((s['date'], s['slot']))
         if reason:
             r.update(week=(s['date'] - start).days // 7 + 1, day=periodise.DAYS[s['date'].weekday()], slot=s['slot'],
