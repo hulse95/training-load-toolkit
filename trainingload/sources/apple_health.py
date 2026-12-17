@@ -281,6 +281,17 @@ def weight_rows(records):
     return rows
 
 
+def _minutes(segments):
+    """Minutes covered by [(start, end, value)]: time two segments share counts once (one app can write a night twice)."""
+    total, upto = timedelta(), None
+    for b, e, _ in sorted(segments, key=lambda s: s[:2]):
+        b = b if upto is None else max(b, upto)
+        if e > b:
+            total += e - b
+            upto = e
+    return total.total_seconds() / 60
+
+
 def sleep_nights(segments):
     """{app: [(start, end, value)]} -> sleep rows: per app, segments closer than SLEEP_GAP make a night, dated by the
     morning it ended; naps (under MIN_NIGHT asleep) are left out; each date from the primary app that has it."""
@@ -291,9 +302,8 @@ def sleep_nights(segments):
         for s in segs + [None]:
             if cur and (s is None or s[0] - max(e for _, e, _ in cur) > SLEEP_GAP):
                 asleep = [x for x in cur if x[2] in ASLEEP]
-                total = sum(((e - b) for b, e, _ in asleep), timedelta())
-                if asleep and total >= MIN_NIGHT:
-                    mins = lambda xs: round(sum(((e - b) for b, e, _ in xs), timedelta()).total_seconds() / 60)
+                if asleep and _minutes(asleep) >= MIN_NIGHT.total_seconds() / 60:
+                    mins = lambda xs: round(_minutes(xs))
                     row = dict(date=max(e for _, e, _ in asleep).strftime('%Y-%m-%d'), total_min=mins(asleep),
                                awake_min=mins([x for x in cur if x[2] == AWAKE]),
                                bedtime=min(b for b, _, _ in asleep).strftime('%H:%M'),
@@ -363,20 +373,24 @@ def workout(a, stats, meta):
 
 
 def _overlap(a, b):
-    sa, sb = datetime.fromisoformat(a['start_utc']), datetime.fromisoformat(b['start_utc'])
-    ea, eb = sa + timedelta(seconds=a['duration_s']), sb + timedelta(seconds=b['duration_s'])
-    shared = (min(ea, eb) - max(sa, sb)).total_seconds()
-    return shared > 0 and shared >= OVERLAP * min(a['duration_s'], b['duration_s'])
+    """Whether two (start, end) spans are one session."""
+    shared = min(a[1], b[1]) - max(a[0], b[0])
+    return shared > timedelta() and shared >= OVERLAP * min(a[1] - a[0], b[1] - b[0])
 
 
 def one_per_session(acts):
     """Workouts several apps wrote for one session -> the one with the most data (then the longest, then by app).
     Returns (kept, how many were dropped)."""
     rank = lambda a: (-len(a), -a['duration_s'], a.get('_app', ''))
-    kept = []
+    kept, by_day = [], {}   # the spans kept, under each day they touch: only those can overlap
     for a in sorted(acts, key=rank):
-        if not any(_overlap(a, k) for k in kept):
+        start = datetime.fromisoformat(a['start_utc'])
+        span = start, start + timedelta(seconds=a['duration_s'])
+        days = [start.date() + timedelta(days=i) for i in range((span[1].date() - start.date()).days + 1)]
+        if not any(_overlap(span, k) for d in days for k in by_day.get(d, ())):
             kept.append(a)
+            for d in days:
+                by_day.setdefault(d, []).append(span)
     return sorted(kept, key=lambda a: a['start_utc']), len(acts) - len(kept)
 
 

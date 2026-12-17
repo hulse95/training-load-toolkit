@@ -53,6 +53,7 @@ def sport(type_key):
     return SPORT_MAP.get(type_key) or SPORT_MAP.get(re.sub(r'_(v\d+|ws)$', '', type_key or ''), 'unknown')
 
 
+HOLDS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace')
 PROFILE_VENDOR = ('vo2max_cycling', 'vo2max_running', 'hr_zone_floors_cycling', 'lactate_threshold_speed')
 # a converted running threshold pace outside the range a user may enter (config.RANGES; a test keeps them equal) is
 # dropped, not trusted. Not imported: the adapter's conversion cache is keyed by the code it imports.
@@ -153,14 +154,15 @@ def window_name(path):
 
 
 def thresholds(p):
-    if not p or not (p.get('lthr_cycling') and p.get('resting_hr')):
-        return None   # incomplete snapshot: a profile call failed during the pull
+    """The profile's thresholds, None for each it lacks (a runner has no cycling LTHR, a profile call can fail): the
+    analysis takes each field from the latest snapshot that has it. None without any."""
+    p = p or {}
     out = dict(ftp_w=p.get('ftp_w'), ftp_date=p.get('ftp_date'), lthr=p.get('lthr_cycling'),
                resting_hr=p.get('resting_hr'), max_hr=p.get('max_hr'), weight_kg=p.get('weight_kg'),
                run_ftp_w=p.get('run_ftp_w'), run_ftp_date=p.get('run_ftp_date'), run_lthr=p.get('lthr_running'),
                run_threshold_pace=run_threshold_pace(p.get('lactate_threshold_speed')),
                vendor={k: p[k] for k in PROFILE_VENDOR if p.get(k) is not None})
-    return out
+    return out if any(out[f] for f in HOLDS) else None
 
 
 def to_canonical(raw, options=None):
