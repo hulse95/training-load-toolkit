@@ -957,7 +957,8 @@ function renderStatic() {
     ...sportTiles(),
     tile('Last 28 days', fmtN(T.last28.hours, 1), 'h', `${T.last28.sessions} sessions · ${T.last28.tss} TSS${T.baseline.weekly_hours != null ? ' · baseline ' + T.baseline.weekly_hours + ' h/wk' : ''}`, null,
       daily.length && daily[0].t <= AS_OF - 55 * DAY ? chg(hoursIn(AS_OF - 28 * DAY, AS_OF), hoursIn(AS_OF - 56 * DAY, AS_OF - 28 * DAY), { unit: ' h', since: 'vs the 28 days before' }) : null),
-    P ? tile('Plan progress', P.started ? `Wk ${P.current_week}` : 'Starts', P.started ? `/ ${P.weeks}` : fmtD(t(P.start), { day: 'numeric', month: 'short' }),
+    P && P.finished ? tile('Plan', 'Finished', '', `${P.folder} · ended ${fmtD(t(P.end), { day: 'numeric', month: 'short', year: 'numeric' })}`, 100)
+      : P ? tile('Plan progress', P.started ? `Wk ${P.current_week}` : 'Starts', P.started ? `/ ${P.weeks}` : fmtD(t(P.start), { day: 'numeric', month: 'short' }),
       `${P.folder} · ends ${fmtD(t(P.end), { day: 'numeric', month: 'short' })}`, P.started ? 100 * (P.current_week - 1) / P.weeks : 0)
       : tile('Plan', '–', '', 'No plan folder found'));
   // a threshold tile for each of your main sports (cycling and running), most-trained first
@@ -1051,10 +1052,11 @@ const MIN_VIEW = 7 * DAY;
 let pmcView = null;                                   // [from, to] while zoomed; null follows the range buttons
 let pmcFrame = 0, navSync = null;
 // the chart runs to the plan's end, or to the next A race (within 26 weeks) so the target is in view
-const nextA = races.filter((e) => e.t > AS_OF && e.priority === 'A' && e.t - AS_OF <= 182 * DAY).sort((a, b) => a.t - b.t)[0];
+const nextA = races.filter((e) => e.t > AS_OF && e.status !== 'dns' && e.priority === 'A' && e.t - AS_OF <= 182 * DAY).sort((a, b) => a.t - b.t)[0];
 const pmcEnd = Math.max(AS_OF, planEnd, nextA ? nextA.t1 + 3 * DAY : 0);
-const pmcFull = () => [firstDate, pmcEnd];
-const pmcDefault = () => [lo(), pmcEnd];
+const pmcStart = Math.min(firstDate, pmcEnd - MIN_VIEW);   // at least a week, however new the data
+const pmcFull = () => [pmcStart, pmcEnd];
+const pmcDefault = () => [Math.max(lo(), pmcStart), pmcEnd];   // a range longer than the history shows the history
 const pmcWin = () => pmcView || pmcDefault();
 function clampView(a, b) {
   const [f0, f1] = pmcFull(), snap = (v) => Math.round(v / DAY) * DAY;
@@ -1305,7 +1307,7 @@ const ACT_ROWS = 20;   // rows shown before "Show all"
 function setActWeek(wk) { actWeek = wk; renderWeekly(); renderRecent(); }
 const clearLink = () => { const a = h('a', { href: '#', textContent: 'clear' }); a.addEventListener('click', (ev) => { ev.preventDefault(); setActWeek(null); }); return a; };
 function renderWeekly() {
-  const x0 = lo() - 6 * DAY, x1 = Math.max(AS_OF, planEnd) + DAY;
+  const x0 = Math.max(lo(), firstDate) - 6 * DAY, x1 = Math.max(AS_OF, planEnd) + DAY;
   const sel = weekly.filter((w) => w.t >= x0);
   const groups = Object.keys(SPORTS).filter((g) => sel.some((w) => w.by[g]));
   const pw = planWeeks.filter((w) => w.t >= x0);
@@ -1343,10 +1345,10 @@ function renderPlan() {
   const P = DATA.plan_info;
   if (!P) { $('#plan-title').textContent = 'Plan'; $('#plan-desc').textContent = 'No plan folder found.'; return; }
   const wk = P.current_week, rows = plan.filter((p) => p.week === wk);
-  $('#plan-title').textContent = `Plan · week ${wk} of ${P.weeks}: ${rows[0]?.phase ?? ''}`;
+  $('#plan-title').textContent = P.finished ? `Plan · finished; its last week, ${wk} of ${P.weeks}` : `Plan · week ${wk} of ${P.weeks}: ${rows[0]?.phase ?? ''}`;
   const tests = P.tests.map((x) => fmtD(t(x.date), { day: 'numeric', month: 'short' })).join(', ');
   $('#plan-desc').textContent = `${P.folder} · ${fmtD(t(P.start), { day: 'numeric', month: 'short' })} – ${fmtD(t(P.end), { day: 'numeric', month: 'short', year: 'numeric' })} ${tests ? ' · tests ' + tests : ''}${workingText(P.working || (P.working_ftp ? { ftp_w: P.working_ftp } : {}))}`;
-  $('#plan-meter').style.width = (100 * Math.max(0, (AS_OF - t(P.start)) / (t(P.end) - t(P.start) + DAY))) + '%';
+  $('#plan-meter').style.width = (100 * Math.min(1, Math.max(0, (AS_OF - t(P.start)) / (t(P.end) - t(P.start) + DAY)))) + '%';
   const tot = rows.reduce((s, r) => [s[0] + r.hours, s[1] + r.planned_tss], [0, 0]);
   // a multisport plan names each session's sport
   const multi = new Set(plan.map((r) => r.sport).filter(Boolean)).size > 1;
@@ -1375,7 +1377,7 @@ function renderRHR() {
   legend($('#rhr-legend'), [['Daily', css('--neutral'), 'dotk'], ['7-day average', B], ...(DATA.rhr_baseline != null ? [[`${DATA.baseline_window.name} avg ${fmtN(DATA.rhr_baseline, 1)}`, css('--ink2'), 'dash']] : [])]);
   if (!sel.length) { $('#rhr').textContent = 'No resting HR data in this range.'; return; }
   const v = sel.map((r) => r[1]);
-  timeChart($('#rhr'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v, DATA.rhr_baseline ?? 99) / 5) * 5 - 2, Math.ceil(Math.max(...v) / 5) * 5 + 2], fmt: (x) => x, layers: [
+  timeChart($('#rhr'), { x0, x1, panels: [{ height: 190, y: [Math.floor(Math.min(...v, DATA.rhr_baseline ?? 99) / 5) * 5 - 2, Math.ceil(Math.max(...v, DATA.rhr_baseline ?? 0) / 5) * 5 + 2], fmt: (x) => x, layers: [
       DATA.rhr_baseline ? { type: 'hline', y: DATA.rhr_baseline, color: css('--ink2') } : { type: 'none' },
       { type: 'dots', values: sel, color: css('--neutral'), r: 2.3 },
       { type: 'line', values: sel7, color: B, width: 2.2 } ] }],
@@ -1401,7 +1403,7 @@ function renderWeight() {
       { value: fmtN(r[1], 1) + ' kg', label: `28-day average (${r[2]} weigh-in${r[2] > 1 ? 's' : ''})`, color: B }] }; } });
 }
 // ---------------- sleep
-const hm = (min) => min == null ? '–' : `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, '0')}m`;
+const hm = (min) => { if (min == null) return '–'; const m = Math.round(min); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };   // rounded first: never 7h 60m
 const sleepRows = (DATA.sleep || []).map((r) => ({ t: t(r[0]), score: r[1], total: r[2], deep: r[3], light: r[4], rem: r[5], awake: r[6], need: r[7],
   bed: r[8], wake: r[9], hr: r[10], resp: r[11], bb: r[12], quality: r[13] }));
 const slIdx = new Map(sleepRows.map((r) => [r.t, r]));
@@ -1473,7 +1475,7 @@ function renderSleep() {
       { type: 'line', values: scoreLine, color: B, width: weeklyMode ? 1.6 : 2.2 } ] }],
     tooltip: weeklyMode ? weekTip : (ms) => { const r = slIdx.get(ms); if (!r) return null; return { title: `Night ending ${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`, rows: [
       { value: fmtN(sl7Idx.get(ms)), label: '7-day average', color: B }, { value: fmtN(r.score), label: `that night${r.quality ? ' · ' + r.quality.toLowerCase() : ''}` },
-      { value: hm(r.total), label: 'asleep' }, ...(base ? [{ value: (sl7Idx.get(ms) - base > 0 ? '+' : '') + fmtN(sl7Idx.get(ms) - base), label: 'vs baseline' }] : [])] }; } });
+      { value: hm(r.total), label: 'asleep' }, ...(base && sl7Idx.get(ms) != null ? [{ value: (sl7Idx.get(ms) - base > 0 ? '+' : '') + fmtN(sl7Idx.get(ms) - base), label: 'vs baseline' }] : [])] }; } });
   table($('#sl-table'), ['Night ending', 'Score', 'Asleep', 'Deep', 'REM', 'Light', 'Awake', 'Need', 'Bed', 'Wake', 'Avg HR'],
     sel.slice(-30).reverse().map((r) => [fmtD(r.t, { weekday: 'short', day: 'numeric', month: 'short' }), fmtN(r.score), hm(r.total), hm(r.deep), hm(r.rem), hm(r.light), hm(r.awake), hm(r.need), r.bed, r.wake, fmtN(r.hr)]),
     [1, 2, 3, 4, 5, 6, 7, 10]);
@@ -1516,11 +1518,11 @@ function renderPC() {
   $('#pc-desc').textContent = g === 'run' ? 'Best average running power by window (log scale). Running power is on its own scale: compare it only with other runs from the same watch or pod.' : 'Best average power by window (log scale).';
   const host = $('#pc'); host.replaceChildren();
   const labs = ['5s', '1min', '5min', '20min', '60min'];
-  const palette = [css('--neutral'), css('--s1'), css('--s2'), css('--s3')];
+  const palette = ['--neutral', '--s1', '--s2', '--s3', '--s1-light', '--neg', '--ink2'].map(css);
   const series = [], cols = [];   // identical windows are merged so one line never hides another
   curves.forEach((s, i) => {
     const same = series.find((q) => JSON.stringify(q.values) === JSON.stringify(s.values));
-    if (same) same.name += ' = ' + s.name; else { series.push({ name: s.name, values: s.values }); cols.push(palette[i]); }
+    if (same) same.name += ' = ' + s.name; else { series.push({ name: s.name, values: s.values }); cols.push(palette[i % palette.length]); }
   });
   legend($('#pc-legend'), series.map((s, i) => [s.name, cols[i] ?? css('--ink2'), '', 's' + i]), $('#pc'));
   const W = Math.max(320, host.clientWidth), H = 220, ML = 40, MR = 16, MT = 10, MB = 22;
@@ -1529,7 +1531,7 @@ function renderPC() {
   const y0 = Math.log(Math.min(...vals) * 0.85), y1 = Math.log(Math.max(...vals) * 1.1);
   const y = (v) => lin(y0, y1, H - MB, MT)(Math.log(v));
   const x = (i) => ML + 14 + i * (W - ML - MR - 28) / (labs.length - 1);
-  for (const v of [150, 200, 300, 400, 600, 800, 1000].filter((v) => Math.log(v) > y0 && Math.log(v) < y1)) {
+  for (const v of [25, 50, 75, 100, 150, 200, 300, 400, 600, 800, 1000].filter((v) => Math.log(v) > y0 && Math.log(v) < y1)) {
     el('line', { x1: ML, x2: W - MR, y1: y(v), y2: y(v), stroke: css('--grid') }, svg);
     el('text', { x: ML - 6, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = v;
   }
@@ -1560,7 +1562,7 @@ function formIn(e) {
   const b = pIdx.get(e.t - DAY), o = pIdx.get(e.t);
   return b ? { ctl: b.projected_ctl, tsb: o ? o.projected_tsb : null, plan: true } : null;
 }
-const hmm = (hrs) => hrs == null ? '–' : `${Math.floor(hrs)}:${String(Math.round((hrs % 1) * 60)).padStart(2, '0')}`;
+const hmm = (hrs) => { if (hrs == null) return '–'; const m = Math.round(hrs * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 function whenText(e) {
   const dd = Math.round((e.t - AS_OF) / DAY);
   if (dd > 0) return `in ${dd} d`;
@@ -1679,7 +1681,7 @@ function raceTile() {
   const f = formIn(e), days = Math.round((e.t - AS_OF) / DAY);
   const c = h('div', { className: 'card tile' }, h('div', { className: 'k' }, h('span', { textContent: e.priority === 'A' ? 'Next A race' : 'Next race' }), e.priority ? priBadge(e.priority) : null),
     h('div', { className: 'v' }, String(days), h('small', { textContent: days === 1 ? ' day' : ' days' })),
-    h('div', { className: 'd', textContent: `${e.name} · ${fmtD(e.t, { day: 'numeric', month: 'short' })}` + (f ? ` · plan CTL ${fmtN(f.ctl)} on the day` : '') }));
+    h('div', { className: 'd', textContent: `${e.name} · ${fmtD(e.t, { day: 'numeric', month: 'short' })}` + (f ? (f.plan ? ` · plan CTL ${fmtN(f.ctl)} on the day` : ` · CTL ${fmtN(f.ctl)} going in`) : '') }));
   return [c];
 }
 const isRace = (a) => (a.source_ids || '').split(' ').some((u) => raceUids.has(u));
@@ -1717,7 +1719,7 @@ function renderRecent() {
       return tags.length ? h('span', {}, a.name || sportName(a.group), ...tags) : a.name;
     }, (a) => a.name.toLowerCase(), false],
     ['type', 'Type', (a) => a.type.replace(/_/g, ' '), (a) => a.type, false],
-    ['time', 'Time', (a) => `${Math.floor(a.hours)}:${String(Math.round((a.hours % 1) * 60)).padStart(2, '0')}`, (a) => num(a.hours), true],
+    ['time', 'Time', (a) => hmm(Number(a.hours)), (a) => num(a.hours), true],
     ['km', U.distUnit(), (a) => Number(a.km) ? U.dist(a.km) : '–', (a) => num(a.km) || null, true],
     ['pace', 'Pace / speed', paceCell, speed, true],
     ['elev', `Elev ${U.elevUnit()}`, (a) => Number(a.elev_m) ? U.elev(a.elev_m) : '–', (a) => num(a.elev_m) || null, true],
@@ -2025,7 +2027,7 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, pre
   const cancel = h('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
   const preview = h('button', { type: 'button', className: 'btn', textContent: 'Preview' });
   const apply = h('button', { type: 'button', className: 'btn primary', textContent: 'Apply', hidden: true });
-  let body = null;
+  let body = null, edits = 0, applying = false;   // edits: a preview asked for before the last edit is out of date
   out.setAttribute('aria-live', 'polite');
   const show = (res) => {
     if (!res.ok) { out.replaceChildren(h('div', { className: 'err', textContent: res.error }), ...(res.details ? [h('ul', {}, ...res.details.map((d) => h('li', { textContent: d })))] : [])); apply.hidden = true; return; }
@@ -2033,19 +2035,25 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, pre
     apply.hidden = !res.result.changes.length || res.result.applied;
   };
   const run = async () => {
-    if (!form.reportValidity()) return;
+    if (preview.disabled || !form.reportValidity()) return;
+    const asked = edits;
     body = { ...tlCollect(form), ...extra }; if (prep) body = prep(body); status.textContent = 'Checking…'; preview.disabled = true;
-    show(await tlCall(op, { ...body, apply: false })); status.textContent = ''; preview.disabled = false;
+    const res = await tlCall(op, { ...body, apply: false });
+    preview.disabled = false;
+    if (asked !== edits) { out.replaceChildren(); status.textContent = 'You changed something: preview it again.'; return; }
+    show(res); status.textContent = '';
   };
   preview.addEventListener('click', run);
-  form.addEventListener('input', () => { apply.hidden = true; });
+  form.addEventListener('input', () => { edits++; apply.hidden = true; });
+  form.addEventListener('submit', (ev) => { ev.preventDefault(); run(); });   // Enter previews; it used to close the dialog
+  dlg.oncancel = (ev) => { if (applying) ev.preventDefault(); };   // Esc waits for the answer, as Cancel does
   cancel.addEventListener('click', () => dlg.close());
   apply.addEventListener('click', async () => {
-    apply.disabled = preview.disabled = cancel.disabled = true;
+    apply.disabled = preview.disabled = cancel.disabled = applying = true;
     status.textContent = 'Applying… (a new analysis can take a minute)';
     const res = await tlCall(op, { ...body, apply: true });
     if (res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; location.reload(); return; }
-    show(res); status.textContent = ''; apply.disabled = preview.disabled = cancel.disabled = false;
+    show(res); status.textContent = ''; apply.disabled = preview.disabled = cancel.disabled = applying = false;
   });
   dlg.replaceChildren(h('h2', { id: 'tl-dlg-title', textContent: title }), intro ? h('p', { className: 'intro', textContent: intro }) : '',
     form, out, h('div', { className: 'tl-acts' }, status, cancel, preview, apply));
@@ -2067,11 +2075,22 @@ function eventFields(e = {}) {
     { name: 'notes', label: 'Notes', value: e.notes || '', wide: true },
   ];
 }
-function openEventForm(e) {
-  if (!e) return tlDialog({ title: 'Add an event', intro: 'A race, test, trip, illness or injury. The analysis runs again when you apply.', fields: eventFields(), op: 'events.add' });
-  tlDialog({ title: `Edit ${e.name}`, intro: 'Its id stays the same. The analysis runs again when you apply.', op: 'events.edit', extra: { id: e.id },
+async function openEventForm(shown) {
+  if (!shown) return tlDialog({ title: 'Add an event', intro: 'A race, test, trip, illness or injury. The analysis runs again when you apply.', fields: eventFields(), op: 'events.add' });
+  // the event as events.csv has it now: the page's copy has no limits or expected hours, and may be older than the file
+  const res = await tlCall('info/events', {}), e = res.ok ? res.result.events.find((x) => x.id === shown.id) : null;
+  if (!e) return tlDialog({ title: `Edit ${shown.name}`, intro: !res.ok ? res.error : res.result.problems[0] || 'It isn’t in events.csv now. Either it comes from config.json, or the file has changed since this page was made (tl analyse updates it).', op: 'events.edit', extra: { id: shown.id } });
+  let was = null;
+  const prep = (b) => {   // send only what you changed, so nothing else can be lost. A one-day event's end follows its start
+    const out = { id: e.id };
+    for (const [k, v] of Object.entries(b)) if (k !== 'id' && v !== was[k]) out[k] = v;
+    if ('start' in out && !b.end) out.end = '';
+    return out;
+  };
+  tlDialog({ title: `Edit ${e.name}`, intro: 'Its id stays the same. The analysis runs again when you apply.', op: 'events.edit', extra: { id: e.id }, prep,
     fields: [...eventFields(e), { name: 'target', label: 'Target', value: e.target || '' }, { name: 'result', label: 'Result', value: e.result || '' },
       { name: 'status', label: 'Status', type: 'select', value: e.status || '', options: [['', '–'], ['finished', 'finished'], ['dnf', 'DNF'], ['dns', 'DNS']] }] });
+  was = tlCollect($('#tl-dlg form'));
 }
 function openThresholds() {
   const th = DATA.thresholds || {};
@@ -2084,7 +2103,7 @@ function openThresholds() {
     { name: 'resting_hr', label: 'Resting HR, bpm', type: 'number', placeholder: th.resting_hr ? `now ${th.resting_hr}` : '' }] });
 }
 function openNewPlan() {
-  const races = cal.filter((e) => e.type === 'race' && e.t > TODAY_MS && !e.legacy).sort((a, b) => (a.priority || 'Z').localeCompare(b.priority || 'Z') || a.t - b.t);
+  const races = cal.filter((e) => e.type === 'race' && e.t > TODAY_MS && e.status !== 'dns' && !e.legacy).sort((a, b) => (a.priority || 'Z').localeCompare(b.priority || 'Z') || a.t - b.t);
   if (!races.length) return tlDialog({ title: 'Make a plan', intro: 'A plan is built for a race: add it first (type race, priority A).', fields: eventFields({ type: 'race', priority: 'A' }), op: 'events.add' });
   const nextMon = TODAY_MS + ((8 - new Date(TODAY_MS).getUTCDay()) % 7) * DAY;
   tlDialog({ title: 'Make a plan', intro: 'Laid out back from the race: phases, weekly hours, a long session and time in each zone, then the sessions. Preview it before it is written.', op: 'plan.new', fields: [
@@ -2321,6 +2340,7 @@ function applyCaps() {
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef);
+  show('#sec-cal', !!DATA.plan_info);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
     const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
     sec.hidden = visible === 0; sec.classList.toggle('solo', visible === 1);

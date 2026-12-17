@@ -110,14 +110,15 @@ def fixed_sessions(event, prof, events, pinned, th, first_monday, event_end):
                         why='The goal event.'))
     first = date.fromisoformat(first_monday)
     for e in events:
-        if e.get('type') != 'race' or e.get('id') == event.get('id') or not e.get('priority'):
+        if e.get('type') != 'race' or e.get('id') == event.get('id'):
             continue
         d = date.fromisoformat(e['start'])
         if not first <= d < start:
             continue
-        p = demand.profile(e)
-        out.append(dict(race_session(e, p, th), date=d, slot=_slot(out, d), pinned=0, priority='B' if e['priority'] == 'A' else e['priority'],
-                        why=f"{e['priority']} race: " + ('trained through; it is the week\'s hard session.' if e['priority'] == 'C'
+        p, prio = demand.profile(e), e.get('priority') or 'C'   # no priority: trained through, as a C race
+        out.append(dict(race_session(e, p, th), date=d, slot=_slot(out, d), pinned=0,
+                        priority='B' if prio == 'A' else prio,
+                        why=f'{prio} race: ' + ('trained through; it is the week\'s hard session.' if prio == 'C'
                                                          else 'a short taper into it.')))
     races = {s['date'] for s in out}
     for p in pinned:

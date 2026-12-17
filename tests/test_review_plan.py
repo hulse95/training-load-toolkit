@@ -175,6 +175,13 @@ class Generate(unittest.TestCase):
         self.assertEqual([x['template'] for x in s if x['date'] == date(2027, 2, 13)], ['race'])
 
 
+    def test_a_race_without_a_priority_is_a_c_race(self):
+        t, s = generate([event('Local', '2027-02-14', sport='bike')])
+        race, = [x for x in s if x['date'] == date(2027, 2, 14)]
+        self.assertEqual((race['template'], race['priority']), ('race', 'C'))
+        self.assertTrue(any('no priority, so a C race' in d['message'] for d in t['decisions']))
+
+
 class Inputs(unittest.TestCase):
     def test_the_goal(self):
         gone = event('Gone', '2027-03-01', priority='A', status='dns')

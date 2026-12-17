@@ -231,7 +231,7 @@ def targets(start, event, profile, approach, weekly_hours, sports, state, availa
             elif e.get('priority') == 'B':
                 b_weeks[wk] = e['name']
             else:
-                note(wk, 'c_race', 'info', f"{e['name']} (C race): train through it; it counts as that week's hard session.")
+                note(wk, 'c_race', 'info', f"{e['name']} ({'C race' if e.get('priority') else 'no priority, so a C race'}): train through it; it counts as that week's hard session.")
 
     ctl, atl = state['ctl'], state['atl']
     last_load_h, last_long = h_start, None

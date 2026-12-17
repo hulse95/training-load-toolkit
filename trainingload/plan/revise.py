@@ -14,21 +14,10 @@ from trainingload.analysis import runs
 from trainingload.domain import readiness as readiness_mod
 from trainingload.platform import events as events_mod, files
 from trainingload.platform.errors import DataError
+from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.plan import adapt, build, library, periodise, place, workout
 
 MATCH_COLUMNS = ['date', 'slot', 'uid', 'note']
-
-
-def find_plan(paths, as_of):
-    """The newest plan folder dated on or before as_of that has a schedule (as the dashboard picks it)."""
-    if not os.path.isdir(paths.plans):
-        return None
-    cands = []
-    for name in os.listdir(paths.plans):
-        m = re.match(r'(\d{4})_(\d{2})_(\d{2}) ', name)
-        if m and os.path.exists(os.path.join(paths.plans, name, 'plan_schedule.csv')) and date(*map(int, m.groups())) <= as_of:
-            cands.append(name)
-    return os.path.join(paths.plans, max(cands)) if cands else None
 
 
 def propose(paths, folder=None, apply=False):
