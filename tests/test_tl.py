@@ -1,5 +1,5 @@
 """The tl command and the connectors it drives, with a fake host (no clipboard, browser or real waiting)."""
-import contextlib, io, json, os, shutil, tempfile, time, unittest
+import types, contextlib, io, json, os, shutil, tempfile, time, unittest
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
@@ -66,6 +66,14 @@ class Registry(unittest.TestCase):
                 self.assertTrue(m.NAME and m.SUMMARY)
                 self.assertTrue(callable(m.pull))
         self.assertTrue(set(connectors.DEFAULT_REFRESH) <= set(connectors.CONNECTORS))
+
+    def test_only_a_connector_that_says_so_is_for_a_hosted_service(self):
+        self.assertEqual(connectors.for_cloud(), ['inbox'])   # a change here needs the service's terms read (ADR 0048)
+        for key, m in connectors.CONNECTORS.items():
+            self.assertTrue(m.TERMS, key)
+        silent = types.SimpleNamespace(KEY='new', NAME='New', KIND='api', SUMMARY='x')
+        with mock.patch.dict(connectors.CONNECTORS, {'new': silent}):
+            self.assertNotIn('new', connectors.for_cloud())
 
     def test_unknown_connector_is_a_clear_error(self):
         with self.assertRaisesRegex(ToolkitError, 'No connector "polar"'):

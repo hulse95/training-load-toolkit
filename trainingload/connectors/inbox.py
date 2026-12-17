@@ -20,6 +20,8 @@ from trainingload.connectors.base import Pulled
 KEY = 'inbox'
 NAME = 'Inbox folder'
 KIND = 'folder'
+CLOUD = True
+TERMS = 'Files you exported yourself: no service\'s API is involved.'
 SUMMARY = 'any supported file dropped into 01_Raw fitness files/inbox/ (Strava, WHOOP or Apple Health export, FIT/TCX/GPX, JSON bundles)'
 SKIP = ('.crdownload', '.part', '.download', '.tmp')   # downloads still in progress
 EXPORT_MARKERS = ('activities.csv', 'physiological_cycles.csv', 'export.xml')   # an unzipped Strava / WHOOP / Apple Health export

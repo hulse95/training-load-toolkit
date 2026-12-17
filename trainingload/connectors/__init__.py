@@ -9,6 +9,9 @@ Adding a connector: one module in this package, registered in CONNECTORS below. 
   NAME     a display name
   KIND     one of base.KINDS: browser | folder | api | mcp (base.UNATTENDED: the kinds that need nobody there)
   SUMMARY  one line on what it pulls
+  CLOUD    True only if a hosted service for other people could use it too; anything else means one person's
+           own use, on their own computer (ADR 0048)
+  TERMS    what the service's terms mean for using it, in a sentence or two
   pull(ctx: base.Context) -> [base.Pulled]   fetch, write files, return them; raise ToolkitError on a problem
   ready() -> (bool, what to do)              optional: whether it's set up (an api connector's credentials);
                                              tl refresh skips one that isn't, unless it was asked for by name
@@ -41,6 +44,11 @@ def kind(key, settings=None):
 def unattended(key, settings=None):
     """Whether a pull can run with nobody there (scheduled, or on a server), or needs the athlete at their computer."""
     return kind(key, settings) in UNATTENDED
+
+
+def for_cloud():
+    """The connectors a hosted service may offer. One that doesn't say so isn't among them."""
+    return [k for k, m in CONNECTORS.items() if getattr(m, 'CLOUD', False) is True]
 
 
 def get(key):

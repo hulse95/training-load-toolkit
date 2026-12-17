@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Connectors · where each may be used (ADR 0048)
+- **Added:** every connector says whether it is for personal use only or could serve a hosted service too, and what the service's terms mean. `tl sources` shows both, and `tl connect strava` shows Strava's limits before you connect. Nothing is removed.
+
 ### Assistant tools 1.9.0 · your own documents in the chat (ADR 0049)
 - **Added:** `list_documents` and `read_document` let an assistant read the letters, notes, scans and photos you keep in `data/documents/`. Off until `assistant.read_documents` is true in `config.json`. Photos are sent smaller and without their metadata. PDFs and pictures need `pip install pypdf pillow` (the `documents` extra).
 
