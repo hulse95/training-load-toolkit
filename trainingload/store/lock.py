@@ -4,7 +4,7 @@ An ingest writes several files (the extract, the master files, the manifest). Ea
 they are not, so two `tl` processes (say, an agent's background refresh and one you start) must not interleave, and
 a reader must not see the master half-way through an ingest. held() takes an OS file lock (platform/lock.py) on
 `01_Raw fitness files/.lock`; the OS releases it if the process dies, so a crash never leaves a stale lock.
-It is re-entrant within a process: ingest holds it, and the master.load() inside ingest doesn't wait on itself.
+It is re-entrant within a thread: ingest holds it, and the master.load() inside ingest doesn't wait on itself.
 """
 import contextlib, os
 

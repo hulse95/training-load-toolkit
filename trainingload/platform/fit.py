@@ -110,7 +110,12 @@ def read(data):
             break   # trailing bytes after a chained file
         size = struct.unpack_from('<I', data, pos + 4)[0]
         end = pos + hsize + size
-        if end + 2 > len(data):
+        if size == 0 and len(data) > end + 2:
+            # the device writes the length when it saves; one that died never did. Read what is there, less the empty
+            # space it had set aside (a last message ending in zeros is still read whole)
+            end = max(pos + hsize, len(data.rstrip(b'\0')))
+            out['problems'].append('the recording was never closed (the device stopped before saving it)')
+        elif end + 2 > len(data):
             out['problems'].append('file is truncated')
         elif crc16(data[pos:end]) != struct.unpack_from('<H', data, end)[0]:
             out['problems'].append('file checksum does not match (corrupt?)')

@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from xml.parsers import expat   # nosec B407
 
 from trainingload.domain import devices, recording, schema
+from trainingload.platform.errors import DataError
 from trainingload.platform.numbers import to_float as _num
 from trainingload.platform import fit, unpack
 
@@ -53,7 +54,10 @@ def resolve_tz(options):
     """Fill options["tz"] (recorded in the manifest) and return a tzinfo."""
     from zoneinfo import ZoneInfo
     options.setdefault('tz', local_tz_name() or 'UTC')
-    return ZoneInfo(options['tz'])
+    try:
+        return ZoneInfo(options['tz'])
+    except (KeyError, ValueError, OSError):   # no such zone, or a folder of them ("Europe")
+        raise DataError(f"unknown time zone {options['tz']!r}: use a name such as Europe/London") from None
 
 
 def _fmt(dt):
@@ -90,6 +94,11 @@ def _fit_recorded(recs):
     return recording.channels({k: [r.get(f) for r in recs for f in fs] for k, fs in fields.items()})
 
 
+def _last_distance(recs):
+    """The distance a file's samples reached, for a recording without a summary."""
+    return next((r['distance'] for r in reversed(recs) if r.get('distance')), None)
+
+
 def parse_fit(data, tz, problems=None):
     msgs = fit.read(data)
     if problems is not None:
@@ -121,7 +130,7 @@ def parse_fit(data, tz, problems=None):
             start_utc=_fmt(t0) if dated else None, start_local=_fmt(local) if dated else None,
             sport=fit.sport(s.get('sport'), s.get('sub_sport')), sport_raw=f"fit:{s.get('sport')}/{s.get('sub_sport')}",
             duration_s=s.get('total_elapsed_time') or (last - t0).total_seconds(), moving_s=s.get('total_timer_time'),
-            distance_m=s.get('total_distance'), elev_gain_m=s.get('total_ascent'), avg_hr=s.get('avg_heart_rate'),
+            distance_m=s.get('total_distance') or (None if s else _last_distance(recs)), elev_gain_m=s.get('total_ascent'), avg_hr=s.get('avg_heart_rate'),
             max_hr=s.get('max_heart_rate'), avg_power_w=s.get('avg_power'), np_w=s.get('normalized_power'),
             vendor_tss=s.get('training_stress_score'), intensity_factor=s.get('intensity_factor'),
             calories=s.get('total_calories'), streams=_streams(points, t0), recorded=_fit_recorded(recs),

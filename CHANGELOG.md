@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · review of the store and sources layers
+- **Fixed, Apple Health:** sleep that one app wrote twice, or in overlapping segments, counts once. A long history of workouts is read much faster (4,000 took 25 seconds to compare).
+- **Fixed, Strava export:** a decimal comma (`12,5`) is read as one; it became 125. An activity without an elapsed time takes it from its file or its moving time, or is left out with a warning, instead of the whole export being rejected. Only `activities.csv` itself is read as the list.
+- **Fixed, Garmin:** a profile without a cycling LTHR (someone who only runs) still gives its other thresholds; they were all dropped.
+- **Added, FIT:** a recording the device never closed (it ran out of battery) is read as far as it goes, with a warning. Without a summary its sport is `unknown`: `tl activities correct` sets it.
+- **Fixed, import:** an unknown `--option tz=` is reported instead of a traceback, and an import that fails while copying leaves no folder behind.
+
 ### Pipeline · analysis 3.31 · review of the platform and domain layers
 - **Fixed, duplicates:** a WHOOP workout during a ride of several days is recognised from the third day on, and during its stops. Before, it could count as well, lend the ride its heart rate, or take the ride's place.
 - **Fixed, events:** a date typed without zeros in `events.csv` (`2026-7-4`) is read as `2026-07-04`; it sorted wrongly and could stop the plan builder. A name starting with `#` is refused with a reason instead of a crash.

@@ -62,6 +62,11 @@ def _members(src):
         yield z.namelist(), lambda n: unpack.member(z, n), os.path.getmtime(src)
 
 
+def _lists(names):
+    """The members named activities.csv, the topmost first (not another list whose name ends the same)."""
+    return sorted((n for n in names if n.rsplit('/', 1)[-1].lower() == 'activities.csv'), key=lambda n: n.count('/'))
+
+
 def content_digest(entries):
     """A fingerprint of a trimmed export's contents, [(name, bytes)] in order: the same whatever compressed it, so an
     export is recognised again after a Python or zlib upgrade changes the zip's bytes."""
@@ -84,7 +89,7 @@ def trim(src, dest):
     (the export's date). An activity file that can't be read (a damaged zip member) is left out and counted.
     Returns {kept, left_out, unreadable: [names], content_sha256}."""
     with _members(src) as (names, read_, mtime):
-        csvs = sorted((n for n in names if n.lower().endswith('activities.csv')), key=lambda n: n.count('/'))
+        csvs = _lists(names)
         if not csvs:
             raise ValueError('no activities.csv: is this a Strava account export?')
         root = csvs[0][:-len('activities.csv')]
@@ -177,7 +182,7 @@ def read(path, options, progress=None):
 def _read(z, path, options, progress):
     errs, warns = [], []
     names = z.namelist()
-    csvs = sorted((n for n in names if n.lower().endswith('activities.csv')), key=lambda n: n.count('/'))
+    csvs = _lists(names)
     if not csvs:
         return None, ['no activities.csv in the zip: is this a Strava account export?'], []
     root = csvs[0][:-len('activities.csv')]
@@ -205,7 +210,7 @@ def _read(z, path, options, progress):
     tz = activity_files.resolve_tz(options)
     use_files = str(options.setdefault('files', 'yes')).lower() not in ('no', 'false', '0')
     member = {n.lower(): n for n in names}
-    acts, file_errors, est_power, problems, relative = [], 0, 0, [], 0
+    acts, file_errors, est_power, problems, relative, timeless = [], 0, 0, [], 0, 0
     rows_in = []   # (summary, file named, its member) in activities.csv order
     for r in rows[1:]:
         if not r or not col(r, 'Activity ID'):
@@ -251,10 +256,17 @@ def _read(z, path, options, progress):
                 if f.get('sport') in INDOOR_VARIANTS.get(a['sport'], ()):
                     a['sport'] = f['sport']   # the export has no trainer flag; the device's file knows (ADR 0039)
                 for k in ('streams', 'vendor_tss', 'np_w', 'avg_power_w', 'intensity_factor', 'avg_hr', 'max_hr',
-                          'elev_gain_m', 'moving_s', 'recorded', 'device'):
+                          'elev_gain_m', 'duration_s', 'moving_s', 'recorded', 'device'):
                     if a.get(k) is None and f.get(k) is not None:
                         a[k] = f[k]
+        if a['duration_s'] is None:
+            a['duration_s'] = a['moving_s']
+        if a['duration_s'] is None:
+            timeless += 1
+            continue
         acts.append(activity_files.finish(a, SOURCE, aid))
+    if timeless:
+        warns.append(f'{timeless} activities have no duration, in activities.csv or a file, and were left out')
     if est_power:
         warns.append(f'{est_power} activities had Strava-estimated power (no power meter); ignored')
     if problems:

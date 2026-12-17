@@ -111,8 +111,12 @@ def store(paths, src, when, name=''):
     low = src.lower()
     ext = next((e for e in COMPOUND_EXT if low.endswith(e)), os.path.splitext(low)[1])
     dest = os.path.join(dest_dir, 'bundle.json' if ext == '.json' else f'source{ext}')
-    shutil.copy2(src, dest)   # the raw file as received; rebuild re-runs the adapter on it
-    os.chmod(dest, READ_ONLY)   # extracts are immutable, and hold health data: read-only, for their owner only
+    try:
+        shutil.copy2(src, dest)   # the raw file as received; rebuild re-runs the adapter on it
+        os.chmod(dest, READ_ONLY)   # extracts are immutable, and hold health data: read-only, for their owner only
+    except BaseException:   # a full disk: no half-copied folder stays behind
+        discard(paths, eid)
+        raise
     return eid, dest
 
 
