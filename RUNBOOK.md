@@ -82,25 +82,23 @@ So **yes to baseline HRV**: Garmin's baseline band is captured for every night, 
 │                                plan_decisions.json, then the same schedule, meta and chart)
 │                               tl plan adapt --apply: progression.json, revisions/<date>_<n>/ (previous files
 │                                + changes.json); plan_matches.csv you write to correct a match
-├── scripts/                    entry points (thin wrappers: same commands as always)
-│   ├── tl.py                   everything in one command: refresh, status, pull, ingest, analyse, plan, open
-│   ├── ingest.py               status | window | ingest | rebuild | verify, for every source (garmin.py = alias)
-│   ├── analyse.py              master → dated analysis run (builds the dashboard at the end)
-│   ├── dashboard.py            run folder + latest plan → dashboard.html (self-contained, works offline)
-│   ├── plan.py                 plan.json + sessions.csv → plan_schedule.csv + projected CTL chart
+├── scripts/
+│   ├── tl.py                   the one entry point: refresh, status, pull, ingest, analyse, plan, open, data, ...
 │   ├── config.example.json     template: copy to config.json
 │   ├── config.json             YOUR comparison windows, goal, thresholds (git-ignored)
 │   └── events.example.csv      template: copy to events.csv in the project folder
 ├── trainingload/               the code, by layer (docs/ARCHITECTURE.md)
-│   ├── cli/                    argument parsing and output for each script; tl.py, and host.py (clipboard, browser, waiting)
+│   ├── cli/                    argument parsing and output for each command; tl.py, and host.py (clipboard, browser, waiting)
 │   ├── connectors/             fetch data: garmin (Personal API, garmin_api.py; else browser-assisted, garmin_pull.js), strava, inbox
-│   ├── ingestion/              ingest, rebuild, window, status
+│   ├── ingestion/              ingest, rebuild, window, status, backup, and the health of the stored data
 │   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
-│   ├── dashboard/              readiness verdict, page builder; page/: index.html, styles.css, js/
-│   ├── plan/                   projection and plan files
+│   ├── dashboard/              page builder; page/: index.html, styles.css, js/
+│   ├── ops/                    every change to your files, proposed then applied, and read-only queries, for any front-end
+│   ├── web/, assist/           tl serve and the assistant tools: front-ends on ops
+│   ├── plan/                   generated plans, adapting them, projection and plan files
 │   ├── sources/                adapters → canonical bundle: garmin, garmin_api, strava_api, strava_export, whoop_export, apple_health, activity_files (FIT/TCX/GPX)
 │   ├── store/                  extracts + manifest, the derived master: the only code touching 01_Raw fitness files/
-│   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe)
+│   ├── domain/                 schema (SCHEMA.md), load (TSS, CTL/ATL/TSB), metrics (NP, power curve, HRV), combine (dedupe), thresholds, readiness
 │   ├── athlete/                your own files: config.json, events, corrections, data reviews
 │   └── platform/               paths, errors, file helpers, the clock, the FIT reader
 ├── tests/                      unit tests (python3 -m unittest discover -s tests -t .)
