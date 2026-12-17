@@ -12,6 +12,7 @@ from trainingload.ingestion.health import item
 from trainingload.ops import checks, pending
 from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
+from trainingload.platform.paths import unused_names
 
 EST_SHARE_NOTE = 0.25        # mention flat-rate TSS when at least this share of sessions use it
 BACKFILL_SHARE_NOTE = 0.5    # mention back-filled thresholds when at least this share of scores rest on them
@@ -49,6 +50,9 @@ def _computer(p, any_data):
     if not charts.available():
         out.append(item('info', 'charts', 'matplotlib is not installed, so runs have no chart images (the dashboard has its own)',
                         charts.INSTALL))
+    for old, new in unused_names(p):
+        out.append(item('warn', 'names', f'both {new} and {old} are in your data folder: {new} is used, and {old} is not',
+                        f'move anything you still need from {old} into {new}, then delete {old}'))
     if config.unused_file(p):
         out.append(item('warn', 'config', 'there are two settings files: config.json is used, and scripts/config.json is not',
                         f'copy anything you still need into config.json, then delete {config.unused_file(p)}'))

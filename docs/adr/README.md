@@ -55,3 +55,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0047](0047-athlete-package.md) | A package for the athlete's own files: settings, events, corrections, reviews | Accepted |
 | [0048](0048-data-folder-and-connector-use.md) | The athlete's data in a folder of its own, and where each connector may be used | Accepted |
 | [0049](0049-documents-for-an-assistant.md) | The athlete's own documents, readable by an assistant only where they allow it | Accepted |
+| [0050](0050-names-in-the-data-folder.md) | Plain names in the data folder; the old ones still work | Accepted |

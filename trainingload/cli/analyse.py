@@ -2,10 +2,10 @@
 
 Usage
   tl analyse                    # as of today
-  tl analyse --as-of 2026-12-06 # reproduce a past run (activities after that date are ignored). Dashboard.html, tl status
+  tl analyse --as-of 2026-12-06 # reproduce a past run (activities after that date are ignored). dashboard.html, tl status
                                 # and the plan stay on the newest day analysed
 
-Output: "02_Fitness analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if that date already has a run)
+Output: "analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if that date already has a run)
   summary.md          auto-generated headline numbers (narrative commentary goes in a separate .md)
   metrics.json        all headline numbers, machine readable
   daily_load.csv      date, TSS, CTL, ATL, TSB, hours
@@ -13,7 +13,7 @@ Output: "02_Fitness analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if th
   power_curve.csv     best 5s..60min power per configured window
   charts/*.png
   ef.csv, hrv.csv, rhr.csv, sleep.csv, recent_activities.csv   series used by the dashboard
-  dashboard.html      self-contained interactive dashboard for this run (also copied to Dashboard.html in the project folder)
+  dashboard.html      self-contained interactive dashboard for this run (also copied to dashboard.html in the project folder)
   run_meta.json       provenance: as-of date, master + config + script hashes, extracts included, TSS method
 """
 import os

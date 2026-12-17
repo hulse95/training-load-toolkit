@@ -1,7 +1,7 @@
 """Turn a week-by-week session list into a dated plan with a projected fitness curve.
 
 Usage
-  tl plan "03_Training plan/<YYYY_MM_DD> plan"
+  tl plan "plans/<YYYY_MM_DD> plan"
 
 The plan folder holds two files you write (start from examples/plan/):
   plan.json      {"start": "YYYY-MM-DD" (a Monday), "analysis_run": "<run folder>" or null for the latest,

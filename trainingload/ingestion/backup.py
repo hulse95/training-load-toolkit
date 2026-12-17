@@ -1,7 +1,7 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
 Included: the raw-data folder's extracts, manifest, connector state and inbox; config.json; events.csv and event_activities.csv;
-activity_corrections.csv and data_reviews.csv; the change log; your training plans; LOCAL_NOTES.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+activity_corrections.csv and data_reviews.csv; the change log; your training plans; notes.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents (documents/, or 00_*/ alongside) are never included.
 
@@ -57,9 +57,8 @@ def own_files(paths):
               activity_corrections.file_path(paths), data_reviews.file_path(paths), paths.change_log):   # yours alone: nothing regenerates them
         if os.path.isfile(f):
             out.append((f, os.path.relpath(f, paths.root)))
-    notes = os.path.join(paths.root, 'LOCAL_NOTES.md')
-    if os.path.isfile(notes):
-        out.append((notes, 'LOCAL_NOTES.md'))
+    if os.path.isfile(paths.notes):
+        out.append((paths.notes, os.path.basename(paths.notes)))
     return out + list(_tree(paths.root, paths.plans))
 
 

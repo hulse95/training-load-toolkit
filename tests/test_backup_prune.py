@@ -8,6 +8,7 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.analysis import runs
 from trainingload.cli import analyse, tl
 from trainingload.ingestion import backup, lifecycle, service
+from trainingload.ops import health
 from trainingload.plan import build as plan_build
 from trainingload.platform import changelog, files, paths as paths_mod
 from trainingload.platform.errors import DataError
@@ -30,7 +31,7 @@ class Backup(unittest.TestCase):
             f.write(b'not yet ingested')
         os.makedirs(os.path.join(t.paths.plans, '2026_01_05 plan'))
         files.write_json(os.path.join(t.paths.plans, '2026_01_05 plan', 'plan.json'), {'start': '2026-01-05'})
-        with open(os.path.join(t.dir, 'LOCAL_NOTES.md'), 'w') as f:
+        with open(os.path.join(t.dir, 'notes.md'), 'w') as f:
             f.write('notes')
         with open(os.path.join(t.dir, 'events.csv'), 'w') as f:
             f.write('name,start,type\nSpring race,2026-01-20,race\n')
@@ -42,16 +43,16 @@ class Backup(unittest.TestCase):
             r = backup.backup(t.paths, self.dest, now=datetime(2026, 12, 7, 10, 0, 0))
             self.assertTrue(r['path'].endswith('training-load-backup_2026-12-07_100000.zip'))
             names = set(zipfile.ZipFile(r['path']).namelist())
-            raw = '01_Raw fitness files/'
+            raw = 'raw/'
             for must in ('BACKUP.txt', raw + 'manifest.json', raw + 'connectors/garmin.json', raw + 'inbox/waiting.fit',
-                         'config.json', 'events.csv', 'LOCAL_NOTES.md', '03_Training plan/2026_01_05 plan/plan.json'):
+                         'config.json', 'events.csv', 'notes.md', 'plans/2026_01_05 plan/plan.json'):
                 self.assertIn(must, names)
             self.assertEqual(sum(1 for n in names if n.startswith(raw + 'extracts/')), 2)
-            self.assertFalse([n for n in names if '/master/' in n or '/cache/' in n or n.startswith('02_')
-                              or n.endswith('.lock') or 'Dashboard' in n])
+            self.assertFalse([n for n in names if '/master/' in n or '/cache/' in n or n.startswith('analysis/')
+                              or n.endswith('.lock') or n == 'dashboard.html'])
             self.assertEqual(stat.S_IMODE(os.stat(r['path']).st_mode), 0o600)   # health data: owner only
             with_runs = backup.backup(t.paths, self.dest, with_runs=True, now=datetime(2026, 12, 7, 10, 0, 1))
-            self.assertTrue(any(n.startswith('02_Fitness analysis/') for n in zipfile.ZipFile(with_runs['path']).namelist()))
+            self.assertTrue(any(n.startswith('analysis/') for n in zipfile.ZipFile(with_runs['path']).namelist()))
 
     def test_restoring_gives_back_the_same_data(self):
         with TempRoot(CFG) as t:
@@ -65,6 +66,31 @@ class Backup(unittest.TestCase):
             service.rebuild(p2)
             self.assertEqual(master.load(p2).activities.keys(), before.activities.keys())
             self.assertEqual(connector_state.load(p2, 'garmin'), {'cursor': 'c1'})
+
+    def test_a_folder_with_the_old_names_works_and_so_does_its_backup(self):
+        """ADR 0050."""
+        with TempRoot(CFG) as t, tempfile.TemporaryDirectory() as out, tempfile.TemporaryDirectory() as new:
+            self.populated(t)
+            for now_, before in paths_mod.BEFORE.items():
+                if os.path.exists(os.path.join(t.dir, now_)):
+                    os.rename(os.path.join(t.dir, now_), os.path.join(t.dir, before))
+            made = backup.backup(t.paths, out)
+            with zipfile.ZipFile(made['path']) as z:
+                names = z.namelist()
+                z.extractall(new)
+            self.assertIn('01_Raw fitness files/manifest.json', names)
+            self.assertIn('LOCAL_NOTES.md', names)
+            self.assertTrue(any(n.startswith('03_Training plan/') for n in names))
+            p = paths_mod.Paths(new)
+            service.rebuild(p)
+            self.assertEqual(os.listdir(p.master), os.listdir(t.paths.master))
+            self.assertFalse(os.path.exists(os.path.join(new, 'raw')))
+            self.assertEqual(paths_mod.unused_names(p), [])
+            os.makedirs(os.path.join(new, 'raw'))
+            self.assertEqual(p.raw, os.path.join(new, 'raw'))
+            self.assertEqual(paths_mod.unused_names(p), [('01_Raw fitness files', 'raw')])
+            files.write_json(p.config_file, CFG)
+            self.assertIn('names', [i['about'] for i in health.report(p, False, None)])
 
     def test_a_tampered_extract_is_refused_and_nothing_is_left_behind(self):
         with TempRoot(CFG) as t:
@@ -148,7 +174,7 @@ class Prune(unittest.TestCase):
             keep, drop = runs.prune_plan(t.paths, keep_last=0)
             self.assertEqual((keep[0][0], drop), ('2026_01_01 analysis', []))
             os.makedirs(os.path.join(t.paths.runs, 'my folder'))
-            for bad in ('my folder', '../01_Raw fitness files', '2026_01_01 analysis/../..'):
+            for bad in ('my folder', '../raw', '2026_01_01 analysis/../..'):
                 with self.assertRaisesRegex(DataError, 'not an analysis run'):
                     runs.delete(t.paths, [bad])
 
@@ -185,11 +211,11 @@ class OldDatesAndTrims(unittest.TestCase):
     def test_a_trim_is_in_the_change_log(self):
         done = dict(unchanged=False, bytes_before=2_000_000, bytes_after=1_000_000)
         with mock.patch.object(lifecycle, '_trim', return_value=done), mock.patch.object(changelog, 'record') as record:
-            lifecycle.trim(None, 'x')
+            lifecycle.trim(paths_mod.Paths('/nowhere'), 'x')
             self.assertEqual(record.call_args.args[1], 'data.trim')
             record.reset_mock()
             lifecycle._trim.return_value = dict(done, unchanged=True)
-            lifecycle.trim(None, 'x')
+            lifecycle.trim(paths_mod.Paths('/nowhere'), 'x')
             record.assert_not_called()
 
 

@@ -1,5 +1,5 @@
 // ---------------- tl serve (ADR 0028): forms and buttons that change events, thresholds and the plan. Only when the
-// page is served by tl serve (window.TL holds its token); the Dashboard.html file stays read-only.
+// page is served by tl serve (window.TL holds its token); the dashboard.html file stays read-only.
 const LIVE = !!(window.TL && window.TL.token);
 const TODAY_MS = (() => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); })();
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);

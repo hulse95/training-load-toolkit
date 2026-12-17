@@ -233,7 +233,7 @@ def prune_plan(paths, keep_last=KEEP_LAST):
     """Which runs to keep and which could go. Kept: the newest keep_last; the newest run of each month (by as-of
     date), so the long-term record stays; any run a plan is pinned to; any run holding files the toolkit didn't
     write (your commentary). Returns (keep: [(name, reason)], drop: [(name, bytes)])."""
-    keep_last = max(1, keep_last)   # never the newest: Dashboard.html is built from it
+    keep_last = max(1, keep_last)   # never the newest: dashboard.html is built from it
     all_runs = _runs(paths)
     now = os.path.basename(latest_run(paths)) if all_runs else None   # not always the newest made (--as-of)
     pinned = _pinned_by_plans(paths)

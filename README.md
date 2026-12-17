@@ -12,7 +12,7 @@ It answers the questions an endurance athlete asks every week: *How fit am I, an
  your data          ingest                  analyse                   look
 ───────────    ───────────────────    ──────────────────────    ─────────────────
 Garmin pull ─┐
-Strava       ├─▶ read-only extracts ──▶ dated analysis run ───▶ Dashboard.html
+Strava       ├─▶ read-only extracts ──▶ dated analysis run ───▶ dashboard.html
 FIT/TCX/GPX  │   + one combined         (CSV, JSON, charts,      (readiness, fitness,
 other bundle ┘   master dataset          summary, provenance)     sleep, plan)
                                                ▲
@@ -68,14 +68,14 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    ```
    Or, if you use a virtual environment, `python3 -m pip install -e .` from the project folder installs the same command there. Keep the `-e`, so that it still finds your data.
 
-   **Where your data is:** in `data/`, which git ignores: your settings, `events.csv`, `Dashboard.html` and the numbered folders. "The project folder" below means that folder. To keep it elsewhere, set `TRAININGLOAD_ROOT` to its path. If you started before `data/` existed, your files beside this README still work as they are; to switch, move them all into `data/`.
+   **Where your data is:** in `data/`, which git ignores: your settings, `events.csv`, `dashboard.html`, and the folders `raw`, `analysis` and `plans`. "The project folder" below means that folder. To keep it elsewhere, set `TRAININGLOAD_ROOT` to its path. If you started before `data/` existed, your files beside this README still work as they are; to switch, move them all into `data/`.
 3. **Pull, analyse, open.**
    ```bash
    tl refresh
    ```
    It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console, paste and press Enter. The console is Cmd-Opt-J (Mac) or Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K or Ctrl-Shift-K in Firefox, and Cmd-Opt-C in Safari once Settings → Advanced → "Show features for web developers" is on. The browser may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
-4. **Look around.** `Dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers.
-5. **Optional, a training plan:** copy `examples/plan/` to `03_Training plan/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "03_Training plan/<YYYY_MM_DD> plan"`. Or let the toolkit lay the plan out for your A race: copy `examples/plan-generate/` instead, set `weekly_hours` and an `approach`, and optionally say how long each day can be in `availability.csv`. `tl plan` then writes the sessions, each with its structure in your watts or pace and why it is there, the weekly targets behind them (hours, the long session and minutes in each zone), and every rule it applied. Pin a session you want to keep (`pinned` = 1 in `sessions.csv`) and build again. **From an AI assistant.** `tl mcp --print-config` prints what to add to Claude Desktop, Claude Code, VS Code, Cursor or another MCP client; the assistant can then read your readiness, plan, activities, fitness, events and thresholds, and propose changes (add a trip, move a session, record an FTP, adapt the plan, make a new plan). Nothing is written until you say yes to its preview, there or later in the terminal: `tl changes pending` lists what an assistant proposed, `tl changes apply <id>` writes one. `tl tools --format openai` (or `anthropic`) gives the same tools for any other model. What a tool returns goes to that assistant's provider, so connect only one you trust with your training data. It can also read your own files (medical letters, notes, photos) in `data/documents/`, if you turn that on: RUNBOOK, step 6e.
+4. **Look around.** `dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers.
+5. **Optional, a training plan:** copy `examples/plan/` to `plans/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "plans/<YYYY_MM_DD> plan"`. Or let the toolkit lay the plan out for your A race: copy `examples/plan-generate/` instead, set `weekly_hours` and an `approach`, and optionally say how long each day can be in `availability.csv`. `tl plan` then writes the sessions, each with its structure in your watts or pace and why it is there, the weekly targets behind them (hours, the long session and minutes in each zone), and every rule it applied. Pin a session you want to keep (`pinned` = 1 in `sessions.csv`) and build again. **From an AI assistant.** `tl mcp --print-config` prints what to add to Claude Desktop, Claude Code, VS Code, Cursor or another MCP client; the assistant can then read your readiness, plan, activities, fitness, events and thresholds, and propose changes (add a trip, move a session, record an FTP, adapt the plan, make a new plan). Nothing is written until you say yes to its preview, there or later in the terminal: `tl changes pending` lists what an assistant proposed, `tl changes apply <id>` writes one. `tl tools --format openai` (or `anthropic`) gives the same tools for any other model. What a tool returns goes to that assistant's provider, so connect only one you trust with your training data. It can also read your own files (medical letters, notes, photos) in `data/documents/`, if you turn that on: RUNBOOK, step 6e.
 
 **From the dashboard.** `tl serve` opens the dashboard as a local app (on this computer only; Ctrl-C stops it): its *Change* menu adds an event, records a threshold or strength maxes, adds a session, adapts the plan, undoes a plan change, changes a generated plan's settings and training availability, or makes a new plan; each event has *Edit* and *Remove*, and in the plan calendar you can drag a session to another day or press *Edit*, *Move* or *Skip*. Every change is previewed before you apply it. Or from the command line: `tl plan new --hours 6-10` makes that plan for your next A race in `events.csv` (`--event <id>` for another, `--approach`, `--sports bike,run`, `--start`). To change a plan by hand, `tl plan move thu sat` moves a session (dates as `2026-12-17`, `today`, `tomorrow` or a weekday) `tl plan skip tomorrow` takes one out, and `tl plan add sun --sport run --session "Easy run 40 min" --hours 0.7 --tss 35` puts one in (without `--tss`, an easy session's load), and `tl plan edit thu fri --session "Strength 45 min" --hours 0.75` changes what sessions are, in place (any of `--session`, `--sport`, `--hours`, `--tss`, `--key`/`--not-key`; several days at once); each keeps the previous version and warns you about two hard days together or a session a trip rules out. To change a generated plan's settings without editing `plan.json`, `tl plan settings --hours 6-8 --long-day Sun` (also `--approach`, `--sports`, `--strength`, `--equipment`, `--max-key`), and for the time you have, `tl plan availability mon=0 sat=4 2026-12-24=off` (`thu=clear` goes back to the usual; `sat=4:bike` allows only that sport, `thu=1/1` one session): each previews the plan rebuilt from today, week by week, and leaves the past as it was. `tl plan undo` puts back the plan as it was before its last change (`tl plan undo --list` shows the versions kept, `--to <name>` goes back further), and can itself be undone. After a test or a race, `tl thresholds set --ftp-w 280` (or `--from <date>`, `--lthr`, `--run-threshold-pace 4:20`) records the new value, and the analysis rescores your sessions from that date. As the weeks go by, `tl plan adapt` compares the plan with what you did and today's readiness and proposes changes (a missed key session moved, today's session eased off, a gradual return after illness); `tl plan adapt --apply` writes them, keeping the previous version. It never adds load. `tl changes` lists every change written, when, and whether it came from the command line, `tl serve` or an assistant.
 
@@ -202,7 +202,7 @@ The RUNBOOK's *Method* section gives the exact formulas.
 
 ## Other sources
 
-The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`docs/SCHEMA.md`](docs/SCHEMA.md)) at ingest. The easy way: drop the file into `01_Raw fitness files/inbox/` and run `tl refresh`. Or ingest it directly:
+The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`docs/SCHEMA.md`](docs/SCHEMA.md)) at ingest. The easy way: drop the file into `raw/inbox/` and run `tl refresh`. Or ingest it directly:
 
 ```bash
 tl ingest ~/Downloads/export_12345.zip       # Strava account export (below), zipped or unzipped
@@ -247,8 +247,8 @@ fetches new Strava activities with their per-second data (power, heart rate, cad
 
 1. On strava.com: **Settings → My Account → Download or delete your account → Request your archive**. Strava emails a
    link to a zip (`export_<number>.zip`), usually within a few hours.
-2. Put the zip, or the folder it unzips to (Safari unzips downloads), into **`01_Raw fitness files/inbox/`**. Not
-   `01_Raw fitness files/` itself: only the `inbox` folder is read.
+2. Put the zip, or the folder it unzips to (Safari unzips downloads), into **`raw/inbox/`**. Not
+   `raw/` itself: only the `inbox` folder is read.
 3. Run `tl refresh --source inbox` (just the inbox; without a Garmin API key, a plain `tl refresh` also waits for a browser pull), or
    `tl ingest ~/Downloads/export_<number>.zip` without moving it. Or ask Claude to do it.
 
@@ -270,7 +270,7 @@ Reading every activity file takes a few minutes for a few thousand activities. W
 ### Your WHOOP history
 
 In the WHOOP app: **App Settings → Data Export**. WHOOP emails a link to a zip (`my_whoop_data_<date>.zip`). Drop it, or
-the folder it unzips to, into `01_Raw fitness files/inbox/` and run `tl refresh --source inbox`, or `tl ingest` it.
+the folder it unzips to, into `raw/inbox/` and run `tl refresh --source inbox`, or `tl ingest` it.
 
 - **Resting HR, HRV and sleep** for every night WHOOP recorded, dated by the morning, as Garmin dates them. WHOOP
   measures HRV in deep sleep and Garmin over the whole night, so the two read differently: where both have a night,
@@ -286,7 +286,7 @@ the folder it unzips to, into `01_Raw fitness files/inbox/` and run `tl refresh 
 
 On your iPhone, open the **Health** app, tap your profile picture, then **Export All Health Data**, and send the
 `export.zip` to your computer (AirDrop, Files). Drop it, or the `apple_health_export` folder it unzips to, into
-`01_Raw fitness files/inbox/` and run `tl refresh --source inbox`, or `tl ingest` it. A large export takes a minute
+`raw/inbox/` and run `tl refresh --source inbox`, or `tl ingest` it. A large export takes a minute
 or two.
 
 - **Weigh-ins** from any scale app that writes to Health (Withings, Renpho, Eufy, Fitbit, Garmin Connect) or typed in
@@ -321,7 +321,7 @@ or two.
 | `tests/`, `tools/` | The automated tests and the architecture checker CI runs |
 | `.github/` | CI and Dependabot settings |
 
-Your data lives next to these in numbered folders (`01_Raw fitness files/`, `02_Fitness analysis/`, `03_Training plan/`) that git ignores; the RUNBOOK's *Folder layout* describes them.
+Your data lives next to these in `data/` (`raw/`, `analysis/`, `plans/`), which git ignores; the RUNBOOK's *Folder layout* describes them.
 
 ## Development
 
@@ -349,7 +349,7 @@ The tests on the newest Python also measure coverage, shown on each run's summar
 
 [`SECURITY.md`](SECURITY.md) has the threat model, what isn't protected, and how to report a problem.
 
-- **`.gitignore` is a whitelist.** Only the toolkit (code, tests, docs, examples) is tracked. Raw extracts, the master dataset, analysis runs, plans, `config.json`, `Dashboard.html`, `LOCAL_NOTES.md` and any personal folders are ignored by default, including new files you add later.
+- **`.gitignore` is a whitelist.** Only the toolkit (code, tests, docs, examples) is tracked. Raw extracts, the master dataset, analysis runs, plans, `config.json`, `dashboard.html`, `notes.md` and any personal folders are ignored by default, including new files you add later.
 - **Owner and profile fields** (name, display name, profile images, IDs) are stripped at pull time and again at ingest.
 - **Credentials:** no password, token or cookie is ever written to disk.
 - **Backups** (`tl data backup`) are readable only by you and refuse to be written inside the project folder or the toolkit's. They hold health data: keep them on your own drive, not a shared one.

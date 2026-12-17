@@ -213,7 +213,7 @@ def estimate_note(c):
     return f"estimated ({rule}){src}{check}"
 
 def build(paths, run_dir, current=True):
-    """Write <run>/dashboard.html and, for the current run, copy it to Dashboard.html at the root. Returns the run's
+    """Write <run>/dashboard.html and, for the current run, copy it to dashboard.html at the root. Returns the run's
     page path."""
     run_dir = os.path.abspath(run_dir)
     run = runs.Run(run_dir)

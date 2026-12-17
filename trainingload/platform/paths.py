@@ -14,14 +14,24 @@ from trainingload.platform.errors import ConfigError
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# the names used until 2026-12-17 (ADR 0050)
+BEFORE = {'raw': '01_Raw fitness files', 'analysis': '02_Fitness analysis', 'plans': '03_Training plan',
+          'dashboard.html': 'Dashboard.html', 'notes.md': 'LOCAL_NOTES.md'}
+
 
 @dataclass(frozen=True)
 class Paths:
     root: str = REPO_ROOT
 
+    def _named(self, name):
+        """The folder or file of this name, or the one under its name before (BEFORE) where that is the only one: an
+        older data folder or backup works as it is."""
+        here, old = os.path.join(self.root, name), os.path.join(self.root, BEFORE[name])
+        return old if not os.path.exists(here) and os.path.exists(old) else here
+
     # ---- raw data: owned by trainingload.store
     @property
-    def raw(self): return os.path.join(self.root, '01_Raw fitness files')
+    def raw(self): return self._named('raw')
 
     @property
     def extracts(self): return os.path.join(self.raw, 'extracts')
@@ -34,21 +44,24 @@ class Paths:
 
     # ---- incoming files, before ingest: read by trainingload.connectors.inbox
     @property
-    def inbox(self): return os.path.join(self.root, '01_Raw fitness files', 'inbox')
+    def inbox(self): return os.path.join(self.raw, 'inbox')
 
     # ---- the athlete's letters, notes and photos, in any sub-folders: read by trainingload.ops.documents (ADR 0049)
     @property
     def documents(self): return os.path.join(self.root, 'documents')
 
+    @property
+    def notes(self): return self._named('notes.md')   # the athlete's own notes; nothing reads them but a backup
+
     # ---- outputs
     @property
-    def runs(self): return os.path.join(self.root, '02_Fitness analysis')
+    def runs(self): return self._named('analysis')
 
     @property
-    def plans(self): return os.path.join(self.root, '03_Training plan')
+    def plans(self): return self._named('plans')
 
     @property
-    def dashboard_copy(self): return os.path.join(self.root, 'Dashboard.html')
+    def dashboard_copy(self): return self._named('dashboard.html')
     @property
     def serve_link(self): return os.path.join(self.root, 'tl-serve-open.html')   # tl serve's link, while it runs
 
@@ -107,6 +120,14 @@ def default():
         return Paths(REPO_ROOT)
     os.makedirs(data, mode=0o700, exist_ok=True)
     return Paths(data)
+
+
+def unused_names(paths):
+    """The old names still beside the new ones, which are the ones used: [(old, new)]. Not where they are one and the same
+    (Dashboard.html and dashboard.html, on most Macs)."""
+    pairs = [(os.path.join(paths.root, old), os.path.join(paths.root, new)) for new, old in BEFORE.items()]
+    return [(os.path.basename(o), os.path.basename(n)) for o, n in pairs
+            if os.path.exists(o) and os.path.exists(n) and not os.path.samefile(o, n)]
 
 
 def _holds(folder):

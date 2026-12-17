@@ -156,7 +156,7 @@ exception is a bug and is shown with its traceback.
 ## 7. State and data flow
 
 The whole pipeline, from a service to the dashboard. Paths are relative to the project folder; `raw/` is
-`01_Raw fitness files/`. Module names are under `trainingload/`.
+`raw/`. Module names are under `trainingload/`.
 
 ```
  ① FETCH                       connectors/ · cli/tl.py · cli/host.py (TerminalHost)
@@ -222,13 +222,13 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the p
                                                      ▼
  ④ REPORT AND VIEW             analysis.report · analysis.charts · dashboard.build · plan
  ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
- │ 02_Fitness analysis/<date> analysis/   versioned run format (analysis/runs.py)                             │
+ │ analysis/<date> analysis/   versioned run format (analysis/runs.py)                                        │
  │   activities.csv, event_activities.csv, events.csv, daily_load.csv, weekly_summary.csv, hrv/rhr/sleep.csv, │
  │   power_curve.csv, ef.csv, metrics.json, run_meta.json (versions, extracts used), config_used.json,        │
  │   summary.md, charts/, dashboard.html                                                                      │
- │ dashboard.build ──▶ Dashboard.html (a copy of the latest run's page, offline; readiness from               │
+ │ dashboard.build ──▶ dashboard.html (a copy of the latest run's page, offline; readiness from               │
  │   domain.readiness, which tl plan adapt also reads)                                                        │
- │ 03_Training plan/<date> plan/ ──▶ plan.projection (pure) ──▶ plan_schedule.csv ──▶ read by the dashboard   │
+ │ plans/<date> plan/ ──▶ plan.projection (pure) ──▶ plan_schedule.csv ──▶ read by the dashboard              │
  │ tl status: manifest + connector run logs + latest run ──▶ freshness, readiness, health, next step          │
  │ tl prune: old runs (keeps recent ones, one a month, any with notes or a plan)                              │
  └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
