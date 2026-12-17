@@ -12,6 +12,7 @@ import hashlib, os, zipfile
 
 from trainingload.athlete import activity_corrections, config, data_reviews, event_links, events
 from trainingload.platform import clock
+from trainingload.platform.paths import REPO_ROOT
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock
 
@@ -70,12 +71,13 @@ def _inside(folder, root):
 
 
 def destination(paths, dest_dir):
-    """The folder a copy of the data goes to: it must exist, outside the toolkit folder."""
+    """The folder a copy of the data goes to: it must exist, outside the data folder and the toolkit's (a git
+    repository)."""
     dest_dir = os.path.abspath(os.path.expanduser(dest_dir))
     if not os.path.isdir(dest_dir):
         raise DataError(f'Folder not found: {dest_dir}', code='not_found')
-    if _inside(os.path.realpath(dest_dir), os.path.realpath(paths.root)):
-        raise DataError('Choose a folder outside the toolkit folder (e.g. an external drive), so one mishap '
+    if any(_inside(os.path.realpath(dest_dir), os.path.realpath(x)) for x in (paths.root, REPO_ROOT)):
+        raise DataError('Choose a folder outside the toolkit folder and the data folder (e.g. an external drive), so one mishap '
                         "can't take both.")
     return dest_dir
 

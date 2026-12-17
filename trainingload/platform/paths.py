@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from trainingload.platform.errors import ConfigError
 
+POINTER = 'data-folder.txt'
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -77,10 +78,27 @@ class Paths:
 
 
 def default():
-    """The project folder: TRAININGLOAD_ROOT, or the folder this code is in. Installed without -e, the code is among
-    Python's own packages, which is no place for anyone's data: then it has to be said."""
-    root = os.environ.get('TRAININGLOAD_ROOT')
+    """The data folder: TRAININGLOAD_ROOT, else the one data-folder.txt names, else the folder this code is in.
+    Installed without -e, the code is among Python's own packages, which is no place for anyone's data: then it has to
+    be said."""
+    root = os.environ.get('TRAININGLOAD_ROOT') or _named()
     if not root and not os.path.isfile(os.path.join(REPO_ROOT, 'scripts', 'tl.py')):
         raise ConfigError('tl is installed without a project folder. Set TRAININGLOAD_ROOT to the folder for your data, '
                           'or install from the toolkit\'s folder with: pip install -e .')
     return Paths(root or REPO_ROOT)
+
+
+def _named():
+    """The folder data-folder.txt (beside this code, git-ignored) names, or None without one. A folder that isn't there
+    is an error: starting afresh somewhere else would look as if all the data had gone (ADR 0048)."""
+    pointer = os.path.join(REPO_ROOT, POINTER)
+    try:
+        with open(pointer, encoding='utf-8-sig') as f:
+            named = f.read().strip()
+    except FileNotFoundError:
+        return None
+    folder = os.path.join(REPO_ROOT, os.path.expanduser(named))
+    if not named or not os.path.isdir(folder):
+        raise ConfigError(f'{pointer} names the data folder {named!r}, which is not there. Correct it if the folder '
+                          'has moved, or connect the disk it is on.')
+    return os.path.normpath(folder)

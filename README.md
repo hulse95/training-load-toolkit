@@ -66,6 +66,8 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    echo "alias tl='python3 \"$PWD/scripts/tl.py\"'" >> ~/.zshrc && source ~/.zshrc
    ```
    Or, if you use a virtual environment, `python3 -m pip install -e .` from the project folder installs the same command there. Keep the `-e`: your data stays in this folder.
+
+   **Your data in a folder of its own** (optional): put that folder's path in a file called `data-folder.txt` beside this README, and `tl` uses it from anywhere. It then holds everything that is yours: `scripts/config.json`, `events.csv`, `Dashboard.html` and the numbered folders. "The project folder" below means that folder.
 3. **Pull, analyse, open.**
    ```bash
    tl refresh
@@ -348,7 +350,7 @@ The tests on the newest Python also measure coverage, shown on each run's summar
 - **`.gitignore` is a whitelist.** Only the toolkit (code, tests, docs, examples) is tracked. Raw extracts, the master dataset, analysis runs, plans, `config.json`, `Dashboard.html`, `LOCAL_NOTES.md` and any personal folders are ignored by default, including new files you add later.
 - **Owner and profile fields** (name, display name, profile images, IDs) are stripped at pull time and again at ingest.
 - **Credentials:** no password, token or cookie is ever written to disk.
-- **Backups** (`tl data backup`) are readable only by you and refuse to be written inside the project folder. They hold health data: keep them on your own drive, not a shared one.
+- **Backups** (`tl data backup`) are readable only by you and refuse to be written inside the project folder or the toolkit's. They hold health data: keep them on your own drive, not a shared one.
 
 Check `git status` before committing. If a data file ever shows up, add it to `.gitignore` instead of committing it.
 
