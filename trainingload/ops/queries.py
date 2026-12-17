@@ -112,7 +112,9 @@ def plan(paths, start=None, end=None, today=None):
     if not folder:
         return dict(plan=None, sessions=[], note='No plan in force: tl plan new makes one.')
     monday = today - timedelta(days=today.weekday())
-    start, end = _range(start or monday, end or monday + timedelta(days=13), 14, today)
+    if not start:   # only an end, before this week: the two weeks up to it
+        start = monday if not end or end >= monday else end - timedelta(days=13)
+    start, end = _range(start, end or max(monday, start) + timedelta(days=13), 14, today)
     meta = plan_build.read_plan_json(folder)
     p_start = date.fromisoformat(meta['start'])
     rows = [revise.normalise(r, p_start, meta) for r in files.read_csv(os.path.join(folder, 'sessions.csv'))]

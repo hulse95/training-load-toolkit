@@ -2010,7 +2010,9 @@ function tlResult(r) {
   } else if (r.op === 'strength.set' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].after || {}).filter(([k]) => k !== 'from').map(([k, v]) => h('li', { textContent: `${k}: ${v ?? 'removed'}` }))));
   } else if (r.op.startsWith('plan.')) {
-    box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent:
+    const val = (v) => v == null ? '(none)' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: c.what   // the plan's settings or availability
+      ? `${c.what}: ` + Object.keys(c.after).map((k) => `${k} ${val(c.before[k])} → ${val(c.after[k])}`).join(', ') :
       `${fmtD(t(c.before?.date || c.after?.date || c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${c.before ? c.before.session : '+ ' + (c.after?.session || '')}`
       + (c.after && c.before && c.after.date !== c.before.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.before && c.after.session !== c.before.session ? ` → ${c.after.session}` : !c.after ? ' → skipped'
         : c.before && (c.after.hours !== c.before.hours || c.after.planned_tss !== c.before.planned_tss || c.after.sport !== c.before.sport) ? ` → ${c.after.sport}, ${fmtN(c.after.hours, 2)} h, ${fmtN(c.after.planned_tss)} TSS` : '')
@@ -2138,7 +2140,7 @@ function openAddSession(ms) {
     { name: 'note', label: 'Why (optional)', wide: true }] });
 }
 function openEditSession(s, ms) {
-  tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
+  tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day. A new name, sport or time takes out its written workout.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
     { name: 'session', label: 'Session', placeholder: s.session, wide: true },
     { name: 'sport', label: 'Sport', type: 'select', value: '', options: [['', 'as it is'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
     { name: 'hours', label: 'Hours', type: 'number', step: '0.05', placeholder: s.hours != null ? `now ${fmtN(s.hours, 2)}` : '' },

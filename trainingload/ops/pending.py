@@ -1,11 +1,11 @@
 """Changes proposed and waiting for the athlete's yes, for every front-end (ADR 0034).
 
-propose() runs an operation without writing and, if it would change something, keeps it under an id: the request,
-a fingerprint of the preview, its summary and changes, who proposed it (the CLI, tl serve, an assistant, a scheduled
-run) and until when. apply() runs it again, still without writing, and writes only if the preview is unchanged;
+propose() runs an operation without writing and, if it would change something, keeps it under an id: the request
+with its dates written out, a fingerprint of the preview, its summary and changes, who proposed it (the CLI, tl
+serve, an assistant, a scheduled run) and until when. apply() runs it again, still without writing, and writes only if the preview is unchanged;
 otherwise it returns the new preview under a new id, so nothing different from what the athlete saw is ever written.
 Any front-end can apply what another proposed: an assistant's proposal from last night, approved from the terminal
-in the morning.
+in the morning. One that can't be written (the file is busy, say) keeps waiting.
 
 Kept in .tl-pending.json in the project folder for TTL_H hours (a plan change is about specific days, so an old one
 is more likely wrong than useful), at most KEEP at once.
@@ -13,7 +13,7 @@ is more likely wrong than useful), at most KEEP at once.
 import json, os, secrets
 from datetime import datetime
 
-from trainingload.ops import commands
+from trainingload.ops import BUSY, commands
 from trainingload.platform import changelog, clock, files, lock
 from trainingload.platform.errors import DataError
 
@@ -58,6 +58,7 @@ class Pending:
     # ---------------------------------------------------------------- what front-ends call
     def propose(self, op, args, today):
         """Preview op(args); keep it if it would change something. The preview, with change_id and until if kept."""
+        args = commands.settled(op, args, today)
         r = commands.call(self.paths, op, dict(args, apply=False), today)
         out = dict(r)
         if r['changes']:
@@ -67,7 +68,11 @@ class Pending:
 
     def apply(self, cid, today):
         """Write a kept change if its preview still holds; else the new preview (and a new id), writing nothing."""
-        kept = self._take(cid)
+        with lock.held(self.paths.changes_lock, wait=lock.WAIT_S, busy=BUSY):   # nothing changes between the check and the write
+            return self._apply(cid, today)
+
+    def _apply(self, cid, today):
+        kept = self._load().get(cid)
         if not kept:
             raise DataError(f'No pending change {cid!r} (unknown, already applied or discarded, or older than '
                             f'{TTL_H} hours): propose it again.', code='not_found')
@@ -75,10 +80,13 @@ class Pending:
         if fingerprint(now) != kept['preview']:
             out = dict(now, applied=False, note='The data changed since the preview, so nothing was written. This is '
                                                 'the new preview.')
+            self._take(cid)
             if now['changes']:
                 out['change_id'] = self._add(kept['op'], kept['args'], now)
             return out
-        return commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), today)
+        r = commands.call(self.paths, kept['op'], dict(kept['args'], apply=True), today)
+        self._take(cid)   # only now: a change that failed is still waiting
+        return r
 
     def discard(self, cid):
         if not self._take(cid):

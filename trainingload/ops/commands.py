@@ -70,6 +70,8 @@ def plan_availability(paths, q, apply, today):
         elif not isinstance(v, dict) or 'max_h' not in v:
             raise DataError(f'days.{k}: {{"max_h": hours, "sport": optional, "slots": 1 or 2}} or null')
         else:
+            if _num(v['max_h'], 'max_h') is None:
+                raise DataError(f'days.{k}.max_h: hours (0 for a day off), or null in place of the day for no limit')
             out[k] = dict(max_h=_num(v['max_h'], 'max_h'), sport=v.get('sport') or '', slots=str(v.get('slots') or ''))
     return op_plan.set_availability(paths, out, apply=apply, today=today)
 
@@ -219,6 +221,32 @@ OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': ev
        'plan.undo': plan_undo, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
        'activities.add': activities_add, 'activities.remove': activities_remove}
+
+
+def settled(name, q, today):
+    """q with its dates written out ("sat" -> "2026-12-19"), so a change proposed today and approved tomorrow still
+    means the same day. What can't be read is left for the operation to report."""
+    if not isinstance(q, dict):
+        return q
+
+    def day(v):
+        try:
+            return str(dates.parse(v, today)) if isinstance(v, str) and v.strip() else v
+        except DataError:
+            return v
+    out = {k: day(v) if k in ('date', 'to_date', 'from', 'start', 'end') else v for k, v in q.items()}
+    if isinstance(out.get('dates'), list):
+        out['dates'] = [day(v) for v in out['dates']]
+    elif 'dates' in out:
+        out['dates'] = day(out['dates'])
+    if isinstance(out.get('activity'), str):   # a day and its nth session: "yesterday#2"
+        on, sep, n = out['activity'].partition('#')
+        out['activity'] = f'{day(on)}{sep}{n}'
+    if name in ('thresholds.set', 'strength.set') and not out.get('from'):
+        out['from'] = str(today)
+    if name == 'plan.new' and not out.get('start'):
+        out['start'] = str(op_plan.next_monday(today))
+    return out
 
 
 def call(paths, name, q, today=None):

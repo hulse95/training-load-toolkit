@@ -169,12 +169,14 @@ def correct(paths, ref, fields, note=None, apply=False, today=None):
     values = _parse(fields)
     if not values and note is None:
         raise DataError('Nothing to correct: give --sport, --tss, --rpe, --race or --name.')
-    have = next((c for c in fixes.read(paths)[0] if c['uid'] == uid), None)
+    have = next((c for c in fixes.require(paths) if c['uid'] == uid), None)
     base = dict(uid=uid, sport=None, manual_tss=None, rpe=None, race=None, name=None, note='', at='')
     before = dict(have or base)
     after = dict(before, **values, at=clock.now().isoformat(timespec='seconds'))
     if note is not None:
         after['note'] = note
+    if not have and not fixes.corrected_fields(after):
+        raise DataError('Nothing to correct: a note goes with a correction to its sport, load, race flag or name.')
     _, by_run = _run_rows(paths)
     diff = {k: dict(before=_shown(before).get(k), after=_shown(after).get(k), source=_source_value(a, k))
             for k in fixes.FIELDS if _shown(before).get(k) != _shown(after).get(k)}
@@ -216,7 +218,7 @@ def uncorrect(paths, ref, fields=None, apply=False, today=None):
     """Take back a correction: some fields (sport, tss, race, name) or all of it."""
     today = _today(paths, today)
     acts, gone = service.activities(paths)
-    have = {c['uid']: c for c in fixes.read(paths)[0]}
+    have = {c['uid']: c for c in fixes.require(paths)}
     ref = str(ref or '').strip()
     uid = ref if ref in have else _resolve(paths, ref, today, acts)
     if uid not in have:
@@ -224,19 +226,26 @@ def uncorrect(paths, ref, fields=None, apply=False, today=None):
     bad = [f for f in fields or () if f not in fixes.FIELDS]
     if bad:
         raise DataError(f"{', '.join(bad)}: not a corrected field (one of {', '.join(fixes.FIELDS)})")
-    if fields:
-        r = correct.__wrapped__(paths, uid, {f: None for f in fields}, apply=apply, today=today) if uid in acts else None
-        if r is not None:
-            return dict(r, op='activities.uncorrect', summary=r['summary'].replace('Correct', 'Take back the correction to', 1)
-                        .replace('Corrected', 'Took back the correction to', 1))
+    if fields and uid in acts:
+        r = correct.__wrapped__(paths, uid, {f: None for f in fields}, apply=apply, today=today)
+        said, now = ('Corrected ', 'Took back part of the correction to ') if apply else ('Correct ', 'Take back part of the correction to ')
+        return dict(r, op='activities.uncorrect', summary=now + r['summary'][len(said):] if r['changes'] else r['summary'])
     before = have[uid]
+    left = dict(before, **_parse({f: None for f in fields or fixes.FIELDS}))   # what stays corrected
+    back = [f for f in fixes.corrected_fields(before) if f not in fixes.corrected_fields(left)]
+    if fields and not back:
+        return result('activities.uncorrect', f"Nothing to change: {uid} has no correction to its {', '.join(fields)}.")
     a = acts.get(uid)
     label = _describe(a) if a else uid + (' (forgotten)' if uid in gone else ' (not in the data)')
+    stays = bool(fixes.corrected_fields(left))
     if apply:
-        fixes.remove(paths, uid)
+        if stays:
+            fixes.put(paths, left)
+        else:
+            fixes.remove(paths, uid)
     return result('activities.uncorrect', f"{'Removed' if apply else 'Remove'} the correction to {label}: "
-                  f"{', '.join(fixes.corrected_fields(before)) or 'note'} as the source says.",
-                  changes=[dict(before=_shown(before), after=None, uid=uid)], applied=apply,
+                  f"{', '.join(back) or 'note'} as the source says.",
+                  changes=[dict(before=_shown(before), after=_shown(left) if stays else None, uid=uid)], applied=apply,
                   written=[fixes.file_path(paths)] if apply else [], follow_up=['analyse'])
 
 

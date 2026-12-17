@@ -121,7 +121,8 @@ def write(paths, corrections):
                       c.get('note') or '', c.get('at') or ''] for c in rows], encoding='utf-8-sig')
 
 
-def _require(paths):
+def require(paths):
+    """The corrections, for changing them: a file with problems is refused, so nothing in it is lost."""
     have, problems = read(paths)
     if problems:
         raise ConfigError(f'activity_corrections.csv has {len(problems)} problem(s); fix them first:', problems)
@@ -131,13 +132,13 @@ def _require(paths):
 def put(paths, correction):
     """Write one activity's correction in place of any it had (its other rows untouched). A correction with nothing
     to correct removes the row."""
-    have = [c for c in _require(paths) if c['uid'] != correction['uid']]
+    have = [c for c in require(paths) if c['uid'] != correction['uid']]
     write(paths, have + [correction])
 
 
 def remove(paths, uid):
     """Remove an activity's row; returns whether it had one."""
-    have = _require(paths)
+    have = require(paths)
     keep = [c for c in have if c['uid'] != uid]
     if len(keep) != len(have):
         write(paths, keep)
