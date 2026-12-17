@@ -9,7 +9,8 @@ from trainingload.cli import analyse, tl
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
-from trainingload.plan import adapt, build, library, matching, strength, workout
+from trainingload.plan import adapt, build, library, matching, revise, strength, workout
+from trainingload.athlete import events
 
 TH = {'ftp_w': 250, 'run_threshold_pace': 260}
 MON = date(2027, 1, 4)
@@ -426,3 +427,94 @@ class ReviewFixes(unittest.TestCase):
             self.assertEqual(a['sport'], 'run')
             self.assertLessEqual(round(a['hours'] * 60), cap, a['session'])
             self.assertLessEqual(library.minutes(a['steps']), cap, a['session'])
+
+
+def event(name, start, end=None, type='race', limits='', **kw):
+    return dict(dict(id=name, name=name, start=str(start), end=str(end or start), type=type, priority='', sport='',
+                     discipline='', duration_h=None, status='', _limits=events.parse_limits(limits)[0]), **kw)
+
+
+def day(i):
+    return MON + timedelta(days=i)
+
+
+def stored(s, **kw):
+    """A session as read back from sessions.csv."""
+    return revise.normalise(dict(dict(week='1', day='Mon', slot=str(s['slot']), date=str(s['date']), sport=s['sport'],
+                                      session=s['session'], hours=str(s['hours']), planned_tss=str(s['planned_tss']),
+                                      key=str(int(s['key'])), template=s['template'], steps=workout.encode(s['steps']),
+                                      why=s['why']), **kw), MON, {})
+
+
+def off(hours=0, sport='any'):
+    return dict(max_h=hours, sport=sport, slots=2)
+
+
+class Limits(unittest.TestCase):
+    def changes(self, sessions, acts=(), today=MON, **kw):
+        return run(sessions, list(acts), today, **kw)[2]
+
+    def test_a_new_limit_reaches_sessions_adapted_before(self):
+        s = stored(session(day(3), 'easy', 1.0, 'run'), why='Adapted 2027-01-04: x')
+        c, = self.changes([s], events=[event('inj', day(0), day(9), 'injury', 'no:run')])
+        self.assertEqual(c['action'], 'drop')
+
+    def test_max_h_shortens(self):
+        c = self.changes(week(), events=[event('camp', day(0), day(6), 'camp', 'max_h:1')])
+        after = {x['date']: x['after'] for x in c}
+        self.assertEqual({d: s['hours'] <= 1.0 for d, s in after.items()}, {day(1): True, day(5): True, day(6): True})
+        self.assertTrue(after[day(1)]['key'])   # a shorter session of the same kind
+
+    def test_max_h_is_for_the_whole_day(self):
+        two = [session(day(1), 'easy', 0.75), session(day(1), 'easy', 0.75, 'run', slot=2)]
+        c, = self.changes(two, events=[event('camp', day(0), day(6), 'camp', 'max_h:1')])
+        self.assertEqual((c['slot'], c['action']), (2, 'replace'))
+        self.assertLessEqual(c['after']['hours'], 0.25)
+
+    def test_caps_read_the_steps(self):
+        vo2 = stored(session(day(1), 'bike_vo2', 1.2))
+        tempo = library.finish('bike', library.long_session('bike', 3, 'tempo', 40), TH)
+        tempo = stored(dict(tempo, date=day(3), slot=1, session=tempo['name'], why=''))
+        capped = lambda cap: {c['date'] for c in self.changes([vo2, tempo], events=[
+            event('inj', day(0), day(9), 'injury', 'cap:' + cap)])}
+        self.assertEqual((capped('z5'), capped('z4'), capped('z2')), (set(), {day(1)}, {day(1), day(3)}))
+
+    def test_a_missed_key_session_moves_only_to_a_day_that_allows_it(self):
+        moved = lambda **kw: [c['to_date'] for c in self.changes(week(), today=day(2), **kw) if c['action'] == 'move']
+        self.assertEqual(moved(), [day(2)])
+        self.assertEqual(moved(events=[event('flu', day(2), day(4), 'illness')]), [])
+        self.assertEqual(moved(events=[event('trip', day(2), day(9), 'travel', 'only:run')]), [])
+        self.assertEqual(moved(availability={d: off(3, 'run') for d in ('Wed', 'Thu', 'Fri')}), [])
+
+    def test_every_key_session_can_be_eased(self):
+        for tid, t in library.KEYS.items():
+            for level in range(1, 11):
+                f = library.finish(t['sport'], library.key_session(tid, 30, level), TH)
+                s = dict(f, date=MON, slot=1, session=f['name'], pinned=0, why='')
+                with self.subTest(s['session']):
+                    if not adapt.over_cap(s, 'z3'):   # below threshold already: an amber day leaves it (ADR 0046)
+                        self.assertEqual(self.changes([s], readiness='warning'), [])
+                        continue
+                    c, = self.changes([s], readiness='warning')
+                    self.assertFalse(adapt.over_cap(c['after'], 'z3'))
+                    self.assertLessEqual(c['after']['hours'], s['hours'])
+                    self.assertLessEqual(c['after']['planned_tss'], s['planned_tss'] + 0.5)
+
+    def test_the_return_counts_from_the_end_of_the_illness(self):
+        acts = [act(f'r{i}', day(i), 0.5, 20) for i in (3, 4, 5)]
+        c = [x for x in self.changes(week() + week(day(7)), acts, day(6), events=[event('flu', day(-3), day(0), 'illness')])
+             if x['rule'] == 'return_ramp']
+        self.assertEqual([x['date'] for x in c], [day(6)])   # day 6 of 7; the week after is as planned
+        self.assertIn('day 6 of 7', c[0]['reason'])
+
+    def test_a_gradual_return_follows_a_trips_limits(self):
+        c = self.changes(week(), [act('z', day(-9), 1, 50)], events=[event('trip', day(2), day(12), 'travel', 'only:run')])
+        self.assertEqual({x['after']['sport'] for x in c if x['after'] and x['date'] >= day(2)}, {'run'})
+        self.assertEqual(len({(x['date'], x['slot']) for x in c}), len(c))   # one change a session
+        self.assertEqual(next(x for x in c if x['date'] == day(5))['before']['hours'], 3.0)   # from what was planned
+
+    def test_a_recovery_session_is_not_eased_into_endurance(self):
+        f = library.finish('bike', library.easy('bike', 0.75, 'z1'), TH)
+        s = dict(f, date=MON, slot=1, session=f['name'], pinned=0, why='')
+        c, = self.changes([s], [act('z', day(-9), 1, 50)])
+        self.assertEqual(set(c['after']['zones']), {'z1'})

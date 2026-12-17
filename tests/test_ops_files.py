@@ -1,14 +1,14 @@
-"""Regression tests for the review of the operations layer (trainingload/ops)."""
+"""Operations on your own files: what a change keeps, refuses and warns about."""
 import os, unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from tests import test_activity_corrections, test_ops
+from tests import test_ops
 from tests.test_ops import write_text
-from trainingload.ops import activities as op_act, commands, events as op_events, pending, queries
+from trainingload.athlete import events as events_mod
+from trainingload.ops import commands, events as op_events, pending, queries
 from trainingload.plan import build
-from trainingload.athlete import activity_corrections as fixes, events as events_mod
-from trainingload.platform import changelog, files
+from trainingload.platform import files
 from trainingload.platform.errors import DataError, ToolkitError
 
 TODAY = date(2026, 12, 10)   # a Thursday
@@ -148,39 +148,3 @@ class Plan(Base):
         self.assertEqual(ask(date(2027, 1, 11)), dict(start='2027-01-11', end='2027-01-24'))
         self.assertEqual(ask(None, date(2026, 12, 5)), dict(start='2026-11-22', end='2026-12-05'))
         self.assertEqual(ask(), dict(start='2026-12-07', end='2026-12-20'))
-
-
-class Corrections(unittest.TestCase):
-    def setUp(self):
-        test_activity_corrections.Operations.setUp(self)
-
-    def tearDown(self):
-        test_activity_corrections.Operations.tearDown(self)
-
-    def test_a_note_alone_is_refused_unless_there_is_a_correction(self):
-        p = self.t.paths
-        with self.assertRaises(DataError):
-            op_act.correct(p, 'garmin:51', {}, note='hi', apply=True)
-        op_act.correct(p, 'garmin:51', {'sport': 'strength'}, apply=True)
-        op_act.correct(p, 'garmin:51', {}, note='hi', apply=True)
-        self.assertEqual(fixes.read(p)[0][0]['note'], 'hi')
-
-    def test_one_field_taken_back(self):
-        p = self.t.paths
-        op_act.correct(p, 'garmin:51', {'sport': 'strength', 'name': 'Gym'}, apply=True)
-        op_act.uncorrect(p, 'garmin:51', ['name'], apply=True)
-        self.assertTrue(changelog.read(p)[-1]['summary'].startswith('Took back part of the correction to 2026-01-14'))
-        write_text(p.activity_corrections_file, 'uid,sport,name\ngarmin:999,run,Gone\n')   # no longer in the data
-        op_act.uncorrect(p, 'garmin:999', ['name'], apply=True)
-        self.assertEqual([(c['uid'], c['sport'], c['name']) for c in fixes.read(p)[0]], [('garmin:999', 'run', None)])
-        op_act.uncorrect(p, 'garmin:999', apply=True)
-        self.assertEqual(fixes.read(p)[0], [])
-
-    def test_a_file_with_problems_is_reported_at_the_preview(self):
-        write_text(self.t.paths.activity_corrections_file, 'uid,sport\nbad,run\n')
-        with self.assertRaises(ToolkitError):
-            op_act.correct(self.t.paths, 'garmin:51', {'sport': 'run'})
-
-
-if __name__ == '__main__':
-    unittest.main()

@@ -1,14 +1,15 @@
 """The Apple Health export adapter (ADR 0038) against a synthetic export shaped like the Health app's: weigh-ins,
 resting HR, sleep and workouts read; HRV, steps, routes, ECGs, clinical records and the profile neither read nor
 stored; several apps writing one session or weigh-in counted once."""
-import hashlib, os, shutil, unittest, zipfile
+import hashlib, os, shutil, time, unittest, zipfile
+from datetime import datetime, timedelta, timezone
 
 from tests.helpers import TempRoot
 from trainingload import sources
 from trainingload.connectors import inbox
 from trainingload.ingestion import service
 from trainingload.platform.errors import DataError
-from trainingload.sources import apple_health as ah
+from trainingload.sources import apple_health, apple_health as ah
 from trainingload.store import extracts, master
 
 HK = 'HKQuantityTypeIdentifier'
@@ -228,6 +229,33 @@ class Store(unittest.TestCase):
             ctx = type('Ctx', (), dict(settings={'folder': d}, paths=t.paths))()
             self.assertEqual([os.path.basename(p.path) for p in inbox.pull(ctx)], ['apple_health_export'])
             shutil.rmtree(d)
+
+
+ASLEEP = 'HKCategoryValueSleepAnalysisAsleep'
+
+
+class SleepAndSize(unittest.TestCase):
+    def night(self, *segments):
+        t = datetime(2026, 1, 5, 23, tzinfo=timezone.utc)
+        at = lambda h: t + timedelta(hours=h)
+        return apple_health.sleep_nights({'app': [(at(a), at(b), v) for a, b, v in segments]})[0]
+
+    def test_sleep_written_twice_counts_once(self):
+        core = (0, 8, ASLEEP + 'Core')
+        for extra in (core, (0, 8, ASLEEP + 'Unspecified'), (2, 5, ASLEEP + 'Core')):
+            n = self.night(core, extra)
+            self.assertEqual((n['total_min'], n['light_min']), (480, 480))
+        n = self.night((0, 4, ASLEEP + 'Core'), (4, 5, ASLEEP + 'Deep'), (5.5, 8, ASLEEP + 'Core'))
+        self.assertEqual((n['total_min'], n['light_min'], n['deep_min']), (450, 390, 60))
+
+    def test_a_long_history_of_workouts_is_quick(self):
+        acts = [dict(start_utc=str(datetime(2010, 1, 1) + timedelta(hours=20 * i)), duration_s=3600.0) for i in range(4000)]
+        night = dict(start_utc='2030-01-01 23:30:00', duration_s=7200.0)   # over midnight, and another app's copy
+        copy = dict(start_utc='2030-01-02 00:10:00', duration_s=4000.0)
+        t0 = time.monotonic()
+        kept, dropped = apple_health.one_per_session(acts + [night, copy])
+        self.assertLess(time.monotonic() - t0, 3)
+        self.assertEqual((len(kept), dropped), (4001, 1))
 
 
 if __name__ == '__main__':

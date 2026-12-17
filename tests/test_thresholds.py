@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.analysis import compute, runs
 from trainingload.dashboard import build as dashboard
-from trainingload.domain import thresholds as thr
+from trainingload.domain import thresholds, thresholds as thr
 from trainingload.ingestion import service
 from trainingload.athlete import config, config_checks, events as events_mod
 from trainingload.platform import files
@@ -351,6 +351,40 @@ class RunFormat(unittest.TestCase):
         os.remove(os.path.join(out2, 'metrics.json'))
         with self.assertRaisesRegex(DataError, 'missing metrics.json'):
             runs.check(out2)
+
+
+def merged(*steps):
+    """The master after merging (bundle, observed) in this order."""
+    m = master.Master()
+    for i, (b, seen) in enumerate(steps):
+        m, _ = master.merge(m, b, f'e{i}', seen)
+    return m
+
+
+class Sources(unittest.TestCase):
+    def test_swim_only_and_run_only_snapshots_are_kept(self):
+        for f, v in (('swim_css', 100), ('run_ftp_w', 300), ('run_threshold_pace', 270), ('run_lthr', 170)):
+            self.assertEqual(len(merged((bundle([], thresholds={f: v}), '2026-02-01')).thresholds), 1, f)
+        self.assertEqual(len(merged((bundle([], thresholds={'weight_kg': 70}), '2026-02-01')).thresholds), 0)
+
+    def test_a_less_trusted_source_does_not_override(self):
+        snaps = [dict(source='strava', ftp_w=180, pulled_at='2026-01-01', observed_at='2026-01-01'),
+                 dict(source='garmin', ftp_w=250, pulled_at='2026-01-10', observed_at='2026-01-10'),
+                 dict(source='strava', ftp_w=180, pulled_at='2026-01-20', observed_at='2026-01-20')]
+        on = lambda cfg, d: compute.thresholds(snaps, dict(CONFIG, **cfg), date(2026, 2, 1)).series['ftp_w'].on(d)[0]
+        mine = {'source_priority': ['garmin', 'strava']}
+        self.assertEqual((on(mine, date(2026, 1, 25)), on(mine, date(2026, 1, 5))), (250, 180))
+        self.assertEqual(on({}, date(2026, 1, 25)), 180)   # no preference set: the latest, as before
+
+    def test_a_test_that_confirms_the_old_value_ends_the_hold(self):
+        E = lambda d: thresholds.Entry(d, 250, 'estimate', '20min')
+        gap = [dict(start=date(2026, 1, 1), end=date(2026, 1, 31), name='Illness')]
+        held = lambda *days: compute.compared(thresholds.Series('ftp_w', estimate=[E(d) for d in days]), date(2026, 2, 20), breaks=gap)
+        self.assertIn('held', held(date(2025, 12, 1)))
+        self.assertNotIn('held', held(date(2025, 12, 1), date(2026, 2, 10)))
+
+    def test_a_pace_never_shows_sixty_seconds(self):
+        self.assertEqual(thresholds.fmt('run_threshold_pace', 299.7), '5:00/km')
 
 
 if __name__ == '__main__':

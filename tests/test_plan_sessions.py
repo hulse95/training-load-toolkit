@@ -1,5 +1,5 @@
 """The plan generator, phase 2 (ADR 0025): the session library, placement on days, and the guardrails."""
-import contextlib, io, json, os, re, unittest
+import contextlib, io, json, os, re, tempfile, unittest
 from datetime import date, timedelta
 from unittest import mock
 
@@ -10,7 +10,10 @@ from trainingload.dashboard import build as dashboard
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
-from trainingload.plan import demand, guard, library, periodise, place, projection
+from trainingload.plan import build, demand, guard, library, periodise, place, projection
+from tests.test_plan_adapt import MON
+from tests.test_plan_generate import ULTRA
+from trainingload.athlete import events
 
 TH = {'ftp_w': 250, 'lthr': 165, 'run_threshold_pace': 270}
 WEEKDAYS = {'Mon': 0, 'Tue': 1.5, 'Wed': 1.5, 'Thu': 1.5, 'Fri': 1.0, 'Sat': 6, 'Sun': 4}
@@ -238,3 +241,37 @@ class EndToEnd(unittest.TestCase):
         self.assertFalse(d['ok'])
         self.assertIn('written by hand', d['error'])
         self.assertEqual(len(files.read_csv(os.path.join(self.folder, 'sessions.csv'))), 1)
+
+
+START = date(2026, 12, 14)
+
+
+def event(name, start, end=None, type='race', limits='', **kw):
+    return dict(dict(id=name, name=name, start=str(start), end=str(end or start), type=type, priority='', sport='',
+                     discipline='', duration_h=None, status='', _limits=events.parse_limits(limits)[0]), **kw)
+
+
+class Inputs(unittest.TestCase):
+    def test_the_goal(self):
+        gone = event('Gone', '2027-03-01', priority='A', status='dns')
+        self.assertEqual(build.pick_event([gone, ULTRA], None, START)['name'], '600k')
+        with self.assertRaisesRegex(DataError, 'withdrawn'):
+            build.pick_event([gone], 'Gone', START)
+        with self.assertRaisesRegex(DataError, 'cycling and running'):
+            demand.require_supported(event('Tri', '2027-06-01', sport='multi'))
+        demand.require_supported(ULTRA)
+
+    def test_sessions_csv_is_checked(self):
+        row = dict(week='1', day='Tue', session='x', hours='1', planned_tss='50')
+        for bad, why in ((dict(hours='-1'), 'negative'), (dict(planned_tss='nan'), 'negative'),
+                         (dict(date='2027-01-07'), "isn't Tue of week 1"), (dict(date='7/1/27'), 'YYYY-MM-DD')):
+            with self.assertRaisesRegex(DataError, why):
+                projection.parse_sessions([dict(row, **bad)], start=MON)
+        projection.parse_sessions([dict(row, date='2027-01-05')], start=MON)
+
+    def test_a_byte_order_mark(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'sessions.csv')
+            with open(path, 'w', encoding='utf-8-sig') as f:
+                f.write('week,day\n1,Mon\n')
+            self.assertEqual((files.read_csv(path)[0]['week'], files.read_csv_header(path)), ('1', ['week', 'day']))

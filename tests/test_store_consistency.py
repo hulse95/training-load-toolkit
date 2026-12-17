@@ -2,11 +2,12 @@
 must match its manifest, and one process at a time (ADR 0007)."""
 import os, subprocess, sys, textwrap, time, unittest
 from unittest import mock
+from datetime import date, datetime, timezone
 
-from tests.helpers import TempRoot, activity, bundle
+from tests.helpers import activity, bundle, fit_file, strava_zip, TempRoot
 from trainingload.analysis import compute
-from trainingload.domain import schema
-from trainingload.ingestion import service
+from trainingload.domain import schema, thresholds as thr
+from trainingload.ingestion import lifecycle, service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock, master
@@ -163,6 +164,133 @@ class OneProcessAtATime(unittest.TestCase):
             self.assertFalse(os.path.exists(t.paths.raw))
             with lock.held(t.paths), lock.held(t.paths):
                 master.load(t.paths)                   # load inside ingest doesn't wait on itself
+
+
+def full(acts, at, source='garmin'):
+    b = bundle(acts, source)
+    b['meta'].update(mode='full', pulled_at=at)
+    return b
+
+
+def merged(*steps):
+    """The master after merging (bundle, observed) in this order."""
+    m = master.Master()
+    for i, (b, seen) in enumerate(steps):
+        m, _ = master.merge(m, b, f'e{i}', seen)
+    return m
+
+
+class Order(unittest.TestCase):
+    def test_the_newest_value_of_each_field_wins_in_any_order(self):
+        import itertools
+        seen = {'2026-02-01': 500, '2026-02-02': 600, '2026-02-03': None}
+        for order in itertools.permutations(seen):
+            m = merged(*((bundle([activity(**({'elev_gain_m': seen[d]} if seen[d] else {'name': 'n'}))]), d) for d in order))
+            self.assertEqual(m.activities['garmin:1']['elev_gain_m'], 600, order)
+
+    def test_daily_values_too_and_after_a_save(self):
+        import itertools
+        rows = {'2026-02-01T08:00:00Z': dict(total_min=400, rem_min=50), '2026-02-02T08:00:00Z': dict(total_min=410, rem_min=60),
+                '2026-02-03T08:00:00Z': dict(total_min=420)}
+        want = ('420', '60')
+        for order in itertools.permutations(rows):
+            with TempRoot() as t:
+                m = master.Master()
+                for i, seen in enumerate(order):
+                    m, _ = master.merge(m, bundle([], sleep=[dict(rows[seen], date='2026-01-31')]), f'e{i}', seen)
+                    built = master.built_from(extracts.load_manifest(t.paths))
+                    master.save(t.paths, m, built)   # a pull a day: each starts from what the last one stored
+                    m = master.load(t.paths)
+                r = m.daily['sleep'][('2026-01-31', 'garmin')]
+                self.assertEqual((r['total_min'], r['rem_min'], r['observed_at']), want + ('2026-02-03T08:00:00Z',), order)
+
+    def test_a_confirmed_daily_row_keeps_the_age_of_what_it_lacks(self):
+        day = lambda **kw: bundle([], sleep=[dict(date='2026-01-31', total_min=400, **kw)])
+        m = merged((day(rem_min=50), '2026-02-01'), (day(), '2026-02-03'), (day(rem_min=60), '2026-02-02'))
+        self.assertEqual(m.daily['sleep'][('2026-01-31', 'garmin')]['rem_min'], '60')
+
+    def test_an_older_full_export_does_not_report_newer_activities_as_deleted(self):
+        with TempRoot() as t:
+            new = activity('garmin:2', '2026-02-08 07:00:00')
+            service.ingest(t.paths, t.write('a.json', full([activity('garmin:1'), new], '2026-02-09T08:00:00')))
+            r = service.ingest(t.paths, t.write('b.json', full([activity('garmin:1')], '2026-02-01T08:00:00')))
+            self.assertEqual(r['merge']['missing_from_source'], [])
+            man = extracts.load_manifest(t.paths)   # as an ingest before this fix recorded it
+            man['extracts'][-1]['merge']['missing_from_source'] = ['garmin:2']
+            extracts.save_manifest(t.paths, man)
+            self.assertEqual(lifecycle.deleted_at_source(t.paths), [])
+
+    def test_a_rebuild_dates_a_file_as_at_ingest(self):
+        with TempRoot() as t:
+            z = os.path.join(t.dir, 'old.zip')
+            strava_zip(z, [dict(id=1, date='Jan 5, 2026, 6:00:00 AM', type='Ride', elapsed=3600, metres=100)])
+            os.utime(z, (datetime(2026, 1, 10).timestamp(),) * 2)
+            r = service.ingest(t.paths, z, options={'tz': 'UTC'})
+            service.ingest(t.paths, t.write('n.json', full([activity('strava:1', distance_m=999.0)], '2026-02-01T08:00:00', 'strava')))
+            stored = extracts.path_of(t.paths, extracts.find(extracts.load_manifest(t.paths), r['extract_id']))
+            os.chmod(stored, 0o600)
+            os.utime(stored)   # a copy of the folder: every file is from now
+            with mock.patch.object(service.cache, 'get', return_value=None):   # a copy without the cache
+                m, _, _ = service.rebuild(t.paths)
+            self.assertEqual(m.activities['strava:1']['distance_m'], 999.0)
+
+    def test_an_export_read_without_its_files_can_be_read_with_them(self):
+        with TempRoot() as t:
+            z = os.path.join(t.dir, 'export.zip')
+            strava_zip(z, [dict(id=1, date='Jan 5, 2026, 6:00:00 AM', type='Ride', elapsed=60, metres=200, file='activities/1.fit')],
+                       {'activities/1.fit': fit_file(datetime(2026, 1, 5, 6, tzinfo=timezone.utc), [200] * 60, [140] * 60)})
+            service.ingest(t.paths, z, options={'tz': 'UTC', 'files': 'no'})
+            with self.assertRaises(service.AlreadyIngested):
+                service.ingest(t.paths, z, options={'tz': 'UTC', 'files': 'no'})
+            service.ingest(t.paths, z, options={'tz': 'UTC'})
+            self.assertEqual(master.load(t.paths).activities['strava:1']['avg_hr'], 140)
+            with self.assertRaises(service.AlreadyIngested):
+                service.ingest(t.paths, z, options={'tz': 'UTC'})
+
+
+T1, T2, T3 = '2026-01-01T08:00:00Z', '2026-01-02T08:00:00Z', '2026-01-03T08:00:00Z'
+
+
+class MergeIsOrderIndependentWhenAPullRepeatsAValue(unittest.TestCase):
+    """Important: a later pull confirming a value didn't advance its observation time, so an older pull ingested
+    afterwards could overwrite it, and the result depended on ingest order."""
+
+    def result(self, order):
+        pulls = {'A': (T1, 140, 50), 'B': (T2, 150, 55), 'C': (T3, 140, 50)}
+        m = master.Master()
+        for i, k in enumerate(order):
+            at, hr, rhr = pulls[k]
+            m, _ = master.merge(m, pulled([activity(avg_hr=hr)], at, rhr=[{'date': '2026-01-05', 'resting_hr': rhr}]),
+                                f'e{i}', at)
+        return m.activities['garmin:1']['avg_hr'], m.daily['rhr'][('2026-01-05', 'garmin')]['resting_hr']
+
+    def test_every_order_gives_the_latest_observed_values(self):
+        for order in ('ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'):
+            self.assertEqual(self.result(order), (140, '50'), order)
+
+
+class EveningPullCountsForItsLocalDay(unittest.TestCase):
+    """Important: a snapshot's day came from a UTC time, so an evening pull west of UTC was dated tomorrow and left
+    out of today's analysis."""
+
+    def test_a_utc_time_is_converted_to_the_local_date(self):
+        old_tz = os.environ.get('TZ')
+        os.environ['TZ'] = 'America/New_York'
+        time.tzset()
+        try:
+            self.assertEqual(thr.local_day('2026-12-07T01:00:00.000Z'), date(2026, 12, 6))   # 20:00 on Dec 6 in New York
+            snap = dict(lthr=175, pulled_at='2026-12-07T01:00:00.000Z', observed_at='2026-12-07T01:00:00Z', extract_id='e2')
+            old = dict(lthr=170, pulled_at='2026-11-01T12:00:00Z', observed_at='2026-11-01T12:00:00Z', extract_id='e1')
+            s = thr.build([old, snap], {}, date(2026, 12, 6))
+            self.assertEqual(s['lthr'].on(date(2026, 12, 6))[0], 175)
+        finally:
+            if old_tz is None:
+                os.environ.pop('TZ', None)
+            else:
+                os.environ['TZ'] = old_tz
+            time.tzset()
+        self.assertEqual(thr.local_day('2026-12-06T20:00:00'), date(2026, 12, 6))   # naive: already local
+        self.assertEqual(thr.local_day('2026-12-06'), date(2026, 12, 6))
 
 
 if __name__ == '__main__':

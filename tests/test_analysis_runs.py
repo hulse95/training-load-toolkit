@@ -1,10 +1,10 @@
-"""Regression tests for the findings of the analysis review (December 2026)."""
+"""Analysis runs: which run is current, what makes it green, and what its charts draw."""
 import contextlib, io, json, os, unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle
-from trainingload.analysis import charts, compute, runs
+from tests.helpers import activity, bundle, CONFIG, TempRoot
+from trainingload.analysis import charts, runs
 from trainingload.cli import analyse, tl
 from trainingload.domain import readiness
 from trainingload.ingestion import service
@@ -125,20 +125,6 @@ class Runs(Scratch):
         self.assertIn('your own TSS 1, your RPE 1)', files.read_text(os.path.join(out, 'summary.md')))
 
 
-class Races(unittest.TestCase):
-    def test_a_race_withdrawn_from_is_not_next(self):
-        race = lambda name, days, status: dict(name=name, type='race', priority='A', start=ago(-days), sport='', status=status,
-                                               days_to_go=days)
-        self.assertEqual(compute.next_race([race('withdrawn', 10, 'dns'), race('real', 40, '')])['name'], 'real')
-
-
-class HrvLabel(unittest.TestCase):
-    def test_above_the_band_is_called_that(self):
-        m = {'as_of': ago(0), 'now': {'tsb': 0}, 'hrv_latest': {'date': ago(0), 'weekly_avg': 90, 'baseline': [50, 65]}}
-        signals, level, *_ = readiness.assess(m, {'baseline_window': {'name': 'B'}}, [])
-        self.assertEqual((signals[0]['label'], level), ('Above baseline', 'good'))
-
-
 @unittest.skipUnless(charts.available(), 'needs matplotlib')
 class Charts(Scratch):
     def test_chart_start_after_the_as_of_date(self):
@@ -164,7 +150,3 @@ class Charts(Scratch):
         recent = seen[0]   # pmc_recent.png: fitness, form, daily TSS
         self.assertLess(recent[0][0][1], mdates.date2num(TODAY + timedelta(days=30)))
         self.assertGreater(recent[2][1][1], 700)
-
-
-if __name__ == '__main__':
-    unittest.main()

@@ -20,4 +20,4 @@ second watch activity silently vanished: a 2.1 h ride counted as 1.0 h.
 - The time and load of the session are counted once, from one source, whichever source is preferred.
 - On data with one record per source per session, results are unchanged (verified on the reference data).
 - `cross_source_merges[].kept` is a list when a group keeps several records.
-- Tests: `tests/test_review_fixes.py::SplitRecordings`.
+- Tests: `tests/test_dedupe.py::SplitRecordings`.

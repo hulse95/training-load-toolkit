@@ -1,11 +1,13 @@
 """tl serve (ADR 0028): the local server's guards, and an operation proposed, then applied with its follow-up."""
 import http.client, json, os, threading, unittest
+from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot
-from trainingload.ops import pending
+from trainingload.ops import commands, pending
 from trainingload.athlete import events as events_mod
 from trainingload.platform import changelog
 from trainingload.web import server
+from trainingload.platform.errors import DataError
 
 
 class Served(unittest.TestCase):
@@ -160,3 +162,54 @@ class ServePlan(unittest.TestCase):
         self.assertEqual(d['result']['settings']['weekly_hours'], {'min': 6, 'max': 10})
         code, d = self.app.run('plan.settings', {})   # nothing changed in the form
         self.assertFalse(d['ok'])
+
+
+CAMP = dict(name='Camp', start='2027-01-04', type='camp')
+
+
+def fails(*a):
+    raise ValueError('charts broke')
+
+
+class Changes(Served):
+    def post(self, op, **body):
+        code, text = self.req('POST', '/api/' + op, body)
+        return code, json.loads(text)
+
+    def names(self):
+        return [e['name'] for e in events_mod.read(self.t.paths)[0]]
+
+    def test_a_change_whose_follow_up_fails_is_reported_as_saved(self):
+        for error in (DataError('no'), ValueError('bug')):
+            self.app.on_change = mock.Mock(side_effect=error)
+            code, r = self.post('events.add', **dict(CAMP, name=type(error).__name__), apply=True)
+            self.assertEqual((code, r['ok'], r['result']['applied']), (200, True, True))
+            self.assertIn("don't make it again", r['result']['warnings'][0])
+        self.assertEqual(self.names(), ['DataError', 'ValueError'])
+
+    def test_only_what_was_previewed_is_written(self):
+        eid = self.post('events.add', **CAMP, apply=True)[1]['result']['event']['id']
+        key = self.post('events.edit', id=eid, name='Block')[1]['result']['preview']
+        self.post('events.edit', id=eid, name='Trip', apply=True)
+        r = self.post('events.edit', id=eid, name='Block', apply=True, expect=key)[1]['result']
+        self.assertFalse(r['applied'])
+        self.assertIn('new preview', r['note'])
+        self.assertEqual(self.names(), ['Trip'])
+        self.assertTrue(self.post('events.edit', id=eid, name='Block', apply=True, expect=r['preview'])[1]['result']['applied'])
+        self.assertEqual(self.names(), ['Block'])
+
+    def test_apply_is_true_or_false(self):
+        self.assertFalse(self.post('events.add', **CAMP, apply='false')[1]['ok'])
+        self.assertEqual(self.names(), [])
+
+    def test_a_bug_or_an_odd_body_gets_a_reply(self):
+        with mock.patch.object(commands, 'call', fails):
+            code, r = self.post('events.add', **CAMP)
+        self.assertEqual((code, r['code']), (500, 'internal'))
+        for path in ('/api/pending', '/api/pending/apply', '/api/events.add'):
+            self.assertEqual(self.req('POST', path, [])[0], 400)
+
+    def test_what_is_waiting_shows_while_a_change_runs(self):
+        with self.app.busy:
+            self.assertEqual(self.post('pending')[1]['result']['pending'], [])
+            self.assertEqual(self.post('pending/discard', id='x')[0], 409)

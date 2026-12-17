@@ -3,7 +3,7 @@ Nothing is ever deleted; every change is in the manifest, survives rebuild, and 
 import contextlib, io, os, unittest
 from unittest import mock
 
-from tests.helpers import TempRoot, activity, bundle
+from tests.helpers import activity, bundle, CONFIG, TempRoot
 from trainingload.cli import ingest as ingest_cli
 from trainingload.ingestion import lifecycle, service
 from trainingload.platform.errors import DataError
@@ -132,6 +132,58 @@ class DeletedAtSource(Base):
             self.ingest(t, 'a.json', bundle([activity('garmin:1'), activity('garmin:2', '2026-01-06 07:00:00')]))
             self.ingest(t, 'b.json', bundle([activity('garmin:1')]))
             self.assertEqual(lifecycle.deleted_at_source(t.paths), [])
+
+
+CFG = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': 250})
+
+
+class UnforgetTheSameUidTwice(unittest.TestCase):
+    """Important: a repeated uid was deleted twice (KeyError)."""
+
+    def test_repeats_are_harmless(self):
+        with TempRoot(CFG) as t:
+            service.ingest(t.paths, t.write('a.json', bundle([activity()])))
+            lifecycle.forget(t.paths, ['garmin:1', 'garmin:1'])
+            r = lifecycle.unforget(t.paths, ['garmin:1', 'garmin:1'])
+            self.assertEqual(r['restored'], ['garmin:1'])
+            self.assertIn('garmin:1', master.load(t.paths).activities)
+
+
+class FailedLifecycleRebuildLeavesTheStoreInStep(unittest.TestCase):
+    """Nit: if the rebuild failed after saving the master, the manifest was restored but the master still reflected
+    the undone change, so every later command said "out of step"."""
+
+    def test_store_still_loads(self):
+        with TempRoot(CFG) as t:
+            eid = service.ingest(t.paths, t.write('a.json', bundle([activity()])))['extract_id']
+            from trainingload.store import cache
+            calls = {'n': 0}
+            real = cache.prune
+
+            def fail_once(*a, **kw):
+                calls['n'] += 1
+                if calls['n'] == 1:
+                    raise OSError('disk full')
+                return real(*a, **kw)
+            with mock.patch.object(cache, 'prune', fail_once), self.assertRaises(OSError):
+                lifecycle.retire(t.paths, eid)
+            self.assertNotIn('retired', extracts.find(extracts.load_manifest(t.paths), eid))
+            self.assertEqual(list(master.load(t.paths).activities), ['garmin:1'])   # in step, nothing retired
+
+
+class RetiredPullsDontCountAsFresh(unittest.TestCase):
+    """Nit: a retired extract still counted as the source's last pull, so status never suggested a refresh."""
+
+    def test_last_pull_ignores_retired(self):
+        with TempRoot(CFG) as t:
+            service.ingest(t.paths, t.write('a.json', bundle([activity()])))
+            b = service.ingest(t.paths, t.write('b.json', bundle([activity('garmin:2', '2026-01-06 07:00:00')])))
+            man = extracts.load_manifest(t.paths)
+            man['extracts'][0]['ingested_at'] = '2026-01-01T08:00:00'
+            extracts.save_manifest(t.paths, man)
+            service.rebuild(t.paths)
+            lifecycle.retire(t.paths, b['extract_id'])
+            self.assertEqual(service.last_pulls(t.paths), {'garmin': '2026-01-01'})
 
 
 if __name__ == '__main__':

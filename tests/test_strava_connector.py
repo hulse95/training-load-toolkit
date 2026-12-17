@@ -2,6 +2,7 @@
 fetched once, rate limits respected, refresh skipping it until it's connected, and tl connect's redirect catcher."""
 import contextlib, io, json, os, threading, unittest, urllib.error, urllib.parse, urllib.request
 from unittest import mock
+from datetime import date, timedelta
 
 from tests.helpers import TempRoot
 from trainingload import connectors
@@ -201,6 +202,89 @@ class StravaConnector(unittest.TestCase):
         self.assertEqual((q['client_id'], q['scope'], q['state']), ('123', strava.SCOPE, 'st'))
         with keychain({}), self.assertRaisesRegex(DataError, 'private activities'):
             strava.finish_connect('123', 'sec', 'code', granted_scope='read')
+
+
+TODAY = date.today()
+
+
+def ago(n):
+    return str(TODAY - timedelta(days=n))
+
+
+def status_error(code):
+    return urllib.error.HTTPError('https://example.test', code, 'x', {}, io.BytesIO(b''))
+
+
+class Failures(unittest.TestCase):
+    def setUp(self):
+        self.t = self.enterContext(TempRoot())
+        self.enterContext(keychain())
+
+    def run_tl(self, http, *args):
+        with mock.patch.object(strava, 'http_json', http):
+            run_tl(self.t, [*args, '--no-open'])
+        return connector_state.load(self.t.paths, 'strava')
+
+    def rides(self, *days):
+        return [act(i, ago(d) + 'T07:00:00') for i, d in enumerate(days, start=1)]
+
+    def failing(self, fake, when, error):
+        def http(method, url, data=None, token=None):
+            if when(url):
+                raise error
+            return fake(method, url, data, token)
+        return http
+
+    def test_new_activities_beyond_a_tranche_get_their_streams_later(self):
+        fake = FakeStrava(self.rides(100))
+        with mock.patch.object(strava, 'TRANCHE', 3):
+            for _ in range(2):
+                self.run_tl(fake, 'pull', 'strava')
+            fake.acts = [act(i, ago(60 - 4 * (i - 2)) + 'T07:00:00') for i in range(12, 1, -1)] + fake.acts
+            for _ in range(6):
+                state = self.run_tl(fake, 'pull', 'strava')
+        self.assertEqual(sorted(map(int, state['streams_done'])), list(range(1, 13)))
+        self.assertTrue(state['streams_complete'])
+
+    def test_one_activity_that_always_fails_does_not_block_the_rest(self):
+        fake = FakeStrava(self.rides(1, 30, 60, 90))
+        http = self.failing(fake, lambda url: '/activities/2/streams' in url, status_error(500))
+        state = self.run_tl(http, 'pull', 'strava')
+        self.assertEqual((sorted(state['streams_done']), state['streams_failed']), (['1', '3', '4'], {'2': 1}))
+        self.assertEqual(sorted(self.run_tl(fake, 'pull', 'strava')['streams_done']), ['1', '2', '3', '4'])   # then it recovers
+
+    def test_an_outage_stops_the_pull_and_blames_no_activity(self):
+        fake = FakeStrava(self.rides(1, 30, 60, 90))
+        state = self.run_tl(self.failing(fake, lambda url: '/streams' in url, status_error(503)), 'pull', 'strava')
+        self.assertEqual((state['streams_done'], state['streams_failed']), ([], {}))
+        self.assertIn('in a row', connector_state.runs(self.t.paths, 'strava')[-1]['stopped'])
+        self.assertEqual(len(master.load(self.t.paths).activities), 4)
+
+    def test_a_dropped_connection_keeps_what_was_fetched(self):
+        for where in ('/activities/3/streams', '/api/v3/athlete'):
+            with self.subTest(where), TempRoot() as self.t:
+                fake = FakeStrava(self.rides(1, 2, 3))
+                cut = lambda url, where=where: url.endswith(where) or ('/streams' in where and where in url)
+                state = self.run_tl(self.failing(fake, cut, TimeoutError('read timed out')), 'pull', 'strava')
+                self.assertTrue({'1', '2'} <= set(state['streams_done']))
+                self.assertEqual(len(master.load(self.t.paths).activities), 3)
+
+    def test_a_server_error_while_listing_is_a_toolkit_error(self):
+        http = self.failing(FakeStrava([]), lambda url: '/athlete/activities' in url, status_error(500))
+        with self.assertRaises(ToolkitError):   # tl refresh reports it and goes on to the next connector
+            self.run_tl(http, 'pull', 'strava')
+
+    def test_backfill_waits_out_a_rate_limit_while_listing(self):
+        fake, limited, waits = FakeStrava(self.rides(1)), [True], []
+        http = lambda method, url, data=None, token=None: self.failing(
+            fake, lambda u: limited[0] and '/athlete/activities' in u, status_error(429))(method, url, data, token)
+
+        def sleep(seconds):
+            waits.append(seconds)
+            limited[0] = False
+        with mock.patch.object(pull_cli.time, 'sleep', sleep):
+            state = self.run_tl(http, 'pull', 'strava', '--backfill')
+        self.assertEqual((len(waits), state['streams_done']), (1, ['1']))
 
 
 if __name__ == '__main__':

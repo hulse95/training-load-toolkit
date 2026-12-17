@@ -28,7 +28,7 @@ jobs:
       - run: pip list | grep -iE '^(matplotlib|numpy) '
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
-      # tests/test_review_dashboard.py loads the dashboard in headless Chrome and skips without one. Once is enough:
+      # tests/test_dashboard_in_chrome.py loads the dashboard in headless Chrome and skips without one. Once is enough:
       # the page doesn't depend on the Python version.
       - name: Chromium, for the page tests
         if: matrix.python == '3.15'

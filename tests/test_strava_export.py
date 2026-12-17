@@ -1,15 +1,17 @@
 """A Strava account export as Strava writes it (the full activities.csv, repeated headers, files at the top level),
 ingested beside Garmin: the same session from both is counted once and links to both; Strava-only sessions are added."""
-import csv, gzip, io, os, shutil, unittest, zipfile
+import csv, gzip, io, os, shutil, tempfile, unittest, zipfile
 from datetime import date, datetime, timezone
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle, fit_file
+from tests.helpers import activity, bundle, CONFIG, fit_file, strava_zip, T0, TempRoot
 from trainingload.cli import analyse
 from trainingload.dashboard.build import activity_links
 from trainingload.ingestion import lifecycle, service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.store import master
+from trainingload import sources
+from trainingload.sources import strava_export
 
 # the real activities.csv header (2024-era export): 90-odd columns, several repeated
 HEAD = ('Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Max Heart Rate,'
@@ -340,6 +342,112 @@ class ReviewFixes(unittest.TestCase):
         from trainingload.cli import ingest as ingest_cli
         self.assertEqual(ingest_cli.merge_summary({'hrv_rows_written': 30, 'activities_unchanged': 2}),
                          '30 HRV nights (2 activities unchanged)')
+
+
+class Rows(unittest.TestCase):
+    """Major: the export adapter had no tests."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def load(self, rows, members=None, km_only=False, **options):
+        return sources.load(strava_zip(os.path.join(self.dir, 'export.zip'), rows, members, km_only), None,
+                            dict(tz='UTC', **options))
+
+    def test_summaries_units_and_estimated_power(self):
+        b, key, errs, warns, opts = self.load([
+            dict(id=1, date='Jan 5, 2026, 6:00:00 AM', type='Ride', elapsed=3600, metres=30000, np=210, watts=200, hr=140),
+            dict(id=2, date='Jan 6, 2026, 6:00:00 PM', type='Virtual Ride', elapsed=1800, metres=15000, watts=180),
+            dict(id=3, date='Jan 7, 2026, 6:00:00 AM', type='Pickleball', elapsed=3600, metres=0)], files='no')
+        self.assertEqual((key, errs), ('strava_export', []))
+        a = {x['uid']: x for x in b['activities']}
+        self.assertEqual(a['strava:1']['distance_m'], 30000)          # the repeated Distance column is metres
+        self.assertEqual((a['strava:1']['np_w'], a['strava:1']['avg_power_w']), (210, 200))
+        self.assertNotIn('avg_power_w', a['strava:2'])               # no Weighted Average Power: Strava's estimate
+        self.assertEqual(a['strava:2']['start_local'], '2026-01-06 18:00:00')
+        self.assertEqual(a['strava:3']['sport'], 'racket')
+        self.assertEqual(a['strava:1']['calories'], 1234)            # "1,234"
+        self.assertEqual(b['meta']['mode'], 'full')
+        self.assertTrue(any('estimated power' in w for w in warns))
+
+    def test_single_distance_column_is_kilometres(self):
+        b, _, errs, warns, _ = self.load([dict(id=1, date='Jan 5, 2026, 6:00:00 AM', type='Run', elapsed=1800,
+                                                metres=5000)], km_only=True, files='no')
+        self.assertEqual(b['activities'][0]['distance_m'], 5000)
+        self.assertTrue(any('kilometres' in w for w in warns))
+
+    def test_activity_files_give_streams_and_device_time(self):
+        rows = [dict(id=9, date='Jan 5, 2026, 6:00:00 AM', type='Ride', elapsed=600, metres=5000, file='activities/9.fit.gz')]
+        b, _, errs, warns, _ = self.load(rows, {'activities/9.fit.gz': gzip.compress(fit_file(T0, [200] * 600, [150] * 600))})
+        a = b['activities'][0]
+        self.assertEqual(errs, [])
+        self.assertEqual(a['start_local'], '2026-01-05 07:00:00')    # the device's local time, not tz=UTC
+        self.assertAlmostEqual(a['np_w'], 200)                       # derived from the file's stream
+        self.assertEqual(a['avg_hr'], 150)
+
+    def test_damaged_files_are_reported(self):
+        """Minor: corruption inside an export was silent."""
+        bad = bytearray(fit_file(T0, [200] * 60, [150] * 60)); bad[-1] ^= 0xFF
+        rows = [dict(id=9, date='Jan 5, 2026, 6:00:00 AM', type='Ride', elapsed=60, metres=500, file='activities/9.fit')]
+        _, _, errs, warns, _ = self.load(rows, {'activities/9.fit': bytes(bad)})
+        self.assertEqual(errs, [])
+        self.assertTrue(any('damaged' in w for w in warns), warns)
+
+    def test_bad_date_and_wrong_zip_rejected(self):
+        _, _, errs, _, _ = self.load([dict(id=1, date='someday', type='Ride', elapsed=60, metres=1)], files='no')
+        self.assertTrue(errs)
+        import zipfile
+        with zipfile.ZipFile(os.path.join(self.dir, 'other.zip'), 'w') as z:
+            z.writestr('readme.txt', 'hi')
+        self.assertTrue(sources.load(os.path.join(self.dir, 'other.zip'), None, {})[2])
+
+
+COLUMNS = 'Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Distance,Moving Time,Filename\n'
+ROW = '1,"Jan 5, 2026, 7:00:00 AM",A,Ride,3600,30,,\n'
+
+
+class Scratch(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = d.name
+
+    def zip(self, *files):
+        p = os.path.join(self.dir, 'export.zip')
+        with zipfile.ZipFile(p, 'w') as z:
+            for name, data in files:
+                z.writestr(name, data)
+        return p
+
+
+class OddRows(Scratch):
+    def load(self, *files, **options):
+        return sources.load(self.zip(*files), None, options)
+
+    def test_a_blank_elapsed_time_does_not_reject_the_export(self):
+        fit_ = fit_file(datetime(2026, 1, 7, 7, tzinfo=timezone.utc), [200] * 1800, [140] * 1800)
+        rows = (ROW + '2,"Jan 6, 2026, 7:00:00 AM",B,Ride,,30,1500,\n' + '3,"Jan 7, 2026, 7:00:00 AM",C,Ride,,30,1500,activities/3.fit\n'
+                + '4,"Jan 8, 2026, 7:00:00 AM",D,Ride,,30,,\n')
+        b, _, errs, warns, _ = self.load(('activities.csv', COLUMNS + rows), ('activities/3.fit', fit_))
+        self.assertEqual(errs, [])
+        self.assertEqual({a['uid']: a['duration_s'] for a in b['activities']},
+                         {'strava:1': 3600, 'strava:2': 1500, 'strava:3': 1800})   # its moving time; its file
+        self.assertIn('1 activities', ' '.join(w for w in warns if 'no duration' in w))
+
+    def test_only_activities_csv_itself_is_the_list(self):
+        files = ('export/flagged_activities.csv', 'x,y\n1,2\n'), ('export/activities.csv', COLUMNS + ROW)
+        self.assertEqual([a['uid'] for a in self.load(*files)[0]['activities']], ['strava:1'])
+        out = os.path.join(self.dir, 'out.zip')
+        strava_export.trim(self.zip(*files), out)
+        self.assertEqual([a['uid'] for a in sources.load(out)[0]['activities']], ['strava:1'])
+
+    def test_an_unknown_time_zone_is_named(self):
+        for tz in ('Nowhere/Land', 'Europe', '../etc'):
+            with self.assertRaisesRegex(DataError, 'time zone'):
+                self.load(('activities.csv', COLUMNS + ROW), tz=tz)
 
 
 if __name__ == '__main__':

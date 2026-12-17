@@ -1,16 +1,16 @@
-"""Regression tests for the review of the command line."""
-import contextlib, io, json, os, subprocess, sys, unittest
+"""The tl commands end to end: changes and their previews, status and refresh, options and odd values."""
+import contextlib, io, json, os, unittest
 from datetime import date, timedelta
 from unittest import mock
 
 from tests import test_ops
-from tests.helpers import activity, bundle
+from tests.helpers import activity, bundle, CONFIG, TempRoot
 from tests.test_tl import FakeHost
-from trainingload.cli import analyse, run, status, term, tl
+from trainingload.athlete import config, events as events_mod
+from trainingload.cli import analyse, status, term, tl
 from trainingload.connectors import strava
 from trainingload.ingestion import service
-from trainingload.ops import commands
-from trainingload.athlete import config, events as events_mod
+from trainingload.ops import commands, plan as op_plan
 from trainingload.platform import changelog
 from trainingload.platform.errors import DataError, ToolkitError
 
@@ -179,23 +179,36 @@ class Options(Base):
                 self.tl(*argv)
 
 
-class Terminal(unittest.TestCase):
-    def test_ctrl_d_is_not_a_yes_and_not_a_crash(self):
-        with mock.patch.object(term, '_isatty', lambda s: True):
-            self.assertFalse(term.confirm('Apply?', default=True, read=mock.Mock(side_effect=EOFError)))
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
-            run(mock.Mock(side_effect=EOFError))
-        self.assertEqual(e.exception.code, 130)
-
-    def test_an_encoding_without_the_marks_still_works(self):
-        code = ("import sys; from trainingload.cli import run, term\n"
-                "def main(argv):\n    r = term.Reporter(sys.stdout); r.ok('Caf\\u00e9 \\u2192 \\u5c71'); r.rule()\nrun(main)")
-        env = {k: v for k, v in os.environ.items() if k not in ('NO_UNICODE', 'NO_COLOR')}
-        for enc in ('cp1252', 'ascii'):
-            r = subprocess.run([sys.executable, '-c', code], env=dict(env, PYTHONIOENCODING=enc, TERM='xterm'), check=False,
-                               capture_output=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            self.assertEqual((r.returncode, r.stdout[:6]), (0, b'+ Caf' + ('é'.encode(enc, 'replace'))), r.stderr)
+CFG = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': 250})
 
 
-if __name__ == '__main__':
-    unittest.main()
+class OpenByRunName(unittest.TestCase):
+    """Important: `tl open <run name>` resolved the name against the current folder and crashed."""
+
+    def test_by_name_and_a_clear_error_for_an_unknown_one(self):
+        with TempRoot(CFG) as t:
+            service.ingest(t.paths, t.write('a.json', bundle([activity()])))
+            out, _ = analyse.run_analysis(t.paths, date(2026, 2, 1))
+            host = FakeHost()
+            with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}), mock.patch.object(analyse, 'open_file', return_value=True):
+                tl.main(['open', os.path.basename(out)], host=host)
+                self.assertIn('  opened ', host.text())
+                with self.assertRaisesRegex(DataError, "No analysis run 'nope'"):
+                    tl.main(['open', 'nope'], host=FakeHost())
+
+
+class OddValues(unittest.TestCase):
+    def test_bad_values_are_messages_not_crashes(self):
+        with TempRoot() as t:
+            for name, q in (('plan.skip', {'date': 'tomorrow', 'slot': 'abc'}), ('plan.skip', {'date': 'tomorrow', 'slot': 0}),
+                            ('thresholds.set', {'ftp_w': 'nan'}), ('thresholds.set', {'ftp_w': float('inf')}),
+                            ('thresholds.set', {'ftp_w': True}), ('plan.new', {'hours_max': 8, 'working': [1, 2]}),
+                            ('plan.new', {'hours_max': 'x'})):
+                with self.assertRaises(DataError, msg=(name, q)):
+                    commands.call(t.paths, name, q)
+            self.assertFalse(os.path.exists(t.paths.events_file))
+
+    def test_a_long_day_is_a_day(self):
+        with TempRoot() as t:
+            with self.assertRaisesRegex(DataError, 'long day'):
+                op_plan.new(t.paths, 8, long_day='Funday', today=date(2027, 1, 4))

@@ -1,18 +1,19 @@
 """The Garmin Personal API connector against a fake Garmin: the key in a fake keychain, tokens never stored, the same
 uids as the browser pull, fallback paths for daily data, retries, expiry warnings, and tl connect garmin."""
-import contextlib, io, json, os, unittest, urllib.parse, zipfile
+import contextlib, http.client, io, json, os, unittest, urllib.parse, zipfile
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
-from tests.helpers import TempRoot, fit_file
+from tests.helpers import activity, bundle, fit_file, TempRoot
 from trainingload import sources
 from trainingload.cli import tl
 from trainingload.ops import health
 from trainingload.cli import pull as pull_cli
-from trainingload.connectors import garmin, garmin_api, garmin_parse
+from trainingload.connectors import garmin, garmin_api, garmin_parse, net
 from trainingload.platform import secrets
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state, extracts, master
+from trainingload.ingestion import lifecycle, service
 
 TODAY = date.today()
 D1, D2 = str(TODAY - timedelta(days=3)), str(TODAY - timedelta(days=2))
@@ -429,6 +430,133 @@ class GarminApi(unittest.TestCase):
             self.assertNotIn(value, text)
         self.assertIn('activityName', text)
         self.assertIn(404, [p['status'] for p in d['paths']])   # the documented-only paths, in this fake
+
+
+WEB = 'Garmin Connect web API via logged-in browser session'
+FIT = zipped(fit_file(datetime(2026, 1, 1, 7, tzinfo=timezone.utc), [250] * 1300, [150] * 1300))
+
+
+def ago(n):
+    return str(TODAY - timedelta(days=n))
+
+
+class FlakyGarmin(FakeGarmin):
+    """Garmin with a file for every activity, a real date window, and HRV for every day asked for."""
+    fit_status, bad_hrv = {}, None   # activity id ('*' for all) -> error status; a window start that fails
+
+    def __call__(self, method, url, headers, timeout=60):
+        if '/download-service/' in url:
+            status = self.fit_status.get(url.rsplit('/', 1)[1], self.fit_status.get('*'))
+            return (status, b'', {}) if status else (200, FIT, {})
+        if '/hrv-service/' in url:
+            a, b = (date.fromisoformat(x) for x in url.split('/')[-2:])
+            self.hrv_asked = getattr(self, 'hrv_asked', []) + [str(a)]
+            if str(a) == self.bad_hrv:
+                return 400, b'throttled', {}
+            days = [{'calendarDate': str(a + timedelta(days=i)), 'lastNightAvg': 60} for i in range((b - a).days + 1)]
+            return 200, json.dumps({'hrvSummaries': days}).encode(), {}
+        if 'startDate=' in url:
+            since = url.split('startDate=')[1][:10]
+            self.window_only = [a for a in self.acts if a['startTimeLocal'][:10] >= since]
+        return super().__call__(method, url, headers, timeout)
+
+
+class Tranches(unittest.TestCase):
+    def setUp(self):
+        self.t = self.enterContext(TempRoot())
+        self.enterContext(keychain())
+
+    def pull(self, fake, *extra):
+        with fake_garmin(fake):
+            run_tl(self.t, ['pull', 'garmin', '--no-open', *extra])
+        return connector_state.load(self.t.paths, 'garmin')
+
+    def test_new_activities_beyond_a_tranche_get_their_samples_later(self):
+        fake = FlakyGarmin([run(1, ago(100))])
+        with mock.patch.object(garmin_api, 'TRANCHE', 3):
+            self.assertTrue(self.pull(fake)['samples_complete'])
+            fake.acts = [run(i, ago(60 - 4 * (i - 2))) for i in range(12, 1, -1)] + fake.acts
+            for _ in range(5):
+                state = self.pull(fake)
+        self.assertEqual(sorted(map(int, state['samples_done'])), list(range(1, 13)))
+        self.assertTrue(state['samples_complete'])
+
+    def test_a_refused_download_leaves_history_to_fetch(self):
+        fake = FlakyGarmin([run(i, ago(i)) for i in (1, 2, 3, 4)])
+        fake.fit_status = {'*': 403}
+        self.assertFalse(self.pull(fake).get('samples_complete'))
+        fake.fit_status = {'2': 403}   # now only one file is refused: the rest come, and it isn't asked for for ever
+        state = self.pull(fake)
+        self.assertEqual((sorted(state['samples_done']), state['samples_complete']), (['1', '2', '3', '4'], True))
+
+    def test_a_file_that_always_fails_is_given_up_after_a_few_pulls(self):
+        fake = FlakyGarmin([run(i, ago(i)) for i in (1, 2)])
+        fake.fit_status = {'1': 400}
+        state = self.pull(fake)
+        self.assertEqual((state['samples_done'], state['samples_failed']), (['2'], {'1': 1}))
+        for i in range(3, 3 + garmin_api.GIVE_UP - 1):
+            fake.acts = [run(i, ago(0))] + fake.acts
+            state = self.pull(fake)
+        self.assertIn('1', state['samples_done'])
+        self.assertEqual(state['samples_failed'], {})
+
+    def test_a_reply_that_breaks_off_is_a_network_failure(self):
+        for error in (http.client.IncompleteRead(b'x', 9), TimeoutError('timed out'), http.client.RemoteDisconnected()):
+            with mock.patch.object(net, 'open', side_effect=error):
+                self.assertEqual(garmin_api.http('GET', garmin_api.BASE, {})[0], garmin_api.NETWORK)
+
+    def test_a_failed_window_is_asked_for_again_until_it_arrives(self):
+        fake = FlakyGarmin([run(1, ago(1))])
+        fake.bad_hrv = ago(365 - 89)
+        self.pull(fake)
+        self.assertEqual(service.window(self.t.paths, 'garmin')['hrv_since'], fake.bad_hrv)
+        fake.bad_hrv = None
+        self.pull(fake)
+        self.assertEqual(len(master.load(self.t.paths).daily['hrv']), 366)
+        self.assertEqual(service.gaps(extracts.load_manifest(self.t.paths), 'garmin'), {})
+        self.assertEqual(service.window(self.t.paths, 'garmin')['hrv_since'], ago(7))
+
+    def test_a_window_that_keeps_failing_is_given_up_and_stays_reported(self):
+        fake = FlakyGarmin([run(1, ago(1))])
+        fake.bad_hrv = ago(365 - 89)
+        for i in range(1 + service.GAP_TRIES):
+            fake.acts = [run(10 + i, ago(0))] + fake.acts   # so that no two pulls are the same file
+            self.pull(fake)
+        self.assertEqual(service.window(self.t.paths, 'garmin')['hrv_since'], ago(7))
+        self.pull(fake)
+        status = json.loads(run_tl(self.t, ['status', '--json']))
+        [missing] = [h for h in status['health'] if 'still missing' in h['message']]
+        self.assertEqual(missing['fix'], 'tl pull garmin --full')
+
+    def test_a_weight_reply_in_another_form_deletes_no_weighins(self):
+        p = garmin_api.Pull(mock.Mock(get=lambda *a, **k: {'unknown': {}}), {})
+        p.dataset('weight', TODAY - timedelta(days=7), TODAY)
+        self.assertEqual(p.unsure, {'weight'})
+
+
+class PullWindow(unittest.TestCase):
+    def test_a_date_in_the_future_is_not_the_latest_held(self):
+        with TempRoot() as t:
+            b = bundle([activity('garmin:1', ago(0) + ' 07:00:00'), activity('garmin:2', '2099-01-01 07:00:00')],
+                       hrv=[dict(date=ago(1), last_night_avg=60), dict(date='2099-01-01', last_night_avg=60)])
+            service.ingest(t.paths, t.write('b.json', b))
+            w = service.window(t.paths, 'garmin')
+            self.assertEqual((w['since'], w['hrv_since']), (ago(14), ago(8)))
+
+    def test_a_partial_activity_list_is_pulled_again_and_calls_nothing_deleted(self):
+        with TempRoot() as t:
+            held = [activity(f'garmin:{i}', f'2026-0{i}-05 07:00:00') for i in range(1, 7)]
+            service.ingest(t.paths, t.write('a.json', bundle(held)))
+
+            def browser(name, hour, acts, **meta):
+                service.ingest(t.paths, t.write(name, dict(
+                    schema=1, activities=acts, hrv=[], rhr=[], sleep=[], weight=[], profile=None,
+                    meta=dict(source=WEB, pulled_at=f'{TODAY}T{hour}:00:00Z', mode='full', since=None, **meta))))
+            browser('p.json', '10', [run(6, '2026-06-05')], partial=True, activities_partial=True, error='429')
+            self.assertEqual(lifecycle.deleted_at_source(t.paths), [])
+            self.assertEqual(service.window(t.paths, 'garmin')['mode'], 'full')
+            browser('f.json', '11', [run(i, f'2026-0{i}-05') for i in range(1, 7)], activities_partial=False)
+            self.assertEqual(service.window(t.paths, 'garmin')['mode'], 'incremental')
 
 
 if __name__ == '__main__':
