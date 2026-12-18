@@ -1,15 +1,21 @@
-"""tl fit and fittools (ADR 0051): they read the file named, need no data folder, and answer --json with one object."""
+"""tl fit and fittools (ADR 0051): they read the file named, need no data folder, answer --json with one object, and
+write an edit only with --apply, to a new file, never into the data folder's raw data."""
 import contextlib, gzip, io, json, os, tempfile, unittest
 from unittest import mock
 
-from tests.helpers import FAKE_LAT, FAKE_SERIAL, fit_activity
-from trainingload.cli import fit as fit_cli, tl
+from tests.helpers import FAKE_LAT, FAKE_SERIAL, TempRoot, fit_activity
+from trainingload.cli import fit as fit_cli, term, tl
 from trainingload.platform import paths
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import ConfigError, DataError
 
 
 def no_data_folder():
     return mock.patch.object(paths, 'default', side_effect=AssertionError('tl fit must not look for a data folder'))
+
+
+def installed_without_one():
+    """What paths.default() does with no data folder anywhere (tl installed, no TRAININGLOAD_ROOT)."""
+    return mock.patch.object(paths, 'default', side_effect=ConfigError('no data folder'))
 
 
 class FitCommand(unittest.TestCase):
@@ -69,6 +75,58 @@ class FitCommand(unittest.TestCase):
         with self.assertRaises(DataError), contextlib.redirect_stdout(out):
             tl.main(['fit', 'validate', self.path, '--json'])
         self.assertEqual(json.loads(out.getvalue())['ok'], False)   # one JSON object, whatever happens
+
+
+class FitEdits(unittest.TestCase):
+    def setUp(self):
+        self.d = self.enterContext(tempfile.TemporaryDirectory())
+        self.path = os.path.join(self.d, 'ride.fit')
+        with open(self.path, 'wb') as fh:
+            fh.write(fit_activity().build())
+
+    def tl(self, *args):
+        out = io.StringIO()
+        with installed_without_one(), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            tl.main(['fit', *args])
+        return json.loads(out.getvalue()) if '--json' in args else out.getvalue()
+
+    def test_preview_then_apply(self):
+        r = self.tl('sport', self.path, '--sport', 'trail_run', '--json')
+        self.assertEqual((r['ok'], r['op'], r['applied']), (True, 'fit.sport', False))
+        self.assertFalse(os.path.exists(r['output']))
+        r = self.tl('sport', self.path, '--sport', 'trail_run', '--json', '--apply')
+        self.assertTrue(os.path.exists(r['output']))
+        self.assertEqual(self.tl('info', r['output'], '--json')['sessions'][0]['sport'], 'trail_run')
+
+    def test_options(self):
+        out = os.path.join(self.d, 'mine.fit')
+        self.tl('strip', self.path, '--what', 'gps,serial', '-o', out, '--apply')
+        r = self.tl('info', out, '--json')
+        self.assertEqual((r['records']['gps_points'], [d['serial_number'] for d in r['devices']]), (0, [None, None]))
+        for args in (('sport', self.path, '--scale', '0.9', '--sport', 'run'), ('info', self.path, '--apply'),
+                     ('validate', self.path, '--sport', 'run')):
+            with self.assertRaises(DataError, msg=args), contextlib.redirect_stdout(io.StringIO()):
+                tl.main(['fit', *args])
+
+    def test_never_into_the_raw_data(self):
+        with TempRoot() as t, mock.patch.object(paths, 'default', return_value=t.paths):
+            os.makedirs(t.paths.extracts, exist_ok=True)
+            with self.assertRaisesRegex(DataError, 'raw data'), contextlib.redirect_stdout(io.StringIO()):
+                tl.main(['fit', 'sport', self.path, '--sport', 'run', '-o', os.path.join(t.paths.extracts, 'x.fit'),
+                         '--apply'])
+            self.assertEqual(os.listdir(t.paths.extracts), [])
+
+    def test_at_a_terminal_it_asks(self):
+        for answer, written in ((False, False), (True, True)):
+            with mock.patch.object(term, 'interactive', lambda: True), mock.patch.object(term, 'confirm', lambda q, a=answer: a):
+                text = self.tl('sport', self.path, '--sport', 'run')
+            self.assertEqual(os.path.exists(os.path.join(self.d, 'ride.sport.fit')), written)
+            self.assertIn('Written' if written else 'Nothing written', text)
+
+    def test_for_a_person(self):
+        text = self.tl('power', self.path, '--percent', '-10')
+        self.assertIn('power x 0.9 (-10.0%)', text)
+        self.assertIn('Nothing written', text)
 
 
 if __name__ == '__main__':

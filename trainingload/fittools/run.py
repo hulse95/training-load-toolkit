@@ -1,9 +1,9 @@
-"""The FIT tools' one module that touches the disk: it reads the file the athlete named. Everything else here is
-pure, and takes and returns values."""
+"""The FIT tools' one module that touches the disk: it reads the file the athlete named and, for an edit, writes a
+new file beside it (never over it, platform.files.write_new). Everything else here is pure."""
 import os
 
-from trainingload.fittools import codec, info, validate
-from trainingload.platform import unpack
+from trainingload.fittools import codec, info, tools, validate
+from trainingload.platform import files, unpack
 from trainingload.platform.errors import DataError
 from trainingload.platform.fit import FitError
 
@@ -41,3 +41,43 @@ def check(path):
     f, _ = read(path)
     found = validate.check(f)
     return dict(file=path, valid=not validate.errors(found), findings=found)
+
+
+def output_path(path, tool, output=None):
+    """Where an edit goes: output, or <name>.<tool>.fit beside the file. Never the file itself."""
+    out = output or _beside(path, tool)
+    if os.path.exists(out) and os.path.samefile(out, path):
+        raise DataError('The output would replace the file itself: the tools always write a new file.')
+    if os.path.exists(out):
+        raise DataError(f'{out} already exists: give another name with -o.')
+    if not os.path.isdir(os.path.dirname(os.path.abspath(out))):
+        raise DataError(f'There is no folder {os.path.dirname(os.path.abspath(out))} to write {os.path.basename(out)} in.')
+    return out
+
+
+def _beside(path, tool):
+    base = os.path.basename(path)
+    for ext in ('.fit.gz', '.FIT.gz', '.fit', '.FIT'):
+        if base.endswith(ext):
+            base = base[:-len(ext)]
+            break
+    return os.path.join(os.path.dirname(path), f'{base}.{tool}.fit')
+
+
+def edit_file(path, tool, options, output=None, apply=False):
+    """Preview (apply False) or write an edit: {file, output, applied, changes, warnings, before, after}. The new
+    file is checked before it is written: one the edit made worse than the original is refused."""
+    f, _ = read(path)
+    result = tools.apply(f, tool, options)
+    data = codec.encode(result.file)
+    again = codec.decode(data)
+    new_errors = {x['code'] for x in validate.errors(validate.check(again))} - \
+        {x['code'] for x in validate.errors(validate.check(f))}
+    if new_errors:
+        raise DataError(f"The edited file would have problems the original hasn't ({', '.join(sorted(new_errors))}): "
+                        'nothing written.')
+    out = output_path(path, tool, output)
+    if apply:
+        files.write_new(out, data)
+    return dict(file=path, output=out, applied=bool(apply), changes=result.changes, warnings=result.warnings,
+                before=info.brief(f), after=info.brief(again), bytes=len(data))

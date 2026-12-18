@@ -1,6 +1,7 @@
 # 0051 · FIT file tools: a separate toolkit inside the package
 
-**Status:** Accepted (2026-12-18). Phase 1 (the codec, `tl fit info` and `tl fit validate`) is built; phases 2-4 are proposed.
+**Status:** Accepted (2026-12-18). Phases 1 (the codec, `tl fit info`, `tl fit validate`) and 2 (the edits that keep
+the structure) are built; phases 3 and 4 are proposed.
 
 ## Context
 Athletes fix their own activity files with web tools such as fitfiletools.com: a ride split in two by a crash or a
@@ -28,11 +29,11 @@ From fitfiletools.com (described by third parties; the site itself renders only 
 | FIT Inspector, file checker | `tl fit info`, `tl fit validate` | 1 | Messages, devices, laps, sessions, problems. GPS shown as a count, never as coordinates. |
 | Device Changer | `tl fit device` | 2 | file_id and the creator's device_info. Warns that Garmin's metrics will then credit a device that didn't record it, and that Connect may still refuse an unknown serial number. |
 | Sport Changer | `tl fit sport` | 2 | session, laps and the sport message. Reverse of `fit.SPORT`/`SUB_SPORT`. |
-| Time Adjuster | `tl fit shift` | 2 | Every date_time field; `--tz` changes only `local_timestamp`. |
-| Power Booster | `tl fit power --scale 0.92` | 2 | Records and every summary that depends on power. |
-| Field Stripper | `tl fit strip --power/--hr/--cadence/--gps/--serial/--developer` | 2 | Records and summaries. `--gps` also clears start, end and bounding-box positions. |
+| Time Adjuster | `tl fit shift --by/--start` | 2 | Every date_time field; `--utc-offset` changes only `local_timestamp`. |
+| Power Booster | `tl fit power --scale 0.92` or `--percent -8` | 2 | Records and every summary that depends on power. |
+| Field Stripper | `tl fit strip --what power,heart_rate,cadence,temperature,gps,serial,developer` | 2 | Records and summaries. `--gps` also clears start, end and bounding-box positions. |
 | Peak Remover | `tl fit spikes --power-max/--hr-max` | 2 | Values blanked, not records deleted; summaries recomputed. |
-| Elevation Setter | `tl fit elevation --start/--gain` | 2 | A linear ramp for indoor rides. Fixing GPS elevation from a terrain model is deferred: an online lookup would send the route away. |
+| Elevation Setter | `tl fit elevation --gain [--height]`, `--offset` | 2 | A linear ramp for indoor rides. Fixing GPS elevation from a terrain model is deferred: an online lookup would send the route away. |
 | Section Remover, trim | `tl fit trim --from/--to`, `tl fit cut --from/--to` | 3 | By time or distance. Laps, session, events and timer time recomputed. |
 | (asked for) add laps | `tl fit laps --every 5km/10min/--at …` | 3 | Replaces the laps, keeps the session. |
 | File Combiner, join | `tl fit join a.fit b.fit` | 3 | One session, distance continued; a gap becomes a pause. |
@@ -57,8 +58,8 @@ From fitfiletools.com (described by third parties; the site itself renders only 
 - `summary.py`: lap and session totals, averages and maxima from the records after an edit. NP, TSS and IF are
   recomputed where the toolkit already knows how (`domain/metrics`), else cleared rather than left stale.
 - `validate.py`: structure, order, timestamps that only increase, totals that add up, CRC; and `repair`.
-- `edits/`: one module per tool (`device`, `sport`, `shift`, `power`, `strip`, `spikes`, `elevation`, `trim`,
-  `laps`, `join`, `merge`, `gaps`, `repair`). Each takes a file and options and returns a new file and a list of
+- `edits/`: one module per tool (`device`, `sport`, `shift`, `power` with spikes, `strip`, `elevation`; then `trim`,
+  `laps`, `join`, `merge`, `gaps`, `repair`). `edit.py` holds what they share, and `tools.py` names them with their options. Each takes a file and options and returns a new file and a list of
   what changed. Pure: no clock, no I/O.
 - `formats/`: TCX, GPX and CSV writers.
 - `run.py`: the only module with I/O. Reads the inputs, runs an edit, and writes the result.
@@ -120,8 +121,13 @@ Docs say which to use: a correction when only the analysis is wrong, a file edit
 - Docs: a README section, a RUNBOOK section on fixing a file before ingest, a CLAUDE.md row, the architecture tree
   and dependency table.
 
+## Decided while building
+- **Device change is in, with a warning** (phase 2): it is the athlete's own file and account, and the warning says
+  what Garmin Connect will then do. Only a change to a Garmin device warns.
+- **An edit adds no new layout of its own:** a field a layout lacks is added to that layout and to every message in
+  it, so the file keeps one definition per local type where it had one (`edit.widen`).
+- **An edit is checked before it is written:** decoded again, it must have no error the original hadn't.
+
 ## Open questions
-- Device change ranks Zwift and trainer rides as Garmin's for training status. Include it with the warning, or leave
-  it out?
 - Should `--ingest` replace the original automatically, through a preview, or not at all in phase 1?
 - A local terrain model for GPS elevation (about 25 MB a degree square): worth it later?

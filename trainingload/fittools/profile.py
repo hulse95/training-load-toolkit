@@ -52,7 +52,7 @@ FIELDS = {
               31: ('swc_lat', 1, 0, 'semicircles'), 32: ('swc_long', 1, 0, 'semicircles'),
               34: ('normalized_power', 1, 0, 'W'), 35: ('training_stress_score', 10, 0, ''),
               36: ('intensity_factor', 1000, 0, ''), 38: ('end_position_lat', 1, 0, 'semicircles'),
-              39: ('end_position_long', 1, 0, 'semicircles'), 124: ('enhanced_avg_speed', 1000, 0, 'm/s'),
+              39: ('end_position_long', 1, 0, 'semicircles'), 48: ('total_work', 1, 0, 'J'), 124: ('enhanced_avg_speed', 1000, 0, 'm/s'),
               125: ('enhanced_max_speed', 1000, 0, 'm/s')},
     LAP: {**_TS, 0: ('event', 1, 0, ''), 1: ('event_type', 1, 0, ''), 2: ('start_time', 1, 0, 's'),
           3: ('start_position_lat', 1, 0, 'semicircles'), 4: ('start_position_long', 1, 0, 'semicircles'),
@@ -60,19 +60,23 @@ FIELDS = {
           7: ('total_elapsed_time', 1000, 0, 's'), 8: ('total_timer_time', 1000, 0, 's'),
           9: ('total_distance', 100, 0, 'm'), 11: ('total_calories', 1, 0, 'kcal'), 13: ('avg_speed', 1000, 0, 'm/s'),
           14: ('max_speed', 1000, 0, 'm/s'), 15: ('avg_heart_rate', 1, 0, 'bpm'), 16: ('max_heart_rate', 1, 0, 'bpm'),
-          17: ('avg_cadence', 1, 0, 'rpm'), 19: ('avg_power', 1, 0, 'W'), 20: ('max_power', 1, 0, 'W'),
+          17: ('avg_cadence', 1, 0, 'rpm'), 18: ('max_cadence', 1, 0, 'rpm'), 19: ('avg_power', 1, 0, 'W'), 20: ('max_power', 1, 0, 'W'),
           21: ('total_ascent', 1, 0, 'm'), 22: ('total_descent', 1, 0, 'm'), 24: ('lap_trigger', 1, 0, ''),
-          25: ('sport', 1, 0, ''), 33: ('normalized_power', 1, 0, 'W'), 39: ('sub_sport', 1, 0, '')},
+          25: ('sport', 1, 0, ''), 33: ('normalized_power', 1, 0, 'W'), 39: ('sub_sport', 1, 0, ''),
+          41: ('total_work', 1, 0, 'J')},
     RECORD: {253: ('timestamp', 1, 0, 's'), 0: ('position_lat', 1, 0, 'semicircles'),
              1: ('position_long', 1, 0, 'semicircles'), 2: ('altitude', 5, 500, 'm'), 3: ('heart_rate', 1, 0, 'bpm'),
              4: ('cadence', 1, 0, 'rpm'), 5: ('distance', 100, 0, 'm'), 6: ('speed', 1000, 0, 'm/s'),
-             7: ('power', 1, 0, 'W'), 13: ('temperature', 1, 0, 'C'), 53: ('fractional_cadence', 128, 0, 'rpm'),
+             7: ('power', 1, 0, 'W'), 13: ('temperature', 1, 0, 'C'), 29: ('accumulated_power', 1, 0, 'W'),
+             30: ('left_right_balance', 1, 0, ''), 53: ('fractional_cadence', 128, 0, 'rpm'),
              73: ('enhanced_speed', 1000, 0, 'm/s'), 78: ('enhanced_altitude', 5, 500, 'm')},
     EVENT: {253: ('timestamp', 1, 0, 's'), 0: ('event', 1, 0, ''), 1: ('event_type', 1, 0, ''),
             3: ('data', 1, 0, ''), 4: ('event_group', 1, 0, '')},
     ACTIVITY: {253: ('timestamp', 1, 0, 's'), 0: ('total_timer_time', 1000, 0, 's'), 1: ('num_sessions', 1, 0, ''),
                2: ('type', 1, 0, ''), 3: ('event', 1, 0, ''), 4: ('event_type', 1, 0, ''),
                5: ('local_timestamp', 1, 0, 's'), 6: ('event_group', 1, 0, '')},
+    12: {0: ('sport', 1, 0, ''), 1: ('sub_sport', 1, 0, ''), 3: ('name', 1, 0, '')},   # the sport message
+    101: {253: ('timestamp', 1, 0, 's'), 2: ('start_time', 1, 0, 's')},   # length (a pool length)
     FIELD_DESCRIPTION: {0: ('developer_data_index', 1, 0, ''), 1: ('field_definition_number', 1, 0, ''),
                         2: ('fit_base_type_id', 1, 0, ''), 3: ('field_name', 1, 0, ''), 6: ('scale', 1, 0, ''),
                         7: ('offset', 1, 0, ''), 8: ('units', 1, 0, ''), 14: ('native_field_num', 1, 0, ''),
@@ -86,6 +90,17 @@ FIELDS = {
 POSITION = {(RECORD, 0), (RECORD, 1), (SESSION, 3), (SESSION, 4), (SESSION, 29), (SESSION, 30), (SESSION, 31),
             (SESSION, 32), (SESSION, 38), (SESSION, 39), (LAP, 3), (LAP, 4), (LAP, 5), (LAP, 6)}
 SERIAL = {(FILE_ID, 3), (DEVICE_INFO, 3)}
+PRODUCT_NAME = {(FILE_ID, 8), (DEVICE_INFO, 27)}
+SPORT_MESSAGE, LENGTH = 12, 101
+# date_time fields besides every message's timestamp (253): what a time shift moves
+DATE_TIMES = {(FILE_ID, 4), (SESSION, 2), (LAP, 2), (ACTIVITY, 5), (LENGTH, 2)}
+
+# the toolkit's sport names -> (sport, sub_sport) to write; platform.fit.sport() reads each back as the same name
+SPORTS = {'ride': (2, 0), 'indoor_ride': (2, 6), 'virtual_ride': (2, 58), 'mtb_ride': (2, 8),
+          'gravel_ride': (2, 46), 'ebike_ride': (21, 0), 'run': (1, 0), 'treadmill_run': (1, 1), 'trail_run': (1, 3),
+          'track_run': (1, 4), 'virtual_run': (1, 58), 'walk': (11, 0), 'hike': (17, 0), 'swim': (5, 17),
+          'open_water_swim': (5, 18), 'strength': (10, 20), 'yoga': (10, 43), 'row': (15, 0), 'elliptical': (4, 15),
+          'nordic_ski': (12, 0), 'alpine_ski': (13, 0), 'other': (0, 0)}
 
 FILE_TYPES = {1: 'device', 2: 'settings', 3: 'sport', 4: 'activity', 5: 'workout', 6: 'course', 7: 'schedules',
               9: 'weight', 10: 'totals', 11: 'goals', 14: 'blood_pressure', 15: 'monitoring_a', 20: 'activity_summary',

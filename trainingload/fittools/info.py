@@ -23,6 +23,17 @@ def summary(f, size):
         valid=not validate.errors(found), findings=found)
 
 
+def brief(f):
+    """The few things an edit changes, to show before and after: devices, sessions, how many records."""
+    return dict(devices=_devices(f), sessions=[_session(m) for m in f.messages(P.SESSION)],
+                records=sum(1 for _ in f.messages(P.RECORD)), start=when(_first_time(f)))
+
+
+def _first_time(f):
+    s = f.first(P.SESSION)
+    return s.get('start_time') if s else next((m.timestamp for m in f.messages(P.RECORD)), None)
+
+
 def when(v):
     """A FIT date_time as ISO UTC, or the seconds since the device was switched on when it isn't a date."""
     if v is None:
