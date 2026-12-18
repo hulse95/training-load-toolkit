@@ -203,7 +203,23 @@ tl fit power ride.fit --percent -8                    # a power meter that read 
 tl fit spikes ride.fit --power-max 2000 --hr-max 210  # readings no rider or heart makes
 tl fit strip ride.fit --what gps --what serial        # before you share it; also power, heart_rate, cadence, developer
 tl fit elevation ride.fit --gain 450 [--height 100]   # a climb for an indoor ride; --offset 25 moves one up or down
+
+tl fit trim ride.fit --to -12m                        # the drive home recorded after it; also --from
+tl fit cut ride.fit --from 31km --to 33.5km           # a ferry or a lift in the middle: a pause there instead
+tl fit laps ride.fit --every 5km                      # or --every 10m (minutes), or --at +10m,+25m,40km
+tl fit join part1.fit --with part2.fit                # a ride split in two by a flat battery or a café stop
+tl fit merge ride.fit --with watch.fit --take heart_rate   # a channel from a second device on the same ride
+tl fit fill-gaps ride.fit [--over 5]                  # the stops filled with rest: averages count them
+tl fit repair broken.fit                              # a clock that jumped, a file cut short, a missing session
 ```
+
+A place in the file is `+10m` (that long after the start), `-5m` (before the end), a distance (`12.5km`, `3mi`) or a
+time of day (`2026-12-18T07:30`, UTC unless it has an offset). A bare `10m` is refused: minutes or metres? After a
+trim, cut or join the laps and the session are built again from the records that are left, and the distance carries
+on across a cut or a join. Join refuses files that overlap (that is merge) or are more than a day apart; merge
+matches records within 5 s and keeps a record's own reading where the second device had none. Repair can't bring
+back what was cut off the end: it keeps what reads, and builds the lap, session and activity the device didn't
+write.
 
 A change shows what it would do; `--apply` writes it to a new file, `ride.sport.fit` beside the original (or `-o`).
 The original is never changed or overwritten, and nothing is written into the data folder's raw data: `tl ingest`
@@ -214,7 +230,7 @@ kept byte for byte, developer fields included.
 To upload a changed file, delete the original activity on Garmin Connect or Strava first: both refuse a second one
 with the same start. **Changing the device** to a Garmin one makes Garmin Connect count a trainer app's ride towards
 training status and load, worked out from data a Garmin didn't record; keep the original. Nothing is sent anywhere.
-Joining, trimming, laps, repair and converting to GPX or TCX come next ([ADR 0051](docs/adr/0051-fit-file-tools.md)).
+Converting to GPX or TCX comes next ([ADR 0051](docs/adr/0051-fit-file-tools.md)).
 For how the toolkit counts an activity, use `tl activities correct` above: that changes the analysis, not the file.
 
 ## Reading the numbers

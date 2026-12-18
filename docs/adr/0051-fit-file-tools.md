@@ -1,7 +1,7 @@
 # 0051 · FIT file tools: a separate toolkit inside the package
 
-**Status:** Accepted (2026-12-18). Phases 1 (the codec, `tl fit info`, `tl fit validate`) and 2 (the edits that keep
-the structure) are built; phases 3 and 4 are proposed.
+**Status:** Accepted (2026-12-18). Phases 1 (the codec, `tl fit info`, `tl fit validate`), 2 (the edits that keep
+the structure) and 3 (the edits that change it) are built; phase 4 is proposed.
 
 ## Context
 Athletes fix their own activity files with web tools such as fitfiletools.com: a ride split in two by a crash or a
@@ -127,6 +127,15 @@ Docs say which to use: a correction when only the analysis is wrong, a file edit
 - **An edit adds no new layout of its own:** a field a layout lacks is added to that layout and to every message in
   it, so the file keeps one definition per local type where it had one (`edit.widen`).
 - **An edit is checked before it is written:** decoded again, it must have no error the original hadn't.
+- **The edits that change structure add a layout only where one is needed** (phase 3): `structure.settle` defines a
+  message's layout again where another is in force for its local type, and writes a compressed timestamp in full
+  where its base was taken away. New messages (a session repair builds) go in local type 15. A file nothing was done
+  to comes back byte for byte.
+- **Laps meet end to end** (phase 3): each ends where the next begins, so they add up to the session; a pause inside
+  a lap counts in its elapsed time and not its timer time, as a device counts it.
+- **One session only** (phase 3): trim, cut, laps, join, merge and fill gaps refuse a multisport file; splitting one
+  into its sports is a later tool. Join refuses files that overlap (that is merge) or are more than a day apart.
+- **Places are unambiguous**: `+10m` is a time and a distance is in km or mi, so a bare `10m` is refused.
 
 ## Open questions
 - Should `--ingest` replace the original automatically, through a preview, or not at all in phase 1?

@@ -2,6 +2,8 @@
 heart rate and cadence; normalised power, with intensity factor and TSS scaled to it; work; climbing. Only the
 channels an edit touched are recomputed, and only fields a summary already has are written: a device's own
 numbers for anything else (calories, Training Effect, time in zones) stay as it wrote them."""
+import bisect
+
 from trainingload.domain import metrics
 from trainingload.fittools import edit, profile as P
 
@@ -16,23 +18,34 @@ RECORD_FIELD = dict(power='power', heart_rate='heart_rate', cadence='cadence', a
 CLIMB_STEP_M = 1.0   # a rise or fall counts once it reaches this: noise below it is not climbing
 
 
-def recompute(f, channels):
-    """-> (new file, the number of laps and sessions changed)."""
+def end_of(m):
+    """When a lap or session ended: its start plus its elapsed time where it has both, else its timestamp. Some
+    devices write a lap's timestamp at its start, and many write a session's when it was saved, after the end."""
+    start, elapsed = m.get('start_time'), m.get('total_elapsed_time')
+    if start is not None and elapsed is not None:
+        return start + int(round(elapsed))
+    return m.timestamp
+
+
+def recompute(f, channels, only=None):
+    """-> (new file, the number of laps and sessions changed). only(m): just those laps and sessions."""
     samples = _samples(f, channels)
+    times = {ch: [t for t, _ in s] for ch, s in samples.items()}
     changed = 0
 
     def one(m):
         nonlocal changed
         wanted = FIELDS.get(m.num)
-        if not wanted:
+        if not wanted or (only is not None and not only(m)):
             return m
-        start, end = m.get('start_time'), m.timestamp
+        start, end = m.get('start_time'), end_of(m)
         if start is None or end is None:
             return m
         values = {}
         for ch in channels:
             if ch in wanted:
-                values.update(_channel(m, ch, wanted[ch], [s for s in samples[ch] if start <= s[0] <= end]))
+                at = bisect.bisect_left(times[ch], start), bisect.bisect_right(times[ch], end)
+                values.update(_channel(m, ch, wanted[ch], samples[ch][at[0]:at[1]]))
         new = edit.with_values(m, values)
         changed += new.payload != m.payload
         return new
@@ -51,7 +64,7 @@ def _samples(f, channels):
                 x = v.get('enhanced_altitude')
             if x is not None:
                 out[ch].append((m.timestamp, x))
-    return out
+    return {ch: sorted(s, key=lambda x: x[0]) for ch, s in out.items()}   # in time order, for bisect
 
 
 def _channel(m, ch, nums, samples):

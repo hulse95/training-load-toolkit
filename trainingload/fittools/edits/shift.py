@@ -59,6 +59,11 @@ def offset(text):
     return (1 if m.group(1) == '+' else -1) * (int(m.group(2)) * 3600 + int(m.group(3) or 0) * 60)
 
 
+def dates(m):
+    """The field numbers of m that hold a date and time (its timestamp, a start time...)."""
+    return [n for n, _, _ in m.definition.fields if n == P.TIMESTAMP or (m.num, n) in P.DATE_TIMES]
+
+
 def move(f, by):
     if not by:
         return edit.Edited(f, ['nothing to move: the shift is 0 seconds'])
@@ -66,15 +71,13 @@ def move(f, by):
 
     def one(m):
         nonlocal moved
-        nums = [n for n, _, _ in m.definition.fields if n == P.TIMESTAMP or (m.num, n) in P.DATE_TIMES]
+        nums = dates(m)
         raw = m.raw()
         values = {n: raw[n] + by for n in nums if isinstance(raw.get(n), int)}
         new = edit.with_values(m, values) if values else m
-        if m.compressed and m.timestamp is not None:
+        if m.compressed and m.timestamp is not None:   # the time is in the header, not a field
             ts = m.timestamp + by
             new = replace(new, header=(m.header & 0xE0) | (ts & 0x1F), timestamp=ts)
-        elif new.timestamp is not None:
-            new = replace(new, timestamp=new.timestamp + by)
         moved += new is not m
         return new
     out = edit.update(f, one)

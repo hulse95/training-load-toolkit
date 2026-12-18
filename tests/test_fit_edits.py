@@ -251,7 +251,7 @@ class Writing(unittest.TestCase):
             fit_run.edit_file(self.path, 'sport', dict(sport='run'), output=self.path)
 
     def test_an_edit_that_would_make_the_file_worse_is_refused(self):
-        def broken(f, tool, opts):
+        def broken(f, tool, opts, others=()):
             out = edit.copy(f)
             out.segments[0].items = [i for i in out.segments[0].items if getattr(i, 'num', None) != P.FILE_ID]
             return edit.Edited(out, ['lost file_id'])

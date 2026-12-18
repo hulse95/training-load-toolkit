@@ -71,7 +71,8 @@ def with_values(m, values):
         if num in where:
             at, size, base = where[num]
             payload[at:at + size] = _pack_field(v, size, base, m.definition.endian)
-    return replace(m, payload=bytes(payload))
+    ts = values[P.TIMESTAMP] if P.TIMESTAMP in values and P.TIMESTAMP in where else m.timestamp
+    return replace(m, payload=bytes(payload), timestamp=ts)
 
 
 def copy(f):
