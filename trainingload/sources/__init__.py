@@ -1,4 +1,4 @@
-"""Source adapters. Each turns one source's raw export into a canonical bundle (see schema.py, SCHEMA.md).
+"""Source adapters. Each turns one source's raw export into a canonical bundle (see schema.py, docs/SCHEMA.md).
 
 Two kinds of adapter module:
   JSON adapters (raw export is a JSON document)

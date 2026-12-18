@@ -1,6 +1,6 @@
 """Write an analysis Result to a run folder: CSV series, metrics.json, summary.md, run_meta.json.
 
-Formats are a contract with the dashboard and plan builder (see RUNBOOK.md "Outputs"); change them with a
+Formats are a contract with the dashboard and plan builder (see docs/RUNBOOK.md "Outputs"); change them with a
 version bump and a CHANGELOG entry.
 """
 import glob, hashlib, os
@@ -13,7 +13,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.33'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.34'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -266,7 +266,7 @@ def write_summary(res, cfg, out):
                for f, h in (m['thresholds'].get('likely_high') or {}).items()],
              *bench_lines(m.get('benchmarks') or []),
              '- **Not included:** minute-by-minute sleep stages, all-day Body Battery/stress/SpO2, Training Readiness/Status, '
-             'second-by-second FIT data. See RUNBOOK.md → Foreword.', '',
+             'second-by-second FIT data. See docs/RUNBOOK.md → Foreword.', '',
              '## Headline numbers', '',
              '| Metric | Value |', '|---|---|',
              f"| CTL / ATL / TSB | {m['now']['ctl']} / {m['now']['atl']} / {m['now']['tsb']} |",

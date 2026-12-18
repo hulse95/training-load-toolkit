@@ -1,7 +1,7 @@
 """Canonical data model: the only shape the master dataset, analysis and dashboard read.
 
 Every source (Garmin, Strava, FIT files, CSV, an agent using an MCP connector, ...) is turned into a
-canonical bundle by an adapter in trainingload/sources/. SCHEMA.md documents the format for adapter authors.
+canonical bundle by an adapter in trainingload/sources/. docs/SCHEMA.md documents the format for adapter authors.
 
 Canonical bundle (schema 2)
   {"schema": 2,

@@ -73,6 +73,8 @@ def http(method, url, headers, timeout=60):
             body = e.read() or b''
         except net.FAILURES:   # the status is what matters
             body = b''
+        finally:
+            e.close()   # else the connection stays open until the error is collected
         return e.code, body, dict(e.headers or {})
     except urllib.error.URLError as e:
         if isinstance(e.reason, (TimeoutError, ConnectionError)):

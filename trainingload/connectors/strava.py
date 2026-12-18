@@ -66,14 +66,18 @@ def _unreachable(e):
 
 
 def http_json(method, url, data=None, token=None):
-    """(parsed JSON, headers). Raises urllib.error.HTTPError for an error status, one of net.FAILURES when the
-    connection fails. Tests replace this function."""
+    """(parsed JSON, headers). Raises urllib.error.HTTPError for an error status, its reply closed (callers need only
+    its code and headers), one of net.FAILURES when the connection fails. Tests replace this function."""
     body = urllib.parse.urlencode(data).encode() if data is not None else None
     req = urllib.request.Request(url, data=body, method=method)
     if token:
         req.add_header('Authorization', f'Bearer {token}')
-    with net.open(req, timeout=60) as r:
-        return json.loads(r.read().decode() or 'null'), dict(r.headers)
+    try:
+        with net.open(req, timeout=60) as r:
+            return json.loads(r.read().decode() or 'null'), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        e.close()   # else the connection stays open until the error is collected
+        raise
 
 
 # ---------------------------------------------------------------- connecting (tl connect strava)

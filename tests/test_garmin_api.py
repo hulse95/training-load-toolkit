@@ -1,6 +1,6 @@
 """The Garmin Personal API connector against a fake Garmin: the key in a fake keychain, tokens never stored, the same
 uids as the browser pull, fallback paths for daily data, retries, expiry warnings, and tl connect garmin."""
-import contextlib, http.client, io, json, os, unittest, urllib.parse, zipfile
+import contextlib, http.client, io, json, os, unittest, urllib.error, urllib.parse, zipfile
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
@@ -148,6 +148,16 @@ def extract_text(t):
     e = extracts.load_manifest(t.paths)['extracts'][-1]
     with open(extracts.path_of(t.paths, e)) as f:
         return e, f.read()
+
+
+class Http(unittest.TestCase):
+    def test_an_error_status_is_returned_and_its_connection_closed(self):
+        body = io.BytesIO(b'{"error": "throttled"}')
+        error = urllib.error.HTTPError('https://example.test', 429, 'Too Many Requests', {'Retry-After': '5'}, body)
+        with mock.patch.object(net, 'open', side_effect=error):
+            got = garmin_api.http('GET', 'https://example.test', {})
+        self.assertEqual(got, (429, b'{"error": "throttled"}', {'Retry-After': '5'}))
+        self.assertTrue(body.closed)   # not left for the garbage collector, holding the connection
 
 
 class GarminApi(unittest.TestCase):
