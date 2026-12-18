@@ -20,6 +20,7 @@ Data
   tl pull <api> --backfill   fetch history's per-second data in tranches until done (Ctrl-C stops; progress is kept)
   tl ingest <file>           ingest one file you already have (Strava export, FIT/TCX/GPX, JSON bundle)
   tl sources                 list connectors and the file formats ingest reads
+  tl fit info|validate <file>   what a FIT file holds, and what is wrong with it (also: fittools; no data folder)
   tl connect garmin          once: keep your Garmin personal API key in the keychain, so pulls need no browser
                              (--check: what Garmin offers the key; --disconnect: remove it)
   tl data <status|window|rebuild|verify|...>   extract management
@@ -81,7 +82,7 @@ import argparse, os, re, sys
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
-from trainingload.cli import ingest as ingest_cli, plan as plan_cli, term
+from trainingload.cli import fit as fit_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_plan_change, cmd_strength, cmd_thresholds
 from trainingload.cli.check import cmd_check
@@ -299,6 +300,10 @@ def _fetch_commands(sp):
     i.set_defaults(f=cmd_ingest)
 
     sp.add_parser('sources', parents=[NO_OPEN], help='list connectors and readable formats').set_defaults(f=cmd_sources)
+    ft = sp.add_parser('fit', parents=[NO_OPEN], help='tools for your own FIT files: what one holds, what is wrong with it',
+                       description=fit_cli.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    fit_cli.add_arguments(ft)
+    ft.set_defaults(f=fit_cli.cmd_fit, data_folder=False)   # a file you name: no data folder needed (ADR 0051)
 
 
 def _upkeep_commands(sp):
@@ -437,7 +442,7 @@ def main(argv=None, host=None):
                                 open_browser=not quiet, clipboard=not quiet)
     try:
         check_options(a, commands[a.cmd].get_default)
-        a.f(paths_mod.default(), a, host)
+        a.f(paths_mod.default() if getattr(a, 'data_folder', True) else None, a, host)
     except Exception as e:
         if getattr(a, 'json', False):   # one JSON object on stdout, whatever happens
             term.emit_failure(e)

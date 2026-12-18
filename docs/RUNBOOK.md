@@ -243,6 +243,25 @@ Nothing in `extracts/` is ever edited or deleted. Corrections are recorded in th
 | After changing `analyse.py` or `config.json` | Bump `ANALYSIS_VERSION` in `trainingload/analysis/report.py` | Older runs stay labelled with the version that made them. |
 | Any time | `tl status`, or `tl data status` for every extract | Data freshness per source, today's numbers; or extracts, master coverage per source and latest thresholds. |
 
+### A FIT file that won't upload or ingest
+
+`tl fit validate <file>` (or `python3 scripts/fittools.py validate <file>`) says what is wrong with it, without a data
+folder; `tl fit info <file>` what it holds. An **error** is something Garmin Connect or Strava will likely refuse or
+read wrong; a **warning** is worth knowing. The common ones:
+
+| Code | Means |
+|---|---|
+| `truncated`, `partial_message` | the file is cut short (a download or a copy that stopped); everything before is readable |
+| `never_closed` | the device stopped before saving (a flat battery, a crash); ingest still reads it |
+| `crc`, `header_crc` | a checksum doesn't match: bytes were changed after the device wrote them |
+| `time_jump` | the clock jumps forward by more than a day: Strava's "corrupted time data" |
+| `no_session`, `no_lap`, `no_activity` | summary messages the device didn't write (often a file cut short) |
+| `lap_totals` | the laps don't add up to the session's time or distance |
+| `system_time` | times count from when the device was switched on, not by date (some indoor apps) |
+
+Tools that fix these come in later phases (ADR 0051). The decoder keeps every byte of a file, so a sound file is
+written back exactly as it was read; it was checked that way on several years of real activity files from many devices.
+
 ## What a run contains
 
 | File | Content |

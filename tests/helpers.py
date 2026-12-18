@@ -87,6 +87,104 @@ def fit_file(start, watts, hr, sport=2, sub_sport=0, local_offset_s=3600, cut_la
     return whole[:-cut_last] if cut_last else whole
 
 
+FIT_CODES = {0x00: 'B', 0x01: 'b', 0x02: 'B', 0x83: 'h', 0x84: 'H', 0x85: 'i', 0x86: 'I', 0x88: 'f', 0x89: 'd',
+             0x0A: 'B', 0x8B: 'H', 0x8C: 'I', 0x8E: 'q', 0x8F: 'Q', 0x90: 'Q'}
+
+
+class FitBuilder:
+    """Any FIT file, message by message, for the FIT tools' tests (synthetic values only, never a real track).
+    define() a local type, then data() or compressed() messages in it; a string or byte field takes bytes, and
+    developer fields follow the fields as bytes."""
+
+    def __init__(self):
+        self.segments, self.body, self.defs = [], b'', {}
+
+    def define(self, local, gnum, fields, dev=(), arch=0):
+        e = '>' if arch else '<'
+        h = 0x40 | (0x20 if dev else 0) | local
+        self.body += struct.pack('<BBB', h, 0, arch) + struct.pack(e + 'H', gnum) + bytes([len(fields)])
+        self.body += b''.join(bytes(f) for f in fields)
+        if dev:
+            self.body += bytes([len(dev)]) + b''.join(bytes(f) for f in dev)
+        self.defs[local] = (e, fields, dev)
+        return self
+
+    def _payload(self, local, values):
+        e, fields, dev = self.defs[local]
+        out = b''
+        for (_, size, base), v in zip(fields, values):
+            code = FIT_CODES.get(base)
+            if code is None or isinstance(v, bytes):
+                out += v.ljust(size, b'\0')[:size]
+            else:
+                n = size // struct.calcsize(code)
+                out += struct.pack(f'{e}{n}{code}', *(v if isinstance(v, (tuple, list)) else (v,)))
+        return out + b''.join(values[len(fields):])
+
+    def data(self, local, *values):
+        self.body += bytes([local]) + self._payload(local, values)
+        return self
+
+    def compressed(self, local, offset, *values):
+        """A compressed-timestamp message: local type 0-3, offset 0-31 seconds (from the last full timestamp)."""
+        self.body += bytes([0x80 | (local << 5) | offset]) + self._payload(local, values)
+        return self
+
+    def chain(self, **header):
+        """End this file and start another chained after it."""
+        self.segments.append((self.body, header))
+        self.body, self.defs = b'', {}
+        return self
+
+    def build(self, header_size=14, header_crc=True, size=None):
+        out = b''
+        for body, header in self.segments + [(self.body, {})]:
+            hs, crc = header.get('header_size', header_size), header.get('header_crc', header_crc)
+            head = struct.pack('<BBHI4s', hs, 0x20, 2132, len(body) if size is None else size, b'.FIT')
+            if hs == 14:
+                head += struct.pack('<H', fit.crc16(head) if crc else 0)
+            whole = head + body
+            out += whole + struct.pack('<H', fit.crc16(whole))
+        return out
+
+
+FAKE_SERIAL = 3999999999
+FAKE_LAT, FAKE_LONG = 600000000, -10000000   # semicircles, made up
+
+
+def fit_activity(start=None, n=70, builder=None):
+    """A sound activity file with what real ones have and the simple one above hasn't: a serial number, a developer
+    field and its description, device_info, a timer event, GPS, records that mostly have compressed timestamps
+    (crossing several 32-second roll-overs), a local type defined twice, a big-endian lap, a session and an
+    activity. Returns the builder, so a test can add to it before build()."""
+    t0 = _fit_ts(start or T0)
+    end, metres = t0 + n, (n - 1) * 8
+    b = builder or FitBuilder()
+    b.define(0, 0, [(0, 1, 0x00), (1, 2, 0x84), (2, 2, 0x84), (3, 4, 0x8C), (4, 4, 0x86)]).data(0, 4, 1, 3122, FAKE_SERIAL, t0)
+    b.define(1, 207, [(1, 16, 0x0D), (3, 1, 0x02)]).data(1, bytes(range(16)), 0)
+    b.define(2, 206, [(0, 1, 0x02), (1, 1, 0x02), (2, 1, 0x02), (3, 16, 0x07), (8, 8, 0x07)]).data(2, 0, 0, 0x84, b'core_temp', b'C')
+    b.define(3, 23, [(253, 4, 0x86), (0, 1, 0x02), (2, 2, 0x84), (4, 2, 0x84), (3, 4, 0x8C), (5, 2, 0x84)])
+    b.data(3, t0, 0, 1, 3122, FAKE_SERIAL, 2050)
+    b.define(1, 21, [(253, 4, 0x86), (0, 1, 0x00), (1, 1, 0x00)]).data(1, t0, 0, 0)   # local 1 again: a timer start
+    rec = [(0, 4, 0x85), (1, 4, 0x85), (3, 1, 0x02), (7, 2, 0x84), (5, 4, 0x86), (2, 2, 0x84)]
+    b.define(0, 20, [(253, 4, 0x86)] + rec, dev=[(0, 2, 0)])
+    b.define(2, 20, rec, dev=[(0, 2, 0)])   # the same without the timestamp, which a compressed header carries
+    for i in range(n):
+        values = (FAKE_LAT + 100 * i, FAKE_LONG - 100 * i, 130 + i % 20, 180 + i % 40, 800 * i, (100 + 500) * 5,
+                  struct.pack('<H', 3700 + i))
+        if i % 10 == 0:
+            b.data(0, t0 + i, *values)
+        else:
+            b.compressed(2, (t0 + i) & 0x1F, *values)
+    b.define(4, 19, [(253, 4, 0x86), (2, 4, 0x86), (7, 4, 0x86), (8, 4, 0x86), (9, 4, 0x86), (3, 4, 0x85), (4, 4, 0x85)], arch=1)
+    b.data(4, end, t0, n * 1000, n * 1000, metres * 100, FAKE_LAT, FAKE_LONG)
+    b.define(5, 18, [(253, 4, 0x86), (2, 4, 0x86), (5, 1, 0x00), (6, 1, 0x00), (7, 4, 0x86), (8, 4, 0x86), (9, 4, 0x86),
+                     (16, 1, 0x02), (20, 2, 0x84), (3, 4, 0x85), (4, 4, 0x85)])
+    b.data(5, end, t0, 2, 0, n * 1000, n * 1000, metres * 100, 140, 200, FAKE_LAT, FAKE_LONG)
+    b.define(6, 34, [(253, 4, 0x86), (1, 2, 0x84), (5, 4, 0x86)]).data(6, end, 1, end + 3600)
+    return b
+
+
 def strava_zip(path, rows, files=None, km_only=False):
     """A Strava account export: activities.csv with Strava's repeated headers, plus activity files.
     rows: dicts with id, date (Strava's "Jan 5, 2026, 6:00:00 AM" form), type, elapsed, metres, optional

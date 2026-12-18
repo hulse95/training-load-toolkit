@@ -55,13 +55,16 @@ ALLOWED = {
     #   front-end; ingestion since ADR 0036 (a session added by hand is ingested as an extract)
     'web': {'ops', 'platform'},   # ADR 0028: tl serve, a front-end like cli
     'assist': {'ops', 'platform'},   # ADR 0029: tools for AI assistants (MCP and others), a front-end like cli
+    'fittools': {'domain', 'platform'},   # ADR 0051: tools for the athlete's own FIT files; only cli imports it
     'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources',
-            'athlete', 'domain', 'platform'},
+            'athlete', 'domain', 'platform', 'fittools'},
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise',
         'trainingload.plan.library', 'trainingload.plan.place', 'trainingload.plan.guard', 'trainingload.plan.adapt', 'trainingload.plan.matching',
-        'trainingload.plan.workout', 'trainingload.plan.strength')
+        'trainingload.plan.workout', 'trainingload.plan.strength',
+        'trainingload.fittools.profile', 'trainingload.fittools.model', 'trainingload.fittools.codec',
+        'trainingload.fittools.validate', 'trainingload.fittools.info')
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 CLOCK_READS = {('datetime', 'now'), ('date', 'today'), ('datetime', 'today'), ('datetime', 'utcnow')}   # rule 11

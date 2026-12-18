@@ -186,6 +186,21 @@ It is stored like an import, from the source `manual`, counts in the analysis an
 shows what it will write first; elsewhere `--apply` writes, then the analysis runs again. With `tl serve`, the
 dashboard has *Correct* on each activity and *Add a session you did* in its *Change* menu.
 
+## Your FIT files
+
+`tl fit` works on a FIT file you name, anywhere on your computer: a ride that won't upload, a file from someone else,
+one before you ingest it. It needs no data folder, and runs on its own as `fittools` (`python3 scripts/fittools.py`).
+
+```bash
+tl fit info ride.fit         # devices, sessions, laps, which data the records have (GPS counted, never shown)
+tl fit validate ride.fit     # what is wrong with it: cut short, a bad checksum, a clock that jumps, laps that don't
+                             # add up to the session; --json for one result an agent can read
+```
+
+The file is only read, and never sent anywhere. Tools to change a file (its device, sport or time; trimming, joining,
+laps, repair; converting to GPX or TCX) come next: [ADR 0051](docs/adr/0051-fit-file-tools.md). For how the toolkit
+counts an activity, use `tl activities correct` above: that changes the analysis, not the file.
+
 ## Reading the numbers
 
 | Term | Meaning |

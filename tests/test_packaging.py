@@ -3,7 +3,7 @@ import os, sys, tempfile, tomllib, unittest
 from unittest import mock
 
 from tests.helpers import TempRoot
-from trainingload.cli import serve, tl
+from trainingload.cli import fit as fit_cli, serve, tl
 from trainingload.ingestion import backup
 from trainingload.platform import paths
 from trainingload.platform.errors import ConfigError, DataError
@@ -16,8 +16,9 @@ def project():
 
 class Package(unittest.TestCase):
     def test_the_command_exists(self):
-        self.assertEqual(project()['project']['scripts'], {'tl': 'trainingload.cli.tl:entry'})
-        self.assertTrue(callable(tl.entry))
+        self.assertEqual(project()['project']['scripts'], {'tl': 'trainingload.cli.tl:entry',
+                                                           'fittools': 'trainingload.cli.fit:entry'})
+        self.assertTrue(callable(tl.entry) and callable(fit_cli.entry))
 
     def test_every_file_that_is_not_python_is_packaged(self):
         kinds = {p.rpartition('.')[2] for p in project()['tool']['setuptools']['package-data']['*']}
