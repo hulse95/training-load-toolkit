@@ -32,6 +32,7 @@ dev = [
 
 [project.scripts]
 tl = "trainingload.cli.tl:entry"
+fittools = "trainingload.cli.fit:entry"
 
 [tool.setuptools.packages.find]
 include = ["trainingload*"]
@@ -69,7 +70,7 @@ ignore_missing_imports = true   # matplotlib, keyring: optional, untyped here
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]   # the pure core and the operations: stricter (ADR 0034)
-module = ["trainingload.domain.*", "trainingload.plan.*", "trainingload.ops.*"]
+module = ["trainingload.domain.*", "trainingload.plan.*", "trainingload.ops.*", "trainingload.fittools.*"]
 check_untyped_defs = true
 strict_equality = true
 warn_return_any = true

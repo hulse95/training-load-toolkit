@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### FIT file tools, phase 1 · `tl fit info` and `tl fit validate` (ADR 0051)
+- **Added:** `tl fit info <file>` says what a FIT file holds (devices, sessions, laps, which data the records have, developer fields), and `tl fit validate <file>` what is wrong with it: cut short, never closed, a bad checksum, a message for a type nothing defined, a clock that jumps, laps that don't add up to the session, missing summary messages. `--json` for one result. They need no data folder, and also run on their own as `fittools`. GPS is counted and serial numbers said to be there, never shown.
+- **Added, `trainingload/fittools`:** a FIT reader and writer that keep everything in a file, developer fields, unknown messages and compressed timestamps included, so a sound file is written back byte for byte (checked on several years of real files from many devices). Only the command line uses it; ingest keeps its own reader, which never reads position or serial numbers.
+
 ### Analysis 3.34 · dashboard 1.30 · loose ends
 - **Fixed, links to the docs:** the summary, the dashboard's footer and the message for a sport `activity_corrections.csv` doesn't know point to `docs/RUNBOOK.md` and `docs/SCHEMA.md`, where they now are.
 - **Fixed, Strava and Garmin API connectors:** a reply with an error status, such as a rate limit, is closed at once instead of holding its connection open until Python cleans it up.
