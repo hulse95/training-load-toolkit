@@ -57,8 +57,9 @@ trainingload/
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe),  pure core
 │                 thresholds, readiness
-├── fittools/     the athlete's own FIT files, losslessly: profile, model, codec, validate, info        a toolkit
-│                 (pure) + run (reads the file). Only cli imports it; ingest keeps platform/fit (ADR 0051) of its own
+├── fittools/     the athlete's own FIT files, losslessly: profile, model, codec, validate, info,       a toolkit
+│                 edit, summary, edits/, tools (pure) + run (reads the file, writes a new one).         of its own
+│                 Only cli imports it; ingest keeps platform/fit (ADR 0051)
 ├── athlete/      the athlete's own files: config, events, event links, corrections, data reviews (ADR 0047) settings
 └── platform/     paths, errors, file helpers, the FIT reader, worker processes, the clock,     infrastructure
                   the change log, the secrets store

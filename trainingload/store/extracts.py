@@ -16,6 +16,13 @@ from trainingload.platform import clock, files
 COMPOUND_EXT = ('.fit.gz', '.tcx.gz', '.gpx.gz', '.json.gz')   # .json.gz: a JSON bundle with per-second samples
 
 
+def holds(paths, path):
+    """Whether path is inside the raw data (extracts, the master, the inbox), where nothing but ingest writes: an
+    edited FIT file must not land there (ADR 0051)."""
+    raw = os.path.realpath(paths.raw)
+    return os.path.realpath(os.path.abspath(path)).startswith(raw + os.sep)
+
+
 def load_manifest(paths):
     return files.read_json(paths.manifest) or {
         'schema': 1, 'description': 'Fitness data extracts. Extracts are immutable; master/ is derived.', 'extracts': []}

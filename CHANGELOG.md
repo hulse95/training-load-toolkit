@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### FIT file tools, phase 2 · change a file: sport, device, time, power, spikes, data, elevation (ADR 0051)
+- **Added:** `tl fit sport`, `device`, `shift`, `power`, `spikes`, `strip` and `elevation` change a copy of a FIT file: the sport of its sessions and laps; the device it says recorded it (file_id and the creator); its times, or only its time zone; its power, scaled; readings above a limit; a channel, the GPS track, the serial numbers or the developer fields; the elevation, as a steady climb for an indoor session or moved up or down. Each shows what it would do; `--apply` writes `<name>.<tool>.fit` beside the file. The original is never changed or overwritten, nothing is written into the data folder's raw data, and an edit that would leave an error the original hadn't is refused.
+- **Added:** the laps and the session are worked out again from the records where an edit changes what they summarise: average and maximum power, heart rate and cadence, normalised power with IF and TSS scaled to it, work and climbing. Everything an edit doesn't touch stays byte for byte; a field a layout lacks is added to it.
+- **Changing the device** to a Garmin one warns that Garmin Connect will then work out training status and load from data a Garmin didn't record.
+
 ### FIT file tools, phase 1 · `tl fit info` and `tl fit validate` (ADR 0051)
 - **Added:** `tl fit info <file>` says what a FIT file holds (devices, sessions, laps, which data the records have, developer fields), and `tl fit validate <file>` what is wrong with it: cut short, never closed, a bad checksum, a message for a type nothing defined, a clock that jumps, laps that don't add up to the session, missing summary messages. `--json` for one result. They need no data folder, and also run on their own as `fittools`. GPS is counted and serial numbers said to be there, never shown.
 - **Added, `trainingload/fittools`:** a FIT reader and writer that keep everything in a file, developer fields, unknown messages and compressed timestamps included, so a sound file is written back byte for byte (checked on several years of real files from many devices). Only the command line uses it; ingest keeps its own reader, which never reads position or serial numbers.

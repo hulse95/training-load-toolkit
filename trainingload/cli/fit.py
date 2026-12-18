@@ -1,29 +1,106 @@
-"""tl fit (and fittools, the same on its own): tools for the athlete's own FIT files (ADR 0051). They work on a
-file you name, need no data folder, and never print coordinates or serial numbers.
+"""tl fit (and fittools, the same on its own): tools for your own FIT files (ADR 0051). They work on a file you
+name, need no data folder, and never print coordinates or serial numbers.
 
-  info <file>        what the file holds: devices, sessions, laps, which data the records have
-  validate <file>    what is wrong with it (sizes, checksums, missing messages, a clock that jumps, laps that
-                     don't add up to the session)
+Look
+  info <file>          what the file holds: devices, sessions, laps, which data the records have
+  validate <file>      what is wrong with it (sizes, checksums, missing messages, a clock that jumps, laps that
+                       don't add up to the session)
+
+Change (shows what it would do; --apply writes a new file, <name>.<tool>.fit beside it or -o; never over it)
+  device <file> --device "Edge 830"      or --manufacturer 1 --product 3122 [--serial N]
+  sport <file> --sport virtual_ride      or --sport-numbers 2,58
+  shift <file> --by 1h | --start 2026-12-18T07:30+01:00 [--utc-offset +01:00]
+  power <file> --scale 0.92 | --percent -8
+  spikes <file> [--power-max 2000] [--hr-max 220] [--cadence-max 250]
+  strip <file> --what gps [--what serial ...]   power, heart_rate, cadence, temperature, gps, serial, developer
+  elevation <file> --gain 450 [--height 100] | --offset 25
+
+The laps and the session are worked out again where an edit changes what they summarise. To upload the new file,
+delete the original activity on Garmin Connect or Strava first: both refuse a second one with the same start.
 """
 import argparse, sys
 
 from trainingload.cli import run, term
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
-from trainingload.fittools import run as fit_run
+from trainingload.fittools import run as fit_run, tools
+from trainingload.platform import paths as paths_mod
+from trainingload.platform.errors import DataError, ToolkitError
+from trainingload.store import extracts
 
-TOOLS = ('info', 'validate')
+LOOK = ('info', 'validate')
 MARK = {'error': '✗', 'warning': '!', 'info': '·'}
+OPTIONS = sorted({o for _, takes in tools.TOOLS.values() for o in takes})
 
 
 def add_arguments(p):
-    p.add_argument('tool', choices=TOOLS, help='info: what the file holds; validate: what is wrong with it')
+    p.add_argument('tool', choices=(*LOOK, *tools.TOOLS), metavar='tool',
+                   help=f"{', '.join(LOOK)} (look); {', '.join(tools.TOOLS)} (change)")
     p.add_argument('file', help='a .fit file (or .fit.gz)')
     p.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
+    p.add_argument('--apply', action='store_true', help='change: write the new file (without it, only shown)')
+    p.add_argument('-o', '--output', help='change: the new file (default <name>.<tool>.fit beside it)')
+    g = p.add_argument_group('change options')
+    g.add_argument('--device', help='device: a model name, e.g. "Edge 830" or "Wahoo"')
+    g.add_argument('--manufacturer', type=int, help='device: the FIT manufacturer number (1 Garmin)')
+    g.add_argument('--product', type=int, help='device: the FIT product number')
+    g.add_argument('--serial', type=int, help='device: a serial number (default: keep the one there is)')
+    g.add_argument('--sport', help='sport: ride, indoor_ride, virtual_ride, mtb_ride, run, ...')
+    g.add_argument('--sport-numbers', help='sport: FIT sport,sub_sport numbers, e.g. 2,58')
+    g.add_argument('--by', help='shift: how far, e.g. 1h, -30m, 1d2h')
+    g.add_argument('--start', help='shift: when it should start, e.g. 2026-12-18T07:30+01:00 (UTC if no offset)')
+    g.add_argument('--utc-offset', help='shift: the time zone it was in, e.g. +01:00 (the times stay)')
+    g.add_argument('--scale', type=float, help='power: multiply by, e.g. 0.92')
+    g.add_argument('--percent', type=float, help='power: change by, e.g. -8')
+    g.add_argument('--power-max', type=int, help='spikes: remove power above (W)')
+    g.add_argument('--hr-max', type=int, help='spikes: remove heart rate above (bpm)')
+    g.add_argument('--cadence-max', type=int, help='spikes: remove cadence above (rpm)')
+    g.add_argument('--what', action='append', help='strip: what to take out (repeatable)')
+    g.add_argument('--height', type=float, help='elevation: the height it starts at, m (default 0)')
+    g.add_argument('--gain', type=float, help='elevation: the climb to spread over it, m')
+    g.add_argument('--offset', type=float, help='elevation: move the elevation there is up or down, m')
 
 
 def cmd_fit(p, a, host):
-    """p is unused: the tools need no data folder."""
+    """p is unused: the tools need no data folder (an edit checks it isn't writing into one's raw data)."""
+    if a.tool in LOOK:
+        _refuse_change_options(a)
+        return _look(a, host)
+    options = {o: getattr(a, o) for o in OPTIONS}
+    options['what'] = [w.strip() for x in (a.what or []) for w in x.split(',') if w.strip()] or None
+    step = lambda apply: fit_run.edit_file(a.file, a.tool, options, output=a.output, apply=apply)
+    r = step(False)
+    _not_in_raw_data(r['output'])
+    if a.apply:
+        r = step(True)
+    elif not a.json and term.interactive():
+        _show_edit(r, host)
+        if not term.confirm(f"Write {r['output']}?"):
+            return host.say('Nothing written.')
+        r = step(True)
+    if a.json:
+        return emit_json(dict(ok=True, op=f'fit.{a.tool}', **r))
+    _show_edit(r, host)
+    host.say(f"Written: {r['output']}" if r['applied'] else 'Nothing written. To write it, run it again with --apply.')
+
+
+def _refuse_change_options(a):
+    given = [o for o in (*OPTIONS, 'output') if getattr(a, o) not in (None, [])] + (['apply'] if a.apply else [])
+    if given:
+        raise DataError(f"tl fit {a.tool} only reads: it doesn't take {', '.join('--' + o.replace('_', '-') for o in given)}.")
+
+
+def _not_in_raw_data(path):
+    try:
+        p = paths_mod.default()
+    except ToolkitError:   # no data folder: nothing to protect
+        return
+    if extracts.holds(p, path):
+        raise DataError(f'{path} is inside the data folder\'s raw data, which only ingest writes: give -o a '
+                        'place outside it (tl ingest can take the new file in after).')
+
+
+def _look(a, host):
     if a.tool == 'info':
         r = fit_run.inspect(a.file)
         return emit_json(dict(ok=True, op='fit.info', **r)) if a.json else _show_info(r, host)
@@ -33,6 +110,26 @@ def cmd_fit(p, a, host):
     _show_findings(r['findings'], host)
     host.say('No problems found.' if not r['findings'] else
              'Sound enough to upload.' if r['valid'] else 'Garmin Connect or Strava will likely refuse it or read it wrong.')
+    return None
+
+
+def _show_edit(r, host):
+    for c in r['changes']:
+        host.say(f'  {c}')
+    for w in r['warnings']:
+        host.say(f'  ! {w}')
+    for before, after in zip(r['before']['sessions'], r['after']['sessions']):
+        diff = {k: (before.get(k), v) for k, v in after.items() if before.get(k) != v}
+        diff.update({k: (v, None) for k, v in before.items() if k not in after})
+        if diff:
+            host.say('  session: ' + '; '.join(f'{k} {_v(x)} -> {_v(y)}' for k, (x, y) in diff.items()))
+    host.say(f"  -> {r['output']}")
+
+
+def _v(x):
+    if isinstance(x, float):
+        return f'{x:g}'
+    return _t(x) if isinstance(x, str) and 'T' in x else '-' if x is None else str(x)
 
 
 def _show_info(r, host):

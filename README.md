@@ -195,11 +195,27 @@ one before you ingest it. It needs no data folder, and runs on its own as `fitto
 tl fit info ride.fit         # devices, sessions, laps, which data the records have (GPS counted, never shown)
 tl fit validate ride.fit     # what is wrong with it: cut short, a bad checksum, a clock that jumps, laps that don't
                              # add up to the session; --json for one result an agent can read
+
+tl fit sport ride.fit --sport virtual_ride            # a Zwift ride saved as a road ride
+tl fit device ride.fit --device "Edge 1040"           # the device it says recorded it (see below)
+tl fit shift ride.fit --by -1d                        # a watch with the wrong date; --utc-offset +01:00 for the zone
+tl fit power ride.fit --percent -8                    # a power meter that read 8% high
+tl fit spikes ride.fit --power-max 2000 --hr-max 210  # readings no rider or heart makes
+tl fit strip ride.fit --what gps --what serial        # before you share it; also power, heart_rate, cadence, developer
+tl fit elevation ride.fit --gain 450 [--height 100]   # a climb for an indoor ride; --offset 25 moves one up or down
 ```
 
-The file is only read, and never sent anywhere. Tools to change a file (its device, sport or time; trimming, joining,
-laps, repair; converting to GPX or TCX) come next: [ADR 0051](docs/adr/0051-fit-file-tools.md). For how the toolkit
-counts an activity, use `tl activities correct` above: that changes the analysis, not the file.
+A change shows what it would do; `--apply` writes it to a new file, `ride.sport.fit` beside the original (or `-o`).
+The original is never changed or overwritten, and nothing is written into the data folder's raw data: `tl ingest`
+takes a new file in. The laps and the session are worked out again from the records where an edit changes what they
+summarise (averages, maxima, normalised power with its IF and TSS, work, climbing). Everything else in the file is
+kept byte for byte, developer fields included.
+
+To upload a changed file, delete the original activity on Garmin Connect or Strava first: both refuse a second one
+with the same start. **Changing the device** to a Garmin one makes Garmin Connect count a trainer app's ride towards
+training status and load, worked out from data a Garmin didn't record; keep the original. Nothing is sent anywhere.
+Joining, trimming, laps, repair and converting to GPX or TCX come next ([ADR 0051](docs/adr/0051-fit-file-tools.md)).
+For how the toolkit counts an activity, use `tl activities correct` above: that changes the analysis, not the file.
 
 ## Reading the numbers
 

@@ -31,6 +31,25 @@ def atomic_write(path, mode='w', **kw):
         raise
 
 
+def write_new(path, data):
+    """Write bytes to a new file at path, owner-only, all or nothing; refused if anything is there already (a
+    file the athlete has is never overwritten). The bytes go to a temporary file first, which is then linked
+    into place: the link fails if path exists, even if it appeared a moment ago."""
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.' + os.path.basename(path) + '.', suffix='.tmp')   # 0o600
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.link(tmp, path)
+    except FileExistsError:
+        raise DataError(f'{path} already exists: give another name with -o.') from None
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+
+
 def append_line(path, line):
     """Add one line to a log, creating it owner-only."""
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE)

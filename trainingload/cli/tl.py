@@ -300,7 +300,7 @@ def _fetch_commands(sp):
     i.set_defaults(f=cmd_ingest)
 
     sp.add_parser('sources', parents=[NO_OPEN], help='list connectors and readable formats').set_defaults(f=cmd_sources)
-    ft = sp.add_parser('fit', parents=[NO_OPEN], help='tools for your own FIT files: what one holds, what is wrong with it',
+    ft = sp.add_parser('fit', parents=[NO_OPEN], help='tools for your own FIT files: look inside one, check it, change its device, sport, time, power, data',
                        description=fit_cli.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     fit_cli.add_arguments(ft)
     ft.set_defaults(f=fit_cli.cmd_fit, data_folder=False)   # a file you name: no data folder needed (ADR 0051)
