@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-18 · v0.15 (pre-release)
+
+> **Upgrading:** run `tl analyse`: a ride without power or heart rate now scores less an hour the longer it is, so past fitness changes if you have such rides. The next `tl data rebuild` converts every extract once more, with the same result. If you installed with `pip install -e .`, run it again for the new `fittools` command. Restart `tl serve` and any connected assistant. Your folders keep their names until you rename them (ADR 0050), and `scripts/config.json` is still used if there is no other. No data-folder format change.
+
 ### FIT file tools, phase 3 · trim, cut, laps, join, merge, fill gaps, repair (ADR 0051)
 - **Added:** `tl fit trim` keeps part of an activity and `tl fit cut` takes a stretch out of the middle (a pause there instead, the distance carrying on); `tl fit laps` puts laps every so far or so long, or at named places; `tl fit join` makes one activity of several files one after another; `tl fit merge` takes channels from a second device on the same ride, record by record; `tl fit fill-gaps` fills the stops with rest; `tl fit repair` puts back in step a clock that jumped and builds the lap, session and activity a device didn't write. A place is `+10m`, `-5m`, `12.5km` or a time of day.
 - **Added:** after a change of structure the laps, the session and the activity are built again from the records, and any layout a moved or new message needs is defined where it goes; a file nothing was done to still comes back byte for byte.
