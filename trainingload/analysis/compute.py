@@ -289,7 +289,7 @@ def corrected(acts, fixes):
             report['problems'].append(f'activity_corrections.csv: {uid} is not in the data (forgotten, or not '
                                       'ingested yet); its correction is left out')
         elif c.get('sport') and c['sport'] not in schema.SPORTS:
-            report['problems'].append(f"activity_corrections.csv: {uid}: {c['sport']!r} is not a sport (SCHEMA.md -> Sports)")
+            report['problems'].append(f"activity_corrections.csv: {uid}: {c['sport']!r} is not a sport (docs/SCHEMA.md -> Sports)")
     out = []
     for a in acts:
         c = fixes.get(a['uid'])

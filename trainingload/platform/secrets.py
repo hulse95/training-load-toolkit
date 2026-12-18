@@ -1,4 +1,4 @@
-"""Credentials in the operating system's keychain, never on disk (ADR 0006, SCHEMA.md -> Adding a connector).
+"""Credentials in the operating system's keychain, never on disk (ADR 0006, docs/SCHEMA.md -> Adding a connector).
 
 macOS: the login keychain, through the `security` command. Elsewhere: the `keyring` package, if installed.
 Each secret is a generic password with service "trainingload-<connector>" and an account naming what it is

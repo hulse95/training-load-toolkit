@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.34 · dashboard 1.30 · loose ends
+- **Fixed, links to the docs:** the summary, the dashboard's footer and the message for a sport `activity_corrections.csv` doesn't know point to `docs/RUNBOOK.md` and `docs/SCHEMA.md`, where they now are.
+- **Fixed, Strava and Garmin API connectors:** a reply with an error status, such as a rate limit, is closed at once instead of holding its connection open until Python cleans it up.
+
 ### Data folder · plain names (ADR 0050)
 - **Changed:** `01_Raw fitness files`, `02_Fitness analysis`, `03_Training plan`, `Dashboard.html` and `LOCAL_NOTES.md` are now `raw`, `analysis`, `plans`, `dashboard.html` and `notes.md`. Folders and backups with the old names still work as they are; rename them by hand to switch.
 

@@ -20,7 +20,7 @@ Adding a connector: one module in this package, registered in CONNECTORS below. 
                                              with ctx.backfill set, waiting out rate limits in between
 The CLI supplies ctx: the pull window (since dates), the connector's settings from config.json, a Host for any
 interaction (messages, clipboard, opening a page, waiting for a download), and ctx.state, the connector's own memory
-between pulls (saved only after a successful ingest). See SCHEMA.md -> Adding a connector.
+between pulls (saved only after a successful ingest). See docs/SCHEMA.md -> Adding a connector.
 
 Rules (docs/adr/0006-connectors.md)
   - Never print or read input: use ctx.host.

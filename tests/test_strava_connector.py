@@ -46,7 +46,7 @@ class FakeStrava:
         if '/streams' in u.path:
             n = sum(1 for c in self.calls if '/streams' in c[1])
             if self.rate_limit_after is not None and n > self.rate_limit_after:
-                raise urllib.error.HTTPError(url, 429, 'Too Many Requests', {}, io.BytesIO(b''))
+                raise closed(urllib.error.HTTPError(url, 429, 'Too Many Requests', {}, io.BytesIO(b'')))
             return ({'time': {'data': list(range(600))}, 'watts': {'data': [200] * 600},
                      'heartrate': {'data': [140] * 600}, 'cadence': {'data': [90] * 600},
                      'latlng': {'data': [[51.5, -0.1]] * 600}},   # sent even though not asked for: never kept
@@ -143,7 +143,7 @@ class StravaConnector(unittest.TestCase):
             q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
             if url.split('?')[0].endswith('/athlete/activities') and 'after' not in q and listing_limited[0]:
                 fake.calls.append((method, '/athlete/activities', q))
-                raise urllib.error.HTTPError(url, 429, 'Too Many Requests', {}, io.BytesIO(b''))
+                raise closed(urllib.error.HTTPError(url, 429, 'Too Many Requests', {}, io.BytesIO(b'')))
             return fake(method, url, data, token)
 
         said, waited = [], []
@@ -211,8 +211,25 @@ def ago(n):
     return str(TODAY - timedelta(days=n))
 
 
+def closed(e):
+    """An HTTPError as strava.http_json raises it: its reply already closed."""
+    e.close()
+    return e
+
+
 def status_error(code):
-    return urllib.error.HTTPError('https://example.test', code, 'x', {}, io.BytesIO(b''))
+    return closed(urllib.error.HTTPError('https://example.test', code, 'x', {}, io.BytesIO(b'')))
+
+
+class HttpJson(unittest.TestCase):
+    def test_an_error_status_is_raised_with_its_connection_closed(self):
+        body = io.BytesIO(b'{"message": "Rate Limit Exceeded"}')
+        error = urllib.error.HTTPError('https://example.test', 429, 'Too Many Requests', {'X-Test': '1'}, body)
+        with mock.patch.object(strava.net, 'open', side_effect=error), \
+                self.assertRaises(urllib.error.HTTPError) as raised:
+            strava.http_json('GET', 'https://example.test')
+        self.assertEqual((raised.exception.code, raised.exception.headers['X-Test']), (429, '1'))
+        self.assertTrue(body.closed)   # not left for the garbage collector, holding the connection
 
 
 class Failures(unittest.TestCase):
