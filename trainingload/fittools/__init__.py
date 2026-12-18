@@ -1,5 +1,5 @@
-"""FIT file tools (ADR 0051): read, check and, later, edit the athlete's own activity files, keeping everything in
-them. A toolkit of its own inside the package: only trainingload.cli imports it, and ingest keeps its own reader
+"""FIT file tools (ADR 0051): read, check and edit the athlete's own activity files, keeping everything in them.
+A toolkit of its own inside the package: only trainingload.cli imports it, and ingest keeps its own reader
 (platform/fit.py), which never reads position or serial numbers.
 
   profile   message and field numbers, base types (from the published FIT protocol)
@@ -9,7 +9,9 @@ them. A toolkit of its own inside the package: only trainingload.cli imports it,
   info      what a file holds, with no coordinates or serial numbers
   edit      changing values in messages (and adding a field a layout lacks), without touching the rest
   summary   lap and session totals worked out again from the records
-  edits/    one module per tool: device, sport, shift, power (and spikes), strip, elevation
+  structure what the edits that change a file's structure share: places, laps and sessions built again, settle
+  edits/    one module per tool: device, sport, shift, power (and spikes), strip, elevation; trim (and cut), laps,
+            combine (join, merge), gaps, repair
   tools     the tools by name, with the options each takes
   run       the one module that reads a file from disk, and writes an edited one
 """

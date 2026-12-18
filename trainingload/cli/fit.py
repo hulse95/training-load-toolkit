@@ -14,6 +14,13 @@ Change (shows what it would do; --apply writes a new file, <name>.<tool>.fit bes
   spikes <file> [--power-max 2000] [--hr-max 220] [--cadence-max 250]
   strip <file> --what gps [--what serial ...]   power, heart_rate, cadence, temperature, gps, serial, developer
   elevation <file> --gain 450 [--height 100] | --offset 25
+  trim <file> [--from +2m] [--to 42km]    keep only that part; a place is +10m, -5m, 12.5km or a time
+  cut <file> --from 30km --to 31.5km      take that stretch out: a pause there instead
+  laps <file> --every 5km | --every 10m | --at +10m,+25m,40km
+  join <file> --with <file> [--with ...]  one activity, one after another
+  merge <file> --with <file> --take heart_rate,power   channels from a second device on the same ride
+  fill-gaps <file> [--over 5]             the stops filled with rest
+  repair <file>                           a clock that jumped, a file cut short, a missing lap or session
 
 The laps and the session are worked out again where an edit changes what they summarise. To upload the new file,
 delete the original activity on Garmin Connect or Strava first: both refuse a second one with the same start.
@@ -24,6 +31,7 @@ from trainingload.cli import run, term
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
 from trainingload.fittools import run as fit_run, tools
+from trainingload.fittools.edits import combine
 from trainingload.platform import paths as paths_mod
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
@@ -59,6 +67,13 @@ def add_arguments(p):
     g.add_argument('--height', type=float, help='elevation: the height it starts at, m (default 0)')
     g.add_argument('--gain', type=float, help='elevation: the climb to spread over it, m')
     g.add_argument('--offset', type=float, help='elevation: move the elevation there is up or down, m')
+    g.add_argument('--from', dest='begin', metavar='PLACE', help='trim, cut: +10m (after the start), -5m (before the end), 12.5km, or a time')
+    g.add_argument('--to', dest='end', metavar='PLACE', help='trim, cut: where it ends (the same forms)')
+    g.add_argument('--every', metavar='STEP', help='laps: a distance (5km, 1mi) or a time (10m)')
+    g.add_argument('--at', metavar='PLACES', help='laps: where each new lap starts, comma-separated places')
+    g.add_argument('--with', dest='others', metavar='FILE', action='append', help='join, merge: another file (repeatable for join)')
+    g.add_argument('--take', metavar='CHANNELS', action='append', help=f"merge: what to take: {', '.join(combine.TAKE)}")
+    g.add_argument('--over', metavar='SECONDS', type=int, help='fill-gaps: the shortest gap to fill, s (default 5)')
 
 
 def cmd_fit(p, a, host):
@@ -66,9 +81,12 @@ def cmd_fit(p, a, host):
     if a.tool in LOOK:
         _refuse_change_options(a)
         return _look(a, host)
-    options = {o: getattr(a, o) for o in OPTIONS}
+    options = {o: getattr(a, o) for o in OPTIONS if o != 'others'}
     options['what'] = [w.strip() for x in (a.what or []) for w in x.split(',') if w.strip()] or None
-    step = lambda apply: fit_run.edit_file(a.file, a.tool, options, output=a.output, apply=apply)
+    others = a.others or ()
+    if others and a.tool not in tools.TAKES_FILES:
+        raise DataError(f"tl fit {a.tool} works on one file: it doesn't take --with.")
+    step = lambda apply: fit_run.edit_file(a.file, a.tool, options, output=a.output, apply=apply, others=others)
     r = step(False)
     _not_in_raw_data(r['output'])
     if a.apply:
@@ -87,7 +105,7 @@ def cmd_fit(p, a, host):
 def _refuse_change_options(a):
     given = [o for o in (*OPTIONS, 'output') if getattr(a, o) not in (None, [])] + (['apply'] if a.apply else [])
     if given:
-        raise DataError(f"tl fit {a.tool} only reads: it doesn't take {', '.join('--' + o.replace('_', '-') for o in given)}.")
+        raise DataError(f"tl fit {a.tool} only reads: it doesn't take {', '.join(tools.flag(o) for o in given)}.")
 
 
 def _not_in_raw_data(path):

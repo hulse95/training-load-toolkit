@@ -64,15 +64,17 @@ def _beside(path, tool):
     return os.path.join(os.path.dirname(path), f'{base}.{tool}.fit')
 
 
-def edit_file(path, tool, options, output=None, apply=False):
-    """Preview (apply False) or write an edit: {file, output, applied, changes, warnings, before, after}. The new
-    file is checked before it is written: one the edit made worse than the original is refused."""
+def edit_file(path, tool, options, output=None, apply=False, others=()):
+    """Preview (apply False) or write an edit: {file, output, applied, changes, warnings, before, after}. others:
+    the paths join and merge take as well. The new file is checked before it is written: one the edit made worse
+    than the original (or than any of them) is refused."""
     f, _ = read(path)
-    result = tools.apply(f, tool, options)
+    more = [read(o)[0] for o in others]
+    result = tools.apply(f, tool, options, more)
     data = codec.encode(result.file)
     again = codec.decode(data)
-    new_errors = {x['code'] for x in validate.errors(validate.check(again))} - \
-        {x['code'] for x in validate.errors(validate.check(f))}
+    had = {x['code'] for g in (f, *more) for x in validate.errors(validate.check(g))}
+    new_errors = {x['code'] for x in validate.errors(validate.check(again))} - had
     if new_errors:
         raise DataError(f"The edited file would have problems the original hasn't ({', '.join(sorted(new_errors))}): "
                         'nothing written.')
@@ -80,4 +82,5 @@ def edit_file(path, tool, options, output=None, apply=False):
     if apply:
         files.write_new(out, data)
     return dict(file=path, output=out, applied=bool(apply), changes=result.changes, warnings=result.warnings,
-                before=info.brief(f), after=info.brief(again), bytes=len(data))
+                before=info.brief(f), after=info.brief(again), bytes=len(data),
+                **(dict(others=list(others)) if others else {}))

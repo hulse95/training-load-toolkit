@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### FIT file tools, phase 3 · trim, cut, laps, join, merge, fill gaps, repair (ADR 0051)
+- **Added:** `tl fit trim` keeps part of an activity and `tl fit cut` takes a stretch out of the middle (a pause there instead, the distance carrying on); `tl fit laps` puts laps every so far or so long, or at named places; `tl fit join` makes one activity of several files one after another; `tl fit merge` takes channels from a second device on the same ride, record by record; `tl fit fill-gaps` fills the stops with rest; `tl fit repair` puts back in step a clock that jumped and builds the lap, session and activity a device didn't write. A place is `+10m`, `-5m`, `12.5km` or a time of day.
+- **Added:** after a change of structure the laps, the session and the activity are built again from the records, and any layout a moved or new message needs is defined where it goes; a file nothing was done to still comes back byte for byte.
+- **Fixed:** an edit that set a message's timestamp field now keeps the time the tools read from it in step.
+- **Fixed:** a lap or session ends at its start plus its elapsed time where it has both. Some devices stamp a lap at its start and most stamp a session when it was saved, so phase 2's edits worked out such a lap's averages from too short a stretch.
+
 ### FIT file tools, phase 2 · change a file: sport, device, time, power, spikes, data, elevation (ADR 0051)
 - **Added:** `tl fit sport`, `device`, `shift`, `power`, `spikes`, `strip` and `elevation` change a copy of a FIT file: the sport of its sessions and laps; the device it says recorded it (file_id and the creator); its times, or only its time zone; its power, scaled; readings above a limit; a channel, the GPS track, the serial numbers or the developer fields; the elevation, as a steady climb for an indoor session or moved up or down. Each shows what it would do; `--apply` writes `<name>.<tool>.fit` beside the file. The original is never changed or overwritten, nothing is written into the data folder's raw data, and an edit that would leave an error the original hadn't is refused.
 - **Added:** the laps and the session are worked out again from the records where an edit changes what they summarise: average and maximum power, heart rate and cadence, normalised power with IF and TSS scaled to it, work and climbing. Everything an edit doesn't touch stays byte for byte; a field a layout lacks is added to it.

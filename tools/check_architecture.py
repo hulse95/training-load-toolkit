@@ -65,7 +65,8 @@ PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.workout', 'trainingload.plan.strength',
         'trainingload.fittools.profile', 'trainingload.fittools.model', 'trainingload.fittools.codec',
         'trainingload.fittools.validate', 'trainingload.fittools.info', 'trainingload.fittools.edit',
-        'trainingload.fittools.summary', 'trainingload.fittools.edits', 'trainingload.fittools.tools')
+        'trainingload.fittools.summary', 'trainingload.fittools.edits', 'trainingload.fittools.tools',
+        'trainingload.fittools.structure')
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 CLOCK_READS = {('datetime', 'now'), ('date', 'today'), ('datetime', 'today'), ('datetime', 'utcnow')}   # rule 11

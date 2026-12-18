@@ -259,12 +259,14 @@ read wrong; a **warning** is worth knowing. The common ones:
 | `lap_totals` | the laps don't add up to the session's time or distance |
 | `system_time` | times count from when the device was switched on, not by date (some indoor apps) |
 
-Changing a file: `tl fit sport|device|shift|power|spikes|strip|elevation <file> ... [--apply]` (README → Your
-FIT files). Each previews first; `--apply` writes `<name>.<tool>.fit` beside the file and never over it, and refuses
+Changing a file: `tl fit sport|device|shift|power|spikes|strip|elevation|trim|cut|laps|join|merge|fill-gaps|repair
+<file> ... [--apply]` (README → Your FIT files). Each previews first; `--apply` writes `<name>.<tool>.fit` beside the file and never over it, and refuses
 an output inside the data folder's `raw/`. An edit that would leave the file with an error the original hadn't is
 refused before anything is written. To bring the result into the toolkit, `tl ingest <new file>`; if it stands in
-for an activity already there, `tl data forget <uid>` the old one (ask first). Repairs for the errors above
-(`time_jump`, `no_session`, a file cut short) come in phase 3 (ADR 0051). The decoder keeps every byte of a file, so a sound file is
+for an activity already there, `tl data forget <uid>` the old one (ask first). For the errors above,
+`tl fit repair` fixes `time_jump`, `no_session`, `truncated`, `crc`, `never_closed` and `partial_message` (what was
+cut off stays lost); `lap_totals` is fixed by `tl fit laps` (laps again) and `no_lap` by repair. Join and the tools
+that change structure work on one session: a multisport file is refused. The decoder keeps every byte of a file, so a sound file is
 written back exactly as it was read; it was checked that way on several years of real activity files from many devices.
 
 ## What a run contains
