@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-19 · v0.16 (pre-release)
+
+> **Upgrading:** restart `tl serve` and any connected assistant for the new FIT tools on the dashboard and the assistant's four FIT tools (assistant tools 1.10.0). For an assistant to work on a FIT file, put it in `fit/` in the data folder. No analysis change and no data-folder format change.
+
 ### FIT file tools, phase 4 · from an AI assistant (ADR 0051)
 - **Added (assistant tools 1.10.0):** `list_fit_files`, `get_fit_file`, `propose_fit_edit` and `propose_fit_convert` work on FIT files the athlete puts in `fit/` in the data folder, and nowhere else (no file outside it, hidden, or through a link). A proposal waits for the athlete's yes like any other change (`tl changes apply`, or *Waiting for your yes* on the dashboard); approved, the new file is written beside the original in `fit/`, never over a file, and recorded in `tl changes`. A file changed since the preview is not written: a new preview comes back. What an assistant reads has no coordinates or serial numbers.
 - **Added (dashboard 1.32):** a FIT change waiting for a yes lists its edits, the file it reads and the file it writes.
