@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.37 · a ramp test's benchmark
+- **Fixed:** a ramp test (an event or session named "ramp", or a bike test with `test_protocol` ramp that isn't named "20 min") implies an FTP of 75% of its best minute, as the test defines it. It was 95% of its best 20 minutes, mostly the test's easy start, so it read far too low. Benchmarks have `protocol`.
+
 ### Analysis 3.36 · dashboard 1.33 · assistant tools 1.11.0 · actions: tests and weigh-ins (ADR 0053)
 - **Added:** `tl actions` lists the threshold tests and weigh-ins your goal and plan need: FTP every 8 weeks in Base and 6 in Build and Specific, run threshold every 8, LTHR and swim CSS every 12, and a week after a break of two weeks or more from the sport. A threshold counts as measured by a test, a value you set, an all-out effort an estimate rests on, or a new value from a source, so an estimate kept fresh needs no test. Each says when it's due, the best day (the end of a recovery week; never in a taper, the 10 days before an A race, or where an event rules the sport out), how to do it the same way each time and how to record it. A test already planned covers it.
 - **Added:** `goal.weight_kg` in `config.json` adds a weigh-in, due a week after the last, with the week's average against the goal; `test_protocol` (`{"bike": "ramp"}`, default `20min`) is the test a plan gets.
