@@ -13,5 +13,6 @@ A toolkit of its own inside the package: only trainingload.cli imports it, and i
   edits/    one module per tool: device, sport, shift, power (and spikes), strip, elevation; trim (and cut), laps,
             combine (join, merge), gaps, repair
   tools     the tools by name, with the options each takes
+  formats/  the file written as TCX, GPX or CSV
   run       the one module that reads a file from disk, and writes an edited one
 """

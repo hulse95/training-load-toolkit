@@ -23,6 +23,7 @@ Data
   tl fit info|validate <file>   what a FIT file holds, and what is wrong with it (also: fittools; no data folder)
   tl fit <tool> <file> ...   change a copy: sport, device, shift, power, spikes, strip, elevation, trim, cut, laps,
                              join, merge, fill-gaps, repair (shows it; --apply writes <name>.<tool>.fit)
+  tl fit convert <file> --format tcx|gpx|csv   the file as another format, beside it
   tl connect garmin          once: keep your Garmin personal API key in the keychain, so pulls need no browser
                              (--check: what Garmin offers the key; --disconnect: remove it)
   tl data <status|window|rebuild|verify|...>   extract management
@@ -302,7 +303,7 @@ def _fetch_commands(sp):
     i.set_defaults(f=cmd_ingest)
 
     sp.add_parser('sources', parents=[NO_OPEN], help='list connectors and readable formats').set_defaults(f=cmd_sources)
-    ft = sp.add_parser('fit', parents=[NO_OPEN], help='tools for your own FIT files: look inside one, check it, change it; trim, cut, laps, join, merge, repair',
+    ft = sp.add_parser('fit', parents=[NO_OPEN], help='tools for your own FIT files: look inside one, check it, change it; trim, cut, laps, join, merge, repair, convert',
                        description=fit_cli.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     fit_cli.add_arguments(ft)
     ft.set_defaults(f=fit_cli.cmd_fit, data_folder=False)   # a file you name: no data folder needed (ADR 0051)
