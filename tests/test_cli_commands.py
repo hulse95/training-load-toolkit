@@ -95,7 +95,8 @@ class Changes(Base):
 class Status(Base):
     def test_new_data_or_a_new_day_is_something_to_do(self):
         data = lambda: status.status_data(self.t.paths, FakeHost())['next']
-        with mock.patch.object(status, 'STALE_DAYS', 999):
+        quiet = dict(ok=True, as_of=str(TODAY), actions=[], due=0)   # no test due: only the data decides
+        with mock.patch.object(status, 'STALE_DAYS', 999), mock.patch.object(status.op_actions, 'listing', lambda *a: quiet):
             self.assertIsNone(data())
             self.new_ride()
             self.assertIn('tl analyse', data())
@@ -103,6 +104,13 @@ class Status(Base):
             self.assertIsNone(data())
             with mock.patch('trainingload.platform.clock.today', lambda paths=None: TODAY + timedelta(days=1)):
                 self.assertIn('tl refresh', data())
+
+    def test_a_test_due_is_what_to_do_when_the_data_is_up_to_date(self):
+        data = lambda: status.status_data(self.t.paths, FakeHost())
+        with mock.patch.object(status, 'STALE_DAYS', 999):
+            d = data()
+        self.assertRegex(d['next'], r'^tl actions \((FTP test|LTHR check): due ')   # never measured
+        self.assertEqual(d['actions'][0]['status'], 'due')
 
     def test_only_what_a_refresh_can_fetch_is_stale(self):
         cfg = config.load_optional(self.t.paths)
@@ -148,6 +156,16 @@ class Options(Base):
                      ['events', 'link', eid, 'garmin:1'], ['events', 'unlink', eid], ['plan', self.folder]):
             with self.subTest(argv=argv):
                 self.assertIs(self.json(*argv)['ok'], True)
+
+    def test_tl_plan_tests_is_the_action_even_beside_a_tests_folder(self):
+        here = os.getcwd()
+        os.chdir(self.t.dir)
+        self.addCleanup(os.chdir, here)
+        os.makedirs('tests', exist_ok=True)   # as in the repository: a folder without a plan in it
+        r = self.json('plan', 'tests', '--plan', self.folder)
+        self.assertEqual(r['op'], 'plan.tests')
+        self.assertFalse(r['applied'])
+        self.assertIs(self.json('actions')['ok'], True)
 
     def test_an_option_that_does_nothing_is_refused(self):
         for argv, says in ((['thresholds', '--ftp-w', '250', '--apply'], 'did you mean tl thresholds set'),

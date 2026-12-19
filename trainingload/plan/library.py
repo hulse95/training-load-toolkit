@@ -129,9 +129,20 @@ def long_session(sport, hours, variant=None, quality_min=0, step=5):
                 family='long', key=False, steps=[(m, 'z2', '')], name=label)
 
 
-def test_session(sport):
-    """The benchmark test for the sport: 20-minute FTP test (bike), 30-minute threshold run (run)."""
+def test_session(sport, protocol='20min'):
+    """The benchmark test for the sport: 20-minute FTP test (bike), or a ramp test (protocol 'ramp'); 30-minute
+    threshold run (run); 400 m and 200 m for CSS (swim). The same protocol each time, so tests compare (ADR 0053)."""
     steps: list[Any]
+    if sport == 'bike' and protocol == 'ramp':
+        steps = [(10, 'z2', 'warm up'), (20, (0.5, 1.3), 'ramp: 1-minute steps, each harder, until you can\'t hold it'),
+                 (10, 'z1', 'cool down')]
+        return dict(template='bike_ramp_test', family='test', key=True, steps=steps,
+                    name='FTP ramp test (record it as a test in events.csv)')
+    if sport == 'swim':
+        steps = [(15, 'z2', 'warm up'), (7, (1.0, 1.05), '400 m all-out'), (8, 'z1', 'full rest'),
+                 (3, (1.0, 1.1), '200 m all-out'), (10, 'z1', 'cool down')]
+        return dict(template='swim_css_test', family='test', key=True, steps=steps,
+                    name='CSS test: 400 m and 200 m all-out (record it as a test in events.csv)')
     if sport == 'bike':
         steps = [(15, 'z2', 'warm up'), ('repeat', 3, [(1, 'z5', ''), (1, 'z1', '')]), (5, 'z1', ''),
                  (20, (1.0, 1.1), 'all-out, even pacing'), (15, 'z1', 'cool down')]

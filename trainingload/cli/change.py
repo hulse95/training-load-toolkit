@@ -220,6 +220,10 @@ def cmd_plan_change(p, a, host):
         return run_change(p, a, host, lambda apply: op_plan.edit(
             p, days, session=a.session, sport=a.sport, hours=hours, planned_tss=tss, key=a.key, slot=a.slot,
             folder=a.plan, note=a.note or '', apply=apply, today=today, exercises=ex, stage=a.stage or 'max'))
+    if act == 'tests':
+        if rest:
+            raise DataError('Usage: tl plan tests [--plan FOLDER] [--apply]')
+        return run_change(p, a, host, lambda apply: op_plan.tests(p, folder=a.plan, apply=apply, today=today))
     if act == 'undo':
         if rest:
             raise DataError('Usage: tl plan undo [--to REVISION] [--list] [--plan FOLDER]')

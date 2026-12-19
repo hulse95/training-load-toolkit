@@ -12,7 +12,9 @@ from datetime import date, timedelta
 from trainingload.analysis import runs
 from trainingload.ops import changes, result
 from trainingload.athlete import config, events as events_mod
-from trainingload.platform import clock, files
+from trainingload.dashboard import actions as gather
+from trainingload.domain import actions as rules
+from trainingload.platform import clock, files, plan_folders
 from trainingload.platform.errors import DataError
 from trainingload.plan import adapt as adapt_mod, build, library, periodise, revise, strength as strength_mod
 
@@ -676,3 +678,120 @@ def set_availability(paths, days, folder=None, apply=False, today=None):
         f"{k} {'as usual' if v is None else 'off' if not v['max_h'] else format(v['max_h'], 'g') + ' h'}"
         + (f" {v['sport']} only" if v and v.get('sport') else '') for k, v in norm.items())
     return _regenerate(paths, folder, today, change, 'plan.availability', what, apply)
+
+
+# ---------------------------------------------------------------- threshold tests (ADR 0053)
+TESTABLE = {'bike': 'ftp_w', 'run': None, 'swim': 'swim_css'}   # run: the threshold the athlete uses (actions.fields_for)
+
+
+def _test_after(s, sport, protocol, th):
+    t = library.finish(sport, library.test_session(sport, protocol), th)
+    return dict(s, sport=sport, session=t['name'], name=t['name'], hours=t['hours'], planned_tss=t['planned_tss'],
+                key=True, template=t['template'], family='test', structure=t['structure'], zones=t['zones'],
+                steps=t['steps'], pinned=True)
+
+
+def _instead_of_test(s, th):
+    """A threshold session in a test's place, of about its time (an endurance one if none fits)."""
+    tid = {'bike': 'bike_threshold', 'run': 'run_threshold'}.get(s['sport'])
+    k = None
+    for work in (20, 16):
+        k = library.key_session(tid, work, 3, pad_to_h=s['hours']) if tid else None
+        if k and library.minutes(k['steps']) <= s['hours'] * 60 + 0.3:
+            break
+        k = None
+    k = k or library.easy(s['sport'], max(0.5, s['hours']))
+    t = library.finish(s['sport'], k, th)
+    return dict(s, session=t['name'], name=t['name'], hours=t['hours'], planned_tss=t['planned_tss'],
+                key=bool(k.get('key')), template=t['template'], family=k['family'], structure=t['structure'],
+                zones=t['zones'], steps=t['steps'], pinned=True)
+
+
+@changes
+def tests(paths, folder=None, apply=False, today=None):
+    """Put the threshold tests the actions call for (ADR 0053) into a plan: on each test day from today to its end,
+    the sport's easy session there (else its key one) becomes the test, in the protocol of test_protocol in
+    config.json; a day without one gets the test added. A test already planned near a due day stays; one closer to
+    another than that is a hard session that measures nothing new, so it becomes threshold work of about its time.
+    By default the newest plan from today (one that starts later counts)."""
+    today = today or clock.today(paths)
+    if not folder:
+        ahead = plan_folders.ahead(paths, today)
+        folder = ahead[-1] if ahead else None
+    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    run_dir = runs.latest_run(paths)
+    if not run_dir:
+        raise DataError('No analysis yet: run tl analyse first.', code='not_found')
+    m = runs.Run(run_dir).metrics
+    if 'measured' not in m:
+        raise DataError('The last analysis is older than this: run tl analyse first.', code='needs_analysis')
+    cfg = config.load_optional(paths)
+    evs, problems = events_mod.read(paths)
+    if problems:
+        raise DataError(f'events.csv has {len(problems)} problem(s):', problems)
+    cal, goal_test, _ = gather.calendar(paths, evs, today)
+    goal_day = date.fromisoformat(goal_test[0]) if goal_test else None
+    end = max(s['date'] for s in sessions)
+    th = {**(m.get('thresholds') or {}), **(meta.get('working_values') or {})}
+    values = {f: (m.get('thresholds') or {}).get(f) for f in rules.SPORT}
+    protocol = (cfg.get('test_protocol') or {})
+    plan_sports = {s['sport'] for s in sessions if s['date'] >= today} & set(TESTABLE)
+    fields = [f for f in rules.fields_for(plan_sports, values, cfg.get('goal')) if f not in rules.HR_FIELDS]
+    batch, out, warnings, days = [], [], [], []
+    for f in fields:
+        sport = rules.SPORT[f]
+        m_f = (m.get('measured') or {}).get(f)
+        last = date.fromisoformat(m_f['date']) if m_f else None
+        gaps = [tuple(x) for x in (m.get('sport_gaps') or {}).get(sport, ())]
+        chain = rules.chain(f, last, cal, today, end, gaps, goal_day, first=start)
+        first = last
+        days += [(sport, d) for _, d, _ in chain]
+        prev, last = last, None
+        for due, day, planned in chain:
+            last, prev = prev, day
+            if planned or not start <= day <= end:
+                continue
+            on = sorted((s for s in sessions if s['date'] == day and s['sport'] == sport), key=lambda s: (s['key'], s['slot']))
+            reason = f"{rules.LABEL[f]} due {due:%d %b}" + (f" ({'last measured' if last == first else 'after the test on'} "
+                                                              f"{last:%d %b})" if last else ' (never measured)')
+            if on:
+                s = on[0]
+                after = _test_after(s, sport, protocol.get(sport, '20min'), th)
+                batch.append(dict(action='replace', rule='tests', date=day, slot=s['slot'], to_date=None, before=s,
+                                  after=after, reason=reason))
+                out.append(dict(before=_brief(s), after=_brief(after), reason=reason))
+            else:
+                week = (day - start).days // 7 + 1
+                slot = 1 + max((x['slot'] for x in sessions if x['date'] == day), default=0)
+                base = dict(date=day, slot=slot, week=week, day=periodise.DAYS[day.weekday()], sport=sport, why='',
+                            row={}, adapted=False)
+                after = _test_after(base, sport, protocol.get(sport, '20min'), th)
+                batch.append(dict(action='add', rule='tests', date=day, slot=slot, to_date=None, before=None,
+                                  after=after, reason=reason))
+                out.append(dict(before=None, after=_brief(after), reason=reason))
+            warnings += [w for w in _warnings([x for x in sessions if x['date'] != day or x['slot'] != batch[-1]['slot']],
+                                              batch[-1]['after'], day, evs, folder) if w not in warnings]
+        kept = [d for _, d, _ in chain]
+        for x, _ in rules.extra(sport, kept, cal, today, goal_day):
+            for s in (s for s in sessions if s['date'] == x and s['sport'] == sport and 'test' in s['session'].lower()
+                      and s['template'] != 'race'):
+                near = min(kept, key=lambda k: abs((k - x).days), default=None)
+                reason = (f"another {sport} test on {near:%d %b}, {abs((near - x).days)} days away: this one measures "
+                          'nothing new' if near else 'no test is due then')
+                after = _instead_of_test(s, th)
+                batch.append(dict(action='replace', rule='tests', date=x, slot=s['slot'], to_date=None, before=s,
+                                  after=after, reason=reason))
+                out.append(dict(before=_brief(s), after=_brief(after), reason=reason))
+    tests_in = sorted({str(d) for _, d in days})
+    if not batch:
+        return result('plan.tests', 'The plan already has the tests that are due' + (f": {', '.join(tests_in)}." if tests_in else '.'),
+                      changes=[], warnings=warnings, applied=False, written=[], follow_up=[], folder=folder,
+                      revision=None, tests=tests_in)
+    summary = (f"{'Put' if apply else 'Would put'} {sum(1 for c in batch if c['after'] and c['after']['family'] == 'test')} "
+               f"test(s) into {os.path.basename(folder)}" + (f", and change {n} extra one(s) to other work"
+                                                              if (n := sum(1 for c in batch if c['after']['family'] != 'test')) else '')
+               + f"; tests on {', '.join(tests_in)}.")
+    rev = _apply(paths, folder, meta, start, records, sessions, batch, today, summary) if apply else None
+    return result('plan.tests', summary, changes=out, warnings=warnings, applied=apply,
+                  written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [], follow_up=['dashboard'],
+                  folder=folder, revision=rev, tests=tests_in)

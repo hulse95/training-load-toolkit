@@ -20,6 +20,15 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.36 · dashboard 1.33 · assistant tools 1.11.0 · actions: tests and weigh-ins (ADR 0053)
+- **Added:** `tl actions` lists the threshold tests and weigh-ins your goal and plan need: FTP every 8 weeks in Base and 6 in Build and Specific, run threshold every 8, LTHR and swim CSS every 12, and a week after a break of two weeks or more from the sport. A threshold counts as measured by a test, a value you set, an all-out effort an estimate rests on, or a new value from a source, so an estimate kept fresh needs no test. Each says when it's due, the best day (the end of a recovery week; never in a taper, the 10 days before an A race, or where an event rules the sport out), how to do it the same way each time and how to record it. A test already planned covers it.
+- **Added:** `goal.weight_kg` in `config.json` adds a weigh-in, due a week after the last, with the week's average against the goal; `test_protocol` (`{"bike": "ramp"}`, default `20min`) is the test a plan gets.
+- **Added:** `tl plan tests` (operation `plan.tests`) puts the tests into the newest plan: the sport's easy session on each test day becomes the test, and a test too close to another becomes threshold work. Previewed, kept as a revision like any plan change. The library has a ramp test and a CSS test.
+- **Added (dashboard 1.33):** an *Actions* card after Readiness; under `tl serve`, *Put the tests in my plan*.
+- **Added (assistant tools 1.11.0):** `get_actions` and `propose_plan_tests`.
+- **Added (Analysis 3.36):** `metrics.json` has `measured` (when each threshold was last measured, and how) and `sport_gaps`; `weight` has `weigh_ins_7d`, `last_7d_avg` and `prev_28d_avg`.
+- **Changed:** `tl status` has `actions`, and its `next` names the most urgent action when the data is up to date.
+
 ### Analysis 3.35 · a source's TSS on an FTP you set (ADR 0052)
 - **Changed:** when the FTP in force is one you set (`tl thresholds set`, or `thresholds.history` in `config.json`), a ride whose own TSS from Garmin or another source rests on an FTP more than 3% from yours is scored from its NP and your FTP. Backdating a new FTP now re-scores every ride in the period, not only those the toolkit scored itself. Against an estimated or a source's FTP the margin is still a third (ADR 0040). Run `tl analyse`: fitness changes where your device held another FTP than yours.
 

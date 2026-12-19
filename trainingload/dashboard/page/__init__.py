@@ -22,6 +22,7 @@ SCRIPTS = (
     'recovery',      # HRV, resting HR, weight, sleep
     'performance',   # efficiency, the power curve
     'events',        # races, events, benchmarks
+    'actions',       # threshold tests and weigh-ins due (ADR 0053)
     'activities',    # the activities table
     'footer',        # coverage and provenance
     'controls',      # range and units

@@ -81,6 +81,10 @@ def plan_undo(paths, q, apply, today):
     return op_plan.undo(paths, to=q.get('revision') or None, apply=apply, today=today)
 
 
+def plan_tests(paths, q, apply, today):
+    return op_plan.tests(paths, apply=apply, today=today)
+
+
 def events_remove(paths, q, apply, today):
     return op_events.remove(paths, q.get('id') or '', apply=apply)
 
@@ -238,7 +242,7 @@ def plan_adapt(paths, q, apply, today):
 
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
-       'plan.undo': plan_undo, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
+       'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
        'activities.add': activities_add, 'activities.remove': activities_remove,
        'fit.edit': fit_edit, 'fit.convert': fit_convert}
