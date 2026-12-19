@@ -112,7 +112,7 @@ class Chain(unittest.TestCase):
         # the planned 11 Jan test after the break; then recovery weeks 8 and 12; then the goal
         self.assertEqual([(str(d), planned) for _, d, planned in days],
                          [('2027-01-11', True), ('2027-02-27', False), ('2027-03-27', False), ('2027-04-30', True)])
-        self.assertEqual(A.extra('bike', [d for _, d, _ in days], cal, D(2026, 12, 19), D(2027, 4, 30)),
+        self.assertEqual(A.surplus('bike', [d for _, d, _ in days], cal, D(2026, 12, 19), D(2027, 4, 30)),
                          [(D(2027, 1, 19), 'FTP test')])
 
     def test_the_last_test_before_the_goal_is_left_out_when_it_would_be_too_close(self):

@@ -178,7 +178,7 @@ def chain(field, last, cal, today, until, gaps=(), goal_test=None, first=None):
         last, gaps = day, ()
 
 
-def extra(sport, days, cal, today, goal_test=None):
+def surplus(sport, days, cal, today, goal_test=None):
     """The planned tests of the sport from today that `days` (the test days, chain) don't take, nor the goal test:
     [(date, name)]. One so close to another is a hard session that measures nothing new."""
     keep = set(days) | ({goal_test} if goal_test else set())

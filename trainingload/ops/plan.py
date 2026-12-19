@@ -772,7 +772,7 @@ def tests(paths, folder=None, apply=False, today=None):
             warnings += [w for w in _warnings([x for x in sessions if x['date'] != day or x['slot'] != batch[-1]['slot']],
                                               batch[-1]['after'], day, evs, folder) if w not in warnings]
         kept = [d for _, d, _ in chain]
-        for x, _ in rules.extra(sport, kept, cal, today, goal_day):
+        for x, _ in rules.surplus(sport, kept, cal, today, goal_day):
             for s in (s for s in sessions if s['date'] == x and s['sport'] == sport and 'test' in s['session'].lower()
                       and s['template'] != 'race'):
                 near = min(kept, key=lambda k: abs((k - x).days), default=None)
