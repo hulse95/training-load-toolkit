@@ -573,9 +573,10 @@ def activity_rows(acts, th, group, tss_from_np):
     for a in acts:
         day, g = d(a['start_local']), group(a['sport'])
         on = {f: th.series[f].on(day) for f in thr.FIELDS}
+        ftp_basis = on['run_ftp_w' if g == 'run' else 'ftp_w'][1]
         s = load.tss_for(a, g, {f: v[0] for f, v in on.items()}, tss_from_np,
-                         ftp_known=on['run_ftp_w' if g == 'run' else 'ftp_w'][1] != 'backfill')
-        set_aside = s.method == 'np' and bool(a.get('vendor_tss'))   # its IF rests on the wrong FTP too
+                         ftp_known=ftp_basis != 'backfill', ftp_own=ftp_basis == 'config')
+        set_aside = s.method == 'np' and bool(a.get('vendor_tss'))   # its IF rests on another FTP too
         # the source's IF belongs to the source's score: not to one set aside, or to a corrected sport or load
         own_if = set_aside or {'sport', 'tss'} & set(a.get('_corrected') or ())
         rows.append(dict(date=day, type=a['sport'], if_=s.if_ if own_if else a.get('intensity_factor') or s.if_, group=g,

@@ -1,6 +1,7 @@
 # 0040 · A source's TSS isn't used when it rests on a wrong FTP
 
 **Status:** Accepted (2026-12-16). Amends [0013](0013-sport-specific-scoring.md) (scoring per sport).
+Amended by [0052](0052-source-tss-against-an-ftp-you-set.md): against an FTP you set, the margin is 3%.
 
 ## Context
 A source's power-based TSS was used as given. It rests on the FTP the source held that day, which can be wrong for

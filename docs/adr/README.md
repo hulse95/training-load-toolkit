@@ -57,3 +57,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0049](0049-documents-for-an-assistant.md) | The athlete's own documents, readable by an assistant only where they allow it | Accepted |
 | [0050](0050-names-in-the-data-folder.md) | Plain names in the data folder; the old ones still work | Accepted |
 | [0051](0051-fit-file-tools.md) | FIT file tools: a separate toolkit inside the package | Accepted |
+| [0052](0052-source-tss-against-an-ftp-you-set.md) | A source's TSS is scored again on an FTP you set | Accepted |
