@@ -254,6 +254,17 @@ class Benchmarks(unittest.TestCase):
         lines = report.bench_lines([dict(found=True, sport='swim', name='CSS test', date='2026-11-02', hours=0.5, km=1.5)])
         self.assertEqual(lines, ['- **Benchmark (swim):** CSS test, 2026-11-02: 30:00 for 1.5 km.'])
 
+    def test_a_ramp_test_implies_75_percent_of_its_best_minute(self):
+        ramp = {'60': 340.0, '300': 290.0, '1200': 180.0}   # its best 20 minutes are mostly the easy start
+        acts = [activity('garmin:1', '2026-01-10 09:00:00', hours=0.5, mean_max_power=ramp, name='Zwift - FTP Ramp Test'),
+                activity('garmin:2', '2026-02-10 09:00:00', hours=0.5, mean_max_power=ramp),
+                activity('garmin:3', '2026-03-10 09:00:00', hours=1, mean_max_power={'60': 400.0, '1200': 270.0})]
+        cal = [ev(name='FTP test', start='2026-01-10', type='test', sport='bike'),
+               ev(name='FTP ramp test', start='2026-02-10', type='test', sport='bike'),
+               ev(name='FTP test 20 min', start='2026-03-10', type='test', sport='bike')]
+        got = [(b['protocol'], b['implied_ftp_w']) for b in self.analyse(acts, cal).metrics['benchmarks']]
+        self.assertEqual(got, [('ramp', 255), ('ramp', 255), ('20min', 256)])   # the session's name, the event's
+
     def test_a_test_is_the_hardest_session_that_day_not_the_longest(self):
         race = {'120': 400.0, '300': 390.0, '600': 375.0, '900': 370.0}
         acts = [activity('garmin:1', '2026-01-10 08:30:00', sport='run', hours=0.45, avg_hr=130, distance_m=5000),

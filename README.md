@@ -128,7 +128,8 @@ tl events unlink tcr11                                        # back to matching
 **Benchmarks.** A `test` event with a `sport` (say an all-out parkrun at the start of every training block) is found
 the way a race is, and measured the same way each time in a Benchmarks table on the dashboard and in `summary.md`:
 time, distance, pace, power, the FTP it implies (95% of its best 20-minute equivalent: runs of 15–60 minutes scaled
-by Riegel's law, so a 5 km counts; rides, the best 20 minutes), the FTP in force that day, the change since your
+by Riegel's law, so a 5 km counts; rides, the best 20 minutes, or 75% of the best minute for a ramp test: one whose
+event or session name says "ramp", or any with `"test_protocol": {"bike": "ramp"}` that doesn't say "20 min"), the FTP in force that day, the change since your
 previous test, average and closing 10-minute heart rate (at or just above LTHR in a hard 15–30 minute effort) and
 your form going in. Same course, warm-up and freshness make them comparable. On the dashboard, the events table has a
 *Tests* view beside *Races*, and the session is tagged **TEST** in the activities list (as races are tagged **RACE**).

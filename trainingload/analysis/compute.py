@@ -247,7 +247,7 @@ def analyse(master, cfg, as_of):
     res.checks = checks.find(rows, lambda day: {f: th.series[f].on(day)[0] for f in thr.FIELDS})
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
-    res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight)
+    res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight, cfg.get('test_protocol'))
     res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
     report['problems'] = list(cfg.get('activity_correction_problems') or []) + report['problems']
     res.corrections = report
@@ -372,9 +372,23 @@ def race_matches(e, rows):
             if r['group'] == top['group'] and r['hours'] >= RACE_MIN_SHARE * top['hours']]
 
 
-def implied_ftp(a, g):
+RAMP_FTP = 0.75   # a ramp test: FTP is 75% of the best minute (Zwift, TrainerRoad)
+
+
+def protocol(names, default=None):
+    """'ramp' or '20min': how a bike test was done, by its event's or session's name ("ramp", "20 min"), else the
+    athlete's test_protocol. A ramp test's best 20 minutes are mostly its easy start, so 95% of them says nothing."""
+    text = ' '.join(n.lower() for n in names if n)
+    if 'ramp' in text:
+        return 'ramp'
+    if '20 min' in text or '20min' in text or '20-min' in text:
+        return '20min'
+    return default or '20min'
+
+
+def implied_ftp(a, g, proto='20min'):
     """The FTP a session implies: 95% of its best 20-minute equivalent (run; thresholds.equiv_20min) or of its best
-    20 minutes (ride); None without the power for it."""
+    20 minutes (ride), or 75% of its best minute (a ramp test, proto 'ramp'); None without the power for it."""
     mmp = {}
     for k, v in (a.get('mean_max_power') or {}).items():
         try:
@@ -383,6 +397,8 @@ def implied_ftp(a, g):
             continue
     if g == 'run' and thr.equiv_20min(mmp):
         return round(thr.equiv_20min(mmp) * thr.FTP_FROM_20MIN)
+    if g == 'bike' and proto == 'ramp':
+        return round(mmp[60] * RAMP_FTP) if mmp.get(60) else None
     if g == 'bike' and mmp.get(1200):
         return round(mmp[1200] * thr.FTP_FROM_20MIN)
     return None
@@ -475,13 +491,14 @@ def event_results(cal, rows, P, as_of, links=()):
 BENCH_FIELD = {'run': 'run_ftp_w', 'bike': 'ftp_w'}
 
 
-def benchmarks(events, pairs, rows, th, weight=()):
+def benchmarks(events, pairs, rows, th, weight=(), test_protocol=None):
     """Each past test event (events.csv type test) with its session (linked, or the hardest in its sport that day:
     test_matches), measured the same way every time, so tests at the start of each block compare:
     duration, distance, pace, power, the FTP it implies (95% of its best 20-minute equivalent, run; 95% of its best
     20 minutes, ride), heart rate (average, and over the closing 10 minutes: at or just above LTHR in a hard
     15-30 minute effort), the FTP and LTHR in force that day, form going in, and the change in implied FTP since
-    the previous test of the sport, and the implied FTP per kg where a weigh-in is near the test (weight_near)."""
+    the previous test of the sport, and the implied FTP per kg where a weigh-in is near the test (weight_near).
+    A bike test's protocol (protocol(): ramp or 20 min) says how it implies an FTP."""
     idx, out, last = by_uid(rows), [], {}
     sess = defaultdict(list)
     for eid, uid, _ in pairs:
@@ -493,7 +510,8 @@ def benchmarks(events, pairs, rows, th, weight=()):
             continue
         r = max(sess[e['id']], key=effort)   # several linked: the hardest
         a, g = r['a'], r['group']
-        implied = implied_ftp(a, g)
+        proto = protocol((e['name'], a.get('name')), (test_protocol or {}).get('bike')) if g == 'bike' else None
+        implied = implied_ftp(a, g, proto or '20min')
         hours = float(load.moving_seconds(a)) / 3600   # moving: a watch left running doesn't count
         f = BENCH_FIELD.get(g)
         in_force = th.series[f].on(r['date'])[0] if f else None
@@ -504,7 +522,7 @@ def benchmarks(events, pairs, rows, th, weight=()):
             id=e['id'], name=e['name'], date=e['start'], sport=g, found=True, uid=a['uid'], session=a.get('name') or '',
             hours=round(hours, 3), km=round(km, 2) if km else None,
             pace_s_per_km=round(hours * 3600 / km) if km and g == 'run' else None,
-            avg_power_w=a.get('avg_power_w'), np_w=a.get('np_w'), implied_ftp_w=implied,
+            avg_power_w=a.get('avg_power_w'), np_w=a.get('np_w'), implied_ftp_w=implied, protocol=proto,
             ftp_in_force_w=in_force, vs_in_force=round(implied / in_force - 1, 3) if implied and in_force else None,
             avg_hr=a.get('avg_hr'), hr_close_10min=a.get('hr_close_10min'), max_hr=a.get('max_hr'),
             lthr_in_force=th.series[lthr_f].on(r['date'])[0] or th.series['lthr'].on(r['date'])[0],
