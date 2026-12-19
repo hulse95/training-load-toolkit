@@ -53,9 +53,9 @@ ALLOWED = {
     'plan': {'analysis', 'athlete', 'domain', 'platform'},
     'ops': {'analysis', 'dashboard', 'plan', 'ingestion', 'athlete', 'domain', 'platform'},   # ADR 0028: every change, for any
     #   front-end; ingestion since ADR 0036 (a session added by hand is ingested as an extract)
-    'web': {'ops', 'platform'},   # ADR 0028: tl serve, a front-end like cli
+    'web': {'ops', 'platform', 'fittools'},   # ADR 0028: tl serve, a front-end like cli; the FIT tools' page (ADR 0051)
     'assist': {'ops', 'platform'},   # ADR 0029: tools for AI assistants (MCP and others), a front-end like cli
-    'fittools': {'domain', 'platform'},   # ADR 0051: tools for the athlete's own FIT files; only cli imports it
+    'fittools': {'domain', 'platform'},   # ADR 0051: tools for the athlete's own FIT files; only front-ends import it
     'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources',
             'athlete', 'domain', 'platform', 'fittools'},
 }
@@ -66,7 +66,8 @@ PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.fittools.profile', 'trainingload.fittools.model', 'trainingload.fittools.codec',
         'trainingload.fittools.validate', 'trainingload.fittools.info', 'trainingload.fittools.edit',
         'trainingload.fittools.summary', 'trainingload.fittools.edits', 'trainingload.fittools.tools',
-        'trainingload.fittools.structure', 'trainingload.fittools.formats')
+        'trainingload.fittools.structure', 'trainingload.fittools.formats',
+        'trainingload.fittools.service')
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
 CLOCK_READS = {('datetime', 'now'), ('date', 'today'), ('datetime', 'today'), ('datetime', 'utcnow')}   # rule 11

@@ -217,3 +217,60 @@ class ChangeForm(unittest.TestCase):
                         + "return{text:txt('#tl-dlg .tl-out'),buttons:$$('#tl-dlg button').map(b=>b.textContent)}", live=True)
         self.assertIn('Saved, but broke', r['text'])
         self.assertEqual(r['buttons'], ['Close'])
+
+
+FIT_PROBE = """<script>window.__err=[];addEventListener('error',e=>__err.push(e.message));
+addEventListener('unhandledrejection',e=>__err.push(String(e.reason)));</script>"""
+FIT_TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],
+wait=async(test)=>{for(let i=0;i<100&&!test();i++)await new Promise(f=>setTimeout(f,50))},button=t=>$$('#tl-dlg button').find(x=>x.textContent===t);
+let r;try{let blob=null;URL.createObjectURL=b=>{blob=b;return 'blob:x'};
+HTMLAnchorElement.prototype.click=function(){blob.text().then(t=>{window.__saved=[this.download,t.slice(0,5)]})};
+$$('#tl-menu button').find(x=>x.textContent.startsWith('Work on a FIT file')).click();await wait(()=>$('#tl-dlg select'));
+const bytes=Uint8Array.from(atob('B64'),c=>c.charCodeAt(0)),dt=new DataTransfer();dt.items.add(new File([bytes],'ride.fit'));
+const pick=$('#tl-dlg input[type=file]');pick.files=dt.files;pick.dispatchEvent(new Event('change'));
+await wait(()=>$('#tl-dlg .tl-out').textContent);const about=$('#tl-dlg .tl-out').textContent;
+const sel=$('#tl-dlg select');sel.value='sport';sel.dispatchEvent(new Event('change'));
+const sp=$('#tl-dlg [name=sport]');sp.value='virtual_ride';sp.dispatchEvent(new Event('input',{bubbles:true}));
+button('Preview').click();await wait(()=>!button('Save').hidden||$('#tl-dlg .err'));
+const shown=$$('#tl-dlg .tl-out')[1].textContent;button('Save').click();await wait(()=>window.__saved);
+const saved=window.__saved;window.__saved=null;sel.value='convert:gpx';sel.dispatchEvent(new Event('change'));
+button('Preview').click();await wait(()=>!button('Save').hidden||$('#tl-dlg .err'));button('Save').click();await wait(()=>window.__saved);
+r={about,shown,saved,gpx:window.__saved}}catch(e){r='probe: '+e.stack}
+const o=document.createElement('pre');o.id='OUT';o.textContent=JSON.stringify({r,err:__err});document.body.append(o)})()</script></body>"""
+
+
+@unittest.skipUnless(CHROME, 'needs Chrome')
+class FitFileUnderServe(unittest.TestCase):
+    """The FIT tools' dialog against the real tl serve: a file picked, a change previewed and saved, then converted."""
+    def test_pick_preview_save_and_convert(self):
+        import base64, threading
+        from tests.helpers import fit_activity
+        from trainingload.web import server
+        with Folder() as f:
+            page = f.page().replace('<head>', '<head>' + FIT_PROBE, 1)
+            page = page.replace('</body>', FIT_TAIL.replace('B64', base64.b64encode(fit_activity().build()).decode()))
+            files.write_text(f.paths.dashboard_copy, page)
+            app = server.App(f.paths, lambda r: None)
+            srv, port = server.make_server(app, 0)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            tmp = tempfile.mkdtemp(prefix='trainingload-test-')
+            try:
+                out = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox',
+                                      '--disable-dev-shm-usage', f'--user-data-dir={tmp}/profile', '--window-size=1300,900',
+                                      '--virtual-time-budget=20000', '--dump-dom', app.url(port)],
+                                     capture_output=True, text=True, timeout=120, check=False).stdout
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                shutil.rmtree(tmp, ignore_errors=True)
+        m = re.search(r'<pre id="OUT">(.*?)</pre>', out, re.S)
+        self.assertIsNotNone(m, 'the page gave no answer')
+        got = json.loads(html.unescape(m.group(1)))
+        self.assertEqual(got['err'], [])
+        r = got['r']
+        self.assertIsInstance(r, dict, r)
+        self.assertIn('70 records', r['about'], r)
+        self.assertIn('virtual ride', r['shown'].replace('_', ' '))
+        self.assertEqual(r['saved'][0], 'ride.sport.fit')
+        self.assertIn(ord(r['saved'][1][0]), (12, 14))   # a FIT header's size: the new file's bytes came back
+        self.assertEqual(r['gpx'], ['ride.gpx', '<?xml'])

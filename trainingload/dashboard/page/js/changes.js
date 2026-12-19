@@ -343,7 +343,7 @@ if (LIVE) {
     ['Add a session you did', 'that no device recorded', openAddDone],
     ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Undo a plan change', 'the last move, skip, edit or adapt', openUndo],
     ['Plan settings', 'hours, long day, strength', openSettings], ['Training availability', 'hours you have each day', openAvailability],
-    ['Make a new plan', 'for a race', openNewPlan]];
+    ['Make a new plan', 'for a race', openNewPlan], ['Work on a FIT file', 'fix, trim, add laps, convert', openFit]];
   menu.replaceChildren(...items.map(([lab, sub, fn]) => { const b = h('button', { type: 'button', role: 'menuitem' }, lab, h('small', { textContent: sub }));
     b.addEventListener('click', () => { close(); fn(); }); return b; }));
   const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };

@@ -1,8 +1,8 @@
 # 0051 · FIT file tools: a separate toolkit inside the package
 
 **Status:** Accepted (2026-12-18). Phases 1 (the codec, `tl fit info`, `tl fit validate`), 2 (the edits that keep
-the structure), 3 (the edits that change it) and the converters of phase 4 are built; the dashboard and assistant
-front-ends of phase 4 are proposed.
+the structure), 3 (the edits that change it), the converters of phase 4 and the tools on the `tl serve` dashboard are built; the
+assistant front-end of phase 4 is proposed.
 
 ## Context
 Athletes fix their own activity files with web tools such as fitfiletools.com: a ride split in two by a crash or a
@@ -142,6 +142,11 @@ Docs say which to use: a correction when only the analysis is wrong, a file edit
 - **Namespaces as Garmin writes them**: plain names with the namespaces declared on the root (`ns3` for the TCX
   extension), set per document rather than registered in ElementTree, so each writer's output is the same whatever
   else was imported.
+- **On the dashboard, the browser holds the file** (phase 4): the page reads the file the athlete picks and sends it
+  to `tl serve` (base64 in JSON, up to 32 MB a file, a larger body for these requests only); the reply has the
+  preview, and on *Save* the new file, which the browser downloads. `tl serve` writes nothing, so no path is chosen
+  on the server, nothing can land over a file or in `raw/`, and no change is logged (the data folder is untouched).
+  The tools work on bytes (`fittools/service`) for both front-ends, and `web` may import `fittools`.
 - **Places are unambiguous**: `+10m` is a time and a distance is in km or mi, so a bare `10m` is refused.
 
 ## Open questions
