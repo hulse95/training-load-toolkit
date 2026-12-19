@@ -84,6 +84,34 @@ class SourceTssWithTheWrongFtp(unittest.TestCase):
         self.assertEqual(res.metrics['source_tss_set_aside'], dict(sessions=1, first='2026-02-05', last='2026-02-05'))
 
 
+class SourceTssAgainstAnFtpYouSet(unittest.TestCase):
+    """ADR 0052: against an FTP the athlete set, the source's TSS on any other FTP is scored again on theirs."""
+    def score(self, src_ftp, ftp=254, own=True):
+        a = activity(hours=2, np_w=200, vendor_tss=round(2 * (200 / src_ftp) ** 2 * 100, 1),
+                     intensity_factor=round(200 / src_ftp, 2))
+        return load.tss_for(a, 'bike', dict(BASE, ftp_w=ftp), ftp_own=own)
+
+    def test_a_source_ftp_a_few_percent_off_yours_is_replaced(self):
+        s = self.score(272)                                    # 7% off: under ADR 0040's third
+        self.assertEqual((s.method, round(s.tss, 1), round(s.if_, 2)), ('np', 124.0, 0.79))
+        self.assertEqual(self.score(272, own=False).method, 'power')   # an estimate or a source's FTP: a third, as before
+
+    def test_the_source_stands_within_the_rounding_of_its_if_or_when_yours_is_doubtful(self):
+        self.assertEqual(self.score(254).method, 'power')
+        self.assertEqual(self.score(258).method, 'power')      # IF 0.78 either way
+        self.assertEqual(self.score(272, ftp=180).method, 'power')   # IF 1.11 for two hours on yours
+
+    def test_only_an_ftp_you_set_is_judged_closely(self):
+        acts = [activity('garmin:1', '2026-01-05 07:00:00', hours=2, np_w=200, vendor_tss=108.1, intensity_factor=0.74),
+                activity('garmin:2', '2026-02-05 07:00:00', hours=2, np_w=200, vendor_tss=108.1, intensity_factor=0.74)]
+        cfg = dict(CONFIG, thresholds={'lthr': 165, 'resting_hr': 45, 'history': [{'from': '2026-02-01', 'ftp_w': 254}]})
+        with TempRoot(cfg) as t:
+            service.ingest(t.paths, t.write('a.json', bundle(acts, thresholds={'ftp_w': 250, 'ftp_date': '2025-12-01'})))
+            res = compute.analyse(master.load(t.paths), config.load(t.paths), date(2026, 2, 28))
+        # January: the source's own 250 W is in force, close to the 270 W behind its TSS; February: your 254 W
+        self.assertEqual([(r['method'], round(r['tss'], 1)) for r in res.rows], [('power', 108.1), ('np', 124.0)])
+
+
 class Swimming(unittest.TestCase):
     def test_swims_are_their_own_group_and_score_from_css(self):
         self.assertEqual(schema.sport_group('swim'), 'swim')

@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.35 · a source's TSS on an FTP you set (ADR 0052)
+- **Changed:** when the FTP in force is one you set (`tl thresholds set`, or `thresholds.history` in `config.json`), a ride whose own TSS from Garmin or another source rests on an FTP more than 3% from yours is scored from its NP and your FTP. Backdating a new FTP now re-scores every ride in the period, not only those the toolkit scored itself. Against an estimated or a source's FTP the margin is still a third (ADR 0040). Run `tl analyse`: fitness changes where your device held another FTP than yours.
+
 ## 2026-12-19 · v0.16 (pre-release)
 
 > **Upgrading:** restart `tl serve` and any connected assistant for the new FIT tools on the dashboard and the assistant's four FIT tools (assistant tools 1.10.0). For an assistant to work on a FIT file, put it in `fit/` in the data folder. No analysis change and no data-folder format change.

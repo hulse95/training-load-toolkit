@@ -229,10 +229,11 @@ class ChangeForm(unittest.TestCase):
         self.assertEqual(r['buttons'], ['Close'])
 
 
+# each wait allows 30 s: a busy machine (the whole suite at once) can take more than 5 s to convert
 FIT_PROBE = """<script>window.__err=[];addEventListener('error',e=>__err.push(e.message));
 addEventListener('unhandledrejection',e=>__err.push(String(e.reason)));</script>"""
 FIT_TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],
-wait=async(test)=>{for(let i=0;i<100&&!test();i++)await new Promise(f=>setTimeout(f,50))},button=t=>$$('#tl-dlg button').find(x=>x.textContent===t);
+wait=async(test)=>{for(let i=0;i<600&&!test();i++)await new Promise(f=>setTimeout(f,50))},button=t=>$$('#tl-dlg button').find(x=>x.textContent===t);
 let r;try{let blob=null;URL.createObjectURL=b=>{blob=b;return 'blob:x'};
 HTMLAnchorElement.prototype.click=function(){blob.text().then(t=>{window.__saved=[this.download,t.slice(0,5)]})};
 $$('#tl-menu button').find(x=>x.textContent.startsWith('Work on a FIT file')).click();await wait(()=>$('#tl-dlg select'));
@@ -267,7 +268,7 @@ class FitFileUnderServe(unittest.TestCase):
             try:
                 out = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox',
                                       '--disable-dev-shm-usage', f'--user-data-dir={tmp}/profile', '--window-size=1300,900',
-                                      '--virtual-time-budget=20000', '--dump-dom', app.url(port)],
+                                      '--virtual-time-budget=60000', '--dump-dom', app.url(port)],
                                      capture_output=True, text=True, timeout=120, check=False).stdout
             finally:
                 srv.shutdown()
