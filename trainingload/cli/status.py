@@ -11,7 +11,7 @@ from trainingload.cli.change import follow_up
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.ingestion import lifecycle, service
-from trainingload.ops import follow_up as ops_follow_up, health, pending
+from trainingload.ops import actions as op_actions, follow_up as ops_follow_up, health, pending
 from trainingload.ops.queries import run_summary
 from trainingload.athlete import config
 from trainingload.platform import changelog, clock
@@ -135,7 +135,14 @@ def status_data(p, host):
         nxt = f"tl refresh (today isn't analysed yet: the numbers are from {latest['as_of']})"
     elif any(health.unreflected(p, os.path.join(p.runs, latest['run']))):
         nxt = 'tl analyse (the data changed since the last analysis)'
-    return dict(ok=True, today=str(today), sources=src, inbox_waiting=[os.path.basename(f.path) for f in waiting],
+    try:
+        acts = op_actions.listing(p, today)['actions'] if latest else []
+    except DataError:
+        acts = []   # an analysis from before actions: tl refresh makes one
+    urgent = [x for x in acts if x['status'] in op_actions.URGENT]
+    if nxt is None and urgent:
+        nxt = f"tl actions ({op_actions.headline(urgent[0])})"
+    return dict(ok=True, today=str(today), sources=src, actions=acts, inbox_waiting=[os.path.basename(f.path) for f in waiting],
                 deleted_at_source=gone, health=health.report(p, bool(src), (latest or {}).get('run'), cfg, connector_notes()), latest_analysis=latest,
                 next_race=(latest or {}).get('next_race'), plan=os.path.basename(plan) if plan else None, next=nxt)
 
@@ -167,6 +174,11 @@ def cmd_status(p, a, host):
                                     ('run', la['run'])])
     else:
         ui.info('Analysis: none yet.')
+    shown = [x for x in d['actions'] if x['status'] != 'ok']
+    if shown:
+        ui.section('Actions')
+        ui.checklist([dict(name=x['label'], level='warn' if x['status'] in ('overdue', 'due') else 'info',
+                           detail=op_actions.headline(x).split(': ', 1)[1]) for x in shown])
     if d['health']:
         ui.section('Health')
         ui.checklist([dict(name=h['about'], level='warn' if h['level'] == 'warn' else 'info', detail=h['message'],

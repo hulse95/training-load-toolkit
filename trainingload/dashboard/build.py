@@ -4,11 +4,12 @@ Reads only the run folder, the newest plan folder dated on or before the run's a
 display-only setting) the live config. All data is embedded, so the page works offline.
 """
 import json, os, re
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
-from trainingload.dashboard import page
+from trainingload.dashboard import actions as actions_mod, page
+from trainingload.dashboard.plan_files import DAYS, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
 from trainingload.athlete import config, events as events_mod
@@ -16,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.32'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.33'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -99,66 +100,6 @@ def read_plan(plan_dir, as_of, goal_ctl):
     return plan, info
 
 
-DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
-
-
-def plan_sessions(plan_dir, pj, first_day):
-    """{date: [session]} from the plan's sessions.csv, for the fitness chart's day panel: each session's sport, name,
-    hours, planned TSS, structure (generated or adapted sessions; a hand-written one has its name only), whether it's a
-    key session, and why it's there. A row without a date is dated from plan.json's start, week and day. No file or an
-    unreadable row: left out (tl plan reports it). So is a written rest day: there is nothing to do or to tick off."""
-    path = os.path.join(plan_dir, 'sessions.csv')
-    if not os.path.exists(path):
-        return {}
-    try:
-        start = date.fromisoformat(str(pj.get('start') or first_day))
-    except ValueError:
-        start = None
-    out = {}
-    for r in files.read_csv(path):
-        try:
-            d = r.get('date') or str(start + timedelta(days=(int(r['week']) - 1) * 7 + DAYS.index(r['day'][:3].title())))
-        except (KeyError, TypeError, ValueError):
-            continue
-        if re.match(r'rest\b', (r.get('session') or '').strip(), re.I) and not num(r.get('hours')):
-            continue
-        out.setdefault(d, []).append(dict(
-            sport=r.get('sport') or pj.get('sport') or '', session=r.get('session') or '', hours=num(r.get('hours')),
-            planned_tss=num(r.get('planned_tss')), structure=r.get('structure') or '', why=r.get('why') or '',
-            key=(r.get('key') or '') in ('1', 'yes', 'true'), slot=int(r.get('slot') or 1) if str(r.get('slot') or '1').isdigit() else 1))
-    for v in out.values():
-        v.sort(key=lambda x: x['slot'])
-    return out
-
-
-def read_events(run_dir, cfg):
-    """The run's events (events.csv, Analysis 3.10+), numbers parsed, each with its sessions: joined from
-    event_activities.csv (event id -> uid) and activities.csv (uid -> the session), Analysis 3.11+. A 3.10 run has
-    each event's uids in act_uids, so its sessions carry only their links. Older runs: config_used.json's events and
-    markers, without what the data says about them."""
-    run = runs.Run(run_dir)
-    if not run.has('events'):
-        return events_mod.merged([], events_mod.from_config(cfg))
-    pairs = run.rows('event_links') if run.has('event_links') else None
-    acts = {}
-    if pairs:
-        want = {p['uid'] for p in pairs}
-        acts = {r['uid']: r for r in run.rows('activities') if r['uid'] in want}
-    out = []
-    for r in run.rows('events'):
-        e = dict(r)
-        for k in ('distance_km', 'elevation_m', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before', 'act_n',
-                  'act_hours', 'act_km', 'act_elev_m', 'act_tss'):
-            e[k] = num(e.get(k))
-        if pairs is None:   # Analysis 3.10: the event's uids (and merged duplicates') in one column
-            e['id'] = e.get('id') or events_mod.derived_id(e['start'], e['name'])
-            e['sessions'] = [dict(uid=u, links=activity_links(u)) for u in (e.pop('act_uids', '') or '').split()]
-        else:
-            e['sessions'] = [session(acts.get(p['uid']), p) for p in pairs if p['event_id'] == e['id']]
-        out.append(e)
-    return out
-
-
 def session(a, pair):
     """One of an event's sessions for the page: the activities.csv row (if the run has it) and how it was matched."""
     if not a:
@@ -198,6 +139,34 @@ def capabilities(m, s):
         multi_source=len(src.get('activities') or {}) > 1,
     )
 
+
+
+def read_events(run_dir, cfg):
+    """The run's events (events.csv, Analysis 3.10+), numbers parsed, each with its sessions: joined from
+    event_activities.csv (event id -> uid) and activities.csv (uid -> the session), Analysis 3.11+. A 3.10 run has
+    each event's uids in act_uids, so its sessions carry only their links. Older runs: config_used.json's events and
+    markers, without what the data says about them."""
+    run = runs.Run(run_dir)
+    if not run.has('events'):
+        return events_mod.merged([], events_mod.from_config(cfg))
+    pairs = run.rows('event_links') if run.has('event_links') else None
+    acts = {}
+    if pairs:
+        want = {p['uid'] for p in pairs}
+        acts = {r['uid']: r for r in run.rows('activities') if r['uid'] in want}
+    out = []
+    for r in run.rows('events'):
+        e = dict(r)
+        for k in ('distance_km', 'elevation_m', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before', 'act_n',
+                  'act_hours', 'act_km', 'act_elev_m', 'act_tss'):
+            e[k] = num(e.get(k))
+        if pairs is None:   # Analysis 3.10: the event's uids (and merged duplicates') in one column
+            e['id'] = e.get('id') or events_mod.derived_id(e['start'], e['name'])
+            e['sessions'] = [dict(uid=u, links=activity_links(u)) for u in (e.pop('act_uids', '') or '').split()]
+        else:
+            e['sessions'] = [session(acts.get(p['uid']), p) for p in pairs if p['event_id'] == e['id']]
+        out.append(e)
+    return out
 
 
 def estimate_note(c):
@@ -272,6 +241,8 @@ def build(paths, run_dir, current=True):
         ef_info=m.get('ef') or {'bike': {'unit': 'W per bpm', 'baseline_median': m['baseline']['ef_median']}},
         sports=m.get('sports') or [{'group': 'bike', 'hours': None, 'share': 1}],
         recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent']],   # the last 90 days; the table shows 20 until asked
+        # threshold tests and weigh-ins due (ADR 0053); runs before Analysis 3.36 have no measured, so every test is due
+        actions=actions_mod.gather(paths, m, cfg, cal, as_of) if 'measured' in m else [],
         plan=plan, plan_info=plan_info, sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,

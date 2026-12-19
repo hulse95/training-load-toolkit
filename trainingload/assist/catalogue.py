@@ -7,7 +7,7 @@ formats.py as Anthropic or OpenAI tool definitions, tl tools call from a shell.
 from dataclasses import dataclass, field
 
 from trainingload.assist import schema
-from trainingload.ops import dates, documents, fit as op_fit, follow_up, pending as pending_mod, queries
+from trainingload.ops import actions, dates, documents, fit as op_fit, follow_up, pending as pending_mod, queries
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 
@@ -139,6 +139,12 @@ TOOLS = [
          'The thresholds in force (FTP, threshold HR, run threshold pace, ...) with where each came from, and the dated '
          'values the athlete recorded.',
          'read', run=_read(lambda ai, a, t: queries.thresholds(ai.paths))),
+    Tool('get_actions', 'Tests and weigh-ins due',
+         'What the athlete needs to measure for their goal and plan (ADR 0053): each threshold test (FTP, LTHR, run '
+         'threshold, CSS) and weigh-in, with its status (overdue, due, soon, planned, ok), the day it is due and the '
+         'best day for it (the end of a recovery week), when it was last measured and how, how to do it the same way '
+         'each time, and how to record the result. A threshold estimated from all-out efforts needs no test.',
+         'read', run=_read(lambda ai, a, t: actions.listing(ai.paths, t))),
     Tool('get_strength', 'Strength exercises and maxes',
          'Every strength exercise by id (for exercises and maxes in the propose tools), with its equipment, whether a '
          'max can be recorded for it, and the one-rep max in force in kg; and the maxes recorded over time.',
@@ -209,6 +215,11 @@ TOOLS = [
          'current version is kept, so an undo can be undone. Writes nothing: returns a change_id.',
          'propose', {'revision': {'type': 'string', 'description': 'e.g. 2026-12-14_3; default the last change'}},
          (), run=_propose('plan.undo')),
+    Tool('propose_plan_tests', 'Propose putting the tests due into the plan',
+         'Preview putting the threshold tests get_actions calls for into the newest plan: on each test day an easy '
+         'session of the sport becomes the test (the protocol in test_protocol, the same each time), and a test too '
+         'close to another becomes threshold work. Writes nothing: returns a change_id.',
+         'propose', {}, (), run=_propose('plan.tests')),
     Tool('propose_plan_settings', 'Propose changing the plan\'s settings',
          'Preview changing a generated plan\'s settings and rebuilding it from today (what is before today stays): '
          'weekly_hours {min, max}, approach, long_day, sports, run_minimum, max_key_sessions, strength '

@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderPlan(); renderCal(); renderCharts(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderCal(); renderCharts(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -16,6 +16,7 @@ new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w =
 // ---------------- navigation
 const ICONS = {
   'sec-readiness': 'M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z',
+  'sec-actions': 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   'tiles': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   'sec-pmc': 'M3 17l5-6 4 3 8-9M15 5h5v5',
   'sec-volume': 'M5 20V10M10 20V4M15 20v-7M20 20v-11',
@@ -34,7 +35,8 @@ function applyCaps() {
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef);
-  show('#sec-cal', !!DATA.plan_info);   // before the menu is built from the sections shown
+  show('#sec-cal', !!DATA.plan_info);
+  show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
     const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
     sec.hidden = visible === 0; sec.classList.toggle('solo', visible === 1);

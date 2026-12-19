@@ -99,7 +99,7 @@ from trainingload.cli.pull import cmd_ingest, cmd_pull, cmd_refresh
 from trainingload.cli.serve import cmd_mcp, cmd_serve, cmd_tools
 from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_status
 from trainingload.dashboard import build as dashboard
-from trainingload.ops import dates as op_dates, plan as op_plan
+from trainingload.ops import actions as op_actions, dates as op_dates, plan as op_plan
 from trainingload.plan import build as plan_build
 from trainingload.athlete import config_checks, events
 from trainingload.platform import clock, paths as paths_mod
@@ -117,10 +117,15 @@ def cmd_analyse(p, a, host):
     finish_with_dashboard(p, analyse(p, as_of, host, a.label), host, not a.no_open)
 
 
+def is_plan_folder(name):
+    """A folder of that name with a plan in it: `tl plan tests` is the action even beside a tests/ folder."""
+    return any(os.path.exists(os.path.join(name, f)) for f in ('plan.json', 'plan.py', 'sessions.csv'))
+
+
 def cmd_plan(p, a, host):
     if a.args[0] == 'adapt':
         return cmd_plan_adapt(p, a, host)
-    if a.args[0] in ('new', 'move', 'skip', 'add', 'edit', 'undo', 'settings', 'availability') and not os.path.isdir(a.args[0]):
+    if a.args[0] in ('new', 'move', 'skip', 'add', 'edit', 'undo', 'settings', 'availability', 'tests') and not is_plan_folder(a.args[0]):
         return cmd_plan_change(p, a, host)
     if len(a.args) != 1 or a.apply:
         raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply] | tl plan new|move|skip|add|edit ...')
@@ -148,6 +153,28 @@ def cmd_plan_adapt(p, a, host):
         done = after_change(p, host, done, not a.no_open)
     if a.json:
         emit_json(dict(ok=True, **done['detail'], **{k: done[k] for k in ('follow_up_error', 'warnings') if k in done}))
+
+
+def cmd_actions(p, a, host):
+    """The threshold tests and weigh-ins due (ADR 0053). Reads only."""
+    d = op_actions.listing(p)
+    if a.json:
+        emit_json(d)
+        return
+    ui = term.reporter_for(host)
+    ui.section(f"Actions · from the analysis of {d['as_of']}")
+    if not d['actions']:
+        ui.info('Nothing to measure: no goal or sport in play needs a test or a weigh-in.')
+    for x in d['actions']:
+        ui.say(f"{ui.mark('warn' if x['status'] in ('overdue', 'due') else 'ok' if x['status'] in ('planned', 'ok') else 'info')} "
+               f"{op_actions.headline(x)}")
+        ui.say(f"    {x['why']}")
+        if x['status'] != 'ok':
+            ui.say(f"    How: {x['how']}")
+            if x.get('record'):
+                ui.say(f"    Record it: {x['record']}")
+    if any(x['kind'] == 'test' and x['status'] not in ('planned', 'ok') for x in d['actions']):
+        ui.info('tl plan tests puts the tests into your plan (a preview first).')
 
 
 def cmd_prune(p, a, host):
@@ -185,7 +212,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'plan': {'build': set(), 'adapt': set(), 'move': {'slot', 'note', 'plan'}, 'skip': {'slot', 'note', 'plan'},
              'add': _SESSION, 'edit': _SESSION | {'slot'}, 'undo': {'to', 'list', 'plan'},
              'new': _PLAN_SETTINGS | {'event', 'start', 'working'},
-             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}},
+             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}, 'tests': {'plan'}},
 }
 ALWAYS = {'cmd', 'f', 'action', 'args', 'ids', 'json', 'no_open', 'apply'}
 
@@ -195,7 +222,7 @@ def check_options(a, defaults):
     if a.cmd not in TAKES:
         return
     actions = TAKES[a.cmd]
-    act = a.action if a.cmd != 'plan' else a.args[0] if a.args[0] in actions and not os.path.isdir(a.args[0]) else 'build'
+    act = a.action if a.cmd != 'plan' else a.args[0] if a.args[0] in actions and not is_plan_folder(a.args[0]) else 'build'
     extra = [k for k, v in vars(a).items() if k not in ALWAYS | actions[act] and v != defaults(k) and v != []]
     if not extra:
         return
@@ -249,6 +276,8 @@ def parsers():
 def _look_commands(sp):
     """status, check, export, open"""
     sp.add_parser('status', parents=[NO_OPEN, JSON], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
+    sp.add_parser('actions', parents=[NO_OPEN, JSON],
+                  help='threshold tests and weigh-ins due for your goal and plan').set_defaults(f=cmd_actions)
     ck = sp.add_parser('check', parents=[NO_OPEN, JSON, APPLY], help='data that looks wrong; mark a finding as fine')
     ck.add_argument('action', nargs='?', choices=['list', 'ok', 'reopen'], default='list')
     ck.add_argument('ids', nargs='*', help='ok/reopen: the finding ids tl check shows')
@@ -402,10 +431,10 @@ def _plan_command(sp):
                     help='<folder>: build it. adapt [<folder>]: propose changes from what was done and readiness '
                          '(default: the plan in force). new: a generated plan. move <day> <to day>. skip <day>. '
                          'add <day>. edit <day> [<day> ...]. undo [--to REVISION | --list]. settings [--hours ...]. '
-                         'availability [mon=0 sat=4 2026-12-24=off ...].')
+                         'availability [mon=0 sat=4 2026-12-24=off ...]. tests: put the threshold tests due into the plan.')
     pn.add_argument('--slot', type=int, help='move/skip/edit: which session of the day (when it has two)')
     pn.add_argument('--note', help='move/skip/add/edit: why, kept with the change')
-    pn.add_argument('--plan', metavar='FOLDER', help='move/skip/add/edit/undo: a plan folder other than the one in force')
+    pn.add_argument('--plan', metavar='FOLDER', help='move/skip/add/edit/undo/tests: a plan folder other than the one in force')
     pn.add_argument('--to', metavar='REVISION', help='undo: put back the plan as it was before that revision '
                                                      '(tl plan undo --list), not just the last change')
     pn.add_argument('--list', action='store_true', help='undo: list the kept versions of the plan')

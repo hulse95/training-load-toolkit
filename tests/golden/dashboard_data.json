@@ -1,4 +1,48 @@
 {
+ "actions": [
+  {
+   "day": "2026-04-19",
+   "due": "2026-03-29",
+   "every_days": 56,
+   "field": "ftp_w",
+   "goal": false,
+   "how": "After a warm-up with a few hard minutes, 20 minutes as hard as you can hold, evenly paced. FTP is 95% of the average power; the 20 minutes' average heart rate is a good LTHR. Rested (the end of a recovery week), fed and drunk, the same protocol and setup each time.",
+   "id": "test:ftp_w",
+   "kind": "test",
+   "label": "FTP test",
+   "last": {
+    "date": "2026-02-01",
+    "how": "from garmin",
+    "value": 250
+   },
+   "planned": "FTP test",
+   "record": "tl thresholds set --ftp-w <W> --from <date>",
+   "sport": "bike",
+   "status": "planned",
+   "why": "last measured 2026-02-01 (from garmin)"
+  },
+  {
+   "day": "2026-04-27",
+   "due": "2026-04-26",
+   "every_days": 84,
+   "field": "lthr",
+   "goal": false,
+   "how": "The average heart rate of a 20-minute all-out effort (a 20-minute FTP test gives it), or a lactate threshold test on a Garmin watch with a chest strap. Rested (the end of a recovery week), fed and drunk, the same protocol and setup each time.",
+   "id": "test:lthr",
+   "kind": "test",
+   "label": "LTHR check",
+   "last": {
+    "date": "2026-02-01",
+    "how": "from garmin",
+    "value": 170
+   },
+   "planned": null,
+   "record": "tl thresholds set --lthr <bpm> --from <date>",
+   "sport": "bike",
+   "status": "ok",
+   "why": "last measured 2026-02-01 (from garmin)"
+  }
+ ],
  "as_of": "2026-03-31",
  "baseline_window": {
   "end": "2026-02-15",
@@ -6908,6 +6952,7 @@
   ],
   "first": "2026-01-04",
   "last_28d_avg": 71.8,
+  "last_7d_avg": 71.5,
   "latest": [
    "2026-03-25",
    71.5
@@ -6928,7 +6973,9 @@
     }
    }
   },
+  "prev_28d_avg": 72.6,
   "weigh_ins": 9,
-  "weigh_ins_28d": 3
+  "weigh_ins_28d": 3,
+  "weigh_ins_7d": 1
  }
 }

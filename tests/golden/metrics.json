@@ -205,6 +205,24 @@
    "share": 0.116
   }
  ],
+ "measured": {
+  "ftp_w": {
+   "date": "2026-02-01",
+   "how": "from garmin",
+   "value": 250
+  },
+  "lthr": {
+   "date": "2026-02-01",
+   "how": "from garmin",
+   "value": 170
+  },
+  "resting_hr": {
+   "date": "2026-02-01",
+   "how": "from garmin",
+   "value": 45
+  }
+ },
+ "sport_gaps": {},
  "ef": {
   "bike": {
    "unit": "W per bpm",
@@ -374,6 +392,9 @@
   "weigh_ins": 9,
   "last_28d_avg": 71.8,
   "weigh_ins_28d": 3,
+  "last_7d_avg": 71.5,
+  "weigh_ins_7d": 1,
+  "prev_28d_avg": 72.6,
   "per_kg": {
    "ftp_w": {
     "ftp_w": 250,

@@ -119,6 +119,11 @@ def _goal(p, cfg):
         p.append('goal.ctl: required number')
     if g.get('ftp_w') is not None and not is_number(g['ftp_w']):
         p.append('goal.ftp_w: expected a number or null')
+    if g.get('weight_kg') is not None and not (is_number(g['weight_kg']) and 30 <= g['weight_kg'] <= 200):
+        p.append('goal.weight_kg: expected a weight in kg (30 to 200) or null')
+    tp = cfg.get('test_protocol')
+    if tp is not None and not (isinstance(tp, dict) and all(k in ('bike',) and v in ('ramp', '20min') for k, v in tp.items())):
+        p.append('test_protocol: expected {"bike": "ramp"} or {"bike": "20min"}')
 
 
 def _days(p, cfg):

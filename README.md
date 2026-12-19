@@ -57,7 +57,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
    | Setting | What to put |
    |---|---|
-   | `goal` | The fitness you're aiming for: a CTL (fitness score, see below), and optionally an FTP |
+   | `goal` | The fitness you're aiming for: a CTL (fitness score, see below), and optionally an FTP and a weight (`weight_kg`) |
    | `baseline_window` | A period to compare against, e.g. your best recent training block |
    | `readiness_rules` | When to warn: HRV, resting HR, sleep and form thresholds. Start from the defaults and tune them after a few weeks |
    | `thresholds` | Leave as is to use your devices' FTP and heart rate values, or set them after a fitness test |
@@ -141,6 +141,21 @@ right one with `tl events link <id> <uid>`.
 
 The links live in `event_activities.csv` beside `events.csv`, one row per event and activity, which you can also edit
 by hand. Any event can have them, a test or a camp as well as a race.
+
+## Tests and weigh-ins: actions
+
+Thresholds go stale as you get fitter, and your goal needs measuring along the way. `tl actions` lists what is due
+(the dashboard's *Actions* card shows the same): an FTP test every 8 weeks in Base and 6 in Build and Specific, a run
+threshold test every 8, LTHR and swim CSS every 12, and after two weeks or more off the sport, a week after you're
+back. A threshold counts as measured by a test, a value you set with `tl thresholds set`, an all-out effort your
+estimate rests on, or a new value from your device, so hard rides that keep an estimate fresh mean no test. Each
+action says when it's due, the best day (the end of a recovery week, never in a taper or the 10 days before an A
+race), how to do it the same way each time, and how to record the result. With `"weight_kg": 72` in `goal`, it also
+reminds you to weigh in a few mornings a week and shows the weekly average against the goal.
+
+`tl plan tests` puts the tests into your plan: an easy session on each test day becomes the test, and a test too close
+to another becomes threshold work. It previews first; `--apply` writes it. Set `"test_protocol": {"bike": "ramp"}` in
+`config.json` if you test with a ramp test rather than 20 minutes all-out (ADR 0053).
 
 ## Correcting activities
 

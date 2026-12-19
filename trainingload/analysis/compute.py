@@ -540,6 +540,8 @@ def weight_metrics(weight, th, as_of):
         return None
     last = weight[-1]
     recent = [kg for dd, kg in weight if dd > as_of - timedelta(days=28)]
+    week = [kg for dd, kg in weight if dd > as_of - timedelta(days=7)]
+    before = [kg for dd, kg in weight if as_of - timedelta(days=56) < dd <= as_of - timedelta(days=28)]
     current = last if (as_of - last[0]).days <= WEIGHT_CURRENT_DAYS else None
     wkg = {}
     for f in ('ftp_w', 'run_ftp_w'):
@@ -553,7 +555,53 @@ def weight_metrics(weight, th, as_of):
     return dict(latest=[str(last[0]), last[1]], current=[str(current[0]), current[1]] if current else None,
                 first=str(weight[0][0]), weigh_ins=len(weight),
                 last_28d_avg=round(statistics.mean(recent), 1) if recent else None, weigh_ins_28d=len(recent),
+                last_7d_avg=round(statistics.mean(week), 1) if week else None, weigh_ins_7d=len(week),
+                prev_28d_avg=round(statistics.mean(before), 1) if before else None,
                 per_kg=wkg)
+
+
+MEASURED_BY_TEST = {'bike': ('ftp_w',), 'run': ('run_ftp_w', 'run_threshold_pace'), 'swim': ('swim_css',)}
+
+
+def measured(th, cfg, bench):
+    """metrics.json -> measured (ADR 0053): when each threshold was last measured, and how: a value you set
+    (thresholds.history), a test event, an all-out effort an estimate in use rests on, or a new value from a source.
+    {field: {date, how, value}}, fields with none left out."""
+    cands = collections.defaultdict(list)
+    for f in thr.FIELDS:
+        for basis, entries in th.series[f].layers:
+            if basis == 'config':
+                # the same value set again (a test backdated, then confirmed) was measured when last set
+                cands[f] += [(max(e.start, e.last or e.start), 'set by you', e.value) for e in entries]
+            elif basis == 'source':
+                cands[f] += [(e.start, f'from {e.source or "a source"}', e.value) for e in entries]
+    used = cfg['thresholds'].get('estimate') or []
+    for f, days in th.all_out.items():
+        if f in used:
+            cands[f] += [(x, 'an all-out effort', None) for x in days]
+    for b in bench:
+        if b.get('found'):
+            for f in MEASURED_BY_TEST.get(b.get('sport'), ()):
+                cands[f].append((d(b['date']), 'a test', b.get('implied_ftp_w') if f.endswith('ftp_w') else None))
+    out = {}
+    for f, cs in ((f, cs) for f, cs in cands.items() if cs):
+        when, how, value = max(cs, key=lambda c: (c[0], c[1] == 'a test'))
+        out[f] = dict(date=str(when), how=how, value=value)
+    return out
+
+
+def sport_gaps(rows, as_of, days=365, least=14):
+    """metrics.json -> sport_gaps (ADR 0053): per sport group, the stretches of `least` days or more without it in
+    the last `days`, [[first day without, last day without]]; a stretch up to as_of counts too."""
+    out = {}
+    for g in sorted({r['group'] for r in rows}):
+        on = sorted({r['date'] for r in rows if r['group'] == g and r['date'] > as_of - timedelta(days=days)})
+        spans = [[str(a + timedelta(days=1)), str(b - timedelta(days=1))] for a, b in zip(on, on[1:]) if (b - a).days - 1 >= least]
+        if on and (as_of - on[-1]).days >= least:
+            spans.append([str(on[-1] + timedelta(days=1)), str(as_of)])
+        if spans:
+            out[g] = spans
+    return out
 
 
 def to_come(e):
@@ -769,6 +817,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         last_28d=dict(hours=round(sum(r['hours'] for r in l28rows), 1), tss=round(sum(p['tss'] for p in l28)),
                       sessions=len(l28rows), ef_rides=res.ef_recent['bike'], hours_by_sport=by_sport(l28rows)),
         sports=sports(rows, as_of),
+        # when each threshold was last measured, and the breaks from each sport: what actions are due (ADR 0053)
+        measured=measured(th, cfg, res.benchmarks), sport_gaps=sport_gaps(rows, as_of),
         # aerobic efficiency per sport (EF_RULES): bike in W per bpm, run in m/min per bpm; not comparable across
         ef={g: dict(unit=EF_RULES[g]['unit'], sessions=len(res.ef[g]),
                     baseline_median=round(statistics.median(res.ef_base[g]), 2) if res.ef_base[g] else None,
