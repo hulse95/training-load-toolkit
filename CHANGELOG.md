@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### FIT file tools, phase 4 · convert to TCX, GPX or CSV (ADR 0051)
+- **Added:** `tl fit convert <file> --format tcx|gpx|csv` writes the file as TCX (laps with their totals; heart rate, cadence, speed and power), GPX 1.1 (the track, with heart rate, cadence and temperature in Garmin's extension and power as Strava reads it) or CSV (a row a record, every channel and developer field by name). It previews first; `--apply` writes `<name>.<format>` beside the file. A file with a GPS track warns before it is shared, a file with errors is sent to `tl fit repair` first, and GPX of a file with no track is refused (TCX holds it).
+- **Added, tests:** golden copies of each format in `tests/golden_fit/`, and the TCX and GPX read back by the toolkit's own readers.
+
 ## 2026-12-18 · v0.15 (pre-release)
 
 > **Upgrading:** run `tl analyse`: a ride without power or heart rate now scores less an hour the longer it is, so past fitness changes if you have such rides. The next `tl data rebuild` converts every extract once more, with the same result. If you installed with `pip install -e .`, run it again for the new `fittools` command. Restart `tl serve` and any connected assistant. Your folders keep their names until you rename them (ADR 0050), and `scripts/config.json` is still used if there is no other. No data-folder format change.

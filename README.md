@@ -211,6 +211,8 @@ tl fit join part1.fit --with part2.fit                # a ride split in two by a
 tl fit merge ride.fit --with watch.fit --take heart_rate   # a channel from a second device on the same ride
 tl fit fill-gaps ride.fit [--over 5]                  # the stops filled with rest: averages count them
 tl fit repair broken.fit                              # a clock that jumped, a file cut short, a missing session
+
+tl fit convert ride.fit --format tcx                  # for a site or app that won't take FIT; also gpx, csv
 ```
 
 A place in the file is `+10m` (that long after the start), `-5m` (before the end), a distance (`12.5km`, `3mi`) or a
@@ -230,7 +232,10 @@ kept byte for byte, developer fields included.
 To upload a changed file, delete the original activity on Garmin Connect or Strava first: both refuse a second one
 with the same start. **Changing the device** to a Garmin one makes Garmin Connect count a trainer app's ride towards
 training status and load, worked out from data a Garmin didn't record; keep the original. Nothing is sent anywhere.
-Converting to GPX or TCX comes next ([ADR 0051](docs/adr/0051-fit-file-tools.md)).
+`convert` writes `ride.tcx` (laps, heart rate, cadence, power), `ride.gpx` (the track, with heart rate, cadence and
+power as Strava reads them; GPX has no laps, and an indoor ride has no track) or `ride.csv` (a row a second, every
+channel and developer field). A file with a GPS track says so before you share it: `tl fit strip --what gps` takes it
+out first. The tools on the `tl serve` dashboard come next ([ADR 0051](docs/adr/0051-fit-file-tools.md)).
 For how the toolkit counts an activity, use `tl activities correct` above: that changes the analysis, not the file.
 
 ## Reading the numbers

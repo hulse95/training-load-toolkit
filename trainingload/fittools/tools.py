@@ -24,7 +24,7 @@ TOOLS = {
 }
 TAKES_FILES = {'join', 'merge'}
 # an option's flag where it isn't --<option> ('from' is a word Python keeps for itself)
-FLAGS = dict(begin='--from', end='--to', others='--with')
+FLAGS = dict(begin='--from', end='--to', others='--with', to_format='--format')
 
 
 def flag(option):

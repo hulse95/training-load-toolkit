@@ -22,6 +22,9 @@ Change (shows what it would do; --apply writes a new file, <name>.<tool>.fit bes
   fill-gaps <file> [--over 5]             the stops filled with rest
   repair <file>                           a clock that jumped, a file cut short, a missing lap or session
 
+Another format (shows it; --apply writes <name>.<format> beside it, or -o)
+  convert <file> --format tcx | gpx | csv   for a site or app that won't take FIT
+
 The laps and the session are worked out again where an edit changes what they summarise. To upload the new file,
 delete the original activity on Garmin Connect or Strava first: both refuse a second one with the same start.
 """
@@ -37,13 +40,14 @@ from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
 
 LOOK = ('info', 'validate')
+CONVERT = 'convert'
 MARK = {'error': '✗', 'warning': '!', 'info': '·'}
 OPTIONS = sorted({o for _, takes in tools.TOOLS.values() for o in takes})
 
 
 def add_arguments(p):
-    p.add_argument('tool', choices=(*LOOK, *tools.TOOLS), metavar='tool',
-                   help=f"{', '.join(LOOK)} (look); {', '.join(tools.TOOLS)} (change)")
+    p.add_argument('tool', choices=(*LOOK, *tools.TOOLS, CONVERT), metavar='tool',
+                   help=f"{', '.join(LOOK)} (look); {', '.join(tools.TOOLS)} (change); {CONVERT} (another format)")
     p.add_argument('file', help='a .fit file (or .fit.gz)')
     p.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
     p.add_argument('--apply', action='store_true', help='change: write the new file (without it, only shown)')
@@ -73,6 +77,8 @@ def add_arguments(p):
     g.add_argument('--at', metavar='PLACES', help='laps: where each new lap starts, comma-separated places')
     g.add_argument('--with', dest='others', metavar='FILE', action='append', help='join, merge: another file (repeatable for join)')
     g.add_argument('--take', metavar='CHANNELS', action='append', help=f"merge: what to take: {', '.join(combine.TAKE)}")
+    g.add_argument('--format', dest='to_format', metavar='FORMAT', choices=sorted(fit_run.FORMATS),
+                   help='convert: tcx, gpx or csv')
     g.add_argument('--over', metavar='SECONDS', type=int, help='fill-gaps: the shortest gap to fill, s (default 5)')
 
 
@@ -81,6 +87,10 @@ def cmd_fit(p, a, host):
     if a.tool in LOOK:
         _refuse_change_options(a)
         return _look(a, host)
+    if a.tool == CONVERT:
+        return _convert(a, host)
+    if a.to_format:
+        raise DataError(f"tl fit {a.tool} changes a FIT file: --format is for tl fit convert.")
     options = {o: getattr(a, o) for o in OPTIONS if o != 'others'}
     options['what'] = [w.strip() for x in (a.what or []) for w in x.split(',') if w.strip()] or None
     others = a.others or ()
@@ -102,8 +112,39 @@ def cmd_fit(p, a, host):
     host.say(f"Written: {r['output']}" if r['applied'] else 'Nothing written. To write it, run it again with --apply.')
 
 
+def _convert(a, host):
+    given = [o for o in OPTIONS if getattr(a, o) not in (None, [])]
+    if given:
+        raise DataError(f"tl fit convert doesn't take {', '.join(tools.flag(o) for o in given)}: only --format and -o.")
+    if not a.to_format:
+        raise DataError('Say which format: tl fit convert <file> --format tcx (or gpx, csv).')
+    step = lambda apply: fit_run.convert_file(a.file, a.to_format, output=a.output, apply=apply)
+    r = step(False)
+    _not_in_raw_data(r['output'])
+    if a.apply:
+        r = step(True)
+    elif not a.json and term.interactive():
+        _show_convert(r, host)
+        if not term.confirm(f"Write {r['output']}?"):
+            return host.say('Nothing written.')
+        r = step(True)
+    if a.json:
+        return emit_json(dict(ok=True, op='fit.convert', **r))
+    _show_convert(r, host)
+    host.say(f"Written: {r['output']}" if r['applied'] else 'Nothing written. To write it, run it again with --apply.')
+    return None
+
+
+def _show_convert(r, host):
+    host.say(f"  {r['format'].upper()}: {r['points']:,} point(s)" + (f", {r['laps']} lap(s)" if r['laps'] else '')
+             + (f", {r['columns']} columns" if r.get('columns') else '') + f", {r['bytes']:,} bytes")
+    for w in r['warnings']:
+        host.say(f'  ! {w}')
+    host.say(f"  -> {r['output']}")
+
+
 def _refuse_change_options(a):
-    given = [o for o in (*OPTIONS, 'output') if getattr(a, o) not in (None, [])] + (['apply'] if a.apply else [])
+    given = [o for o in (*OPTIONS, 'output', 'to_format') if getattr(a, o) not in (None, [])] + (['apply'] if a.apply else [])
     if given:
         raise DataError(f"tl fit {a.tool} only reads: it doesn't take {', '.join(tools.flag(o) for o in given)}.")
 

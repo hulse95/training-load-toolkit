@@ -108,6 +108,19 @@ class FitEdits(unittest.TestCase):
             with self.assertRaises(DataError, msg=args), contextlib.redirect_stdout(io.StringIO()):
                 tl.main(['fit', *args])
 
+    def test_convert_previews_then_writes_beside_it(self):
+        r = self.tl('convert', self.path, '--format', 'tcx', '--json')
+        self.assertEqual((r['op'], r['format'], r['applied'], r['points']), ('fit.convert', 'tcx', False, 70))
+        self.assertTrue(r['warnings'])
+        self.assertFalse(os.path.exists(r['output']))
+        r = self.tl('convert', self.path, '--format', 'gpx', '--json', '--apply')
+        self.assertEqual(r['output'], os.path.join(self.d, 'ride.gpx'))
+        self.assertTrue(os.path.exists(r['output']))
+        for args in (('convert', self.path), ('convert', self.path, '--format', 'csv', '--sport', 'run'),
+                     ('trim', self.path, '--format', 'gpx')):
+            with self.assertRaises(DataError, msg=args), contextlib.redirect_stdout(io.StringIO()):
+                tl.main(['fit', *args])
+
     def test_never_into_the_raw_data(self):
         with TempRoot() as t, mock.patch.object(paths, 'default', return_value=t.paths):
             os.makedirs(t.paths.extracts, exist_ok=True)

@@ -1,7 +1,8 @@
 # 0051 · FIT file tools: a separate toolkit inside the package
 
 **Status:** Accepted (2026-12-18). Phases 1 (the codec, `tl fit info`, `tl fit validate`), 2 (the edits that keep
-the structure) and 3 (the edits that change it) are built; phase 4 is proposed.
+the structure), 3 (the edits that change it) and the converters of phase 4 are built; the dashboard and assistant
+front-ends of phase 4 are proposed.
 
 ## Context
 Athletes fix their own activity files with web tools such as fitfiletools.com: a ride split in two by a crash or a
@@ -40,7 +41,7 @@ From fitfiletools.com (described by third parties; the site itself renders only 
 | Field Merger | `tl fit merge base.fit --take hr,power from.fit` | 3 | Channels from a second device by timestamp (within 5 s); summaries recomputed. |
 | Break Remover | `tl fit fill-gaps` | 3 | Rest records in gaps over 5 s. |
 | Corrupt Time Fixer | `tl fit repair` | 3 | Timestamps that jump; a truncated tail; a missing lap, session or activity rebuilt from the records; header and CRC rewritten. |
-| Converter | `tl fit convert --to tcx/gpx/csv` | 4 | GPX keeps HR, power and cadence in Garmin's extensions. |
+| Converter | `tl fit convert --format tcx/gpx/csv` | 4 | GPX keeps HR, power and cadence in Garmin's extensions. |
 | Start Extender | not planned | – | Needs a map to trace the missing route on. |
 | Upload to Strava | not planned | – | Strava's API terms (ADR 0048), and replacing an activity there deletes its kudos and comments. The athlete uploads the file. |
 | A file library, bulk upload, presets | already ours | – | The data folder is the library. |
@@ -61,7 +62,7 @@ From fitfiletools.com (described by third parties; the site itself renders only 
 - `edits/`: one module per tool (`device`, `sport`, `shift`, `power` with spikes, `strip`, `elevation`; then `trim`,
   `laps`, `join`, `merge`, `gaps`, `repair`). `edit.py` holds what they share, and `tools.py` names them with their options. Each takes a file and options and returns a new file and a list of
   what changed. Pure: no clock, no I/O.
-- `formats/`: TCX, GPX and CSV writers.
+- `formats/`: TCX, GPX and CSV writers (`tl fit convert --format`).
 - `run.py`: the only module with I/O. Reads the inputs, runs an edit, and writes the result.
 
 **Import rules (tools/check_architecture.py):** `fittools` may import `platform` and `domain` only; `cli` may import
@@ -117,7 +118,8 @@ Docs say which to use: a correction when only the analysis is wrong, a file edit
   reads both so as to keep them in the file, and never stores or prints them.
 - Standard library only, as now (`dependencies = []`). fit-tool (BSD-3) was considered as an optional extra and
   set aside: it rebuilds files from the fields it knows, so developer and unknown messages are at risk.
-- Tests use synthetic files only, never a real track. Golden TCX, GPX and CSV outputs go in `tests/golden/fit/`.
+- Tests use synthetic files only, never a real track. Golden TCX, GPX and CSV outputs go in `tests/golden_fit/`
+  (`tests/golden/` is the analysis's, which its test clears when it regenerates).
 - Docs: a README section, a RUNBOOK section on fixing a file before ingest, a CLAUDE.md row, the architecture tree
   and dependency table.
 
@@ -135,6 +137,11 @@ Docs say which to use: a correction when only the analysis is wrong, a file edit
   a lap counts in its elapsed time and not its timer time, as a device counts it.
 - **One session only** (phase 3): trim, cut, laps, join, merge and fill gaps refuse a multisport file; splitting one
   into its sports is a later tool. Join refuses files that overlap (that is merge) or are more than a day apart.
+- **Converting is `--format`, not `--to`** (phase 4): `--to` is where a trim ends. A converted file is written beside
+  the original like an edit, after a preview; a file with errors is refused, to be repaired first.
+- **Namespaces as Garmin writes them**: plain names with the namespaces declared on the root (`ns3` for the TCX
+  extension), set per document rather than registered in ElementTree, so each writer's output is the same whatever
+  else was imported.
 - **Places are unambiguous**: `+10m` is a time and a distance is in km or mi, so a bare `10m` is refused.
 
 ## Open questions

@@ -3,6 +3,7 @@ new file beside it (never over it, platform.files.write_new). Everything else he
 import os
 
 from trainingload.fittools import codec, info, tools, validate
+from trainingload.fittools.formats import csv as csv_format, gpx, tcx
 from trainingload.platform import files, unpack
 from trainingload.platform.errors import DataError
 from trainingload.platform.fit import FitError
@@ -56,12 +57,15 @@ def output_path(path, tool, output=None):
 
 
 def _beside(path, tool):
-    base = os.path.basename(path)
+    return f'{_stem(path)}.{tool}.fit'
+
+
+def _stem(path):
+    """path without .fit or .fit.gz: the start of every name written beside it."""
     for ext in ('.fit.gz', '.FIT.gz', '.fit', '.FIT'):
-        if base.endswith(ext):
-            base = base[:-len(ext)]
-            break
-    return os.path.join(os.path.dirname(path), f'{base}.{tool}.fit')
+        if path.endswith(ext):
+            return path[:-len(ext)]
+    return path
 
 
 def edit_file(path, tool, options, output=None, apply=False, others=()):
@@ -84,3 +88,31 @@ def edit_file(path, tool, options, output=None, apply=False, others=()):
     return dict(file=path, output=out, applied=bool(apply), changes=result.changes, warnings=result.warnings,
                 before=info.brief(f), after=info.brief(again), bytes=len(data),
                 **(dict(others=list(others)) if others else {}))
+
+
+FORMATS = dict(tcx=tcx.write, gpx=gpx.write, csv=csv_format.write)
+TRACK_WARNING = ('It has your GPS track: anyone you give it to can see where you went, and where the ride started '
+                 'and ended. tl fit strip --what gps first takes it out.')
+
+
+def convert_file(path, to, output=None, apply=False):
+    """Preview (apply False) or write the file as another format: {file, output, applied, format, points, laps,
+    track, warnings, bytes}. Beside it as <name>.<format>, or output; never over a file."""
+    if to not in FORMATS:
+        raise DataError(f"Convert to {', '.join(FORMATS)}: not {to!r}.")
+    f, _ = read(path)
+    if validate.errors(validate.check(f)):
+        found = ', '.join(sorted({x['code'] for x in validate.errors(validate.check(f))}))
+        raise DataError(f'The file has problems ({found}): tl fit repair first, then convert what it writes.')
+    data, meta = FORMATS[to](f)
+    out = output or f'{_stem(path)}.{to}'
+    if os.path.exists(out):
+        raise DataError(f'{out} already exists: give another name with -o.')
+    if not os.path.isdir(os.path.dirname(os.path.abspath(out))):
+        raise DataError(f'There is no folder {os.path.dirname(os.path.abspath(out))} to write {os.path.basename(out)} in.')
+    if apply:
+        files.write_new(out, data)
+    warnings = [TRACK_WARNING] if meta.pop('track') else []
+    if meta.get('left_out'):
+        warnings.append(f"{meta['left_out']:,} record(s) without a position are left out: GPX can't hold them.")
+    return dict(file=path, output=out, applied=bool(apply), **meta, warnings=warnings, bytes=len(data))
