@@ -51,11 +51,11 @@ ALLOWED = {
     'analysis': {'athlete', 'domain', 'platform'},
     'dashboard': {'analysis', 'athlete', 'domain', 'platform'},
     'plan': {'analysis', 'athlete', 'domain', 'platform'},
-    'ops': {'analysis', 'dashboard', 'plan', 'ingestion', 'athlete', 'domain', 'platform'},   # ADR 0028: every change, for any
+    'ops': {'analysis', 'dashboard', 'plan', 'ingestion', 'athlete', 'domain', 'platform', 'fittools'},   # ADR 0028: every change, for any
     #   front-end; ingestion since ADR 0036 (a session added by hand is ingested as an extract)
     'web': {'ops', 'platform', 'fittools'},   # ADR 0028: tl serve, a front-end like cli; the FIT tools' page (ADR 0051)
     'assist': {'ops', 'platform'},   # ADR 0029: tools for AI assistants (MCP and others), a front-end like cli
-    'fittools': {'domain', 'platform'},   # ADR 0051: tools for the athlete's own FIT files; only front-ends import it
+    'fittools': {'domain', 'platform'},   # ADR 0051: tools for the athlete's own FIT files; front-ends and ops (ADR 0051) import it
     'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources',
             'athlete', 'domain', 'platform', 'fittools'},
 }

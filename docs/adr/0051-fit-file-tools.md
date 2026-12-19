@@ -1,8 +1,8 @@
 # 0051 · FIT file tools: a separate toolkit inside the package
 
 **Status:** Accepted (2026-12-18). Phases 1 (the codec, `tl fit info`, `tl fit validate`), 2 (the edits that keep
-the structure), 3 (the edits that change it), the converters of phase 4 and the tools on the `tl serve` dashboard are built; the
-assistant front-end of phase 4 is proposed.
+the structure), 3 (the edits that change it) and 4 (converters, the tools on the `tl serve` dashboard and for assistants) are
+built.
 
 ## Context
 Athletes fix their own activity files with web tools such as fitfiletools.com: a ride split in two by a crash or a
@@ -147,6 +147,12 @@ Docs say which to use: a correction when only the analysis is wrong, a file edit
   preview, and on *Save* the new file, which the browser downloads. `tl serve` writes nothing, so no path is chosen
   on the server, nothing can land over a file or in `raw/`, and no change is logged (the data folder is untouched).
   The tools work on bytes (`fittools/service`) for both front-ends, and `web` may import `fittools`.
+- **An assistant works on files in `fit/` only** (phase 4): a model names a file, so the name is checked to be a
+  .fit or .fit.gz really inside `fit/` in the data folder (not hidden, not a link), as `documents/` is. Its edits are
+  operations (`ops/fit.py`: `fit.edit`, `fit.convert`) and wait in `ops/pending` for the athlete's yes like any change;
+  approved, the new file goes beside the original in `fit/` and the change log records it. The preview names each
+  file's contents by a short hash, so a file changed before the yes gives a new preview instead of a write. Nothing
+  is ingested: that stays the athlete's `tl ingest`. `ops` may import `fittools` for this.
 - **Places are unambiguous**: `+10m` is a time and a distance is in km or mi, so a bare `10m` is refused.
 
 ## Open questions
