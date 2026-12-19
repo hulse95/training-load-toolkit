@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### FIT file tools, phase 4 · on the tl serve dashboard (ADR 0051)
+- **Added (dashboard 1.31):** under `tl serve`, *Change → Work on a FIT file*: pick a file (or `.fit.gz`) and the page shows what it holds and what is wrong with it; choose any of the tools or a format, preview what it would do (the changes, warnings, and the session before and after), and *Save* downloads the new file. The file goes only to `tl serve` on this computer, up to 32 MB each (8 at once for a join); `tl serve` writes nothing and the data folder doesn't change.
+- **Changed:** the FIT tools work on bytes (`fittools/service`), so `tl fit` and `tl serve` give the same results; `web` may import `fittools` (it was `cli` only).
+
 ### FIT file tools, phase 4 · convert to TCX, GPX or CSV (ADR 0051)
 - **Added:** `tl fit convert <file> --format tcx|gpx|csv` writes the file as TCX (laps with their totals; heart rate, cadence, speed and power), GPX 1.1 (the track, with heart rate, cadence and temperature in Garmin's extension and power as Strava reads it) or CSV (a row a record, every channel and developer field by name). It previews first; `--apply` writes `<name>.<format>` beside the file. A file with a GPS track warns before it is shared, a file with errors is sent to `tl fit repair` first, and GPX of a file with no track is refused (TCX holds it).
 - **Added, tests:** golden copies of each format in `tests/golden_fit/`, and the TCX and GPX read back by the toolkit's own readers.

@@ -39,7 +39,7 @@ trainingload/
 │
 ├── ops/          operations: every change to events, thresholds and the plan, proposed then applied,  front-end
 │                 for any front-end: commands (changes by name) and queries (reads) (ADR 0028)          facing
-├── web/          tl serve: the dashboard with forms, on 127.0.0.1 (server → ops.commands)             front-end
+├── web/          tl serve: the dashboard with forms, on 127.0.0.1 (server → ops.commands; fit → fittools) front-end
 ├── assist/       tools for AI assistants: one catalogue (→ ops.queries, ops.commands) served as MCP     front-end
 │                 over stdio, or as Anthropic/OpenAI tool definitions (ADR 0029)
 │
@@ -58,9 +58,9 @@ trainingload/
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe),  pure core
 │                 thresholds, readiness
 ├── fittools/     the athlete's own FIT files, losslessly: profile, model, codec, validate, info,       a toolkit
-│                 edit, summary, structure, edits/, tools, formats/ (pure) + run (reads the file,       of its own
-│                 writes a new one).
-│                 Only cli imports it; ingest keeps platform/fit (ADR 0051)
+│                 edit, summary, structure, edits/, tools, formats/, service (pure, on bytes) + run      of its own
+│                 (reads the file, writes a new one).
+│                 Only cli and web import it; ingest keeps platform/fit (ADR 0051)
 ├── athlete/      the athlete's own files: config, events, event links, corrections, data reviews (ADR 0047) settings
 └── platform/     paths, errors, file helpers, the FIT reader, worker processes, the clock,     infrastructure
                   the change log, the secrets store
@@ -94,9 +94,9 @@ Imports point **inward**: cli → use cases → store/sources → domain, and ev
 | `ingestion` | sources, store, athlete, domain, platform |
 | `analysis` | athlete, domain, platform (it receives the master as a value; it never opens the store) |
 | `dashboard`, `plan` | analysis (the run-folder contract), athlete, domain, platform |
-| `web`, `assist` | ops, platform (front-ends like cli; cli starts them and passes in the follow-ups) |
+| `web`, `assist` | ops, platform (front-ends like cli; cli starts them and passes in the follow-ups); `web` also fittools (the FIT tools' page, ADR 0051) |
 | `ops` | analysis, dashboard, plan, ingestion, athlete, domain, platform (changes go through the file owners: `athlete/events`, `athlete/config`, `athlete/activity_corrections`, `plan/revise`; a session added by hand is ingested through `ingestion`, ADR 0036) |
-| `fittools` | domain, platform (only `cli` imports it: a toolkit for files the athlete names, ADR 0051) |
+| `fittools` | domain, platform (only front-ends import it, `cli` and `web`: a toolkit for files the athlete names, ADR 0051) |
 | `cli` | everything |
 
 Contexts do not import each other sideways. The exception is the published run-folder contract

@@ -1,6 +1,8 @@
-"""The edits by name, with the options each takes, for any front-end (tl fit, fittools, later the dashboard).
+"""The edits by name, with the options each takes, for any front-end (tl fit, fittools, the tl serve dashboard).
 apply(f, tool, options, others) checks the options and returns an edit.Edited; others are the files join and merge
 take as well. Pure."""
+import math
+
 from trainingload.fittools import structure
 from trainingload.fittools.edits import combine, device, elevation, gaps, laps, power, repair, shift, sport, strip, trim
 from trainingload.platform.errors import DataError
@@ -25,6 +27,39 @@ TOOLS = {
 TAKES_FILES = {'join', 'merge'}
 # an option's flag where it isn't --<option> ('from' is a word Python keeps for itself)
 FLAGS = dict(begin='--from', end='--to', others='--with', to_format='--format')
+
+
+# the type of each option that isn't text, as tl fit's flags give them; LISTS are comma-separated
+NUMBERS = dict(manufacturer=int, product=int, serial=int, scale=float, percent=float, power_max=int, hr_max=int,
+               cadence_max=int, height=float, gain=float, offset=float, over=int)
+LISTS = {'what', 'take'}
+
+
+def options(tool, given):
+    """The options of a form, all text ({'scale': '0.92', 'what': 'gps,serial'}), as apply takes them: numbers as
+    numbers, lists as lists, blanks left out. For a front-end without tl fit's flags (the dashboard)."""
+    if tool not in TOOLS:
+        raise DataError(f"No tool {tool!r}: {', '.join(TOOLS)}.")
+    out = {}
+    for k, v in given.items():
+        if k not in TOOLS[tool][1] or k == 'others':
+            raise DataError(f"{tool} doesn't take {k!r}.")
+        if isinstance(v, list):
+            v = ','.join(str(x) for x in v)
+        v = str(v).strip() if v is not None else ''
+        if not v:
+            continue
+        if k in NUMBERS:
+            try:
+                v = NUMBERS[k](v)
+            except ValueError:
+                v = None
+            if v is None or not math.isfinite(v):
+                raise DataError(f"{k.replace('_', ' ')}: {given[k]!r} is not a number.")
+        elif k in LISTS:
+            v = [x.strip() for x in v.split(',') if x.strip()]
+        out[k] = v
+    return out
 
 
 def flag(option):

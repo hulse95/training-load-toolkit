@@ -6,6 +6,7 @@
   POST /api/<operation> JSON in (with "apply": true to write, and "expect": the preview's "preview" key, so only what
                         was previewed is written), {"ok": true, "result": ...} or
                         {"ok": false, "error": ..., "details": [...]} out
+  POST /api/fit/...     the FIT tools on a file the page sends (web/fit.py): nothing is written, the browser saves
   POST /api/pending     the changes proposed elsewhere (an assistant, tl) and waiting for a yes (ADR 0034);
        /api/pending/apply {"id": ...} writes one if its preview still holds, /api/pending/discard {"id": ...} drops it
 
@@ -26,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from trainingload.platform import changelog
 from trainingload.platform.errors import ToolkitError
 from trainingload.ops import commands, follow_up, pending, queries
+from trainingload.web import fit
 
 MAX_BODY = 64 * 1024
 IDLE_S = 20   # a connection that sends nothing for this long is closed
@@ -45,6 +47,7 @@ class App:
         self.paths, self.on_change, self.log, self.today = paths, on_change, log, today
         self.token = secrets.token_urlsafe(24)
         self.busy = threading.Lock()
+        self.fit_busy = threading.Lock()   # the FIT tools change nothing here, but one file at a time keeps memory down
 
     def url(self, port):
         """The link that opens the dashboard: the token is in it (the page is served to nobody without it)."""
@@ -88,7 +91,19 @@ class App:
             return 500, dict(ok=False, code='internal', error=f'Something went wrong in tl serve ({type(e).__name__}: {e}). '
                                                              'tl changes shows whether anything was written.')
 
+    def _fit(self, name, q):
+        if not self.fit_busy.acquire(blocking=False):
+            return 409, dict(ok=False, code='busy', error='Another file is still being worked on; try again when it has finished.')
+        try:
+            return 200, dict(ok=True, result=fit.run(name, q))
+        except ToolkitError as e:
+            return 200, dict(ok=False, **e.as_dict())
+        finally:
+            self.fit_busy.release()
+
     def _run(self, name, q):
+        if name in fit.OPS:
+            return self._fit(name, q)
         if name in READS:   # what a form or list needs to show; writes nothing
             try:
                 return 200, dict(ok=True, result=READS[name](self.paths, self.today))
@@ -184,7 +199,7 @@ def handler(app, port):
                 n = -1
             if n < 0:
                 return self._send(400, dict(ok=False, error='Bad Content-Length.'))
-            if n > MAX_BODY:
+            if n > (fit.MAX_BODY if self.path[len('/api/'):] in fit.OPS else MAX_BODY):
                 return self._send(413, dict(ok=False, error='Too large.'))
             try:
                 q = json.loads(self.rfile.read(n) or b'{}')

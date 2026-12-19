@@ -27,6 +27,7 @@ SCRIPTS = (
     'controls',      # range and units
     'calendar',      # the plan calendar
     'changes',       # forms that change things, under tl serve (ADR 0028)
+    'fitfile',       # the FIT tools on a file you pick, under tl serve (ADR 0051)
     'app',           # draws everything; theme, navigation, printing
 )
 
