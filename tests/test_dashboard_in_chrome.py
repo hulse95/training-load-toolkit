@@ -108,6 +108,16 @@ class Page(unittest.TestCase):
         self.assertTrue(hidden)
         self.assertEqual(after, [False, '300'])
 
+    def test_a_fit_edit_an_assistant_proposed_says_what_it_reads_and_writes(self):
+        got = self.run_js("""const c={id:'ch-1',op:'fit.edit',summary:'Write ride.sport.fit (sport of ride.fit).',warnings:[],via:'assistant',
+            proposed:'2026-12-19T10:00',until:'2026-12-20T22:00',changes:[{read:[{file:'ride.fit',sha256:'x'}],wrote:'ride.sport.fit',tool:'sport',
+            edits:['sport: ride -> virtual_ride (2,58) in 1 session(s)']}]};
+            window.fetch=async()=>({json:async()=>({ok:true,result:{pending:[c],applied:null}})});
+            menu('Waiting for your yes'); await wait(200); return $('#tl-dlg').textContent""", live=True)
+        self.assertIn('sport: ride -> virtual_ride', got)
+        self.assertIn('writes ride.sport.fit beside it', got)
+        self.assertIn('an AI assistant', got)
+
     def test_enter_previews_instead_of_closing(self):
         got = self.run_js("""menu('Record a threshold'); $('#tl-dlg form').requestSubmit(); await wait(100);
             return [$('#tl-dlg').open,__sent.length]""", live=True)

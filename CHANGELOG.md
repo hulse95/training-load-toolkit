@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### FIT file tools, phase 4 · from an AI assistant (ADR 0051)
+- **Added (assistant tools 1.10.0):** `list_fit_files`, `get_fit_file`, `propose_fit_edit` and `propose_fit_convert` work on FIT files the athlete puts in `fit/` in the data folder, and nowhere else (no file outside it, hidden, or through a link). A proposal waits for the athlete's yes like any other change (`tl changes apply`, or *Waiting for your yes* on the dashboard); approved, the new file is written beside the original in `fit/`, never over a file, and recorded in `tl changes`. A file changed since the preview is not written: a new preview comes back. What an assistant reads has no coordinates or serial numbers.
+- **Added (dashboard 1.32):** a FIT change waiting for a yes lists its edits, the file it reads and the file it writes.
+- **Changed:** the operations `fit.edit` and `fit.convert` (`ops/fit.py`) are in `ops.commands`, so `ops` may import `fittools`; `platform.files.inside` checks a path from outside is in its folder, for `documents/` and `fit/` alike.
+
 ### FIT file tools, phase 4 · on the tl serve dashboard (ADR 0051)
 - **Added (dashboard 1.31):** under `tl serve`, *Change → Work on a FIT file*: pick a file (or `.fit.gz`) and the page shows what it holds and what is wrong with it; choose any of the tools or a format, preview what it would do (the changes, warnings, and the session before and after), and *Save* downloads the new file. The file goes only to `tl serve` on this computer, up to 32 MB each (8 at once for a join); `tl serve` writes nothing and the data folder doesn't change.
 - **Changed:** the FIT tools work on bytes (`fittools/service`), so `tl fit` and `tl serve` give the same results; `web` may import `fittools` (it was `cli` only).

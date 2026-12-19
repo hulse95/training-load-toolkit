@@ -114,6 +114,20 @@ def make_private(root):
     return changed
 
 
+def inside(top, name):
+    """The path of `name` (a relative path from someone else: a model, a page) in the folder top, or None where it
+    leads out of top, through a link, to a hidden file or folder, or is no name at all."""
+    top = os.path.realpath(top)
+    if not isinstance(name, str) or not name or '\0' in name or os.path.isabs(name):
+        return None
+    parts = name.replace('\\', '/').split('/')
+    p = os.path.join(top, *parts)
+    if any(not x or x.startswith('.') for x in parts) or os.path.realpath(p) != os.path.normpath(p) \
+            or not os.path.normpath(p).startswith(top + os.sep):
+        return None
+    return p
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, 'rb') as f:

@@ -50,6 +50,10 @@ class Paths:
     @property
     def documents(self): return os.path.join(self.root, 'documents')
 
+    # ---- FIT files the athlete puts here for the FIT tools to work on (ADR 0051): read and written by trainingload.ops.fit
+    @property
+    def fit_files(self): return os.path.join(self.root, 'fit')
+
     @property
     def notes(self): return self._named('notes.md')   # the athlete's own notes; nothing reads them but a backup
 

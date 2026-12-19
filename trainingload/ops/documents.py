@@ -12,6 +12,7 @@ hidden one or a link.
 import base64, io, os
 from datetime import date
 
+from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 TEXT = ('.txt', '.md', '.csv', '.tsv', '.json', '.log')
@@ -53,11 +54,8 @@ def listing(paths, folder=''):
 
 def _inside(paths, name):
     """The real path of `name` in documents/. Anything leading out of it, hidden or through a link is not found."""
-    top = os.path.realpath(paths.documents)
-    parts = name.replace('\\', '/').split('/')
-    p = os.path.join(top, *parts)
-    if '\0' in name or any(x.startswith('.') for x in parts) or os.path.isabs(name) or os.path.realpath(p) != os.path.normpath(p) \
-            or not os.path.normpath(p).startswith(top + os.sep):
+    p = files.inside(paths.documents, name)
+    if p is None:
         raise DataError(f'No document {name!r}; list_documents gives the paths.', code='not_found')
     return p
 

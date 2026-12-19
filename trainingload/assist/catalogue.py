@@ -7,7 +7,7 @@ formats.py as Anthropic or OpenAI tool definitions, tl tools call from a shell.
 from dataclasses import dataclass, field
 
 from trainingload.assist import schema
-from trainingload.ops import dates, documents, follow_up, pending as pending_mod, queries
+from trainingload.ops import dates, documents, fit as op_fit, follow_up, pending as pending_mod, queries
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 
@@ -49,6 +49,24 @@ THRESHOLD_FIELDS = {
     'run_threshold_pace': {'type': 'string', 'description': 'min:sec per km, e.g. "4:20"'},
     'swim_css': {'type': 'string', 'description': 'Critical swim speed, min:sec per 100 m'},
 }
+
+
+FIT_FILE = {'type': 'string', 'description': 'A FIT file in the fit folder, by its name from list_fit_files (e.g. "ride.fit" or "2026/ride.fit.gz")'}
+FIT_OPTION_HELP = {
+    'device': 'a model name, e.g. "Edge 830" or "Wahoo"', 'manufacturer': 'FIT number (1 Garmin)', 'product': 'FIT number',
+    'serial': 'a serial number (default: keep)', 'sport': 'ride, indoor_ride, virtual_ride, mtb_ride, gravel_ride, run, ...',
+    'sport_numbers': '"sport,sub_sport", e.g. "2,58"', 'by': 'how far, e.g. "1h", "-30m"',
+    'start': 'when it should start, e.g. "2026-12-18T07:30+01:00"', 'utc_offset': 'the time zone it was in, e.g. "+01:00" (times stay)',
+    'scale': 'multiply power by, e.g. 0.92', 'percent': 'change power by, e.g. -8', 'power_max': 'W', 'hr_max': 'bpm',
+    'cadence_max': 'rpm', 'what': 'list: power, heart_rate, cadence, temperature, gps, serial, developer',
+    'height': 'm it starts at', 'gain': 'm of climb to spread over it', 'offset': 'm up or down',
+    'begin': 'a place: "+10m" after the start, "-5m" before the end, "12.5km", "3mi" or a time', 'end': 'a place, the same forms',
+    'every': '"5km", "1mi" or "10m"', 'at': 'comma-separated places', 'take': 'list: heart_rate, power, cadence, gps, altitude, temperature',
+    'over': 's, the shortest gap to fill (default 5)'}
+
+
+def _fit_tools_help():
+    return '; '.join(f"{k} ({what}" + (f": {', '.join(opts)}" if opts else '') + ')' for k, (what, opts) in op_fit.TOOLS.items())
 
 
 def _clearable(fields, *names):
@@ -270,6 +288,36 @@ TOOLS = [
                      'equipment': {'type': 'string', 'enum': ['bodyweight', 'dumbbells', 'gym'], 'description':
                                    'What the athlete has for strength (default dumbbells)'}},
          ('hours_max',), run=_propose('plan.new')),
+    # ---------------------------------------------------------------- the athlete's FIT files (ADR 0051)
+    Tool('list_fit_files', 'FIT files to work on',
+         "The FIT files the athlete put in the fit folder of their data folder, for the FIT tools: name, size, date. "
+         "Files elsewhere can't be opened from here.",
+         'read', run=lambda ai, a: op_fit.listing(ai.paths)),
+    Tool('get_fit_file', 'What a FIT file holds',
+         "One FIT file from list_fit_files: its devices, sessions (sport, start, time, distance, power, heart rate), "
+         "laps, which data its records have, and what is wrong with it (findings with a level and code; valid is "
+         "false where Garmin Connect or Strava would likely refuse it, and repair is the tool for most). No "
+         "coordinates or serial numbers.",
+         'read', {'file': FIT_FILE}, ('file',), run=lambda ai, a: op_fit.info(ai.paths, a['file'])),
+    Tool('propose_fit_edit', 'Propose editing a FIT file',
+         "Preview one of the FIT tools on a file from list_fit_files. Approved, it writes a new file beside it in the "
+         "fit folder (<name>.<tool>.fit); the original is kept and nothing is ingested. The tools: " + _fit_tools_help()
+         + ". Options: " + '; '.join(f'{k}: {v}' for k, v in FIT_OPTION_HELP.items()) + ". For uploading the result, "
+         "the athlete deletes the original activity on Garmin Connect or Strava first. A wrong sport or TSS only in "
+         "the analysis is propose_correct_activity, not a file edit. Writes nothing: returns a change_id.",
+         'propose', {'file': FIT_FILE, 'tool': {'type': 'string', 'enum': list(op_fit.TOOLS)},
+                     'options': {'type': 'object', 'description': 'The tool\'s options by name, e.g. {"sport": "virtual_ride"}, '
+                                 '{"begin": "+2m", "end": "42km"}, {"what": ["gps", "serial"]}'},
+                     'with': {'type': 'array', 'items': {'type': 'string'}, 'description': 'join: the files to add after it, '
+                              'in time order; merge: the one file to take channels from'}},
+         ('file', 'tool'), run=_propose('fit.edit')),
+    Tool('propose_fit_convert', 'Propose converting a FIT file',
+         "Preview a file from list_fit_files as TCX (laps, heart rate, cadence, power), GPX (the track with heart "
+         "rate, cadence and power; no laps, and refused for a file with no GPS) or CSV (a row a record, every channel). "
+         "Approved, it writes <name>.<format> beside it in the fit folder. A file with errors is refused: repair it "
+         "first. Writes nothing: returns a change_id.",
+         'propose', {'file': FIT_FILE, 'format': {'type': 'string', 'enum': op_fit.FORMATS}}, ('file', 'format'),
+         run=_propose('fit.convert')),
     # ---------------------------------------------------------------- the athlete's documents (ADR 0049)
     Tool('list_documents', "The athlete's own documents",
          'The files the athlete keeps beside their training data (medical letters, notes, scans, photos): each with its '
@@ -314,6 +362,8 @@ _DOCUMENTS = (
 _RULES = (
     "- The toolkit's rules plan the training (load ramps, recovery weeks, limits); suggest changes through these "
     "tools rather than inventing a plan.\n"
+    "- FIT files: only those in the fit folder of the data folder. A file the athlete shares with you elsewhere is "
+    "theirs to put there first. When one is to be shared or uploaded, say if it has a GPS track (strip takes it out).\n"
     "- For illness, injury or surgery, record only limits a clinician gave. This is coaching guidance, not medical "
     "advice.\n"
     "- " + UNTRUSTED

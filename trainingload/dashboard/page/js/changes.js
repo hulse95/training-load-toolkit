@@ -58,6 +58,10 @@ function tlResult(r) {
       + (c.after && c.before && c.after.date !== c.before.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.before && c.after.session !== c.before.session ? ` → ${c.after.session}` : !c.after ? ' → skipped'
         : c.before && (c.after.hours !== c.before.hours || c.after.planned_tss !== c.before.planned_tss || c.after.sport !== c.before.sport) ? ` → ${c.after.sport}, ${fmtN(c.after.hours, 2)} h, ${fmtN(c.after.planned_tss)} TSS` : '')
       + (c.reason ? `. ${c.reason}` : '') }))));
+  } else if (r.op.startsWith('fit.') && r.changes[0]) {   // a FIT file an assistant proposed to change: what it reads, and writes beside it in fit/
+    const c = r.changes[0];
+    box.push(h('ul', {}, ...(c.edits || []).map((e) => h('li', { textContent: e })),
+      h('li', { className: 'muted', textContent: `Reads ${c.read.map((x) => x.file).join(', ')} in the fit folder; writes ${c.wrote} beside it. The original is kept.` })));
   } else if (r.op === 'events.edit' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
   }

@@ -4,7 +4,7 @@ the operations decide everything else. call(paths, "plan.move", {"date": "thu", 
 import math
 
 from trainingload import ops
-from trainingload.ops import activities as op_activities, dates, events as op_events, plan as op_plan, strength as op_strength, thresholds as op_thresholds
+from trainingload.ops import activities as op_activities, dates, events as op_events, fit as op_fit, plan as op_plan, strength as op_strength, thresholds as op_thresholds
 from trainingload.athlete import config_checks, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
@@ -213,6 +213,25 @@ def activities_remove(paths, q, apply, today):
     return op_activities.remove(paths, q.get('activity') or '', apply=apply)
 
 
+def _name(v, what):
+    if not isinstance(v, str) or not v.strip():
+        raise DataError(f'{what}: the name of a FIT file in fit/, as list_fit_files gives it')
+    return v.strip()
+
+
+def fit_edit(paths, q, apply, today):
+    """{"file", "tool", "options"?: {...} (text or numbers, as tl fit's flags without --), "with"?: [files]}"""
+    others = q.get('with') or []
+    if not isinstance(others, list):
+        others = [others]
+    return op_fit.edit(paths, _name(q.get('file'), 'file'), str(q.get('tool') or ''), _object(q.get('options'), 'options'),
+                       others=[_name(o, 'with') for o in others], apply=apply)
+
+
+def fit_convert(paths, q, apply, today):
+    return op_fit.convert(paths, _name(q.get('file'), 'file'), str(q.get('format') or ''), apply=apply)
+
+
 def plan_adapt(paths, q, apply, today):
     return op_plan.adapt(paths, apply=apply, today=today)
 
@@ -221,7 +240,8 @@ OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': ev
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
-       'activities.add': activities_add, 'activities.remove': activities_remove}
+       'activities.add': activities_add, 'activities.remove': activities_remove,
+       'fit.edit': fit_edit, 'fit.convert': fit_convert}
 
 
 def settled(name, q, today):
