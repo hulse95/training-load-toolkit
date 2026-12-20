@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.37 · compare devices: one sensor on both lines them up to the second (ADR 0055)
+- **Added:** `tl fit compare` finds a sensor both devices read (one chest strap, a cadence sensor): the same value in 80% or more of the seconds at one offset, and clearly fewer a few seconds either side. Its offset lines the files up to the second (`files[].shared`), and checks an offset given with `--align`. Each other channel is then lined up by itself and a lag of 2 s or more is said (`files[].lags`, `notes`), e.g. Zwift's power trailing a bike computer's. The text output, the report page and *Compare* under `tl serve` show the notes.
+
 ### Dashboard 1.36 · the dashboard in five pages
 - **Changed:** the dashboard is five pages, chosen by tabs under its title: *Training* (readiness, actions, key numbers, fitness and form, volume and plan, what-if, the plan calendar, power and efficiency, races and events), *Health* (recovery: HRV and resting HR; weight; sleep), *Activity log*, *Tools* and *Data review*. The side menu lists the page's sections; the page shown last is opened again, and a link (`#health`, or a section's `#sec-sleep`) opens its page. Printing prints every page.
 - **Added:** *Data review*: the data checks of the last 90 days not yet marked fine (`tl check`), each with *Correct* and *It's fine* under `tl serve` (the command otherwise); your corrections and the sessions added by hand, each with *Take it back*; the *Two power meters* card, moved here from *Power & efficiency*; and *Changing the underlying data*, a table of where each kind of data lives and the command or form that changes it. The tab shows how many findings are open.

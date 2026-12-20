@@ -14,6 +14,14 @@ keeps no per-second data after ingest, so this works from the FIT files, like th
 - **Alignment:** every file on the first (the reference), by the offset within 5 minutes at which a channel both have
   correlates best, power first, then cadence, speed, heart rate: on 5-second averages, then each second around the
   best. Below r 0.3 nothing counts as a match and the athlete gives the offset (`--align`).
+- **One sensor on both (a shared chest strap, say) lines them up to the second.** Within 10 s of that offset, a
+  channel that has the same value in 80% or more of the seconds both have at one offset, and at least 10 points fewer
+  3 s or more either side (a steady value isn't a fingerprint), is one sensor read by both devices: heart rate first,
+  then cadence, power, speed. Found, its offset is used (`aligned_by` is that channel, `shared` says how many seconds
+  agreed); with an offset given, it is the check, and a different offset is said. Two meters' power only correlates,
+  so it finds the best fit; a shared sensor proves it. Then each other channel is lined up by itself within 10 s, and a
+  lag of 2 s or more is said (`lags`, `notes`): Zwift's power trailing a bike computer's spreads short efforts out
+  without changing an average. Where both have heart rate and it isn't one sensor, that is said too.
 - **Figures:** over the stretch all files cover (or a part asked for), per channel and device the average, maximum and
   gaps; against the reference the difference of the averages over the seconds both have, the median absolute
   second-by-second difference and the correlation; for power NP and best 5 and 20 minutes; per lap of the reference

@@ -254,6 +254,9 @@ tl fit compare zwift.fit --with edge.fit --report     # one ride on 2 to 4 devic
 **Comparing devices.** `tl fit compare` takes 2 to 4 recordings of the same session (Zwift on the trainer and a bike
 computer reading pedals, a watch's optical heart rate and a chest strap) and lines them up by their power, or failing
 that cadence, speed or heart rate, as device clocks differ by seconds (`--align edge.fit=-7` sets an offset by hand).
+If both devices read one sensor, such as one chest strap, its values match second for second at one offset: that
+lines them up exactly and is said ("Lined up to the second by the same heart rate sensor: 98% of seconds identical"),
+and a channel that then lags the other (Zwift's power trailing a bike computer's by 2 s, say) is said too.
 Over the stretch they all cover (`--from +10m --to +50m` for part of it), it gives per channel each device's average,
 maximum and gaps, and against the first file (the reference) the difference in percent, the typical second-by-second
 difference and how closely they follow each other; for power also NP and the best 5 and 20 minutes; and per lap of the

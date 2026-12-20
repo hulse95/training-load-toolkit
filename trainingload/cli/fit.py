@@ -175,9 +175,11 @@ def _show_compare(r, host):
     host.say(f"Compared over {_hms(r['range']['seconds'])}, from {_hms(r['range']['start_s'])} after the start of "
              f"{r['files'][0]['name']} (the reference, {r['reference']}).")
     for f in r['files'][1:]:
-        how = 'as given' if f['aligned_by'] == 'given' else f"lined up by {f['aligned_by'].replace('_', ' ')} (r {f['correlation']})"
+        how = ('as given' if f['aligned_by'] == 'given' else
+               f"lined up by the same {f['shared']['channel'].replace('_', ' ')} sensor" if f.get('shared') else
+               f"lined up by {f['aligned_by'].replace('_', ' ')} (r {f['correlation']})")
         host.say(f"  {f['device']} ({f['name']}): {f['offset_s']:+d} s, {how}")
-    for line in fit_compare.headline(r):
+    for line in r.get('notes', []) + fit_compare.headline(r):
         host.say(f'  {line}')
     for ch in r['channels']:
         host.say(f"{ch['channel'].replace('_', ' ')} ({ch['unit']})")

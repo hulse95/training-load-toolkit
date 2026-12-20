@@ -17,14 +17,16 @@ def watts(i):
     return (280 if (i // 180) % 2 else 150) + 15 * math.sin(i / 7)
 
 
-def device(maker, product, n=1800, start=T, scale=1.0, hr_lag=0, laps=(), power=True, gap=None):
-    """A recording by one device: file_id with its maker and product, 1 Hz records of power, heart rate and cadence."""
+def device(maker, product, n=1800, start=T, scale=1.0, hr_lag=0, laps=(), power=True, gap=None, hr_add=0, hr_flat=False, power_lag=0):
+    """A recording by one device: file_id with its maker and product, 1 Hz records of power, heart rate and cadence.
+    The same heart rate on two devices is one strap read by both; hr_add: another sensor, reading higher."""
     b = FitBuilder().define(0, 0, [(0, 1, 0x00), (1, 2, 0x84), (2, 2, 0x84)]).data(0, 4, maker, product)
     b.define(1, 20, [(253, 4, 0x86), (7, 2, 0x84), (3, 1, 0x02), (4, 1, 0x02)])
     for i in range(n):
         if gap and gap[0] <= i < gap[1]:
             continue
-        b.data(1, start + i, round(watts(i) * scale) if power else 0xFFFF, 120 + round(watts(i - hr_lag) / 10), 85)
+        hr = 130 if hr_flat else 120 + round(watts(i - hr_lag) / 10) + hr_add
+        b.data(1, start + i, round(watts(i - power_lag) * scale) if power else 0xFFFF, hr, 85)
     if laps:
         b.define(2, 19, [(253, 4, 0x86), (2, 4, 0x86), (7, 4, 0x86)])
         for s, e in laps:
@@ -37,9 +39,11 @@ ZWIFT, EDGE = (260, 1), (1, 4062)
 
 class Compare(unittest.TestCase):
     def test_a_clock_a_few_seconds_off_is_lined_up_by_the_power(self):
-        r = C.compare([(device(*ZWIFT), 'zwift.fit'), (device(*EDGE, start=T + 7, scale=1.03), 'edge.fit')])
+        r = C.compare([(device(*ZWIFT), 'zwift.fit'), (device(*EDGE, start=T + 7, scale=1.03, hr_add=1), 'edge.fit')])
         files = {f['device']: f for f in r['files']}
         self.assertEqual(set(files), {'Zwift', 'Edge 840'})
+        self.assertIsNone(files['Edge 840']['shared'])
+        self.assertIn("Heart rate isn't the same second by second", r['notes'][0])
         self.assertEqual((files['Edge 840']['offset_s'], files['Edge 840']['aligned_by']), (-7, 'power'))
         self.assertGreater(files['Edge 840']['correlation'], 0.99)
         power = next(c for c in r['channels'] if c['channel'] == 'power')
@@ -50,6 +54,28 @@ class Compare(unittest.TestCase):
         self.assertEqual(r['range']['seconds'], 1800)   # the same 30 minutes, once lined up
         self.assertIn('best_20min', edge)
         self.assertIn('Edge 840 power reads +3.0% against Zwift', C.headline(r)[0])
+
+    def test_one_strap_on_both_lines_them_up_to_the_second_and_shows_a_lag(self):
+        """The Edge and Zwift both read one chest strap; Zwift's power comes 2 seconds late."""
+        r = C.compare([(device(*EDGE), 'edge.fit'), (device(*ZWIFT, start=T + 7, scale=0.98, power_lag=2), 'zwift.fit')])
+        z = r['files'][1]
+        self.assertEqual((z['offset_s'], z['aligned_by']), (-7, 'heart_rate'))
+        self.assertEqual(z['shared']['channel'], 'heart_rate')
+        self.assertGreater(z['shared']['identical_pct'], 99)
+        self.assertEqual(z['lags']['power']['lag_s'], 2)
+        self.assertEqual(z['lags']['cadence']['lag_s'] if 'cadence' in z['lags'] else 0, 0)
+        self.assertIn('Lined up to the second by the same heart rate sensor on Edge 840 and Zwift', r['notes'][0])
+        self.assertIn("Zwift's power trails Edge 840's by 2 s", r['notes'][1])
+
+    def test_a_steady_value_is_not_taken_for_one_sensor(self):
+        r = C.compare([(device(*EDGE, hr_flat=True), 'edge.fit'), (device(*ZWIFT, start=T + 7, hr_flat=True, scale=0.97), 'zwift.fit')])
+        self.assertIsNone(r['files'][1]['shared'])
+        self.assertEqual((r['files'][1]['offset_s'], r['files'][1]['aligned_by']), (-7, 'power'))
+
+    def test_the_strap_checks_an_offset_given(self):
+        r = C.compare([(device(*EDGE), 'a.fit'), (device(*ZWIFT, start=T + 7), 'b.fit')], offsets={'b.fit': -4})
+        self.assertEqual((r['files'][1]['offset_s'], r['files'][1]['aligned_by']), (-4, 'given'))
+        self.assertIn('lines Zwift up at -7 s, not the -4 s given', r['notes'][0])
 
     def test_an_offset_given_is_used_as_it_is(self):
         r = C.compare([(device(*ZWIFT), 'a.fit'), (device(*EDGE, start=T + 7), 'b.fit')], offsets={'b.fit': -4})
@@ -96,7 +122,7 @@ class Compare(unittest.TestCase):
 class Report(unittest.TestCase):
     def result(self):
         return C.compare([(device(*ZWIFT, laps=((0, 900), (900, 1799))), 'zwift.fit'),
-                          (device(*EDGE, start=T + 7, scale=1.03), 'edge.fit')])
+                          (device(*EDGE, start=T + 7, scale=1.03, hr_add=1), 'edge.fit')])
 
     def test_the_page_holds_the_result_and_nothing_can_break_out_of_its_script(self):
         r = self.result()
@@ -132,6 +158,7 @@ class Report(unittest.TestCase):
         self.assertEqual(got['rows'], 6 + 6 + 2)   # in view, the whole stretch, the laps
         self.assertIn('lined up by power', got['text'])
         self.assertIn('+3.0%', got['text'])
+        self.assertIn("Heart rate isn’t the same second by second".replace('’', "'"), got['text'].replace('’', "'"))
 
 
 if __name__ == '__main__':

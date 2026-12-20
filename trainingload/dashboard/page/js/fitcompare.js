@@ -44,7 +44,8 @@ function fcView(r) {
   const files = fcH('ul', { className: 'fc-files' }, ...r.files.map((f) => fcH('li', {},
     fcH('span', { className: 'fc-key', style: `background:${colour[f.device]}` }), `${f.device}: ${f.name}`,
     fcH('span', { className: 'fc-muted', textContent: f.aligned_by === 'reference' ? ' · the reference'
-      : ` · ${f.offset_s > 0 ? '+' : ''}${f.offset_s} s, ${f.aligned_by === 'given' ? 'as given' : `lined up by ${(FC_NAMES[f.aligned_by] || f.aligned_by).toLowerCase()} (r ${f.correlation})`}` }))));
+      : ` · ${f.offset_s > 0 ? '+' : ''}${f.offset_s} s, ${f.aligned_by === 'given' ? 'as given' : f.shared ? `lined up by the same ${(FC_NAMES[f.shared.channel] || f.shared.channel).toLowerCase()} sensor` : `lined up by ${(FC_NAMES[f.aligned_by] || f.aligned_by).toLowerCase()} (r ${f.correlation})`}` }))));
+  const notes = (r.notes || []).length ? fcH('ul', { className: 'fc-notes' }, ...r.notes.map((t) => fcH('li', { textContent: t }))) : '';
   const smooth = fcH('select', {}, ...FC_SMOOTH.map((s) => fcH('option', { value: s, textContent: s === 1 ? 'none' : `${s} s`, selected: s === state.smooth })));
   const reset = fcH('button', { type: 'button', className: 'btn', textContent: 'Show it all', hidden: true });
   const tools = fcH('div', { className: 'fc-tools' }, fcH('label', {}, 'Smoothing ', smooth), reset,
@@ -107,7 +108,7 @@ function fcView(r) {
   };
   smooth.addEventListener('change', () => { state.smooth = +smooth.value; draw(); });
   reset.addEventListener('click', () => { state.lo = 0; state.hi = n - 1; draw(); });
-  head.append(fcH('p', { textContent: `Compared over ${fcClock(r.range.seconds)}, from ${fcClock(r.range.start_s)} after the reference’s start${step > 1 ? `; the charts at one point per ${step} s` : ''}.` }), files);
+  head.append(fcH('p', { textContent: `Compared over ${fcClock(r.range.seconds)}, from ${fcClock(r.range.start_s)} after the reference’s start${step > 1 ? `; the charts at one point per ${step} s` : ''}.` }), files, notes);
   const whole = chans.flatMap((c) => c.devices.map((d, i) => fcH('tr', {},
     fcH('td', { textContent: i ? '' : FC_NAMES[c.channel] }), fcH('td', {}, fcH('span', { className: 'fc-key', style: `background:${colour[d.device]}` }), d.device),
     ...[d.avg, d.max].map((v) => fcH('td', { className: 'num', textContent: fcNum(v, c.channel === 'speed' ? 1 : 0) })),

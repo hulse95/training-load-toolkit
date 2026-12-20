@@ -12,7 +12,7 @@ h1 { font-size: 1.4rem; margin: 0 0 4px; } h3 { margin: 22px 0 8px; font-size: 1
 table { border-collapse: collapse; width: 100%; font-size: .9rem; } th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .scroll { overflow-x: auto; }
 .btn { font: inherit; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.fc-muted, .muted { color: var(--muted); } .fc-files { list-style: none; padding: 0; margin: 8px 0; } .fc-files li { margin: 2px 0; }
+.fc-muted, .muted { color: var(--muted); } .fc-files { list-style: none; padding: 0; margin: 8px 0; } .fc-files li { margin: 2px 0; } .fc-notes { margin: 4px 0 10px; padding-left: 18px; color: var(--muted); }
 .fc-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .fc-tools { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 .fc-fig { margin: 10px 0 4px; } .fc-fig figcaption { font-size: .9rem; margin-bottom: 2px; }

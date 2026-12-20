@@ -4,7 +4,10 @@ computer reading pedals, a watch's optical heart rate and a chest strap. Pure: F
 Each file's records become one value per second per channel (power, heart rate, cadence, speed, altitude,
 temperature). Device clocks differ by seconds, so every file is lined up on the first (the reference) by the offset,
 within MAX_OFFSET_S, at which a channel both have follows the reference's most closely: power first, then cadence,
-speed, heart rate. An offset can be given instead. Then, over the stretch all of them cover (or the part asked for):
+speed, heart rate. An offset can be given instead. A sensor both devices read (one heart rate strap, say) gives the
+same values each second at one offset and clearly fewer a few seconds either side: found, it lines the files up to
+the second and is the check of an offset given. Each other channel is then lined up by itself, and a lag between
+them is reported (Zwift's power trailing a bike computer's, say). Then, over the stretch all of them cover (or the part asked for):
 per channel and device the average, the maximum, gaps, and against the reference the difference, the typical
 second-by-second difference and how closely they follow each other; for power also NP and the best 5 and 20
 minutes; per lap of the reference the averages; and the series themselves, for a chart.
@@ -33,6 +36,13 @@ MIN_OVERLAP_S = 120     # a channel must overlap this long to align on it or com
 MAX_FILES = 4
 MAX_POINTS = 12000      # per series in the result: a longer ride is shown at 2 s, 3 s, ...
 BEST = (300, 1200)      # power: best 5 and 20 minutes
+SHARED_BY = ('heart_rate', 'cadence', 'power', 'speed')   # the channels a sensor both devices read can be told by
+SAME_SHARE = 0.8        # of the seconds both have, equal at one offset: one sensor read by both devices
+SAME_MARGIN = 0.1       # ... and this much fewer 3 seconds or more either side (a steady value isn't a fingerprint)
+LAG_WINDOW_S = 10       # each channel's own best offset is looked for this far either side of the files' offset
+LAG_NOTE_S = 2          # a lag this long or longer is said
+LAG_MIN_R = 0.5         # a channel that follows the other less than this gives no lag
+NAMES = {'heart_rate': 'heart rate', 'power': 'power', 'cadence': 'cadence', 'speed': 'speed'}
 
 
 def _label(f, name):
@@ -110,6 +120,71 @@ def align(ref, other):
     return None
 
 
+def _identical(ref, other, offset):
+    """(share of the seconds both have at which other, moved by offset, has the reference's value; those seconds)."""
+    n = same = 0
+    for t, v in other.items():
+        a = ref.get(t + offset)
+        if a is not None:
+            n += 1
+            same += abs(a - v) < 0.5
+    return (same / n if n else 0.0), n
+
+
+def shared(ref, other, around):
+    """{channel, offset_s, identical_pct, seconds} of the first channel in SHARED_BY that is one sensor read by both
+    devices, looked for within LAG_WINDOW_S of around; else None."""
+    for ch in SHARED_BY:
+        if ch not in ref or ch not in other:
+            continue
+        found = {off: _identical(ref[ch], other[ch], off) for off in range(around - LAG_WINDOW_S, around + LAG_WINDOW_S + 1)}
+        best = max(found, key=lambda off: (found[off][0], -abs(off - around)))
+        share, n = found[best]
+        apart = [s for off, (s, _) in found.items() if abs(off - best) >= 3]
+        if share >= SAME_SHARE and n >= MIN_OVERLAP_S and (not apart or max(apart) <= share - SAME_MARGIN):
+            return dict(channel=ch, offset_s=best, identical_pct=round(share * 100, 1), seconds=n)
+    return None
+
+
+def lags(ref, other, offset, skip=()):
+    """{channel: {lag_s, correlation}}: how many seconds each channel of other trails the reference's (negative:
+    leads) once the files are lined up at offset, from that channel's own best offset nearby."""
+    out = {}
+    for ch in SHARED_BY:
+        if ch in skip or ch not in ref or ch not in other:
+            continue
+        fits = []
+        for off in range(offset - LAG_WINDOW_S, offset + LAG_WINDOW_S + 1):
+            r, n = _fit_at(ref[ch], other[ch], off)
+            if r is not None and n >= MIN_OVERLAP_S:
+                fits.append((r, -abs(off - offset), off))
+        if fits:
+            r, _, off = max(fits)
+            if r >= LAG_MIN_R:
+                out[ch] = dict(lag_s=offset - off, correlation=round(r, 3))
+    return out
+
+
+def _notes(x, ref_label, both, given):
+    """What lining x up found, in words."""
+    out, sh = [], x['shared']
+    if sh and given and sh['offset_s'] != x['offset_s']:
+        out.append(f"The same {NAMES[sh['channel']]} sensor on both lines {x['label']} up at {sh['offset_s']:+d} s, not the "
+                   f"{x['offset_s']:+d} s given: {sh['identical_pct']:g}% of seconds identical there.")
+    elif sh:
+        out.append(f"Lined up to the second by the same {NAMES[sh['channel']]} sensor on {ref_label} and {x['label']}: "
+                   f"{sh['identical_pct']:g}% of {sh['seconds']:,} seconds identical.")
+    elif 'heart_rate' in both and not given:
+        out.append(f"Heart rate isn't the same second by second on {ref_label} and {x['label']}, so it came from "
+                   f"different sensors (or a device smooths it): lined up by {NAMES.get(x['aligned_by'], x['aligned_by'])}.")
+    for ch, lag in x['lags'].items():
+        if abs(lag['lag_s']) >= LAG_NOTE_S:
+            out.append(f"{x['label']}'s {NAMES[ch]} {'trails' if lag['lag_s'] > 0 else 'leads'} {ref_label}'s by "
+                       f"{abs(lag['lag_s'])} s: second by second and in sprints they look further apart than they are; "
+                       'averages are unaffected.')
+    return out
+
+
 def _stats(vals, ch):
     """Average, maximum (and for power NP and best efforts) of a channel's values in the range: None for gaps."""
     have = [v for v in vals if v is not None]
@@ -170,16 +245,22 @@ def compare(files, offsets=None, begin=None, end=None):
         labels[label] = labels.get(label, 0) + 1
         out.append(dict(name=name, label=label if labels[label] == 1 else f'{label} ({labels[label]})', s=s))
     ref = out[0]
-    ref.update(offset_s=0, aligned_by='reference', correlation=None)
+    ref.update(offset_s=0, aligned_by='reference', correlation=None, shared=None, lags={}, notes=[])
     for x in out[1:]:
-        if x['name'] in offsets:
+        given = x['name'] in offsets
+        if given:
             x.update(offset_s=int(offsets[x['name']]), aligned_by='given', correlation=None)
-            continue
-        found = align(ref['s'], x['s'])
-        if not found:
-            raise DataError(f"{x['name']} can't be lined up with {ref['name']}: no power, cadence, speed or heart rate "
-                            f'that follows it within {MAX_OFFSET_S // 60} minutes. Line it up by hand: --align <file>=<seconds>.')
-        x.update(offset_s=found[0], aligned_by=found[1], correlation=found[2])
+        else:
+            found = align(ref['s'], x['s'])
+            if not found:
+                raise DataError(f"{x['name']} can't be lined up with {ref['name']}: no power, cadence, speed or heart rate "
+                                f'that follows it within {MAX_OFFSET_S // 60} minutes. Line it up by hand: --align <file>=<seconds>.')
+            x.update(offset_s=found[0], aligned_by=found[1], correlation=found[2])
+        x['shared'] = shared(ref['s'], x['s'], x['offset_s'])
+        if x['shared'] and not given:
+            x.update(offset_s=x['shared']['offset_s'], aligned_by=x['shared']['channel'], correlation=None)
+        x['lags'] = lags(ref['s'], x['s'], x['offset_s'], skip={x['shared']['channel']} if x['shared'] else {x['aligned_by']})
+        x['notes'] = _notes(x, ref['label'], set(ref['s']) & set(x['s']), given)
     for x in out:
         x['t'] = {ch: {t + x['offset_s']: v for t, v in s.items()} for ch, s in x['s'].items()}
         span = [t for s in x['t'].values() for t in s]
@@ -222,10 +303,11 @@ def compare(files, offsets=None, begin=None, end=None):
                              for x in out if ch['channel'] in x['t']} for ch in channels}
     return dict(
         files=[dict(name=x['name'], device=x['label'], offset_s=x['offset_s'], aligned_by=x['aligned_by'],
-                    correlation=x['correlation'], channels=sorted(x['s']), start=info.when(x['first'] - x['offset_s']),
+                    correlation=x['correlation'], shared=x['shared'], lags=x['lags'], channels=sorted(x['s']), start=info.when(x['first'] - x['offset_s']),
                     seconds=x['last'] - x['first'] + 1) for x in out],
         reference=ref['label'], range=dict(start_s=lo - t0, end_s=hi - t0, seconds=hi - lo + 1, start=info.when(lo)),
-        channels=channels, laps=laps, chart=dict(step_s=step, start_s=lo - t0, series=chart))
+        channels=channels, laps=laps, notes=[n for x in out for n in x['notes']],
+        chart=dict(step_s=step, start_s=lo - t0, series=chart))
 
 
 def _mean_at(s, t, step):
