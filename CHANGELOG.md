@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-20 · v0.17 (pre-release)
+
+> **Upgrading:** run `tl analyse` (Analysis 3.38: a source's TSS on an FTP you set, a ramp test's benchmark, actions, two power meters); restart `tl serve` and any connected assistant (dashboard 1.38, assistant tools 1.12.0). `config.json` may now hold `power_preference` and `power_calibration`, both optional. No data-folder format change.
+
 ### tl fit get: an activity's original files from Garmin (ADR 0055)
 - **Added:** `tl fit get <activity>` (`garmin:123`, a date, `yesterday#2`) fetches the original FIT file of each recording an activity is made of (both devices of a ride counted once) from the Garmin Personal API, into `fit/` in the data folder (or `-o <folder>`) as `<date>_<device>_<id>.fit`; never over a file (one already there is skipped), and prints the `tl fit compare` line for two or more. Needs the Garmin API key (`needs_connect` otherwise); an activity entered by hand has no original.
 
