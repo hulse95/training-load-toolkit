@@ -39,8 +39,10 @@ keeps no per-second data after ingest, so this works from the FIT files, like th
 - At most 4 files, and a chart at most 12,000 points a series (a longer ride is drawn at 2 s, 3 s, ...).
 
 ## Consequences
-- Getting the files is the athlete's step for now (Garmin Connect's *Export Original*). Fetching both originals by
-  activity from Garmin is a later change to the connector.
+- Getting the files: `tl fit get <activity>` (a uid, a date, `yesterday#2`) fetches the original of each recording an
+  activity is made of from the Garmin Personal API (the analysis's `source_ids`, so both devices of a ride counted
+  once), into `fit/` in the data folder or `-o <folder>`, never over a file, and prints the `tl fit compare` line.
+  It needs the Garmin API key; otherwise it's Garmin Connect's *Export Original*.
 - No map: the toolkit never reads position (ADR 0030), so the map overlay such tools have is left out on purpose.
 - The figures don't feed the analysis: a steady difference becomes a calibration only through `tl power calibrate`
   (ADR 0054), on the athlete's yes.

@@ -27,6 +27,10 @@ Compare devices (reads only; --report writes a page with the charts)
                        cadence, speed, heart rate), then each channel against the first file's, second by second and
                        per lap. [--align <name>=<seconds>] [--from +10m --to +40m] [--report [page.html]]
 
+Fetch from Garmin (with the Garmin API key; into fit/ in the data folder, or -o <folder>)
+  get <activity>       the original file of an activity (garmin:123, a date, yesterday#2), as the device recorded
+                       it, GPS included; of a ride recorded on several devices, each device's. Never over a file.
+
 Another format (shows it; --apply writes <name>.<format> beside it, or -o)
   convert <file> --format tcx | gpx | csv   for a site or app that won't take FIT
 
@@ -36,27 +40,30 @@ delete the original activity on Garmin Connect or Strava first: both refuse a se
 import argparse, os, sys
 
 from trainingload.cli import host as host_mod, run, term
+from trainingload.connectors import garmin_api
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import compare_report
 from trainingload.fittools import compare as fit_compare, run as fit_run, service as fit_service, tools
 from trainingload.fittools.edits import combine, shift
-from trainingload.platform import paths as paths_mod
+from trainingload.ops import activities as op_activities
+from trainingload.platform import files, paths as paths_mod
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
 
 LOOK = ('info', 'validate')
 CONVERT = 'convert'
 COMPARE = 'compare'
+GET = 'get'
 MARK = {'error': '✗', 'warning': '!', 'info': '·'}
 OPTIONS = sorted({o for _, takes in tools.TOOLS.values() for o in takes})
 
 
 def add_arguments(p):
-    p.add_argument('tool', choices=(*LOOK, COMPARE, *tools.TOOLS, CONVERT), metavar='tool',
+    p.add_argument('tool', choices=(*LOOK, COMPARE, *tools.TOOLS, CONVERT, GET), metavar='tool',
                    help=f"{', '.join(LOOK)} (look); {COMPARE} (devices on one ride); {', '.join(tools.TOOLS)} (change); "
-                        f"{CONVERT} (another format)")
-    p.add_argument('file', help='a .fit file (or .fit.gz)')
+                        f"{CONVERT} (another format); {GET} (an activity's original from Garmin)")
+    p.add_argument('file', help='a .fit file (or .fit.gz); for get, an activity: garmin:123, a date, yesterday#2')
     p.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
     p.add_argument('--apply', action='store_true', help='change: write the new file (without it, only shown)')
     p.add_argument('-o', '--output', help='change: the new file (default <name>.<tool>.fit beside it)')
@@ -104,6 +111,8 @@ def cmd_fit(p, a, host):
         return _look(a, host)
     if a.tool == COMPARE:
         return _compare(a, host)
+    if a.tool == GET:
+        return _get(a, host)
     if a.align is not None or a.report is not None or a.laps_from is not None:
         raise DataError(f'tl fit {a.tool} doesn\'t take --align, --laps-from or --report: they are for tl fit compare.')
     if a.tool == CONVERT:
@@ -129,6 +138,49 @@ def cmd_fit(p, a, host):
         return emit_json(dict(ok=True, op=f'fit.{a.tool}', **r))
     _show_edit(r, host)
     host.say(f"Written: {r['output']}" if r['applied'] else 'Nothing written. To write it, run it again with --apply.')
+
+
+def _slug(text):
+    return '-'.join(''.join(c if c.isalnum() else ' ' for c in text.lower()).split()) or 'garmin'
+
+
+def _get(a, host):
+    """tl fit get <activity>: each recording's original file from Garmin, saved as a new file."""
+    given = [o for o in (*OPTIONS, 'to_format', 'align', 'laps_from', 'report') if getattr(a, o) not in (None, [])]
+    if given or a.apply:
+        raise DataError(f"tl fit get takes an activity and -o <folder>: not {', '.join(tools.flag(o) for o in given) or '--apply'}.")
+    paths = paths_mod.default()
+    found = op_activities.recordings(paths, a.file)
+    folder = os.path.abspath(a.output or paths.fit_files)
+    _not_in_raw_data(os.path.join(folder, 'x.fit'))
+    out, api = [], None
+    for r in found:
+        row = dict(r, file=None, status='')
+        out.append(row)
+        if r['source'] != 'garmin':
+            row['status'] = f"from {r['source']}: only Garmin's originals can be fetched"
+            continue
+        dest = os.path.join(folder, f"{r['start'][:10]}_{_slug(r['device'])}_{r['id']}.fit")
+        if os.path.exists(dest):
+            row.update(file=dest, status='already there')
+            continue
+        api = api or garmin_api.Api()
+        data = garmin_api.original(r['id'], api)
+        if data is None:
+            row['status'] = 'Garmin has no original file of it'
+            continue
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        files.write_new(dest, data)
+        row.update(file=dest, status='saved', bytes=len(data))
+    have = [r['file'] for r in out if r['file']]
+    compare = f"tl fit compare {have[0]} --with {' --with '.join(have[1:])}" if len(have) > 1 else None
+    if a.json:
+        return emit_json(dict(ok=True, op='fit.get', activity=found[0]['uid'], folder=folder, recordings=out, compare=compare))
+    for r in out:
+        host.say(f"{r['start']} {r['device'] or r['source']} ({r['uid']}): {r['status']}" + (f" -> {r['file']}" if r['file'] else ''))
+    if compare:
+        host.say(f'Recorded on {len(have)} devices. To compare them: {compare}')
+    return None
 
 
 def _seconds_in(text, what):

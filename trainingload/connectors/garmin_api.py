@@ -161,6 +161,26 @@ def attention(today=None):
 
 
 # ---------------------------------------------------------------- calling the API
+def original(activity_id, api=None):
+    """The original FIT file of one Garmin activity, as the device recorded it: its bytes, or None when Garmin has
+    none (an activity entered by hand). Raises DataError: needs_connect without a key, else what Garmin refused."""
+    aid = str(activity_id)
+    if not aid.isdigit():
+        raise DataError(f'A Garmin activity is a number: not {aid!r}.', code='invalid_data')
+    try:
+        blob = (api or Api()).get(FIT_PATH.format(id=aid), raw=True)
+    except NotOffered as e:
+        if e.args[0] == 404:
+            return None
+        raise DataError(f'Garmin refused the original file of activity {aid} ({e.args[0]}).', code='needs_connect')
+    except CallFailed as e:
+        raise DataError(f'Garmin could not give the original file of activity {aid}: {e}', code='unreachable')
+    try:
+        return parse.fit_bytes(blob)
+    except zipfile.BadZipFile as e:
+        raise DataError(f'Garmin gave activity {aid} as a broken zip: {e}', code='invalid_data')
+
+
 class NotOffered(Exception):
     pass
 

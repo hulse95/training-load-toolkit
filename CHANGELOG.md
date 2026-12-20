@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### tl fit get: an activity's original files from Garmin (ADR 0055)
+- **Added:** `tl fit get <activity>` (`garmin:123`, a date, `yesterday#2`) fetches the original FIT file of each recording an activity is made of (both devices of a ride counted once) from the Garmin Personal API, into `fit/` in the data folder (or `-o <folder>`) as `<date>_<device>_<id>.fit`; never over a file (one already there is skipped), and prints the `tl fit compare` line for two or more. Needs the Garmin API key (`needs_connect` otherwise); an activity entered by hand has no original.
+
 ### Dashboard 1.38 · compare devices: laps on their middle, from any file (ADR 0055)
 - **Changed:** `tl fit compare` compares each lap without its first and last 30 s (a tenth of a short lap): a lap pressed by hand is a few seconds off, and the ends hold the ramps between efforts. `laps[].trimmed_s`, `lap_trim_s`.
 - **Added:** `--laps-from <file>` compares on another file's laps (a structured workout's steps on Zwift, say; `laps_from` names it). The other files' laps are checked against them: a different count, or a lap starting more than 5 s apart, is said in `notes`.

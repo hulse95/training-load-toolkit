@@ -178,18 +178,23 @@ def _channel(r, field):
     return r.get(field)
 
 
+def fit_bytes(blob):
+    """The .fit in an original file as Garmin gives it (a zip holding a .fit, or the .fit itself), or None."""
+    if blob[:2] != b'PK':
+        return blob
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        names = [n for n in z.namelist() if n.lower().endswith('.fit')]
+        return unpack.member(z, names[0]) if names else None
+
+
 def fit_contents(blob):
     """The original file (a zip holding a .fit, or the .fit itself) -> (samples, device). device: {"manufacturer",
     "product"} as numbers (the model, never the serial number), or None. samples: {"time": [s from start], "watts", "heartrate",
     "cadence", "velocity_smooth", "distance", "altitude", "temp"} (Strava's stream names; a channel the file lacks
     is left out; a missing sample is null), or None if it holds no samples. Position is never read."""
-    data = blob
-    if blob[:2] == b'PK':
-        with zipfile.ZipFile(io.BytesIO(blob)) as z:
-            names = [n for n in z.namelist() if n.lower().endswith('.fit')]
-            if not names:
-                return None, None
-            data = unpack.member(z, names[0])
+    data = fit_bytes(blob)
+    if data is None:
+        return None, None
     msgs = fit.read(data)
     ids = msgs['file_id'][0] if msgs['file_id'] else {}
     device = {k: ids[k] for k in ('manufacturer', 'product') if ids.get(k) is not None} or None

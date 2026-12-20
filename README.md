@@ -248,10 +248,11 @@ tl fit repair broken.fit                              # a clock that jumped, a f
 
 tl fit convert ride.fit --format tcx                  # for a site or app that won't take FIT; also gpx, csv
 
+tl fit get yesterday                                  # its original file(s) from Garmin, into fit/ (with the API key)
 tl fit compare zwift.fit --with edge.fit --report     # one ride on 2 to 4 devices, lined up and charted
 ```
 
-**Comparing devices.** `tl fit compare` takes 2 to 4 recordings of the same session (Zwift on the trainer and a bike
+**Comparing devices.** With the Garmin API key connected, `tl fit get <activity>` (an id, a date, `yesterday#2`) saves the original file of each device that recorded it into `fit/` in the data folder, as the device recorded it (GPS included: `tl fit strip --what gps` before you share one), and prints the line to compare them. `tl fit compare` takes 2 to 4 recordings of the same session (Zwift on the trainer and a bike
 computer reading pedals, a watch's optical heart rate and a chest strap) and lines them up by their power, or failing
 that cadence, speed or heart rate, as device clocks differ by seconds (`--align edge.fit=-7` sets an offset by hand).
 If both devices read one sensor, such as one chest strap, its values match second for second at one offset: that

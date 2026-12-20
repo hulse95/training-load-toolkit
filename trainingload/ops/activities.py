@@ -66,6 +66,24 @@ def _resolve(paths, ref, today, acts):
     return on[n - 1]
 
 
+def recordings(paths, ref, today=None):
+    """[{uid, source, id, start, device, sport, name}]: the recordings an activity is made of, the one counted first.
+    One, or each device's of a session recorded on several and counted once (ADR 0041). Reads only."""
+    acts, _ = service.activities(paths)
+    uid = _resolve(paths, ref, _today(paths, today), acts)
+    _, by = _run_rows(paths)
+    row = by.get(uid) or {}
+    ids = row.get('source_ids', '').split() or [uid]
+    out = []
+    for u in dict.fromkeys([row.get('uid') or uid, *ids]):   # the one the analysis counted first
+        a = acts.get(u)
+        if a:
+            source, _, sid = u.partition(':')
+            out.append(dict(uid=u, source=source, id=sid, start=a['start_local'][:16], device=a.get('device') or '',
+                            sport=a['sport'], name=a.get('name') or ''))
+    return out
+
+
 def _describe(a):
     return f"{a['start_local'][:16]} {a.get('name') or a['sport']} ({a['uid']})"
 

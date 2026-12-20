@@ -571,3 +571,44 @@ class PullWindow(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FitGet(unittest.TestCase):
+    """tl fit get: an activity's original file from Garmin, into fit/ (ADR 0055)."""
+
+    def test_the_original_is_saved_once_and_a_manual_activity_has_none(self):
+        start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)
+        raw = fit_file(start, [250] * 600, [150] * 600, device=(1, 3121))
+        fake = FakeGarmin([act(1, D1), dict(act(3, D2), manualActivity=True)])
+        fake.fits['1'] = zipped(raw)
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            got = json.loads(run_tl(t, ['fit', 'get', 'garmin:1', '--json', '--no-open']))
+            [r] = got['recordings']
+            self.assertEqual((r['status'], r['device']), ('saved', 'Edge 530'))
+            self.assertEqual(os.path.dirname(r['file']), t.paths.fit_files)
+            self.assertTrue(os.path.basename(r['file']).startswith(f'{D1}_edge-530_1'))
+            with open(r['file'], 'rb') as fh:
+                self.assertEqual(fh.read(), raw)   # the .fit itself, out of Garmin's zip
+            self.assertIsNone(got['compare'])
+            fake.calls.clear()
+            again = json.loads(run_tl(t, ['fit', 'get', 'garmin:1', '--json', '--no-open']))
+            self.assertEqual(again['recordings'][0]['status'], 'already there')
+            self.assertFalse([c for c in fake.calls if 'download-service' in c[1]])
+            none = json.loads(run_tl(t, ['fit', 'get', D2, '--json', '--no-open']))
+            self.assertEqual((none['recordings'][0]['status'], none['recordings'][0]['file']), ('Garmin has no original file of it', None))
+
+    def test_a_ride_on_two_devices_is_both_recordings(self):
+        from trainingload.ops import activities as op_activities
+        fake = FakeGarmin([act(1, D1), act(2, D1)])
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            row = {'uid': 'garmin:2', 'source_ids': 'garmin:2 garmin:1', 'start': f'{D1} 07:00'}
+            with mock.patch.object(op_activities, '_run_rows', lambda p: ([row], {'garmin:2': row, 'garmin:1': row})):
+                found = op_activities.recordings(t.paths, 'garmin:1')
+            self.assertEqual([r['uid'] for r in found], ['garmin:2', 'garmin:1'])
+
+    def test_without_a_key_it_says_to_connect(self):
+        with keychain({}), self.assertRaises(DataError) as e:
+            garmin_api.original('1')
+        self.assertEqual(e.exception.code, 'needs_connect')
