@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderCal(); renderCharts(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderCal(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -34,7 +34,7 @@ function applyCaps() {
   const show = (id, on) => { $(id).hidden = !on; };
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
-  show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef);
+  show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#card-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
   show('#sec-cal', !!DATA.plan_info);
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {

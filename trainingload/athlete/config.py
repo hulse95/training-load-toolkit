@@ -195,6 +195,11 @@ def prepare_threshold(paths, start, values):
     return new, before, (dict(entry) if len(entry) > 1 else None), problems
 
 
+def problems_of(new):
+    """What config_checks finds wrong with a raw config about to be written (comments stripped, defaults filled)."""
+    return config_checks.validate({**DEFAULTS, **_strip(new)})
+
+
 def write_raw(paths, cfg):
     """Write config.json (keeping the previous file as config.json.bak). Layout: objects one key a line, short lists
     and objects on one line, as the example config is written."""

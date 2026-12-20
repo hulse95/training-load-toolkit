@@ -245,6 +245,18 @@ def _scoring_and_sources(p, cfg):
     fb = cfg.get('fallback_sources')
     if not (isinstance(fb, list) and all(isinstance(k, str) for k in fb)):
         p.append('fallback_sources: expected a list of source keys, e.g. ["whoop"] (or [] for none)')
+    pp = cfg.get('power_preference')
+    if pp is not None and not (isinstance(pp, list) and all(isinstance(k, str) and k.strip() for k in pp)):
+        p.append('power_preference: expected a list of device names, e.g. ["Edge 840"] (ADR 0054)')
+    pc = cfg.get('power_calibration')
+    if pc is not None and p.obj('power_calibration', pc):
+        for dev, entries in pc.items():
+            ok = isinstance(entries, list) and all(
+                isinstance(e, dict) and isinstance(e.get('from'), str) and bool(DATE.match(e['from'])) and _real_date(e['from']) and isinstance(e.get('scale'), (int, float))
+                and not isinstance(e.get('scale'), bool) and 0.8 <= e['scale'] <= 1.25 for e in entries)
+            if not ok:
+                p.append(f'power_calibration.{dev}: expected a list of {{"from": "YYYY-MM-DD", "scale": 0.8 to 1.25}} '
+                         '(tl power calibrate writes it; ADR 0054)')
 
 
 def _readiness_and_sleep(p, cfg):

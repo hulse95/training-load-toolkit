@@ -52,6 +52,8 @@
   "_comment_source_priority": "Which source wins when several recorded the same session or night. Or per dataset: {\"default\": [\"garmin\", \"strava\"], \"hrv\": [\"oura\", \"garmin\"]}. See docs/SCHEMA.md -> Several sources at once.",
   "fallback_sources": ["whoop"],
   "_comment_fallback_sources": "Sources whose workouts count only where no other source recorded anything at the time: an overlap of any length drops them, and they fill nothing in (wrist HR is worse than a strap). The default is whoop; an empty list for none. See docs/SCHEMA.md -> Several sources at once.",
+  "_comment_power_preference": "Optional. A ride recorded on two devices counts once; list the device whose power should count, by model name (a part will do), e.g. [\"Edge 840\"]. Without it the longer recording counts. ADR 0054.",
+  "_comment_power_calibration": "Optional, written by tl power calibrate: a device's power multiplied from a date, onto another meter's scale, e.g. {\"Zwift\": [{\"from\": \"2026-12-20\", \"scale\": 0.97, \"against\": \"Edge 840\"}]}. ADR 0054.",
   "connectors": {
     "_comment": "Where `tl refresh` pulls from, in order (tl sources lists them), and each connector's settings. All optional.",
     "refresh": ["inbox", "garmin"],

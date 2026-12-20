@@ -281,13 +281,23 @@ def sensor_copies(acts, group, copied=()):
     return out
 
 
-def one_recording(acts, group=None):
+def _preferred(a, prefer):
+    """Where a recording's device stands in config.json -> power_preference (ADR 0054): lower first; one without power,
+    or a device not listed, after every listed one."""
+    if not prefer or not (a.get('np_w') or a.get('avg_power_w')):
+        return len(prefer or ())
+    dev = (a.get('device') or '').lower()
+    return next((i for i, name in enumerate(prefer) if name and str(name).lower() in dev), len(prefer))
+
+
+def one_recording(acts, group=None, prefer=()):
     """One record per session where one source holds several recordings of it: a watch and a bike computer on the same
     ride (ADR 0041). Nobody does two sessions at once, so recordings that overlap by SAME_SOURCE_OVERLAP of the shorter
     are one; parts of a split recording follow each other and all stay. Kept: the longest, or among those of
     SIMILAR_LENGTH the one with power, then heart rate, then most data. Recordings of similar length lend it the fields
     it lacks; a race tag always carries over. Returns (kept, dropped, doubtful): dropped [{kept, dropped, share}]
-    (why: 'speed sensor' for those only sensor_copies recognised), doubtful [{uids, share}]."""
+    (why: 'speed sensor' for those only sensor_copies recognised), doubtful [{uids, share}].
+    prefer: device names (power_preference): among recordings of similar length, the one whose power counts (ADR 0054)."""
     group = group or schema.sport_group
     acts = sorted(acts, key=lambda a: (a['start_local'], a['uid']))
     near: dict[str, dict[str, float]] = {}
@@ -306,7 +316,8 @@ def one_recording(acts, group=None):
         top = max((by[u] for u in left), key=lambda a: (length(a), a['uid']))
         rivals = [top] + [by[u] for u, s in near[top['uid']].items()
                           if u in left and s >= SAME_SOURCE_OVERLAP and length(by[u]) >= SIMILAR_LENGTH * length(top)]
-        pick = max(rivals, key=lambda a: (bool(a.get('np_w')), bool(a.get('avg_hr')), richness(a), length(a), a['uid']))
+        pick = max(rivals, key=lambda a: (-_preferred(a, prefer), bool(a.get('np_w')), bool(a.get('avg_hr')), richness(a),
+                                          length(a), a['uid']))
         best: dict[str, Any] = dict(pick)
         left.discard(best['uid'])
         for u, share in sorted(near[best['uid']].items(), key=lambda x: (-length(by[x[0]]), x[0])):

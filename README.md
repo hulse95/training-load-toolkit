@@ -158,6 +158,24 @@ reminds you to weigh in a few mornings a week and shows the weekly average again
 to another becomes threshold work. It previews first; `--apply` writes it. Set `"test_protocol": {"bike": "ramp"}` in
 `config.json` if you test with a ramp test rather than 20 minutes all-out (ADR 0053).
 
+## Two power meters on one ride
+
+Recording an indoor ride on two devices (Zwift on the trainer and a bike computer reading power pedals, say) is a way
+to check that your power is the same indoors and out. The toolkit counts the ride once, and compares the two meters on
+their best efforts of 5 minutes and longer, which happen at the same moment on both, so a device started a minute
+early doesn't skew it. After a few such rides, the dashboard's *Two power meters* card (in *Power & efficiency*) and
+the run's `summary.md` say whether they agree: within 2% they do, beyond 5% one needs a zero offset or calibration.
+To choose whose power counts on those rides, list the device first in `config.json`:
+`"power_preference": ["Edge 840"]` (a part of the model name will do). Without it, the longer recording counts
+(ADR 0041, 0054). `tl power` lists the comparisons.
+
+**Calibrating one meter to the other.** Once a few rides show a steady difference, `tl power calibrate Zwift
+--against "Edge 840"` previews putting Zwift's power on the Edge's scale: from the first of those rides, every Zwift
+ride (not only the dual-recorded ones) has its power multiplied by the scale, and its TSS scored again from that and
+your FTP. It warns when there are fewer than three rides or they disagree with each other, and gives your FTP on the
+trusted scale in case you tested on the other one. `--apply` writes it to `config.json` (`power_calibration`);
+`tl power uncalibrate Zwift` takes it out. Your recordings themselves are never changed.
+
 ## Correcting activities
 
 Sometimes a source gets a session wrong: a strength session saved as "other", a hike saved as a ride, a ride with a

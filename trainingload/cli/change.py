@@ -9,7 +9,7 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, \
-    strength as op_strength, thresholds as op_thresholds
+    power as op_power, strength as op_strength, thresholds as op_thresholds
 from trainingload.plan import strength as strength_mod
 from trainingload.athlete import config, config_checks
 from trainingload.platform import clock
@@ -142,6 +142,34 @@ def cmd_thresholds(p, a, host):
         raise DataError('Which value? e.g. tl thresholds set --ftp-w 280 (or --lthr, --run-threshold-pace 4:20, ...)')
     start = op_dates.parse(a.date or 'today', clock.today(p))
     return run_change(p, a, host, lambda apply: op_thresholds.set_(p, start, values, apply=apply))
+
+
+def cmd_power(p, a, host):
+    """tl power: two power meters compared (ADR 0054); calibrate one to the other, or take that out."""
+    if a.action == 'list':
+        r = op_power.listing(p)
+        if a.json:
+            return emit_json(r)
+        if not r['sessions'] and not r['calibration']:
+            host.say('No ride recorded on two power meters yet. Record one on both (Zwift and a bike computer, say) and '
+                     'run tl refresh: the analysis compares them.')
+        for x in r['summary']:
+            host.say(f"  {x['text']}" + (f" tl power calibrate \"{x['devices'][1]}\" --against \"{x['devices'][0]}\" "
+                                          'puts the second on the first\'s scale.' if x.get('level') in ('info', 'warn') else ''))
+        for s in r['sessions'][-10:]:
+            host.say(f"  {s['date']}  {' / '.join(s['devices'])}: avg {' / '.join(map(str, s['avg_w']))} W, "
+                     f"{s['diff_pct']:+.1f}%{'' if s['comparable'] else ' (not comparable)'}" if s['diff_pct'] is not None
+                     else f"  {s['date']}  {' / '.join(s['devices'])}: not compared")
+        for dev, es in r['calibration'].items():
+            for e in es:
+                host.say(f"  Calibrated: {dev} x {e['scale']} from {e['from']}" + (f" (against {e['against']})" if e.get('against') else ''))
+        return
+    start = op_dates.parse(a.date, clock.today(p)) if a.date else None
+    if a.action == 'calibrate':
+        return run_change(p, a, host, lambda apply: op_power.calibrate(p, a.device, a.against, start, apply=apply))
+    if not a.device:
+        raise DataError('Which device? e.g. tl power uncalibrate Zwift')
+    return run_change(p, a, host, lambda apply: op_power.uncalibrate(p, a.device, start, apply=apply))
 
 
 def _number(v, name):

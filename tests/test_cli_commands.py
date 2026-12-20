@@ -138,7 +138,8 @@ class Options(Base):
                            (['plan', 'move', 'thu'], 'invalid_data'), (['refresh', '--source', 'nope'], None),
                            (['events', 'link', 'x'], 'not_found'), (['thresholds', 'set', '--ftp-w', 'nan'], 'invalid_data'),
                            (['plan', 'add', 'sun', '--sport', 'run', '--session', 'x', '--hours', 'inf'], 'invalid_data'),
-                           (['plan', 'no-such-folder'], 'not_found')):
+                           (['plan', 'no-such-folder'], 'not_found'), (['power', 'calibrate'], 'not_found'),
+                           (['power', 'uncalibrate', 'Zwift'], 'not_found'), (['power', '--against', 'x'], 'invalid_data')):
             with self.subTest(argv=argv):
                 r = self.failed(*argv)
                 self.assertFalse(r['ok'])
@@ -153,7 +154,7 @@ class Options(Base):
     def test_every_json_answer_says_ok(self):
         eid = events_mod.read(self.t.paths)[0][0]['id']
         for argv in (['status'], ['changes'], ['changes', 'pending'], ['events'], ['thresholds'], ['events', 'import'],
-                     ['events', 'link', eid, 'garmin:1'], ['events', 'unlink', eid], ['plan', self.folder]):
+                     ['events', 'link', eid, 'garmin:1'], ['events', 'unlink', eid], ['plan', self.folder], ['power']):
             with self.subTest(argv=argv):
                 self.assertIs(self.json(*argv)['ok'], True)
 

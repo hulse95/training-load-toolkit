@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta
 
-from trainingload.domain import checks, combine, load, metrics, schema, thresholds as thr
+from trainingload.domain import checks, combine, load, metrics, power_meters, schema, thresholds as thr
 from trainingload.athlete import events as events_mod
 from trainingload.platform.errors import ConfigError, DataError
 
@@ -76,6 +76,8 @@ class Result:
     corrections: dict = field(default_factory=dict)         # activity_corrections.csv: applied, problems, redundant
     doubles: list = field(default_factory=list)             # recordings left out: the same session on another device
     doubtful: list = field(default_factory=list)            # overlaps too small to call: both count
+    meters: list = field(default_factory=list)              # sessions recorded with two power meters (ADR 0054)
+    calibrated: int = 0                                     # recordings whose power a calibration scaled (ADR 0054)
     checks: list = field(default_factory=list)              # data that looks wrong (domain/checks.py, ADR 0044)
     across: dict = field(default_factory=dict)              # uid -> records other sources had of it
     weight: list = field(default_factory=list)              # [(date, kg)]: the day's latest weigh-in (ADR 0037)
@@ -197,8 +199,11 @@ def analyse(master, cfg, as_of):
     acts_fixed, report = corrected(acts_all, fixes)
     kept, merges = combine.dedupe(acts_fixed, cfg, group)
     across = {a['uid']: len(a.get('merged_from', [])) for a in kept}
-    kept, doubles, doubtful = combine.one_recording(kept, group)   # a watch and a bike computer on one ride (ADR 0041)
+    before = {a['uid']: a for a in kept}
+    kept, doubles, doubtful = combine.one_recording(kept, group, cfg.get('power_preference') or ())   # ADR 0041, 0054
+    meters = power_meters.pairs(before, doubles, group)   # two power meters on one ride: do they agree? (ADR 0054)
     kept = corrected_merges(kept, fixes, report)
+    kept, calibrated = power_meters.calibrate(kept, cfg.get('power_calibration'))   # one meter on another's scale (ADR 0054)
     acts = [a for a in kept if d(a['start_local']) <= as_of]
     if not acts:
         raise DataError(f'No activities on or before {as_of}; nothing to analyse.')
@@ -244,6 +249,8 @@ def analyse(master, cfg, as_of):
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
     res.weight, res.weight_rows = weight, weight_rows
     res.doubles, res.doubtful, res.across = doubles, doubtful, across
+    res.meters = [p for p in meters if p['date'] <= str(as_of)]
+    res.calibrated = calibrated
     res.checks = checks.find(rows, lambda day: {f: th.series[f].on(day)[0] for f in thr.FIELDS})
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
@@ -549,6 +556,15 @@ def per_kg(watts, w, prefix):
     if not watts or not w:
         return {}
     return {f'{prefix}_kg': w[1], f'{prefix}_date': str(w[0]), 'w_per_kg': round(watts / w[1], 2)}
+
+
+def meters_metrics(res, cfg):
+    """{'power_meters': ...} where a ride was recorded on two power meters or a calibration scaled one (ADR 0054)."""
+    if not (res.meters or res.calibrated):
+        return {}
+    cal = cfg.get('power_calibration') or {}
+    return {'power_meters': dict(sessions=res.meters[-20:], summary=power_meters.summary(res.meters, cal),
+                                 calibration=cal, calibrated=res.calibrated)}
 
 
 def weight_metrics(weight, th, as_of):
@@ -873,6 +889,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         **({'same_source_recordings': dict(left_out=len(res.doubles), doubtful=res.doubtful,
                                            **({'speed_sensor': n} if (n := sum('why' in x for x in res.doubles)) else {}))}
            if res.doubles or res.doubtful else {}),
+        # two power meters on one ride, compared (ADR 0054); only when there are any
+        **meters_metrics(res, cfg),
         tss_method_counts={mm: n for mm in load.TSS_METHODS
                            for n in [sum(1 for r in rows if r['method'] == mm)] if n or mm not in ('manual', 'rpe')},
         **({'corrections': res.corrections} if res.corrections.get('applied') or res.corrections.get('problems')

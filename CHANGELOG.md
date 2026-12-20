@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.38 · dashboard 1.34 · two power meters on one ride (ADR 0054)
+- **Added:** a ride recorded on two devices with power (Zwift on the trainer and a bike computer reading pedals, say) is compared: on the best efforts of 5 minutes and longer, which happen at the same moment on both, else on the work each recorded. `metrics.json → power_meters` lists the sessions, and per pair of devices whether they agree (within 2%) or differ (beyond 5%: zero-offset or calibrate); `summary.md` says so, and the dashboard has a *Two power meters* card in *Power & efficiency*.
+- **Added:** `power_preference` in `config.json` (device names, e.g. `["Edge 840"]`) chooses whose power counts on such a ride. Without it, as before, the longer recording.
+- **Added:** `tl power` lists the comparisons; `tl power calibrate [<device>] [--against <device>] [--from <date>]` (operation `power.calibrate`, previewed) puts one meter on the other's scale from a date: every recording of that model, not only the dual ones, has its power, NP and power curve multiplied and is scored again from them. It warns about few rides or a spread, refuses a scale outside 0.8–1.25, and gives the FTP on the trusted scale. `tl power uncalibrate` takes it out. Written to `power_calibration` in `config.json`; recordings are never changed.
+
 ### Analysis 3.37 · a ramp test's benchmark
 - **Fixed:** a ramp test (an event or session named "ramp", or a bike test with `test_protocol` ramp that isn't named "20 min") implies an FTP of 75% of its best minute, as the test defines it. It was 95% of its best 20 minutes, mostly the test's easy start, so it read far too low. Benchmarks have `protocol`.
 

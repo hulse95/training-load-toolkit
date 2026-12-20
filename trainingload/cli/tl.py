@@ -51,6 +51,9 @@ Activities
 Thresholds
   tl thresholds              the dated thresholds you've recorded (config.json -> thresholds.history)
   tl thresholds set [--from D] --ftp-w 280 [--lthr 172 --run-threshold-pace 4:20 ...]
+  tl power                   rides recorded on two power meters: do they agree? (ADR 0054)
+  tl power calibrate [Zwift] [--against "Edge 840"] [--from D]   put one meter on the other's scale
+  tl power uncalibrate <device> [--from D]   take a calibration out
                              record a new value from a date (a test, a race); sessions from then are rescored
   tl strength                the exercise library and your strength maxes (config.json -> strength.history)
   tl strength set [--from D] back_squat=100 single_leg_rdl=8x20
@@ -87,7 +90,8 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import fit as fit_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
-from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_plan_change, cmd_strength, cmd_thresholds
+from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_plan_change, cmd_power, cmd_strength, \
+    cmd_thresholds
 from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.export import cmd_export
@@ -203,6 +207,7 @@ _SESSION = {'sport', 'session', 'hours', 'tss', 'key', 'exercises', 'stage', 'no
 _PLAN_SETTINGS = {'hours', 'approach', 'sports', 'long_day', 'no_run_minimum', 'strength', 'equipment'}
 TAKES: dict[str, dict[str, set[str]]] = {
     'thresholds': {'list': set(), 'set': {'date', 'clear', *THRESHOLD_ARGS}},
+    'power': {'list': set(), 'calibrate': {'device', 'against', 'date'}, 'uncalibrate': {'device', 'date'}},
     'strength': {'list': set(), 'set': {'date', 'values'}},
     'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
                'link': {'note'}, 'unlink': set()},
@@ -415,6 +420,13 @@ def _threshold_commands(sp):
     th.add_argument('--clear', action='append', choices=THRESHOLD_ARGS, metavar='FIELD',
                     help='remove this field from the entry dated --from')
     th.set_defaults(f=cmd_thresholds)
+
+    pw = sp.add_parser('power', parents=[NO_OPEN, JSON, APPLY], help='two power meters on one ride: compare, calibrate')
+    pw.add_argument('action', nargs='?', choices=['list', 'calibrate', 'uncalibrate'], default='list')
+    pw.add_argument('device', nargs='?', help='the meter to scale (calibrate) or put back (uncalibrate), e.g. Zwift')
+    pw.add_argument('--against', metavar='NAME', help='calibrate: the meter to trust (default: first in power_preference)')
+    pw.add_argument('--from', dest='date', metavar='DATE', help='the date it holds from (calibrate default: the first ride compared)')
+    pw.set_defaults(f=cmd_power)
 
     sg = sp.add_parser('strength', parents=[NO_OPEN, JSON, APPLY], help='the exercise library and your strength maxes')
     sg.add_argument('action', nargs='?', choices=['list', 'set'], default='list')

@@ -21,6 +21,7 @@ SCRIPTS = (
     'plan_week',     # this week of the plan
     'recovery',      # HRV, resting HR, weight, sleep
     'performance',   # efficiency, the power curve
+    'meters',        # two power meters on one ride (ADR 0054)
     'events',        # races, events, benchmarks
     'actions',       # threshold tests and weigh-ins due (ADR 0053)
     'activities',    # the activities table
