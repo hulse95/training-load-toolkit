@@ -4575,6 +4575,15 @@
    "uid": "garmin:0"
   }
  ],
+ "review": {
+  "corrections": [],
+  "findings": [],
+  "manual": [],
+  "more": 0,
+  "older": 0,
+  "problems": [],
+  "reviewed": 0
+ },
  "rhr": [
   [
    "2026-01-01",

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
-from trainingload.dashboard import actions as actions_mod, page
+from trainingload.dashboard import actions as actions_mod, review as review_mod, page
 from trainingload.dashboard.plan_files import DAYS, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import load, schema, thresholds as thr
@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.35'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.36'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -244,6 +244,7 @@ def build(paths, run_dir, current=True):
         # threshold tests and weigh-ins due (ADR 0053); runs before Analysis 3.36 have no measured, so every test is due
         actions=actions_mod.gather(paths, m, cfg, cal, as_of) if 'measured' in m else [],
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)
+        review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data review tab
         plan=plan, plan_info=plan_info, sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,

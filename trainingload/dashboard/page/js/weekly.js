@@ -32,8 +32,8 @@ function renderWeekly() {
   if (actWeek == null) pickNote.replaceChildren();
   else {
     const n = DATA.recent.filter((a) => weekOf(t(a.start)) === actWeek).length;
-    const go = h('a', { href: '#sec-activities', textContent: n ? `show ${n} ${n > 1 ? 'activities' : 'activity'} ↓` : 'none in the activities table (it holds the last 90 days)' });
-    go.addEventListener('click', (ev) => { ev.preventDefault(); $('#sec-activities').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+    const go = h('a', { href: '#sec-activities', textContent: n ? `show ${n} ${n > 1 ? 'activities' : 'activity'} in the activity log` : 'none in the activities table (it holds the last 90 days)' });
+    go.addEventListener('click', (ev) => { ev.preventDefault(); goSection('sec-activities'); });
     pickNote.replaceChildren(`Week of ${fmtD(actWeek)} selected: `, go, ' · ', clearLink());
   }
   const rows = sel.slice(-26).reverse().map((w) => [fmtD(w.t), fmtN(w.hours, 1), ...groups.map((g) => w.by[g] ? fmtN(w.by[g][0], 1) : '–'), fmtN(w.tss), String(w.n)]);

@@ -154,6 +154,27 @@ class Page(unittest.TestCase):
         self.assertNotIn('Plan calendar', names)
         self.assertNotEqual(current, [])
 
+    def test_five_pages_each_with_its_own_menu(self):
+        def found(d):
+            d['review'] = dict(findings=[dict(id='speed:garmin:1', check='speed', date=d['as_of'], uids=['garmin:1'], names=['Ride'],
+                                             message='Ride: 90 km in 60 min')], corrections=[], manual=[], problems=[], older=0, reviewed=0, more=0)
+        tabs, training, health, review, shown = self.run_js("""const nav=()=>$$('#nav-list a').map(x=>x.textContent);
+            const tabs=$$('#tabs button').map(x=>x.textContent), training=nav();
+            $('#tab-health').click(); const health=nav(); $('#tab-review').click();
+            return [tabs, training, health, nav(), [!!$('#sec-review').offsetParent, !!$('#sec-pmc').offsetParent, txt('#review-findings')]]""", found)
+        self.assertEqual(tabs, ['Training', 'Health', 'Activity log', 'Tools', 'Data review1'])
+        self.assertIn('Fitness & form', training)
+        self.assertNotIn('Sleep', training)
+        self.assertEqual(health[:1], ['Recovery'])
+        self.assertIn('Changing the data', review)
+        self.assertEqual(shown[:2], [True, False])
+        self.assertIn('tl check ok speed:garmin:1', shown[2])
+
+    def test_a_link_to_a_section_opens_its_page(self):
+        page = self.page.replace('<head>', "<head><script>history.replaceState(null,'','#sec-activities')</script>", 1)
+        tab = self.run_js("return [$$('#tabs [aria-selected=true]').map(x=>x.textContent), !!$('#sec-activities').offsetParent]", page=page)
+        self.assertEqual(tab, [['Activity log'], True])
+
     def test_a_race_tomorrow_shows_todays_fitness_not_the_plans(self):
         def soon(d):
             for e in d['calendar']:
@@ -167,7 +188,7 @@ class Page(unittest.TestCase):
         def blank(d):
             for s in d['sleep'][-9:]:
                 s[1] = None
-        tip = self.run_js("""$('#range').children[0].click(); const e=$('#sl-score svg rect[tabindex]'), b=e.getBoundingClientRect();
+        tip = self.run_js("""$('#tab-health').click(); $('#range').children[0].click(); const e=$('#sl-score svg rect[tabindex]'), b=e.getBoundingClientRect();
             e.dispatchEvent(new PointerEvent('pointermove',{clientX:b.right-12,clientY:b.top+20,bubbles:true})); return txt('#tip')""", blank)
         self.assertIn('asleep', tip)
         self.assertNotIn('vs baseline', tip)

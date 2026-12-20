@@ -4,7 +4,8 @@ the operations decide everything else. call(paths, "plan.move", {"date": "thu", 
 import math
 
 from trainingload import ops
-from trainingload.ops import activities as op_activities, dates, events as op_events, fit as op_fit, plan as op_plan, strength as op_strength, thresholds as op_thresholds
+from trainingload.ops import activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, plan as op_plan, \
+    power as op_power, strength as op_strength, thresholds as op_thresholds
 from trainingload.athlete import config_checks, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
@@ -240,12 +241,34 @@ def plan_adapt(paths, q, apply, today):
     return op_plan.adapt(paths, apply=apply, today=today)
 
 
+def checks_review(paths, q, apply, today):
+    """{"ids": ["..."], "note"?}: data check findings marked as fine (ADR 0044)."""
+    ids = q.get('ids')
+    if isinstance(ids, str):
+        ids = [ids]
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise DataError('ids: the findings to mark as fine, e.g. ["speed-garmin:1"]')
+    return op_checks.review(paths, ids, note=str(q.get('note') or ''), apply=apply, today=today)
+
+
+def power_calibrate(paths, q, apply, today):
+    """{"device"?, "against"?, "from"?}: one power meter on the other's scale (ADR 0054)."""
+    start = dates.parse(q['from'], today) if q.get('from') not in (None, '') else None
+    return op_power.calibrate(paths, q.get('device') or None, q.get('against') or None, start, apply=apply)
+
+
+def power_uncalibrate(paths, q, apply, today):
+    start = dates.parse(q['from'], today) if q.get('from') not in (None, '') else None
+    return op_power.uncalibrate(paths, q.get('device') or '', start, apply=apply)
+
+
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
        'activities.add': activities_add, 'activities.remove': activities_remove,
-       'fit.edit': fit_edit, 'fit.convert': fit_convert}
+       'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review,
+       'power.calibrate': power_calibrate, 'power.uncalibrate': power_uncalibrate}
 
 
 def settled(name, q, today):

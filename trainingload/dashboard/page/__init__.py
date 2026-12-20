@@ -26,6 +26,8 @@ SCRIPTS = (
     'actions',       # threshold tests and weigh-ins due (ADR 0053)
     'activities',    # the activities table
     'footer',        # coverage and provenance
+    'review',        # the Data review page: findings, corrections, how to change the data
+    'tools',         # the Tools page
     'controls',      # range and units
     'calendar',      # the plan calendar
     'changes',       # forms that change things, under tl serve (ADR 0028)

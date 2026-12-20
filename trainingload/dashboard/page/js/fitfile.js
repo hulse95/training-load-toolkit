@@ -80,7 +80,7 @@ function fitResult(r) {
   box.push(h('div', { className: 'muted', textContent: `Saves as ${r.name} (${fmtN(r.bytes / 1024)} KB), in your Downloads.` }));
   return box;
 }
-async function openFit() {
+async function openFit(start) {
   const dlg = $('#tl-dlg'), cat = await tlCall('fit/tools', {});
   if (!cat.ok) {
     const ok = h('button', { type: 'button', className: 'btn', textContent: 'Close' }); ok.addEventListener('click', () => dlg.close());
@@ -171,4 +171,5 @@ async function openFit() {
     h('div', { className: 'tl-form' }, h('label', { className: 'wide' }, 'The file (.fit or .fit.gz)', pick), h('label', { className: 'wide' }, 'What to do', tool), moreLabel),
     about, form, out, h('div', { className: 'tl-acts' }, status, close, preview, save));
   dlg.showModal(); pick.focus();
+  if (start) { tool.value = start; tool.dispatchEvent(new Event('change')); }
 }

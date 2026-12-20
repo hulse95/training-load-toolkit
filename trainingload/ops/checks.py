@@ -63,7 +63,7 @@ def review(paths, ids, note='', apply=False, today=None):
         data_reviews.write(paths, {**data_reviews.read(paths), **{i: dict(id=i, note=note or '', at=at) for i in ids}})
     return result('checks.review', f"{'Marked' if apply else 'Mark'} {len(ids)} finding(s) as fine: {', '.join(ids)}.",
                   changes=[dict(before=have[i], after=None) for i in ids], applied=apply,
-                  written=[data_reviews.file_path(paths)] if apply else [])
+                  written=[data_reviews.file_path(paths)] if apply else [], follow_up=['dashboard'])
 
 
 @changes
@@ -77,7 +77,7 @@ def reopen(paths, ids, apply=False):
         data_reviews.write(paths, {k: v for k, v in done.items() if k not in ids})
     return result('checks.reopen', f"{'Reopened' if apply else 'Reopen'} {len(ids)} finding(s): {', '.join(ids)}.",
                   changes=[dict(before=done[i], after=None) for i in ids], applied=apply,
-                  written=[data_reviews.file_path(paths)] if apply else [])
+                  written=[data_reviews.file_path(paths)] if apply else [], follow_up=['dashboard'])
 
 
 def last_backup(paths):

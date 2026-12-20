@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.36 · the dashboard in five pages
+- **Changed:** the dashboard is five pages, chosen by tabs under its title: *Training* (readiness, actions, key numbers, fitness and form, volume and plan, what-if, the plan calendar, power and efficiency, races and events), *Health* (recovery: HRV and resting HR; weight; sleep), *Activity log*, *Tools* and *Data review*. The side menu lists the page's sections; the page shown last is opened again, and a link (`#health`, or a section's `#sec-sleep`) opens its page. Printing prints every page.
+- **Added:** *Data review*: the data checks of the last 90 days not yet marked fine (`tl check`), each with *Correct* and *It's fine* under `tl serve` (the command otherwise); your corrections and the sessions added by hand, each with *Take it back*; the *Two power meters* card, moved here from *Power & efficiency*; and *Changing the underlying data*, a table of where each kind of data lives and the command or form that changes it. The tab shows how many findings are open.
+- **Added:** *Tools*: every form of the *Change* menu in one place, grouped (files, record, plan, power meters, changes), plus *Compare devices on one ride* and *Calibrate a power meter*; on a saved copy, each tool's command.
+- **Changed:** `checks.review` (`tl check ok`) and `checks.reopen` rebuild the dashboard, so a finding marked as fine leaves the page at once. `checks.review`, `power.calibrate` and `power.uncalibrate` can be called from the dashboard under `tl serve`.
+
 ### Dashboard 1.35 · assistant tools 1.12.0 · compare devices on one ride (ADR 0055)
 - **Added:** `tl fit compare <file> --with <file> [--with …]` compares 2 to 4 recordings of one session: lined up by power (or cadence, speed, heart rate) within 5 minutes, or by `--align <file>=<seconds>`; over the stretch they share (or `--from`/`--to`), per channel each device's average, maximum and gaps, and against the reference the difference, the typical second-by-second difference and the correlation; for power NP and the best 5 and 20 minutes; per lap of the reference the averages. `--report` writes a page with a chart per channel (smoothing, drag to zoom, a table of the part in view). Reads only; no position or serial number.
 - **Added (dashboard 1.35):** *Compare* in *Work on a FIT file* under `tl serve`.

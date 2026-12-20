@@ -39,21 +39,22 @@
       <div class="seg" id="range" role="group" aria-label="Date range"></div>
       <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
     </div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Dashboard pages"></div>
   </header>
 
-  <section class="grid g-ready anchor" id="sec-readiness" data-nav="Readiness">
+  <section class="grid g-ready anchor" id="sec-readiness" data-tab="training" data-nav="Readiness">
     <div class="card verdict" id="verdict"></div>
     <div class="card"><h2>Readiness signals</h2><p class="desc">Plan rules from <span class="muted">config.json → readiness_rules</span>, evaluated on the latest data.</p><div class="sigs" id="sigs"></div></div>
   </section>
 
-  <section class="card section anchor" id="sec-actions" data-nav="Actions" hidden>
+  <section class="card section anchor" id="sec-actions" data-tab="training" data-nav="Actions" hidden>
     <h2>Actions</h2><p class="desc">Tests and weigh-ins your goal and plan need, and when: a threshold is due again some weeks after it was last measured (a test, a value you set, an all-out effort an estimate rests on, or your device's), sooner after a break.</p>
     <div class="acts" id="acts"></div><div class="acts-tools" id="acts-tools"></div>
   </section>
 
-  <section class="grid g-tiles section anchor" id="tiles" data-nav="Key numbers"></section>
+  <section class="grid g-tiles section anchor" id="tiles" data-tab="training" data-nav="Key numbers"></section>
 
-  <section class="card section anchor" id="sec-pmc" data-nav="Fitness &amp; form">
+  <section class="card section anchor" id="sec-pmc" data-tab="training" data-nav="Fitness &amp; form">
     <h2>Performance management</h2>
     <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan: grey as written up to today, then blue from today’s fitness with the plan’s remaining sessions; the dotted line is the goal. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
       Click a day for its activities and planned sessions. Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
@@ -65,13 +66,13 @@
     <dialog class="tl-dlg" id="tl-dlg" aria-labelledby="tl-dlg-title"></dialog>
   </section>
 
-  <section class="grid g-wk section anchor" id="sec-volume" data-nav="Volume &amp; plan">
+  <section class="grid g-wk section anchor" id="sec-volume" data-tab="training" data-nav="Volume &amp; plan">
     <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week by sport. Outlined bars are planned weeks. Click a sport in the key to highlight it, or a week to list its activities.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div><div class="wk-pick" id="wk-pick" aria-live="polite"></div>
       <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
     <div class="card"><h2 id="plan-title">Plan</h2><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
   </section>
 
-  <section class="card section anchor" id="sec-whatif" data-nav="What-if">
+  <section class="card section anchor" id="sec-whatif" data-tab="training" data-nav="What-if">
     <h2>CTL what-if</h2>
     <p class="desc">Repeat a training pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling.</p>
     <div class="wi">
@@ -85,7 +86,7 @@
     </div>
   </section>
 
-  <section class="card section anchor cal-sec" id="sec-cal" data-nav="Plan calendar">
+  <section class="card section anchor cal-sec" id="sec-cal" data-tab="training" data-nav="Plan calendar">
     <div class="cal-bar">
       <div><h2 id="cal-title">Plan calendar</h2><p class="desc" id="cal-sub"></p></div>
       <div class="cal-ctl">
@@ -100,29 +101,28 @@
     <p class="desc cal-key">✓ done · ◐ partly done · ✗ missed (compared with your activities of the same sport that day) · <b>key</b> a key session · dashed: not in the plan. Click a day in the month view to open its week.</p>
   </section>
 
-  <section class="grid g-2 section anchor" id="sec-recovery" data-nav="Recovery">
+  <section class="grid g-2 section anchor" id="sec-recovery" data-tab="health" data-nav="Recovery">
     <div class="card" id="card-hrv"><h2>Overnight HRV</h2><p class="desc" id="hrv-desc">Nightly HRV, its 7-day average and your personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>
     <div class="card" id="card-rhr"><h2>Resting heart rate</h2><p class="desc">Daily resting HR and its 7-day average against your baseline-window average. Lower is fitter and better recovered.</p><div class="legend" id="rhr-legend"></div><div id="rhr"></div></div>
   </section>
 
-  <section class="grid g-2 section anchor solo" id="sec-weight" data-nav="Weight">
+  <section class="grid g-2 section anchor solo" id="sec-weight" data-tab="health" data-nav="Weight">
     <div class="card" id="card-weight"><h2>Weight</h2><p class="desc" id="weight-desc">Each day you weighed in (the day’s last weigh-in), and the average of the weigh-ins over the 28 days before each one. Day-to-day changes of a kilo or two are mostly water and food.</p><div class="legend" id="weight-legend"></div><div id="weight"></div></div>
   </section>
 
-  <section class="grid g-2 section anchor" id="sec-sleep" data-nav="Sleep">
+  <section class="grid g-2 section anchor" id="sec-sleep" data-tab="health" data-nav="Sleep">
     <div class="card" id="card-sl-stages"><h2>Sleep duration and stages</h2><p class="desc">Time asleep each night split into deep, REM and light sleep, with time awake on top.</p><div class="legend" id="sl-legend"></div><div id="sl-stages"></div>
       <details><summary>View data table</summary><div class="scroll" id="sl-table"></div></details></div>
     <div class="card" id="card-sl-score"><h2>Sleep score</h2><p class="desc" id="ss-desc">The nightly sleep score (0–100) and its average (7-day; weekly or monthly for ranges over a year) against your baseline-window average. Higher is better.</p><div class="legend" id="ss-legend"></div><div id="sl-score"></div></div>
   </section>
 
-  <section class="grid g-2 section anchor" id="sec-power" data-nav="Power &amp; efficiency">
+  <section class="grid g-2 section anchor" id="sec-power" data-tab="training" data-nav="Power &amp; efficiency">
     <div class="card" id="card-pc"><h2>Power-duration curve</h2><div id="pc-sports"></div><p class="desc" id="pc-desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
       <details><summary>View data table</summary><div class="scroll" id="pc-table"></div></details></div>
     <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div id="ef-sports"></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
-    <div class="card" id="card-meters" hidden><h2>Two power meters</h2><p class="desc">Rides recorded on two devices count once; their power is compared on the best efforts of 5 minutes and longer, which happen at the same moment on both. <code>power_preference</code> in config.json chooses which counts.</p><div id="meters"></div></div>
   </section>
 
-  <section class="card section anchor" id="sec-events" data-nav="Races &amp; events">
+  <section class="card section anchor" id="sec-events" data-tab="training" data-nav="Races &amp; events">
     <h2>Races and events</h2>
     <p class="desc">From <span class="muted">events.csv</span> in the project folder. Upcoming events first, then past ones with what the data says:
       a race's time, distance and TSS come from the sessions recorded on its dates, and CTL / TSB is your form going in (planned, for races the plan covers).
@@ -140,14 +140,38 @@
     </div>
   </section>
 
-  <section class="card section anchor" id="sec-activities" data-nav="Activities">
+  <section class="card section anchor" id="sec-activities" data-tab="activities" data-nav="Activities">
     <h2>Recent activities</h2><p class="desc">Last 90 days, newest first. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
     <div id="recent"></div>
   </section>
 
-  <section class="card section foot anchor" id="foot" data-nav="Data &amp; provenance"></section>
+  <section class="card section anchor" id="sec-review" data-tab="review" data-nav="To look at">
+    <h2>Data that looks wrong</h2><p class="desc">What the last analysis found that doesn’t look right (tl check): impossible speeds, a session counted twice, load that doesn’t fit what was recorded, past numbers that changed. Check each against the activity: if it’s fine, mark it so and it isn’t raised again; if not, correct it.</p>
+    <div id="review-findings"></div>
+  </section>
 
-  <section class="card section anchor" id="sec-units" data-nav="Display units">
+  <section class="card section anchor" id="sec-corrections" data-tab="review" data-nav="Your corrections">
+    <h2>Your corrections</h2><p class="desc">What you changed about how activities count (activity_corrections.csv) and the sessions you added by hand. The source data is never changed: a correction is applied at each analysis, and taking it out puts the source’s value back.</p>
+    <div id="review-corrections"></div>
+  </section>
+
+  <section class="card section anchor" id="sec-meters" data-tab="review" data-nav="Power meters" hidden>
+    <h2>Two power meters</h2><p class="desc">Rides recorded on two devices count once; their power is compared on the best efforts of 5 minutes and longer, which happen at the same moment on both. <code>power_preference</code> in config.json chooses which counts, and a calibration puts one on the other’s scale.</p><div id="meters"></div>
+  </section>
+
+  <section class="card section anchor" id="sec-guide" data-tab="review" data-nav="Changing the data">
+    <h2>Changing the underlying data</h2><p class="desc">Where each kind of data lives and how to change it. Imports (raw/extracts) are never edited: every change is a small file of your own that the analysis applies, so it can be seen and undone.</p>
+    <div id="review-guide"></div>
+  </section>
+
+  <section class="card section foot anchor" id="foot" data-tab="review" data-nav="Data &amp; provenance"></section>
+
+  <section class="card section anchor" id="sec-tools" data-tab="tools" data-nav="Tools">
+    <h2>Tools</h2><p class="desc" id="tools-desc"></p>
+    <div class="tools" id="tool-list"></div>
+  </section>
+
+  <section class="card section anchor" id="sec-units" data-tab="tools" data-nav="Display units">
     <h2>Display units</h2><p class="desc">How distances, speeds, paces and elevation are shown. The data and the analysis stay metric; this only changes the display, and is remembered in this browser.</p>
     <div class="units" id="units"></div>
   </section>

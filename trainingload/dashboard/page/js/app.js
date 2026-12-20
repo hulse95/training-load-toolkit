@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderCal(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderCal(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -28,13 +28,29 @@ const ICONS = {
   'sec-events': 'M5 21V4M5 4h12l-2.5 4L17 12H5',
   'sec-units': 'M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4',
   'foot': 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
+  'sec-review': 'M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  'sec-corrections': 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  'sec-meters': 'M13 2L4 14h7l-1 8 9-12h-7z',
+  'sec-guide': 'M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-4a3 3 0 0 0-2 1',
+  'sec-tools': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
 };
+// ---------------- tabs: five pages of one dashboard; the side menu lists the sections of the page shown
+const TABS = [['training', 'Training'], ['health', 'Health'], ['activities', 'Activity log'], ['tools', 'Tools'], ['review', 'Data review']];
+const TAB_KEY = 'training-dashboard-tab';
+let curTab = 'training';
+function goSection(id) {   // a link to a section on any page: open its page, then scroll to it
+  const sec = document.getElementById(id);
+  if (!sec) return;
+  if (sec.dataset.tab && sec.dataset.tab !== curTab) showTab(sec.dataset.tab, false);
+  sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  history.replaceState(null, '', '#' + id);
+}
 // ---------------- capabilities: hide what no source provides; a section left with one card goes full width
 function applyCaps() {
   const show = (id, on) => { $(id).hidden = !on; };
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
-  show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#card-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
+  show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
   show('#sec-cal', !!DATA.plan_info);
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
@@ -49,20 +65,47 @@ function applyCaps() {
   if (!CAPS.sleep_stages) $('#card-sl-stages h2').textContent = 'Sleep duration';
 }
 applyCaps();
-const sections = [...document.querySelectorAll('[data-nav]')].filter((s) => !s.hidden);
-$('#nav-list').replaceChildren(...sections.map((sec) => {
-  const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
-  const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);
-  a.append(svg, h('span', { className: 'label', textContent: sec.dataset.nav }));
-  a.addEventListener('click', (ev) => { ev.preventDefault(); sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); history.replaceState(null, '', '#' + sec.id); document.body.classList.remove('nav-open'); });
-  return h('li', {}, a);
-}));
+const allSections = [...document.querySelectorAll('[data-nav]')];
+let sections = [];
+const onTab = (name) => allSections.filter((s) => !s.hidden && s.dataset.tab === name);
+const tabButtons = TABS.filter(([k]) => onTab(k).length).map(([k, label]) => {
+  const open = k === 'review' ? (DATA.review || {}).findings?.length || 0 : 0;
+  const b = h('button', { type: 'button', role: 'tab', id: 'tab-' + k, textContent: label }, open ? h('span', { className: 'count', textContent: open, title: `${open} to look at` }) : null);
+  b.dataset.tab = k;
+  b.addEventListener('click', () => showTab(k));
+  b.addEventListener('keydown', (e) => {
+    const i = tabButtons.indexOf(b), n = tabButtons.length, to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : null;
+    if (to != null) { e.preventDefault(); tabButtons[to].focus(); showTab(tabButtons[to].dataset.tab); }
+  });
+  return b;
+});
+$('#tabs').replaceChildren(...tabButtons);
+function showTab(name, top = true) {
+  if (!tabButtons.some((b) => b.dataset.tab === name)) name = tabButtons[0].dataset.tab;
+  curTab = name;
+  for (const s of allSections) s.classList.toggle('off-tab', s.dataset.tab !== name);
+  for (const b of tabButtons) { const on = b.dataset.tab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  sections = onTab(name);
+  $('#range').hidden = !['training', 'health'].includes(name);   // the charts' date range: only those pages have charts
+  $('#nav-list').replaceChildren(...sections.map((sec) => {
+    const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
+    const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);
+    a.append(svg, h('span', { className: 'label', textContent: sec.dataset.nav }));
+    a.addEventListener('click', (ev) => { ev.preventDefault(); goSection(sec.id); document.body.classList.remove('nav-open'); });
+    return h('li', {}, a);
+  }));
+  try { localStorage.setItem(TAB_KEY, name); } catch (e) {}
+  if (top) { history.replaceState(null, '', '#' + name); scrollTo(0, 0); }
+  renderAll();   // a chart on a page that was hidden had no width to draw at
+  onScroll();
+}
 $('#nav-note').textContent = `As of ${fmtD(AS_OF)}`;
 const setActive = (id) => document.querySelectorAll('#nav-list a').forEach((a) => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + id)));
 // active section = last one whose top has passed just below the sticky header
 const onScroll = () => {
   $('#top').classList.toggle('scrolled', scrollY > 4);
   const line = $('#top').offsetHeight + innerHeight * 0.3;   // a section is 'current' once it reaches the upper third
+  if (!sections.length) return;
   let cur = sections[0].id;
   for (const s of sections) if (s.getBoundingClientRect().top <= line) cur = s.id;
   if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = sections[sections.length - 1].id;
@@ -91,6 +134,7 @@ let beforePrint = null;
 addEventListener('beforeprint', () => {
   const root = document.documentElement, closed = [...document.querySelectorAll('details:not([open])')];
   beforePrint = { theme: root.getAttribute('data-theme'), closed };
+  allSections.forEach((s) => s.classList.remove('off-tab'));   // a printout has every page
   closed.forEach((d) => { d.open = true; });
   root.setAttribute('data-theme', 'light'); renderAll();
 });
@@ -98,8 +142,13 @@ addEventListener('afterprint', () => {
   if (!beforePrint) return;
   const root = document.documentElement;
   if (beforePrint.theme) root.setAttribute('data-theme', beforePrint.theme); else root.removeAttribute('data-theme');
-  beforePrint.closed.forEach((d) => { d.open = false; }); beforePrint = null; renderAll();
+  beforePrint.closed.forEach((d) => { d.open = false; }); beforePrint = null; showTab(curTab, false);
 });
 
-renderRange(); renderAll(); onScroll();
-if (location.hash && document.querySelector(location.hash)) setTimeout(() => document.querySelector(location.hash).scrollIntoView(), 50);
+renderRange();
+{   // the page to open: the link's (#health, or a section's #sec-sleep), else the one shown last in this browser
+  const hash = location.hash.slice(1), named = TABS.some(([k]) => k === hash), sec = !named && hash && document.getElementById(hash);
+  let last = null; try { last = localStorage.getItem(TAB_KEY); } catch (e) {}
+  showTab(named ? hash : sec && sec.dataset.tab ? sec.dataset.tab : last || 'training', named);
+  if (sec) setTimeout(() => sec.scrollIntoView(), 50);
+}

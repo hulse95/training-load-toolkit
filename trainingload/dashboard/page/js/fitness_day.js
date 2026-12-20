@@ -22,8 +22,8 @@ function renderDayPanel() {
           h('span', { className: 'muted', textContent: [a.start.slice(11, 16), durH(a.hours), Number(a.km) ? `${U.dist(Number(a.km), 1)} ${U.distUnit()}` : ''].filter(Boolean).join(' · ') }),
           (a.links || []).length ? srcLinks(a.links) : '',
           h('span', { className: 'tss', textContent: `${fmtN(Number(a.tss) || 0)} TSS` }))))));
-      const go = h('a', { href: '#sec-activities', textContent: 'show this week in Activities ↓' });
-      go.addEventListener('click', (ev) => { ev.preventDefault(); setActWeek(weekOf(ms)); $('#sec-activities').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+      const go = h('a', { href: '#sec-activities', textContent: 'show this week in the activity log' });
+      go.addEventListener('click', (ev) => { ev.preventDefault(); setActWeek(weekOf(ms)); goSection('sec-activities'); });
       parts.push(h('div', { className: 'dp-sub' }, go));
     } else {
       parts.push(h('div', { className: 'dp-sub', textContent: d.tss ? `${fmtN(d.tss)} TSS; the page holds activities for the last 90 days only` : 'None: a rest day.' }));
