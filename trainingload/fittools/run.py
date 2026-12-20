@@ -35,6 +35,17 @@ def check(path):
     return dict(file=path, **service.check(load(path), os.path.basename(path)))
 
 
+def compare_files(paths, offsets=None, begin=None, end=None):
+    """The files at paths (the reference first), compared; offsets by file name."""
+    return service.compare([(load(p), os.path.basename(p)) for p in paths], offsets, begin, end)
+
+
+def write_report(path, text):
+    """The compare report as a new file: never over one."""
+    _free(path)
+    files.write_new(path, text.encode('utf-8'))
+
+
 def output_path(path, tool, output=None):
     """Where an edit goes: output, or <name>.<tool>.fit beside the file. Never the file itself."""
     out = output or service.edited_name(path, tool)

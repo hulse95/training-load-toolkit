@@ -261,7 +261,7 @@ read wrong; a **warning** is worth knowing. The common ones:
 | `system_time` | times count from when the device was switched on, not by date (some indoor apps) |
 
 Changing a file: `tl fit sport|device|shift|power|spikes|strip|elevation|trim|cut|laps|join|merge|fill-gaps|repair
-<file> ... [--apply]` (README → Your FIT files); another format: `tl fit convert <file> --format tcx|gpx|csv
+<file> ... [--apply]` (README → Your FIT files); two devices on one ride: `tl fit compare <file> --with <file> [--report]` (ADR 0055); another format: `tl fit convert <file> --format tcx|gpx|csv
 [--apply]`, which refuses a file with errors (repair it first) and GPX of one with no track. The same tools are on
 the `tl serve` dashboard (*Change → Work on a FIT file*): the browser sends the file to `tl serve` only, and *Save*
 downloads the result; nothing is written there, so `tl ingest` it from the Downloads folder. An assistant connected

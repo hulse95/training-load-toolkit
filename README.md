@@ -247,7 +247,20 @@ tl fit fill-gaps ride.fit [--over 5]                  # the stops filled with re
 tl fit repair broken.fit                              # a clock that jumped, a file cut short, a missing session
 
 tl fit convert ride.fit --format tcx                  # for a site or app that won't take FIT; also gpx, csv
+
+tl fit compare zwift.fit --with edge.fit --report     # one ride on 2 to 4 devices, lined up and charted
 ```
+
+**Comparing devices.** `tl fit compare` takes 2 to 4 recordings of the same session (Zwift on the trainer and a bike
+computer reading pedals, a watch's optical heart rate and a chest strap) and lines them up by their power, or failing
+that cadence, speed or heart rate, as device clocks differ by seconds (`--align edge.fit=-7` sets an offset by hand).
+Over the stretch they all cover (`--from +10m --to +50m` for part of it), it gives per channel each device's average,
+maximum and gaps, and against the first file (the reference) the difference in percent, the typical second-by-second
+difference and how closely they follow each other; for power also NP and the best 5 and 20 minutes; and per lap of the
+reference the averages. `--report` writes a page beside the first file (`zwift.compare.html`) with a chart per channel:
+smoothing, and drag across a chart to zoom in, with a table that follows the part in view. It reads only, and has no
+GPS track or serial number in it. Under `tl serve` it is *Compare* in *Work on a FIT file*. A steady power difference
+across several rides is what `tl power calibrate` acts on (above) ([ADR 0055](docs/adr/0055-compare-devices-on-one-ride.md)).
 
 A place in the file is `+10m` (that long after the start), `-5m` (before the end), a distance (`12.5km`, `3mi`) or a
 time of day (`2026-12-18T07:30`, UTC unless it has an offset). A bare `10m` is refused: minutes or metres? After a

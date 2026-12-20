@@ -246,7 +246,9 @@ button('Preview').click();await wait(()=>!button('Save').hidden||$('#tl-dlg .err
 const shown=$$('#tl-dlg .tl-out')[1].textContent;button('Save').click();await wait(()=>window.__saved);
 const saved=window.__saved;window.__saved=null;sel.value='convert:gpx';sel.dispatchEvent(new Event('change'));
 button('Preview').click();await wait(()=>!button('Save').hidden||$('#tl-dlg .err'));button('Save').click();await wait(()=>window.__saved);
-r={about,shown,saved,gpx:window.__saved}}catch(e){r='probe: '+e.stack}
+const gpx=window.__saved;sel.value='compare';sel.dispatchEvent(new Event('change'));const more=$$('#tl-dlg input[type=file]')[1];
+const cmp={wide:$('#tl-dlg').classList.contains('wide'),multiple:more.multiple,label:more.parentElement.hidden?'':more.parentElement.textContent,fields:$$('#tl-dlg form [name]').map(x=>x.name)};
+r={about,shown,saved,gpx,cmp}}catch(e){r='probe: '+e.stack}
 const o=document.createElement('pre');o.id='OUT';o.textContent=JSON.stringify({r,err:__err});document.body.append(o)})()</script></body>"""
 
 
@@ -285,3 +287,6 @@ class FitFileUnderServe(unittest.TestCase):
         self.assertEqual(r['saved'][0], 'ride.sport.fit')
         self.assertIn(ord(r['saved'][1][0]), (12, 14))   # a FIT header's size: the new file's bytes came back
         self.assertEqual(r['gpx'], ['ride.gpx', '<?xml'])
+        # compare (ADR 0055): a wide dialog that takes several more files and a range; tests/test_fit_compare draws it
+        self.assertEqual(r['cmp'], dict(wide=True, multiple=True, fields=['begin', 'end'],
+                                        label='The other devices’ files of the same ride (up to 3); the first file is the reference'))

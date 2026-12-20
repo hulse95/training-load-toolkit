@@ -23,6 +23,7 @@ TAKES_FILES = sorted(tools.TAKES_FILES)
 FORMATS = list(service.FORMATS)
 MAX_LIST = 200
 MAX_OTHERS = 7
+MAX_COMPARE = 4
 
 
 def _path(paths, name, what='file'):
@@ -84,6 +85,15 @@ def _write(out, data, apply):
     if apply:
         os.makedirs(os.path.dirname(out), exist_ok=True)
         files.write_new(out, data)
+
+
+def compare(paths, names, begin_s=None, end_s=None):
+    """Two to four files of one ride from different devices, compared (ADR 0055): reads only. The chart's series
+    are left out (tl fit compare --report draws them); the rest is as tl fit compare --json gives it."""
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or not 2 <= len(names) <= MAX_COMPARE:
+        raise DataError(f'Compare takes 2 to {MAX_COMPARE} files from list_fit_files, the reference first.')
+    r = service.compare([_read(paths, n) for n in names], None, begin_s, end_s)
+    return dict(ok=True, **{k: v for k, v in r.items() if k != 'chart'})
 
 
 @changes

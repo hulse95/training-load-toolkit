@@ -121,6 +121,37 @@ class FitEdits(unittest.TestCase):
             with self.assertRaises(DataError, msg=args), contextlib.redirect_stdout(io.StringIO()):
                 tl.main(['fit', *args])
 
+    def test_compare_reads_and_writes_a_report_only_when_asked(self):
+        from tests.test_fit_compare import EDGE, T, ZWIFT, device
+        from trainingload.fittools import codec
+        d = os.path.dirname(self.path)
+        a, b = os.path.join(d, 'zwift.fit'), os.path.join(d, 'edge.fit')
+        for path, f in ((a, device(*ZWIFT)), (b, device(*EDGE, start=T + 7, scale=1.03))):
+            with open(path, 'wb') as fh:
+                fh.write(codec.encode(f))
+        r = self.tl('compare', a, '--with', b, '--from', '+1m', '--to', '20m', '--json')
+        self.assertEqual((r['op'], r['report'], r['range']['start_s'], r['range']['end_s']), ('fit.compare', None, 60, 1200))
+        self.assertNotIn('chart', r)
+        r = self.tl('compare', a, '--with', b, '--align', f'{b}=-5', '--json')
+        self.assertEqual((r['files'][1]['offset_s'], r['files'][1]['aligned_by']), (-5, 'given'))
+        self.assertEqual(sorted(os.listdir(d)), ['edge.fit', 'ride.fit', 'zwift.fit'])   # nothing written
+        out = io.StringIO()
+        with installed_without_one(), contextlib.redirect_stdout(out):
+            tl.main(['fit', 'compare', a, '--with', b, '--report', '--no-open'])
+        page = os.path.join(d, 'zwift.compare.html')
+        self.assertIn('Edge 840 power reads +3.0% against Zwift', out.getvalue())
+        self.assertIn(f'Report: {page}', out.getvalue())
+        with open(page, encoding='utf-8') as fh:
+            self.assertIn('const FC_RESULT', fh.read())
+        for args, why in ((['--report'], 'already exists'), (['--scale', '2'], "doesn't take --scale"), ([], None),
+                          (['--align', 'edge.fit'], 'is <file name>=<seconds>'), (['--from', '5km'], 'a time after the start')):
+            with self.subTest(args=args), installed_without_one(), self.assertRaises(DataError) as e:
+                tl.main(['fit', 'compare', a, *(['--with', b] if why else []), *args, '--no-open'])
+            self.assertIn(why or 'Compare with what?', str(e.exception))
+        with self.assertRaises(DataError) as e:
+            tl.main(['fit', 'info', a, '--report'])
+        self.assertIn("doesn't take --report", str(e.exception))
+
     def test_never_into_the_raw_data(self):
         with TempRoot() as t, mock.patch.object(paths, 'default', return_value=t.paths):
             os.makedirs(t.paths.extracts, exist_ok=True)

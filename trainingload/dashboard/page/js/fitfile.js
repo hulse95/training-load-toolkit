@@ -26,6 +26,7 @@ const FIT_FIELDS = {
     { name: 'at', label: 'Or new laps at', placeholder: '+10m,+25m,40km', hint: 'Places, comma-separated' }],
   merge: (c) => [{ name: 'take', label: 'Take from the second file', type: 'checks', options: c.take.map((x) => [x, x.replace(/_/g, ' ')]) }],
   'fill-gaps': () => [{ name: 'over', label: 'Fill stops longer than, s', type: 'number', step: '1', placeholder: '5' }],
+  compare: () => [{ name: 'begin', label: 'Compare from', placeholder: '+10m', hint: 'A time after the start (blank: all they share)' }, { name: 'end', label: 'to', placeholder: '+50m' }],
 };
 function fitB64(buf) {
   const u = new Uint8Array(buf); let s = '';
@@ -89,6 +90,7 @@ async function openFit() {
   const C = cat.result, status = h('span', { className: 'status' });
   const pick = h('input', { type: 'file', accept: '.fit,.FIT,.gz' }), more = h('input', { type: 'file', accept: '.fit,.FIT,.gz' });
   const tool = h('select', {}, h('option', { value: '', textContent: 'Choose…' }),
+    h('optgroup', { label: 'Look' }, h('option', { value: 'compare', textContent: 'compare: the same ride on 2 to 4 devices, lined up and charted' })),
     h('optgroup', { label: 'Change it' }, ...Object.entries(C.tools).map(([k, d]) => h('option', { value: k, textContent: `${k}: ${d}` }))),
     h('optgroup', { label: 'Another format' }, ...C.formats.map((f) => h('option', { value: 'convert:' + f, textContent: `${f.toUpperCase()}: for a site or app that won’t take FIT` }))));
   const moreLabel = h('label', { className: 'wide', hidden: true }, '', more);
@@ -114,22 +116,33 @@ async function openFit() {
     changed();
   });
   more.addEventListener('change', async () => {
-    others = []; changed();
+    others = []; changed(); moreLabel.dataset.read = '';
     try { for (const f of more.files) others.push(await read(f)); } catch (e) { others = []; fail(out, e.message); }
+    moreLabel.dataset.read = String(others.length);   // read: how many (a test waits for it)
   });
   tool.addEventListener('change', () => {
-    const k = tool.value, join = k === 'join', takes = C.takes_files.includes(k);
+    const k = tool.value, join = k === 'join', cmp = k === 'compare', takes = C.takes_files.includes(k) || cmp;
     form.replaceChildren(...(FIT_FIELDS[k] ? FIT_FIELDS[k](C) : []).map(tlField));
-    more.multiple = join; more.value = ''; others = [];
-    moreLabel.hidden = !takes; moreLabel.firstChild.textContent = join ? 'The files to join after it (as many as you like, in time order)' : 'The second device’s file, of the same ride';
-    out.replaceChildren(k && !k.startsWith('convert:') && !(FIT_FIELDS[k] || takes) ? h('div', { className: 'muted', textContent: C.tools[k] }) : '');
+    more.multiple = join || cmp; more.value = ''; others = [];
+    dlg.classList.toggle('wide', cmp);
+    moreLabel.hidden = !takes; moreLabel.firstChild.textContent = join ? 'The files to join after it (as many as you like, in time order)'
+      : cmp ? `The other devices’ files of the same ride (up to ${C.compare_max - 1}); the first file is the reference` : 'The second device’s file, of the same ride';
+    out.replaceChildren(k && k !== 'compare' && !k.startsWith('convert:') && !(FIT_FIELDS[k] || takes) ? h('div', { className: 'muted', textContent: C.tools[k] }) : '');
     changed();
   });
   form.addEventListener('input', changed);
   const run = async () => {
     if (preview.disabled || !form.reportValidity()) return;
     const asked = edits, k = tool.value;
-    if (C.takes_files.includes(k) && !others.length) return fail(out, k === 'join' ? 'Choose the files to join after it.' : 'Choose the second device’s file.');
+    if ((C.takes_files.includes(k) || k === 'compare') && !others.length) return fail(out, k === 'join' ? 'Choose the files to join after it.' : 'Choose the second device’s file.');
+    if (k === 'compare') {
+      if (others.length > C.compare_max - 1) return fail(out, `Compare takes up to ${C.compare_max} files.`);
+      status.textContent = 'Lining them up…'; preview.disabled = true;
+      const res = await tlCall('fit/compare', { files: [file, ...others], ...tlCollect(form) });
+      preview.disabled = false; status.textContent = '';
+      if (asked !== edits) { out.replaceChildren(); status.textContent = 'You changed something: compare again.'; return; }
+      return res.ok ? out.replaceChildren(...fcView(res.result)) : fail(out, res.error);
+    }
     body = k.startsWith('convert:') ? ['fit/convert', { files: [file], format: k.slice(8) }] : ['fit/edit', { files: [file, ...others], tool: k, options: tlCollect(form) }];
     status.textContent = 'Working…'; preview.disabled = true;
     const res = await tlCall(body[0], { ...body[1], apply: false });

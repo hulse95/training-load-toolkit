@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.35 · assistant tools 1.12.0 · compare devices on one ride (ADR 0055)
+- **Added:** `tl fit compare <file> --with <file> [--with …]` compares 2 to 4 recordings of one session: lined up by power (or cadence, speed, heart rate) within 5 minutes, or by `--align <file>=<seconds>`; over the stretch they share (or `--from`/`--to`), per channel each device's average, maximum and gaps, and against the reference the difference, the typical second-by-second difference and the correlation; for power NP and the best 5 and 20 minutes; per lap of the reference the averages. `--report` writes a page with a chart per channel (smoothing, drag to zoom, a table of the part in view). Reads only; no position or serial number.
+- **Added (dashboard 1.35):** *Compare* in *Work on a FIT file* under `tl serve`.
+- **Added (assistant tools 1.12.0):** `compare_fit_files`, on files in `fit/`.
+- **Tests:** the FIT dialog's Chrome test (`FitFileUnderServe`) already failed about one run in five locally, from the headless browser's virtual time racing real file reads; the comparison's own Chrome test renders a static page instead.
+
 ### Analysis 3.38 · dashboard 1.34 · two power meters on one ride (ADR 0054)
 - **Added:** a ride recorded on two devices with power (Zwift on the trainer and a bike computer reading pedals, say) is compared: on the best efforts of 5 minutes and longer, which happen at the same moment on both, else on the work each recorded. `metrics.json → power_meters` lists the sessions, and per pair of devices whether they agree (within 2%) or differ (beyond 5%: zero-offset or calibrate); `summary.md` says so, and the dashboard has a *Two power meters* card in *Power & efficiency*.
 - **Added:** `power_preference` in `config.json` (device names, e.g. `["Edge 840"]`) chooses whose power counts on such a ride. Without it, as before, the longer recording.

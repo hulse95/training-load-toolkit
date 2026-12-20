@@ -96,6 +96,21 @@ class FitFiles(unittest.TestCase):
             with self.assertRaisesRegex(DataError, why):
                 commands.call(self.t.paths, 'fit.edit', q)
 
+    def test_an_assistant_compares_devices_and_gets_no_chart(self):
+        from tests.test_fit_compare import EDGE, T, ZWIFT, device
+        self.put('zwift.fit', codec.encode(device(*ZWIFT)))
+        self.put('old/edge.fit', codec.encode(device(*EDGE, start=T + 7, scale=1.03)))
+        before = sorted(os.listdir(self.dir))
+        r = self.call('compare_fit_files', files=['zwift.fit', 'old/edge.fit'], from_s=60)
+        self.assertEqual([(f['device'], f['offset_s']) for f in r['files']], [('Zwift', 0), ('Edge 840', -7)])
+        self.assertEqual(r['range']['start_s'], 60)
+        self.assertNotIn('chart', r)
+        self.assertEqual(sorted(os.listdir(self.dir)), before)   # reads only
+        for files_ in (['zwift.fit'], ['zwift.fit', '../x.fit'], ['zwift.fit', 3]):
+            with self.subTest(files=files_):
+                _, err = self.ai.call('compare_fit_files', {'files': files_})
+                self.assertTrue(err)
+
     def test_no_folder_yet_is_an_empty_list(self):
         os.rename(self.dir, self.dir + '-gone')
         r = self.call('list_fit_files')

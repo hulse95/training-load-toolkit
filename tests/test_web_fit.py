@@ -76,6 +76,24 @@ class FitTools(Served):
         self.assertTrue(base64.b64decode(r['result']['data']).startswith(b'<?xml'))
         self.assertIn('GPS track', r['result']['warnings'][0])
 
+    def test_compare_lines_up_the_devices_and_writes_nothing(self):
+        from tests.test_fit_compare import EDGE, T, ZWIFT, device
+        two = self.files(('zwift.fit', codec.encode(device(*ZWIFT))), ('edge.fit', codec.encode(device(*EDGE, start=T + 7, scale=1.03))))
+        before = self.listing()
+        status, r = self.call('fit/compare', dict(files=two, begin='+5m', end=''))
+        self.assertEqual(status, 200, r)
+        res = r['result']
+        self.assertEqual([(f['device'], f['offset_s']) for f in res['files']], [('Zwift', 0), ('Edge 840', -7)])
+        self.assertEqual(res['range']['start_s'], 300)
+        self.assertIn('power', res['chart']['series'])
+        self.assertEqual(self.listing(), before)
+        _, r = self.call('fit/compare', dict(files=two, align={'edge.fit': '-4'}))
+        self.assertEqual(r['result']['files'][1]['aligned_by'], 'given')
+        for bad in (dict(files=two, align=['x']), dict(files=two, begin='12km'), dict(files=two[:1])):
+            with self.subTest(bad=bad):
+                status, r = self.call('fit/compare', bad)
+                self.assertFalse(r['ok'])
+
     def test_what_is_refused_says_why(self):
         ride = self.files(('ride.fit', RIDE))
         cases = [(dict(), 'Choose a file'), (dict(files=[dict(name='x.fit', data='***')]), 'not base64'),

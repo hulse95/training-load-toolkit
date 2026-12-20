@@ -3,7 +3,7 @@ serve dashboard, where the browser sends a file and saves what comes back. Nothi
 
 Each call takes a file's bytes and its name (for messages, and .gz). An edit or a conversion returns (result, the new
 bytes): the result says what changed and is the same whichever front-end asked."""
-from trainingload.fittools import codec, info, tools, validate
+from trainingload.fittools import codec, compare as compare_mod, info, tools, validate
 from trainingload.fittools.formats import csv as csv_format, gpx, tcx
 from trainingload.platform import unpack
 from trainingload.platform.errors import DataError
@@ -62,6 +62,12 @@ def edit(data, name, tool, options, others=()):
                         'nothing written.')
     return dict(changes=result.changes, warnings=result.warnings, before=info.brief(f), after=info.brief(again),
                 bytes=len(out)), out
+
+
+def compare(given, offsets=None, begin=None, end=None):
+    """One session's recordings from several devices, compared (ADR 0055): given [(bytes, name)], the reference
+    first. Reads only."""
+    return compare_mod.compare([(decode(d, n)[0], n) for d, n in given], offsets, begin, end)
 
 
 def convert(data, name, to):

@@ -6,19 +6,20 @@ written here, and nothing in the data folder changes: a file goes into the toolk
   POST /api/fit/info     {files: [{name, data}]}                       what the file holds, and what is wrong with it
   POST /api/fit/edit     {files, tool, options: {...}, apply}          a preview; with apply, the new file as well
   POST /api/fit/convert  {files, format, apply}                        the same, as TCX, GPX or CSV
+  POST /api/fit/compare  {files, align: {name: s}, begin, end}         2 to 4 devices' recordings of one ride (ADR 0055)
 
 files: the file first, then any join or merge takes. A reply's result has name (what to save it as) and, with apply,
 data (base64)."""
 import base64, binascii, os
 
-from trainingload.fittools import profile as P, service, tools
-from trainingload.fittools.edits import combine, strip
+from trainingload.fittools import compare, profile as P, service, tools
+from trainingload.fittools.edits import combine, shift, strip
 from trainingload.platform.errors import DataError
 
 MAX_FILE = 32 << 20      # one file from the page; a bigger one is for tl fit, which reads it from the disk
 MAX_FILES = 8            # join: the file and seven more
 MAX_BODY = 72 << 20      # base64 makes 3 bytes 4; with room for the rest of the JSON
-OPS = ('fit/tools', 'fit/info', 'fit/edit', 'fit/convert')
+OPS = ('fit/tools', 'fit/info', 'fit/edit', 'fit/convert', 'fit/compare')
 
 
 def _files(q):
@@ -50,10 +51,27 @@ def _done(r, data, name, apply):
     return r
 
 
+def _seconds(v, what):
+    if v in (None, ''):
+        return None
+    try:
+        return shift.seconds(str(v).strip().lstrip('+'))
+    except DataError:
+        raise DataError(f'{what}: a time after the start, like +10m or 1h5m.', code='invalid_data') from None
+
+
+def _compare(files, q):
+    align = q.get('align') or {}
+    if not isinstance(align, dict):
+        raise DataError('align is {file name: seconds}.', code='invalid_data')
+    offsets = {str(k): _seconds(v, f'The offset of {k}') for k, v in align.items() if v not in (None, '')}
+    return service.compare(files, offsets, _seconds(q.get('begin'), 'From'), _seconds(q.get('end'), 'To'))
+
+
 def catalogue():
     return dict(tools={k: v[0] for k, v in tools.TOOLS.items()}, takes_files=sorted(tools.TAKES_FILES),
                 sports=sorted(P.SPORTS), strip=list(strip.WHAT), take=list(combine.TAKE), formats=list(service.FORMATS),
-                max_file=MAX_FILE, max_files=MAX_FILES)
+                max_file=MAX_FILE, max_files=MAX_FILES, compare_max=compare.MAX_FILES)
 
 
 def run(name, q):
@@ -67,6 +85,8 @@ def run(name, q):
         raise DataError('apply is true or false.', code='invalid_data')
     if name == 'fit/info':
         return dict(name=fname, **service.inspect(data, fname))
+    if name == 'fit/compare':
+        return _compare(files, q)
     if name == 'fit/convert':
         if others:
             raise DataError('Convert takes one file.')

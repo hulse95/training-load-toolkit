@@ -310,6 +310,17 @@ TOOLS = [
          "false where Garmin Connect or Strava would likely refuse it, and repair is the tool for most). No "
          "coordinates or serial numbers.",
          'read', {'file': FIT_FILE}, ('file',), run=lambda ai, a: op_fit.info(ai.paths, a['file'])),
+    Tool('compare_fit_files', 'Compare devices on one ride',
+         "Two to four FIT files from list_fit_files that recorded the same ride on different devices (a trainer through "
+         "Zwift and a bike computer, a watch and a chest strap), the reference first: lined up by their power (or "
+         "cadence, speed, heart rate), then per channel each device's average, maximum and gaps, and against the "
+         "reference the difference in percent, the typical second-by-second difference and the correlation; for "
+         "power NP and the best 5 and 20 minutes; per lap of the reference the averages. Reads only. A steady power "
+         "difference is what tl power calibrate acts on; the athlete runs that.",
+         'read', {'files': {'type': 'array', 'items': FIT_FILE, 'minItems': 2, 'maxItems': 4},
+                  'from_s': {'type': 'integer', 'minimum': 0, 'description': 'Compare from this many seconds after the reference starts'},
+                  'to_s': {'type': 'integer', 'minimum': 1, 'description': 'Up to this many seconds after it'}},
+         ('files',), run=lambda ai, a: op_fit.compare(ai.paths, a['files'], a.get('from_s'), a.get('to_s'))),
     Tool('propose_fit_edit', 'Propose editing a FIT file',
          "Preview one of the FIT tools on a file from list_fit_files. Approved, it writes a new file beside it in the "
          "fit folder (<name>.<tool>.fit); the original is kept and nothing is ingested. The tools: " + _fit_tools_help()

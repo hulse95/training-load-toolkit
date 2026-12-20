@@ -22,32 +22,40 @@ Change (shows what it would do; --apply writes a new file, <name>.<tool>.fit bes
   fill-gaps <file> [--over 5]             the stops filled with rest
   repair <file>                           a clock that jumped, a file cut short, a missing lap or session
 
+Compare devices (reads only; --report writes a page with the charts)
+  compare <file> --with <file> [--with ...]   one ride as 2 to 4 devices recorded it: lined up by their power (or
+                       cadence, speed, heart rate), then each channel against the first file's, second by second and
+                       per lap. [--align <name>=<seconds>] [--from +10m --to +40m] [--report [page.html]]
+
 Another format (shows it; --apply writes <name>.<format> beside it, or -o)
   convert <file> --format tcx | gpx | csv   for a site or app that won't take FIT
 
 The laps and the session are worked out again where an edit changes what they summarise. To upload the new file,
 delete the original activity on Garmin Connect or Strava first: both refuse a second one with the same start.
 """
-import argparse, sys
+import argparse, os, sys
 
-from trainingload.cli import run, term
+from trainingload.cli import host as host_mod, run, term
 from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
-from trainingload.fittools import run as fit_run, tools
-from trainingload.fittools.edits import combine
+from trainingload.dashboard import compare_report
+from trainingload.fittools import compare as fit_compare, run as fit_run, service as fit_service, tools
+from trainingload.fittools.edits import combine, shift
 from trainingload.platform import paths as paths_mod
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
 
 LOOK = ('info', 'validate')
 CONVERT = 'convert'
+COMPARE = 'compare'
 MARK = {'error': '✗', 'warning': '!', 'info': '·'}
 OPTIONS = sorted({o for _, takes in tools.TOOLS.values() for o in takes})
 
 
 def add_arguments(p):
-    p.add_argument('tool', choices=(*LOOK, *tools.TOOLS, CONVERT), metavar='tool',
-                   help=f"{', '.join(LOOK)} (look); {', '.join(tools.TOOLS)} (change); {CONVERT} (another format)")
+    p.add_argument('tool', choices=(*LOOK, COMPARE, *tools.TOOLS, CONVERT), metavar='tool',
+                   help=f"{', '.join(LOOK)} (look); {COMPARE} (devices on one ride); {', '.join(tools.TOOLS)} (change); "
+                        f"{CONVERT} (another format)")
     p.add_argument('file', help='a .fit file (or .fit.gz)')
     p.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
     p.add_argument('--apply', action='store_true', help='change: write the new file (without it, only shown)')
@@ -80,6 +88,11 @@ def add_arguments(p):
     g.add_argument('--format', dest='to_format', metavar='FORMAT', choices=sorted(fit_run.FORMATS),
                    help='convert: tcx, gpx or csv')
     g.add_argument('--over', metavar='SECONDS', type=int, help='fill-gaps: the shortest gap to fill, s (default 5)')
+    c = p.add_argument_group('compare options (and --with, --from, --to)')
+    c.add_argument('--align', metavar='NAME=SECONDS', action='append',
+                   help='compare: move a file by this many seconds instead of lining it up by itself (repeatable)')
+    c.add_argument('--report', metavar='PAGE', nargs='?', const='',
+                   help='compare: write a page with the charts (default <name>.compare.html beside the first file)')
 
 
 def cmd_fit(p, a, host):
@@ -87,6 +100,10 @@ def cmd_fit(p, a, host):
     if a.tool in LOOK:
         _refuse_change_options(a)
         return _look(a, host)
+    if a.tool == COMPARE:
+        return _compare(a, host)
+    if a.align is not None or a.report is not None:
+        raise DataError(f'tl fit {a.tool} doesn\'t take --align or --report: they are for tl fit compare.')
     if a.tool == CONVERT:
         return _convert(a, host)
     if a.to_format:
@@ -110,6 +127,69 @@ def cmd_fit(p, a, host):
         return emit_json(dict(ok=True, op=f'fit.{a.tool}', **r))
     _show_edit(r, host)
     host.say(f"Written: {r['output']}" if r['applied'] else 'Nothing written. To write it, run it again with --apply.')
+
+
+def _seconds_in(text, what):
+    """--from/--to for compare: a time after the reference's start, +10m or 600."""
+    t = str(text).strip()
+    if t.startswith('-') or t.endswith(('km', 'mi')):
+        raise DataError(f'{what} for compare is a time after the start, like +10m or 1h5m: not {text!r}.')
+    return shift.seconds(t.lstrip('+'))
+
+
+def _compare(a, host):
+    given = [o for o in OPTIONS if o not in ('others', 'begin', 'end') and getattr(a, o) not in (None, [])]
+    given += ['output'] * bool(a.output) + ['to_format'] * bool(a.to_format) + ['apply'] * a.apply
+    if given:
+        raise DataError(f"tl fit compare doesn't take {', '.join(tools.flag(o) for o in given)}: it reads only; "
+                        '--with, --align, --from, --to and --report.')
+    if not a.others:
+        raise DataError('Compare with what? tl fit compare <file> --with <file> (the same ride on another device).')
+    offsets = {}
+    for x in a.align or []:
+        name, sep, secs = x.partition('=')
+        if not sep:
+            raise DataError(f'--align is <file name>=<seconds>, e.g. edge.fit=-7: not {x!r}.')
+        offsets[os.path.basename(name.strip())] = shift.seconds(secs.strip())
+    begin = _seconds_in(a.begin, '--from') if a.begin else None
+    end = _seconds_in(a.end, '--to') if a.end else None
+    r = fit_run.compare_files([a.file, *a.others], offsets, begin, end)
+    page = None
+    if a.report is not None:
+        page = a.report or os.path.join(os.path.dirname(os.path.abspath(a.file)), fit_service.stem(os.path.basename(a.file)) + '.compare.html')
+        _not_in_raw_data(page)
+        fit_run.write_report(page, compare_report.page(r))
+    if a.json:
+        return emit_json(dict(ok=True, op='fit.compare', report=page, **{k: v for k, v in r.items() if k != 'chart'}))
+    _show_compare(r, host)
+    if page:
+        host.say(f'Report: {page}')
+        if not a.no_open:
+            host_mod.open_file(page)
+    else:
+        host.say('With --report, a page with the charts as well.')
+    return None
+
+
+def _show_compare(r, host):
+    host.say(f"Compared over {_hms(r['range']['seconds'])}, from {_hms(r['range']['start_s'])} after the start of "
+             f"{r['files'][0]['name']} (the reference, {r['reference']}).")
+    for f in r['files'][1:]:
+        how = 'as given' if f['aligned_by'] == 'given' else f"lined up by {f['aligned_by'].replace('_', ' ')} (r {f['correlation']})"
+        host.say(f"  {f['device']} ({f['name']}): {f['offset_s']:+d} s, {how}")
+    for line in fit_compare.headline(r):
+        host.say(f'  {line}')
+    for ch in r['channels']:
+        host.say(f"{ch['channel'].replace('_', ' ')} ({ch['unit']})")
+        for d in ch['devices']:
+            extra = f", NP {d['np']}, best 20 min {d.get('best_20min') or '-'}" if ch['channel'] == 'power' else ''
+            vs = d.get('against')
+            host.say(f"  {d['device']:<18} avg {d['avg']}, max {d['max']}{extra}"
+                     + (f", gaps {d['gaps_s']} s" if d['gaps_s'] else '')
+                     + (f"  | {vs['diff_pct']:+.1f}%, typical {vs['median_abs_diff']} apart, r {vs['correlation']}"
+                        if vs and vs.get('diff_pct') is not None else '  | reference' if not vs else ''))
+    if r['laps']:
+        host.say(f"{len(r['laps'])} lap(s) of the reference: in --json or the --report page.")
 
 
 def _convert(a, host):
@@ -144,7 +224,8 @@ def _show_convert(r, host):
 
 
 def _refuse_change_options(a):
-    given = [o for o in (*OPTIONS, 'output', 'to_format') if getattr(a, o) not in (None, [])] + (['apply'] if a.apply else [])
+    given = [o for o in (*OPTIONS, 'output', 'to_format', 'align', 'report') if getattr(a, o) not in (None, [])] \
+        + (['apply'] if a.apply else [])
     if given:
         raise DataError(f"tl fit {a.tool} only reads: it doesn't take {', '.join(tools.flag(o) for o in given)}.")
 

@@ -60,3 +60,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0052](0052-source-tss-against-an-ftp-you-set.md) | A source's TSS is scored again on an FTP you set | Accepted |
 | [0053](0053-actions-tests-and-weigh-ins.md) | Actions: threshold tests and weigh-ins when the goal needs them | Accepted |
 | [0054](0054-two-power-meters-on-one-ride.md) | Two power meters on one ride: compared, and the athlete chooses whose counts | Accepted |
+| [0055](0055-compare-devices-on-one-ride.md) | Compare devices on one ride: second by second, from the files | Accepted |

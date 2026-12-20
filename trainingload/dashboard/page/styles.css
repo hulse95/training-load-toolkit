@@ -321,3 +321,12 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
   .scroll { overflow: visible; }
 }
 .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--ring); color: var(--ink2); }
+/* devices' recordings of one ride, compared (ADR 0055; page/js/fitcompare.js) */
+.tl-dlg.wide { width: min(1100px, calc(100vw - 32px)); }
+.fc-muted { color: var(--ink2); } .fc-files { list-style: none; padding: 0; margin: 6px 0; font-size: 13px; }
+.fc-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.fc-tools { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 8px 0; font-size: 13px; }
+.fc-fig { margin: 8px 0 2px; } .fc-fig figcaption { font-size: 13px; }
+.fc-svg { width: 100%; height: auto; display: block; touch-action: none; cursor: crosshair; user-select: none; }
+.fc-line { fill: none; stroke-width: 1.4; } .fc-grid { stroke: var(--grid); } .fc-tick { fill: var(--ink2); font-size: 11px; }
+.fc-cursor { stroke: var(--ink2); stroke-dasharray: 3 3; } .fc-band { fill: rgba(42,111,219,.15); } .fc-read { font-size: 12px; min-height: 1.2em; }
