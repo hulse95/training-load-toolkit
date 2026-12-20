@@ -123,7 +123,7 @@ function fcView(r) {
   const out = [head, tools, charts, view, fcH('h3', { textContent: 'The whole stretch' }), table];
   if (r.laps.length) {
     const devs = r.files.map((f) => f.device);
-    out.push(fcH('h3', { textContent: 'Laps of the reference' }), fcH('div', { className: 'scroll' }, fcH('table', {},
+    out.push(fcH('h3', { textContent: `Laps of ${r.laps_from || 'the reference'}` }), fcH('p', { className: 'fc-muted', textContent: `Each lap without its first and last ${r.lap_trim_s || 30} s (a tenth of a short one): a lap pressed by hand is a few seconds off, and the ends hold the ramps between efforts.` }), fcH('div', { className: 'scroll' }, fcH('table', {},
       fcH('thead', {}, fcH('tr', {}, fcH('th', { textContent: 'Lap' }), fcH('th', { textContent: 'Time' }),
         ...['power', 'heart_rate', 'cadence'].flatMap((ch) => devs.filter((d) => r.laps.some((l) => (l[ch] || {})[d] != null)).map((d) => fcH('th', { textContent: `${FC_NAMES[ch]}: ${d}` }))))),
       fcH('tbody', {}, ...r.laps.map((l) => fcH('tr', {}, fcH('td', { textContent: l.lap }), fcH('td', { textContent: fcClock(l.seconds) }),

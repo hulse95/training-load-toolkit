@@ -22,10 +22,15 @@ keeps no per-second data after ingest, so this works from the FIT files, like th
   so it finds the best fit; a shared sensor proves it. Then each other channel is lined up by itself within 10 s, and a
   lag of 2 s or more is said (`lags`, `notes`): Zwift's power trailing a bike computer's spreads short efforts out
   without changing an average. Where both have heart rate and it isn't one sensor, that is said too.
+- **Laps are approximate.** A lap pressed by hand is a few seconds off, and a lap's ends hold the ramp between efforts,
+  where a smoothed trainer and per-stroke pedals differ most. So each lap is compared on its middle: without its first
+  and last 30 s (a tenth of a lap shorter than 10 minutes). The laps are the reference's unless `--laps-from` names
+  another file (a structured workout's steps on Zwift, say); the other files' laps are checked against them, and a
+  different count, or a lap starting more than 5 s apart, is said.
 - **Figures:** over the stretch all files cover (or a part asked for), per channel and device the average, maximum and
   gaps; against the reference the difference of the averages over the seconds both have, the median absolute
   second-by-second difference and the correlation; for power NP and best 5 and 20 minutes; per lap of the reference
-  the averages of power, heart rate and cadence.
+  the averages of power, heart rate and cadence (see laps below).
 - **Shown:** `tl fit compare` (text or `--json`, without the series); `--report` writes one self-contained HTML page
   beside the first file, never over one; under `tl serve`, *Compare* in *Work on a FIT file* (`POST /api/fit/compare`);
   for an assistant, `compare_fit_files` on files in `fit/`, without the series. The page and the dashboard draw with

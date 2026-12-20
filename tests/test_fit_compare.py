@@ -77,6 +77,31 @@ class Compare(unittest.TestCase):
         self.assertEqual((r['files'][1]['offset_s'], r['files'][1]['aligned_by']), (-4, 'given'))
         self.assertIn('lines Zwift up at -7 s, not the -4 s given', r['notes'][0])
 
+    def test_each_lap_is_compared_on_its_middle(self):
+        r = C.compare([(device(*EDGE, laps=((0, 600), (600, 1200), (1200, 1250))), 'edge.fit'),
+                       (device(*ZWIFT, scale=0.98), 'zwift.fit')])
+        self.assertEqual([(l['start_s'], l['seconds'], l['trimmed_s']) for l in r['laps']], [(0, 600, 30), (600, 600, 30), (1200, 50, 5)])
+        middle = [round(watts(i)) for i in range(630, 1170)]
+        self.assertEqual(r['laps'][1]['power']['Edge 840'], round(sum(middle) / len(middle)))
+        self.assertEqual(r['laps_from'], 'Edge 840')
+
+    def test_laps_pressed_by_hand_are_checked_against_the_others_and_can_come_from_them(self):
+        """The Edge's laps were pressed 8 s late; Zwift's are its workout's steps."""
+        edge = lambda: device(*EDGE, laps=((0, 608), (608, 1208), (1208, 1800)), hr_add=1)
+        zwift = lambda: device(*ZWIFT, start=T + 7, scale=0.98, laps=((0, 600), (600, 1200), (1200, 1800)))
+        r = C.compare([(edge(), 'edge.fit'), (zwift(), 'zwift.fit')])
+        self.assertIn("Zwift's laps start up to 8 s from Edge 840's (lap 2)", r['notes'][-1])
+        self.assertIn('--laps-from zwift.fit', r['notes'][-1])
+        r = C.compare([(edge(), 'edge.fit'), (zwift(), 'zwift.fit')], laps_from='zwift.fit')
+        self.assertEqual((r['laps_from'], [l['start_s'] for l in r['laps']]), ('Zwift', [0, 600, 1200]))
+        with self.assertRaises(DataError):
+            C.compare([(edge(), 'edge.fit'), (zwift(), 'zwift.fit')], laps_from='other.fit')
+
+    def test_a_different_number_of_laps_is_said(self):
+        r = C.compare([(device(*EDGE, laps=((0, 900), (900, 1800)), hr_add=1), 'edge.fit'),
+                       (device(*ZWIFT, laps=((0, 600), (600, 1200), (1200, 1800))), 'zwift.fit')])
+        self.assertIn("Zwift has 3 laps and Edge 840 2: compared on Edge 840's.", r['notes'])
+
     def test_an_offset_given_is_used_as_it_is(self):
         r = C.compare([(device(*ZWIFT), 'a.fit'), (device(*EDGE, start=T + 7), 'b.fit')], offsets={'b.fit': -4})
         self.assertEqual((r['files'][1]['offset_s'], r['files'][1]['aligned_by']), (-4, 'given'))

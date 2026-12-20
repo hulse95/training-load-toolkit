@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.38 · compare devices: laps on their middle, from any file (ADR 0055)
+- **Changed:** `tl fit compare` compares each lap without its first and last 30 s (a tenth of a short lap): a lap pressed by hand is a few seconds off, and the ends hold the ramps between efforts. `laps[].trimmed_s`, `lap_trim_s`.
+- **Added:** `--laps-from <file>` compares on another file's laps (a structured workout's steps on Zwift, say; `laps_from` names it). The other files' laps are checked against them: a different count, or a lap starting more than 5 s apart, is said in `notes`.
+
 ### Dashboard 1.37 · compare devices: one sensor on both lines them up to the second (ADR 0055)
 - **Added:** `tl fit compare` finds a sensor both devices read (one chest strap, a cadence sensor): the same value in 80% or more of the seconds at one offset, and clearly fewer a few seconds either side. Its offset lines the files up to the second (`files[].shared`), and checks an offset given with `--align`. Each other channel is then lined up by itself and a lag of 2 s or more is said (`files[].lags`, `notes`), e.g. Zwift's power trailing a bike computer's. The text output, the report page and *Compare* under `tl serve` show the notes.
 

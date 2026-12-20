@@ -35,9 +35,9 @@ def check(path):
     return dict(file=path, **service.check(load(path), os.path.basename(path)))
 
 
-def compare_files(paths, offsets=None, begin=None, end=None):
-    """The files at paths (the reference first), compared; offsets by file name."""
-    return service.compare([(load(p), os.path.basename(p)) for p in paths], offsets, begin, end)
+def compare_files(paths, offsets=None, begin=None, end=None, laps_from=None):
+    """The files at paths (the reference first), compared; offsets and laps_from by file name."""
+    return service.compare([(load(p), os.path.basename(p)) for p in paths], offsets, begin, end, laps_from)
 
 
 def write_report(path, text):

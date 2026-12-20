@@ -64,10 +64,10 @@ def edit(data, name, tool, options, others=()):
                 bytes=len(out)), out
 
 
-def compare(given, offsets=None, begin=None, end=None):
+def compare(given, offsets=None, begin=None, end=None, laps_from=None):
     """One session's recordings from several devices, compared (ADR 0055): given [(bytes, name)], the reference
     first. Reads only."""
-    return compare_mod.compare([(decode(d, n)[0], n) for d, n in given], offsets, begin, end)
+    return compare_mod.compare([(decode(d, n)[0], n) for d, n in given], offsets, begin, end, laps_from)
 
 
 def convert(data, name, to):

@@ -10,7 +10,9 @@ the second and is the check of an offset given. Each other channel is then lined
 them is reported (Zwift's power trailing a bike computer's, say). Then, over the stretch all of them cover (or the part asked for):
 per channel and device the average, the maximum, gaps, and against the reference the difference, the typical
 second-by-second difference and how closely they follow each other; for power also NP and the best 5 and 20
-minutes; per lap of the reference the averages; and the series themselves, for a chart.
+minutes; per lap the averages over its middle (a lap pressed by hand is a few seconds off, and the ends hold the
+ramps between efforts), from the reference's laps or another file's, checked against the laps of the others; and the
+series themselves, for a chart.
 
 Position is never read, and no serial number is given (ADR 0051)."""
 import math, statistics
@@ -42,6 +44,8 @@ SAME_MARGIN = 0.1       # ... and this much fewer 3 seconds or more either side 
 LAG_WINDOW_S = 10       # each channel's own best offset is looked for this far either side of the files' offset
 LAG_NOTE_S = 2          # a lag this long or longer is said
 LAG_MIN_R = 0.5         # a channel that follows the other less than this gives no lag
+LAP_TRIM_S = 30         # left out at each end of a lap: at most a tenth of it
+LAP_AGREE_S = 5         # laps of two files starting further apart than this are said
 NAMES = {'heart_rate': 'heart rate', 'power': 'power', 'cadence': 'cadence', 'speed': 'speed'}
 
 
@@ -215,26 +219,67 @@ def _against(ref, other):
                 correlation=round(r, 3) if r is not None else None, seconds=len(pairs))
 
 
-def _laps(f, start, end):
-    """The reference's laps within the range: [(start, end)] in FIT seconds."""
+def _laps(f, offset, start=None, end=None):
+    """A file's laps, moved by its offset, within the range if one is given: [(start, end)] in FIT seconds."""
     out = []
     for m in f.messages(P.LAP):
         s, e = m.get('start_time'), summary.end_of(m)
-        if s is None or e is None or e <= start or s >= end:
+        if s is None or e is None:
             continue
-        out.append((max(s, start), min(e, end)))
+        s, e = s + offset, e + offset
+        if start is not None and (e <= start or s >= end):
+            continue
+        out.append((s, e) if start is None else (max(s, start), min(e, end)))
     return sorted(out)
 
 
-def compare(files, offsets=None, begin=None, end=None):
+def _trim(seconds):
+    return min(LAP_TRIM_S, seconds // 10)
+
+
+def lap_check(source, other):
+    """How other's laps (lined up) match source's: (laps each, the lap whose start is furthest apart, how far), or
+    None when either has no more than one lap."""
+    if len(source) < 2 or len(other) < 2:
+        return None
+    worst, at = 0, None
+    for i, (s, _) in enumerate(source, 1):
+        near = min(abs(s - o) for o, _ in other)
+        if near > worst:
+            worst, at = near, i
+    return len(source), len(other), at, worst
+
+
+def _lap_notes(src, out, files_by_name):
+    notes = []
+    mine = _laps(files_by_name[src['name']], src['offset_s'])
+    for x in out:
+        if x is src:
+            continue
+        found = lap_check(mine, _laps(files_by_name[x['name']], x['offset_s']))
+        if not found:
+            continue
+        n_src, n_other, at, apart = found
+        if n_src != n_other:
+            notes.append(f"{x['label']} has {n_other} laps and {src['label']} {n_src}: compared on {src['label']}'s.")
+        elif apart > LAP_AGREE_S:
+            notes.append(f"{x['label']}'s laps start up to {apart} s from {src['label']}'s (lap {at}): a lap pressed by "
+                         f"hand? Each lap is compared on its middle; --laps-from {x['name']} uses the other's.")
+    return notes
+
+
+def compare(files, offsets=None, begin=None, end=None, laps_from=None):
     """files: [(FitFile, name)], the reference first. offsets: {name: seconds} for any file not to align by itself.
-    begin, end: seconds after the reference's first record (default: the stretch all of them cover)."""
+    begin, end: seconds after the reference's first record (default: the stretch all of them cover). laps_from: the
+    name of the file whose laps are compared (default the reference's)."""
     if not 2 <= len(files) <= MAX_FILES:
         raise DataError(f'Compare takes 2 to {MAX_FILES} files of one session.')
     offsets = offsets or {}
     unknown = set(offsets) - {n for _, n in files}
     if unknown:
         raise DataError(f"An offset is for one of the files: {', '.join(sorted(unknown))} isn't one.")
+    if laps_from is not None and laps_from not in {n for _, n in files}:
+        raise DataError(f"--laps-from is one of the files compared: {laps_from} isn't one.")
     out: list[dict] = []
     labels: dict[str, int] = {}
     for f, name in files:
@@ -291,13 +336,17 @@ def compare(files, offsets=None, begin=None, end=None):
                                                         if x is not have[0] else {})))
         if rows:
             channels.append(dict(channel=ch, unit=unit, reference=have[0]['label'], devices=rows))
+    by_name = {n: f for f, n in files}
+    src = next(x for x in out if x['name'] == (laps_from or ref['name']))
     laps = []
-    for i, (s, e) in enumerate(_laps(files[0][0], lo, hi), 1):
-        row = dict(lap=i, start_s=s - t0, seconds=e - s)
+    for i, (s, e) in enumerate(_laps(by_name[src['name']], src['offset_s'], lo, hi), 1):
+        cut = _trim(e - s)
+        row = dict(lap=i, start_s=s - t0, seconds=e - s, trimmed_s=cut)
         for ch in ('power', 'heart_rate', 'cadence'):
-            vals = {x['label']: [v for t, v in x['t'].get(ch, {}).items() if s <= t < e] for x in out if ch in x['t']}
+            vals = {x['label']: [v for t, v in x['t'].get(ch, {}).items() if s + cut <= t < e - cut] for x in out if ch in x['t']}
             row[ch] = {k: round(statistics.fmean(v)) for k, v in vals.items() if v}
         laps.append(row)
+    lap_notes = _lap_notes(src, out, by_name)
     step = max(1, math.ceil(len(seconds) / MAX_POINTS))
     chart = {ch['channel']: {x['label']: [_mean_at(x['t'][ch['channel']], t, step) for t in range(lo, hi + 1, step)]
                              for x in out if ch['channel'] in x['t']} for ch in channels}
@@ -306,7 +355,8 @@ def compare(files, offsets=None, begin=None, end=None):
                     correlation=x['correlation'], shared=x['shared'], lags=x['lags'], channels=sorted(x['s']), start=info.when(x['first'] - x['offset_s']),
                     seconds=x['last'] - x['first'] + 1) for x in out],
         reference=ref['label'], range=dict(start_s=lo - t0, end_s=hi - t0, seconds=hi - lo + 1, start=info.when(lo)),
-        channels=channels, laps=laps, notes=[n for x in out for n in x['notes']],
+        channels=channels, laps=laps, laps_from=src['label'], lap_trim_s=LAP_TRIM_S,
+        notes=[n for x in out for n in x['notes']] + lap_notes,
         chart=dict(step_s=step, start_s=lo - t0, series=chart))
 
 

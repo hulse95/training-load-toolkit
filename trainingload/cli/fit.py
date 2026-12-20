@@ -91,6 +91,8 @@ def add_arguments(p):
     c = p.add_argument_group('compare options (and --with, --from, --to)')
     c.add_argument('--align', metavar='NAME=SECONDS', action='append',
                    help='compare: move a file by this many seconds instead of lining it up by itself (repeatable)')
+    c.add_argument('--laps-from', dest='laps_from', metavar='FILE',
+                   help="compare: whose laps to compare on (default the first file's)")
     c.add_argument('--report', metavar='PAGE', nargs='?', const='',
                    help='compare: write a page with the charts (default <name>.compare.html beside the first file)')
 
@@ -102,8 +104,8 @@ def cmd_fit(p, a, host):
         return _look(a, host)
     if a.tool == COMPARE:
         return _compare(a, host)
-    if a.align is not None or a.report is not None:
-        raise DataError(f'tl fit {a.tool} doesn\'t take --align or --report: they are for tl fit compare.')
+    if a.align is not None or a.report is not None or a.laps_from is not None:
+        raise DataError(f'tl fit {a.tool} doesn\'t take --align, --laps-from or --report: they are for tl fit compare.')
     if a.tool == CONVERT:
         return _convert(a, host)
     if a.to_format:
@@ -142,7 +144,7 @@ def _compare(a, host):
     given += ['output'] * bool(a.output) + ['to_format'] * bool(a.to_format) + ['apply'] * a.apply
     if given:
         raise DataError(f"tl fit compare doesn't take {', '.join(tools.flag(o) for o in given)}: it reads only; "
-                        '--with, --align, --from, --to and --report.')
+                        '--with, --align, --laps-from, --from, --to and --report.')
     if not a.others:
         raise DataError('Compare with what? tl fit compare <file> --with <file> (the same ride on another device).')
     offsets = {}
@@ -153,7 +155,8 @@ def _compare(a, host):
         offsets[os.path.basename(name.strip())] = shift.seconds(secs.strip())
     begin = _seconds_in(a.begin, '--from') if a.begin else None
     end = _seconds_in(a.end, '--to') if a.end else None
-    r = fit_run.compare_files([a.file, *a.others], offsets, begin, end)
+    r = fit_run.compare_files([a.file, *a.others], offsets, begin, end,
+                              os.path.basename(a.laps_from.strip()) if a.laps_from else None)
     page = None
     if a.report is not None:
         page = a.report or os.path.join(os.path.dirname(os.path.abspath(a.file)), fit_service.stem(os.path.basename(a.file)) + '.compare.html')
@@ -191,7 +194,8 @@ def _show_compare(r, host):
                      + (f"  | {vs['diff_pct']:+.1f}%, typical {vs['median_abs_diff']} apart, r {vs['correlation']}"
                         if vs and vs.get('diff_pct') is not None else '  | reference' if not vs else ''))
     if r['laps']:
-        host.say(f"{len(r['laps'])} lap(s) of the reference: in --json or the --report page.")
+        host.say(f"{len(r['laps'])} lap(s) of {r['laps_from']}, each without its first and last {r['lap_trim_s']} s "
+                 '(a tenth of a short one): in --json or the --report page.')
 
 
 def _convert(a, host):
@@ -226,7 +230,7 @@ def _show_convert(r, host):
 
 
 def _refuse_change_options(a):
-    given = [o for o in (*OPTIONS, 'output', 'to_format', 'align', 'report') if getattr(a, o) not in (None, [])] \
+    given = [o for o in (*OPTIONS, 'output', 'to_format', 'align', 'laps_from', 'report') if getattr(a, o) not in (None, [])] \
         + (['apply'] if a.apply else [])
     if given:
         raise DataError(f"tl fit {a.tool} only reads: it doesn't take {', '.join(tools.flag(o) for o in given)}.")
