@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.44 · the next plan in the calendar (ADR 0062)
+- **Changed:** the plan calendar shows a plan that starts later from the day it takes over, with its own week numbers, instead of the old plan's sessions; the month view says when each plan holds, and the Plan page until when the current one is in force.
+- **Fixed:** *Move*, *Skip*, *Edit* and *Add* on a day of a later plan (and `tl plan move|skip|edit|add` without `--plan`) changed the plan in force instead; they now change the plan that holds the day. A move into another plan's days, or one edit across two plans, is refused.
+
 ### Plan builder 1.16, dashboard 1.43 · a plan builder and a Plan page (ADR 0061)
 - **Added:** a *Plan* page: the plan in force (or the next one) with its phases on a timeline, today and the goal marked; this week; the plan calendar (moved from Training); and every plan, with whether it is in force, starts later or is past.
 - **Added:** under `tl serve`, *+ New plan* builds a plan step by step: goal, dates, sports and thresholds, the hours you have on weekdays and at the weekend with rest days and the long day, hard sessions a week, strength sessions and equipment, the approach (suggested from your last four weeks), then a review of the phases, hours each week, projected fitness and the first two weeks. It makes exactly the plan it showed; your answers are kept in the browser until then.

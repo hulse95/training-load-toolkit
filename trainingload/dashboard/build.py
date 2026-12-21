@@ -1,7 +1,7 @@
 """Build the self-contained HTML dashboard for one analysis run.
 
 Reads only the run folder, the newest plan folder dated on or before the run's as-of date (and a summary of every
-other plan folder, for the Plan page), and (for one display-only setting) the live config. All data is embedded, so the page works offline.
+other plan folder, for the Plan page; the schedules of those that start later, for the calendar), and (for one display-only setting) the live config. All data is embedded, so the page works offline.
 """
 import json, os, re
 from datetime import datetime, timedelta
@@ -14,10 +14,10 @@ from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr
 from trainingload.athlete import config, events as events_mod
 from trainingload.platform import clock, files
-from trainingload.platform.plan_folders import newest as find_plan
+from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.43'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.44'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -116,6 +116,21 @@ def read_plan(plan_dir, as_of, goal_ctl):
     return plan, info
 
 
+def later_plans(paths, as_of, current, goal_ctl):
+    """The plans dated after the one in force, each taking over on its folder's date (ADR 0062), for the calendar:
+    from (that date), its schedule rows and its info as read_plan gives them, oldest first."""
+    out = []
+    for folder in ahead(paths, as_of):
+        if folder == current:
+            continue
+        rows, info = read_plan(folder, as_of, goal_ctl)
+        if info:
+            name = os.path.basename(folder)
+            out.append(dict(info, rows=rows, **{'from': f'{name[:4]}-{name[5:7]}-{name[8:10]}'},
+                            name=(files.read_json(os.path.join(folder, 'plan.json')) or {}).get('name')))
+    return out
+
+
 def session(a, pair):
     """One of an event's sessions for the page: the activities.csv row (if the run has it) and how it was matched."""
     if not a:
@@ -211,6 +226,7 @@ def build(paths, run_dir, current=True):
 
     plan_dir = find_plan(paths, as_of)
     plan, plan_info = read_plan(plan_dir, as_of, cfg['goal']['ctl']) if plan_dir else ([], None)
+    plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'])
     rules = cfg.get('readiness_rules', {})
     sig, worst, verdict, advice, zname = assess(m, cfg, s['rhr'])
 
@@ -264,7 +280,7 @@ def build(paths, run_dir, current=True):
         actions=actions_mod.gather(paths, m, cfg, cal, as_of) if 'measured' in m else [],
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)
         review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data review tab
-        plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
+        plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), plan_next=plan_next, sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,
                       sleep=[sleep[0][0], sleep[-1][0]] if sleep else None,

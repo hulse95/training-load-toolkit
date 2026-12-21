@@ -51,7 +51,7 @@ function applyCaps() {
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
-  show('#sec-cal', !!DATA.plan_info); show('#sec-plan-week', !!DATA.plan_info);
+  show('#sec-cal', !!(DATA.plan_info || (DATA.plan_next || []).length)); show('#sec-plan-week', !!DATA.plan_info);
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
     const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;

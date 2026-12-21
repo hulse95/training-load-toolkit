@@ -41,7 +41,7 @@ def plan_sessions(plan_dir, pj, first_day):
 def overview(plans_root, as_of, current, events=()):
     """Every plan folder with a schedule, newest first, for the Plan page (ADR 0061): its name, dates, weeks, phases
     (from its schedule), goal (a generated plan's event, found in events), hours planned and, for a generated plan,
-    its settings. status: current (the plan in force: current, the newest dated on or before as_of), next (dated
+    its settings; until: the day before a later plan takes over, when that is before its end. status: current (the plan in force: current, the newest dated on or before as_of), next (dated
     later: it takes over on its date) or past."""
     if not os.path.isdir(plans_root):
         return []
@@ -78,5 +78,10 @@ def overview(plans_root, as_of, current, events=()):
             goal=dict(id=goal['id'], name=goal['name'], start=goal['start'], type=goal.get('type'),
                       target=goal.get('target') or '') if goal else None,
             settings={k: pj[k] for k in ('approach', 'weekly_hours', 'long_day', 'sports', 'strength', 'max_key_sessions')
-                      if k in pj} if gen else None))
+                      if k in pj} if gen else None, until=None))
+    for newer, p in zip(out, out[1:]):   # a plan holds its days until a later one takes over (ADR 0062)
+        if newer['status'] != 'past' and p['status'] != 'past':
+            day = date.fromisoformat(newer['folder'][:10].replace('_', '-')) - timedelta(days=1)
+            if str(day) < p['end']:
+                p['until'] = str(day)
     return out

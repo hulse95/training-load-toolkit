@@ -138,6 +138,20 @@ class Page(unittest.TestCase):
         self.assertEqual(empty, ['No plan yet', 0, 0])
         self.assertEqual(self.run_js("return $$('.pb-create').length", live=True, page=self.no_plan), 1)
 
+    def test_the_calendar_shows_a_later_plan_from_the_day_it_takes_over(self):
+        def later(d):
+            mon = date.fromisoformat(d['as_of']) + timedelta(days=7 - date.fromisoformat(d['as_of']).weekday())
+            x = str(mon + timedelta(days=1))
+            row = dict(date=x, week=1, phase='Base', day='Tue', session='Next ride', hours=1.0, planned_tss=50, projected_ctl=40.0,
+                       projected_tsb=0.0, sport='bike')
+            d['plan_next'] = [dict(folder=mon.strftime('%Y_%m_%d') + ' plan', name='Next', start=x, end=x, weeks=1, sport='bike',
+                                   **{'from': str(mon)}, sessions={x: [dict(session='Next ride', sport='bike', hours=1.0, planned_tss=50)]},
+                                   rows=[row])]
+            d['plan'] = [p for p in d['plan'] if p['date'] < str(mon)] + [dict(row, date=str(mon + timedelta(days=2)), session='Old ride')]
+        got = self.run_js("""$('#cal-today').click(); $('#cal-next').click(); await wait(20);
+            return [txt('#cal-sub'), txt('#cal').includes('Next ride'), txt('#cal').includes('Old ride')]""", later)
+        self.assertEqual(got, ['Next · Plan week 1 of 1 · Base', True, False])
+
     def test_the_plan_builder_asks_step_by_step_then_makes_the_plan_it_showed(self):
         got = self.run_js("""localStorage.clear(); $('.pb-create').click(); await wait(50);
             const D=$('#pb-dlg'), next=()=>$$('#pb-dlg .tl-acts button').at(-1), steps=[];

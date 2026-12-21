@@ -5,10 +5,12 @@ let calView = (() => { try { return localStorage.getItem(CAL_KEY) === 'month' ? 
 let calAnchor = AS_OF;
 const monthStart = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
 function plannedOn(ms) {
-  const date = new Date(ms).toISOString().slice(0, 10), p = pIdx.get(ms);
-  const ss = ((DATA.plan_info || {}).sessions || {})[date];
+  const src = planAt(ms);
+  if (!src) return [];
+  const date = new Date(ms).toISOString().slice(0, 10), p = src.idx.get(ms);
+  const ss = (src.sessions || {})[date];
   if (ss) return ss;
-  return p && p.session && p.hours && !/^rest\b/i.test(p.session) ? [{ session: p.session, sport: p.sport || (DATA.plan_info || {}).sport || '', hours: p.hours, planned_tss: p.planned_tss }] : [];
+  return p && p.session && p.hours && !/^rest\b/i.test(p.session) ? [{ session: p.session, sport: p.sport || src.sport || '', hours: p.hours, planned_tss: p.planned_tss }] : [];
 }
 const groupOf = (sport) => SPORTS[sport] ? sport : (sport === 'strength' ? 'other' : sport || 'other');
 // a day's planned sessions with a status from that day's activities of the same sport, and the activities no session explains
@@ -55,7 +57,7 @@ function calCell(ms, full, inMonth) {
   const dow = (new Date(ms).getUTCDay() + 6) % 7, d = new Date(ms);
   const cell = h('div', { className: `day lane${dow}${dow >= 5 ? ' we' : ''}${ms === AS_OF ? ' today' : ''}${inMonth === false ? ' out' : ''}` });
   const label = d.getUTCDate() === 1 || full ? fmtD(ms, { day: 'numeric', month: 'short' }) : String(d.getUTCDate());
-  const p = pIdx.get(ms);
+  const p = planAt(ms)?.idx.get(ms);
   cell.append(h('div', { className: 'cal-day-n' }, h('b', { textContent: label }), ms === AS_OF ? h('span', { textContent: 'today' }) : ''));
   for (const e of cal.filter((e) => ms >= e.t && ms <= e.t1)) {
     const kind = e.type === 'race' ? 'race' : ['illness', 'injury', 'medical'].includes(e.type) ? 'medical' : '';
@@ -88,7 +90,7 @@ function weekTotals(mon) {
 }
 const saveCalView = () => { try { localStorage.setItem(CAL_KEY, calView); } catch (e) {} };
 function renderCal() {
-  const P = DATA.plan_info, sec = $('#sec-cal');
+  const P = PLAN_NOW || PLAN_NEXT[0], sec = $('#sec-cal');
   if (!P) { sec.hidden = true; return; }
   sec.hidden = false;
   const seg = $('#cal-view');
@@ -99,12 +101,12 @@ function renderCal() {
   const head = (names) => names.forEach((n, i) => grid.append(h('div', { className: `hd lane${i}`, textContent: n })));
   let title, sub = '';
   if (calView === 'week') {
-    const mon = weekOf(calAnchor), p = pIdx.get(mon) || plan.find((q) => q.t >= mon && q.t < mon + 7 * DAY);
+    const mon = weekOf(calAnchor), src = planAt(mon), p = src && (src.idx.get(mon) || src.rows.find((q) => q.t >= mon && q.t < mon + 7 * DAY));
     head(DOW.map((n, i) => `${n} ${new Date(mon + i * DAY).getUTCDate()}`));
     for (let i = 0; i < 7; i++) grid.append(calCell(mon + i * DAY, true));
     title = `Week of ${fmtD(mon, { day: 'numeric', month: 'long', year: 'numeric' })}`;
-    sub = p ? `Plan week ${p.week} of ${P.weeks} · ${p.phase}` : 'Outside the plan';
-    const w = weekTotals(mon), end = pIdx.get(mon + 6 * DAY);
+    sub = p ? `${src === PLAN_NOW ? '' : (planLabel(src) + ' · ').replace(/^./, (c) => c.toUpperCase())}Plan week ${p.week} of ${src.weeks} · ${p.phase}` : 'Outside the plan';
+    const w = weekTotals(mon), end = src && src.idx.get(mon + 6 * DAY);
     const sum = h('div', { className: 'cal-sum' },
       h('span', {}, 'Planned ', h('b', { textContent: `${fmtN(w.ph, 1)} h · ${fmtN(w.pt)} TSS` })),
       ...(w.past ? [h('span', {}, 'Done so far ', h('b', { textContent: `${fmtN(w.dh, 1)} h · ${fmtN(w.dt)} TSS` }))] : []),
@@ -114,14 +116,15 @@ function renderCal() {
     const m0 = monthStart(calAnchor), d1 = new Date(m0), m1 = Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth() + 1, 1);
     grid.append(h('div', { className: 'hd lane-wk', textContent: 'Week' })); DOW.forEach((n, i) => grid.append(h('div', { className: `hd lane${i}`, textContent: n })));
     for (let mon = weekOf(m0); mon < m1; mon += 7 * DAY) {
-      const w = weekTotals(mon), p = plan.find((q) => q.t >= mon && q.t < mon + 7 * DAY);
+      const w = weekTotals(mon), src = planAt(mon), p = src && src.rows.find((q) => q.t >= mon && q.t < mon + 7 * DAY);
       grid.append(h('div', { className: 'cal-wk lane-wk' }, ...(p ? [h('div', {}, h('b', { textContent: `Wk ${p.week}` }), ' ' + p.phase)] : []),
         h('div', { textContent: `Plan ${fmtN(w.ph, 1)} h · ${fmtN(w.pt)} TSS` }),
         ...(w.past ? [h('div', { textContent: `Done ${fmtN(w.dh, 1)} h · ${fmtN(w.dt)} TSS` })] : [])));
       for (let i = 0; i < 7; i++) { const ms = mon + i * DAY; grid.append(calCell(ms, false, ms >= m0 && ms < m1)); }
     }
     title = fmtD(m0, { month: 'long', year: 'numeric' });
-    sub = `${P.folder} · ${fmtD(t(P.start), { day: 'numeric', month: 'short' })} – ${fmtD(t(P.end), { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    const chain = [P, ...PLAN_NEXT.filter((q) => q !== P)];   // each until the next takes over
+    sub = chain.map((q, i) => `${i ? 'then ' : ''}${q.name || q.folder} · ${fmtD(Math.max(t(q.start), q.t0), { day: 'numeric', month: 'short' })} – ${fmtD(Math.min(t(q.end), chain[i + 1] ? chain[i + 1].t0 - DAY : Infinity), { day: 'numeric', month: 'short', year: 'numeric' })}`).join('; ');
     $('#cal').replaceChildren(grid);
   }
   $('#cal-title').textContent = title; $('#cal-sub').textContent = sub;

@@ -23,6 +23,18 @@ APPROACHES = tuple(periodise.APPROACHES)
 
 
 # ---------------------------------------------------------------- the plan in force
+def _plan_on(paths, folder, days, today):
+    """The folder a change to sessions on days goes to: the one named, else the plan that holds those days (from
+    today on, a plan that starts later holds its own days: ADR 0062). Days in two plans are refused."""
+    if folder:
+        return folder
+    held = {revise.find_plan(paths, max(d, today)) for d in days}
+    if len(held) > 1:
+        raise DataError('Those days are in different plans (' + ', '.join(sorted(os.path.basename(f) for f in held if f))
+                        + '): change each plan\'s days on their own.')
+    return held.pop() if held else None
+
+
 def _plan(paths, folder, today):
     folder = os.path.abspath(folder) if folder else revise.find_plan(paths, today)
     if not folder:
@@ -119,6 +131,10 @@ def _availability_warnings(s, day, total, folder):
 def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today=None):
     """Move one session from `day` to `to_day` (today or later)."""
     today = today or clock.today(paths)
+    if not folder and _plan_on(paths, None, [day], today) != _plan_on(paths, None, [to_day], today):
+        raise DataError(f'{to_day:%a %d %b} is in another plan than {day:%a %d %b}: skip the session here and add it '
+                        'there (tl plan skip, then tl plan add).')
+    folder = _plan_on(paths, folder, [day], today)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
     if to_day == day:
         raise DataError('The session is already on that day.')
@@ -148,6 +164,7 @@ def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today
 def skip(paths, day, slot=None, folder=None, note='', apply=False, today=None):
     """Take one session out of the plan (today or later; a past one simply counts as missed)."""
     today = today or clock.today(paths)
+    folder = _plan_on(paths, folder, [day], today)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
     if day < today:
         raise DataError(f'{day:%a %d %b} has passed: a session not done then already counts as missed, so there is '
@@ -198,6 +215,7 @@ def add(paths, day, sport, session, hours, planned_tss=None, key=False, structur
     load, this is the athlete's own choice, so it warns rather than refuses when it makes a day or week big.
     exercises: a strength session of those exercises (ids), its time, load and structure from them (ADR 0035)."""
     today = today or clock.today(paths)
+    folder = _plan_on(paths, folder, [day], today)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
     st = strength_session(paths, day, exercises, stage) if exercises else None
     if st:
@@ -257,6 +275,7 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
     strength session of those exercises, prescribed for its own day (ADR 0035); the other fields still override. A
     session given another name, sport or time loses its written workout, which was for the old one."""
     today = today or clock.today(paths)
+    folder = _plan_on(paths, folder, days if isinstance(days, (list, tuple)) else [days], today)
     folder, meta, start, records, sessions = _plan(paths, folder, today)
     days = sorted(set(days if isinstance(days, (list, tuple)) else [days]))
     if not days:

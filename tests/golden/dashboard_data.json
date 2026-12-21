@@ -2620,6 +2620,7 @@
   },
   "working_ftp": 255
  },
+ "plan_next": [],
  "plans": [
   {
    "end": "2026-04-26",
@@ -2643,6 +2644,7 @@
    "settings": null,
    "start": "2026-04-06",
    "status": "current",
+   "until": null,
    "weeks": 3
   }
  ],

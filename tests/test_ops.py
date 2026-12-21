@@ -425,6 +425,25 @@ class Plan(unittest.TestCase):
         self.assertEqual(listed[0]['goal']['target'], '300 W')
         self.assertEqual(listed[0]['phases'][0]['start'], '2026-12-14')
         self.assertEqual(listed[0]['settings']['max_key_sessions'], 2)
+        self.assertEqual((listed[0]['until'], listed[1]['until']), (None, '2026-12-13'))   # the new one takes over
+
+    def test_a_change_to_a_session_goes_to_the_plan_that_holds_its_day(self):
+        op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), apply=True, today=self.today)
+        later = os.path.join(self.t.paths.plans, '2026_12_14 plan')
+        rows = files.read_csv(os.path.join(later, 'sessions.csv'))
+        s = next(r for r in rows if r['date'] >= '2026-12-15' and r['template'] != 'race'
+                 and sum(x['date'] == r['date'] for x in rows) == 1)
+        day = date.fromisoformat(s['date'])
+        r = op_plan.skip(self.t.paths, day, today=self.today)
+        self.assertEqual(r['folder'], later)   # not the plan in force today, which has its own session that day
+        r = op_plan.edit(self.t.paths, [day], hours=0.5, today=self.today)
+        self.assertEqual(r['folder'], later)
+        with self.assertRaises(DataError):     # into the plan in force today: it would vanish from the calendar
+            op_plan.move(self.t.paths, day, date(2026, 12, 12), today=self.today)
+        with self.assertRaises(DataError):     # two plans in one change
+            op_plan.edit(self.t.paths, [date(2026, 12, 12), day], hours=0.5, today=self.today)
+        self.assertEqual(op_plan.skip(self.t.paths, date.fromisoformat(self.first('0')['date']), today=self.today)['folder'],
+                         self.folder)          # a day before it stays with the plan in force
 
     def test_new_refuses_answers_it_cannot_plan_from(self):
         new = lambda **k: op_plan.new(self.t.paths, **dict(dict(start=date(2026, 12, 14), today=self.today), **k))

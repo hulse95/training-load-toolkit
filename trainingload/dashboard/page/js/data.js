@@ -3,6 +3,15 @@ const daily = DATA.daily.map((r) => ({ t: t(r[0]), tss: r[1], ctl: r[2], atl: r[
 const dIdx = new Map(daily.map((d) => [d.t, d]));
 const plan = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));
 const pIdx = new Map(plan.map((p) => [p.t, p]));
+// the plans that start later (ADR 0062): from its date (a Monday) each holds the calendar's days, as tl serve's changes do
+const PLAN_NEXT = (DATA.plan_next || []).map((q) => { const rows = q.rows.map((p) => ({ ...p, t: t(p.date) }));
+  return { ...q, t0: t(q.from), rows, idx: new Map(rows.map((p) => [p.t, p])) }; });
+const PLAN_NOW = DATA.plan_info ? { ...DATA.plan_info, rows: plan, idx: pIdx, t0: -Infinity } : null;
+function planAt(ms) {   // the plan holding a day: the latest to have started by then
+  for (let i = PLAN_NEXT.length - 1; i >= 0; i--) if (ms >= PLAN_NEXT[i].t0) return PLAN_NEXT[i];
+  return PLAN_NOW;
+}
+const planLabel = (q) => q.name || `the plan from ${fmtD(q.t0, { day: 'numeric', month: 'short' })}`;
 // every session, newest first: the last 90 days, then the older ones, which come as rows of values (ADR 0060)
 const OLDER = DATA.older || { cols: [], rows: [] };   // a run before Analysis 3.11 has none
 const LOG = [...(DATA.recent || []), ...OLDER.rows.map((r) => {

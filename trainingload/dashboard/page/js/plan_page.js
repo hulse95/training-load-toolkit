@@ -67,14 +67,15 @@ function renderPlanPage() {
   } else {
     $('#pl-title').textContent = planTitle(show) + (show === cur ? '' : ' · starts ' + dShort(show.start));
     $('#pl-desc').textContent = [show.goal ? `For ${show.goal.name}${show.goal.target ? ' (' + show.goal.target + ')' : ''}, ${dShort(show.goal.start, true)}` : null,
-      `${show.weeks} weeks, ${dShort(show.start)} – ${dShort(show.end, true)}`, settingsLine(show.settings)].filter(Boolean).join(' · ') + '.';
+      `${show.weeks} weeks, ${dShort(show.start)} – ${dShort(show.end, true)}`, settingsLine(show.settings),
+      show.until ? `in force until ${dShort(show.until)}, when ${next ? planTitle(next) : 'the next plan'} takes over` : null].filter(Boolean).join(' · ') + '.';
     $('#pl-timeline').replaceChildren(phaseBar(show.phases, show.end, show.goal));
     const nowPhase = show.phases.filter((p) => t(p.start) <= TODAY_MS).at(-1);
     const stat = (k, v, d) => h('div', { className: 'pl-stat' }, h('div', { className: 'k', textContent: k }), h('div', { className: 'v', textContent: v }), d ? h('div', { className: 'd', textContent: d }) : null);
-    const left = Math.ceil((t(show.goal ? show.goal.start : show.end) - TODAY_MS) / DAY);
+    const left = Math.ceil((t(show.until || (show.goal ? show.goal.start : show.end)) - TODAY_MS) / DAY);
     $('#pl-stats').replaceChildren(
       stat('Phase now', show === cur && nowPhase ? nowPhase.phase : '–', show === cur && nowPhase ? 'since ' + dShort(nowPhase.start) : 'starts ' + dShort(show.start)),
-      stat(show.goal ? 'To the goal' : 'To the end', left > 0 ? `${left} days` : 'done', `${Math.max(0, Math.round(left / 7))} weeks`),
+      stat(show.until ? 'Until the next plan' : show.goal ? 'To the goal' : 'To the end', left > 0 ? `${left} days` : 'done', `${Math.max(0, Math.round(left / 7))} weeks`),
       stat('Hours planned', fmtN(show.hours), `about ${fmtN(show.hours / Math.max(1, show.weeks), 1)} h a week`),
       ...(next && cur ? [stat('Next plan', planTitle(next), 'from ' + dShort(next.start))] : []));
   }
