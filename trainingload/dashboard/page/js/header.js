@@ -48,6 +48,7 @@ function renderStatic() {
   // a threshold tile for each of your main sports (cycling and running), most-trained first
   function sportTiles() {
     const th = DATA.thresholds, out = [];
+    const record = (c) => { if (window.TL && window.TL.token) c.append(act('Record a new one', 'After a test or race', openThresholds)); return c; };
     const bike = () => (T.ftp_working ?? T.ftp_source_w) == null ? tile('LTHR', th.lthr, 'bpm', 'No FTP: rides are scored from heart rate') : tile('FTP', T.ftp_working ?? T.ftp_source_w, 'W', `${T.ftp_working ? 'working estimate · ' : ''}${(T.estimates || {}).ftp_w ? `${T.ftp_working ? T.ftp_source_w + ' W ' : ''}${T.estimates.ftp_w}` : `${T.ftp_source} ${T.ftp_source_w} W`}${T.ftp_goal ? ' · goal ' + T.ftp_goal + ' W' : ''}${T.best20_recent ? ' · best 20 min (28 d) ' + T.best20_recent + ' W' : ''}${perKg(T.ftp_working ?? T.ftp_source_w)}`, T.ftp_goal ? 100 * (T.ftp_working ?? T.ftp_source_w) / T.ftp_goal : null);
     const run = () => {
       const w = (P && P.working) || {};   // the plan's working values, when it sets them, come first
@@ -61,9 +62,9 @@ function renderStatic() {
       return tile('Run LTHR', th.run_lthr ?? th.lthr, 'bpm', th.run_lthr ? 'Runs are scored from heart rate' : 'No running threshold: runs use your general LTHR');
     };
     for (const s of (DATA.sports || []).filter((s) => s.share >= 0.1)) {   // sports with at least 10% of your hours
-      if (s.group === 'bike') out.push(bike()); else if (s.group === 'run') out.push(run());
+      if (s.group === 'bike') out.push(record(bike())); else if (s.group === 'run') out.push(record(run()));
     }
-    return out.length ? out : [bike()];
+    return out.length ? out : [record(bike())];
   }
 }
 

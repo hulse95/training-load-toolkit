@@ -1,5 +1,5 @@
 """tl serve and tl mcp as commands: ports, the private link, the client settings."""
-import io, json, os, shutil, socket, subprocess, sys, unittest
+import io, json, os, shutil, signal, socket, subprocess, sys, unittest
 from argparse import Namespace
 from unittest import mock
 
@@ -31,6 +31,31 @@ class Commands(unittest.TestCase):
             if os.name != 'nt':
                 self.assertEqual(others, 0)   # nobody else can read it
             self.assertFalse(os.path.exists(path))
+
+    def test_a_second_start_opens_the_one_running(self):
+        with TempRoot(CONFIG) as t, socket.socket() as s, mock.patch.object(serve, 'latest_run'), \
+                mock.patch.object(serve, 'open_file', return_value=True) as opened:
+            s.bind(('127.0.0.1', 0))
+            s.listen()
+            port = s.getsockname()[1]
+            a = Namespace(port=port, no_open=False)
+            with self.assertRaisesRegex(DataError, 'port'):     # something else has the port
+                serve.cmd_serve(t.paths, a, mock.Mock())
+            with open(t.paths.serve_link, 'w', encoding='utf-8') as f:
+                f.write(f'http://127.0.0.1:{port}/?t=k3y')
+            serve.cmd_serve(t.paths, a, mock.Mock())
+            opened.assert_called_once_with(t.paths.serve_link)
+
+    @unittest.skipUnless(hasattr(signal, 'SIGHUP'), 'no SIGHUP here')
+    def test_closing_the_window_stops_it_and_its_link_goes(self):
+        srv = mock.Mock()
+        srv.serve_forever = lambda: os.kill(os.getpid(), signal.SIGHUP) or signal.pause()
+        before = signal.getsignal(signal.SIGHUP)
+        with TempRoot(CONFIG) as t, mock.patch.object(serve, 'open_file', return_value=True):
+            with serve._stopped_by_closing():
+                serve._serve(t.paths, Namespace(no_open=False), mock.Mock(), srv, 'http://127.0.0.1:1/?t=k')
+            self.assertFalse(os.path.exists(t.paths.serve_link))
+        self.assertEqual(signal.getsignal(signal.SIGHUP), before)
 
     @unittest.skipIf(os.name == 'nt', 'a POSIX shell line')
     def test_the_claude_code_line_survives_a_shell(self):

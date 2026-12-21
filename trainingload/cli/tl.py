@@ -1,6 +1,7 @@
 """tl: the training-load toolkit in one command.
 
 Everyday
+  tl menu                    pick from the everyday commands (--launcher: a file to double-click, on a Mac)
   tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
   tl status                  what you have, how fresh it is, today's numbers, and what to do next
   tl check                   data that looks wrong: impossible speeds, sessions counted twice, load that doesn't fit,
@@ -99,6 +100,7 @@ from trainingload.cli.host import TerminalHost
 from trainingload.cli.term import emit_json
 from trainingload.cli.activities import cmd_activities
 from trainingload.cli.events import cmd_events
+from trainingload.cli.menu import cmd_menu
 from trainingload.cli.pull import cmd_ingest, cmd_pull, cmd_refresh
 from trainingload.cli.serve import cmd_mcp, cmd_serve, cmd_tools
 from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_status
@@ -312,6 +314,10 @@ def _front_end_commands(sp):
     sv = sp.add_parser('serve', parents=[NO_OPEN], help='the dashboard as a local app you can change the plan from')
     sv.add_argument('--port', type=int, default=8765, help='port on 127.0.0.1 (default 8765; 0 picks a free one)')
     sv.set_defaults(f=cmd_serve)
+    mn = sp.add_parser('menu', help='pick what to do from a list')
+    mn.add_argument('--launcher', nargs='?', const='~/Desktop', metavar='FOLDER',
+                    help='on a Mac: make a file to double-click that opens the menu (on the Desktop, or in FOLDER)')
+    mn.set_defaults(f=cmd_menu)
 
 
 def _fetch_commands(sp):

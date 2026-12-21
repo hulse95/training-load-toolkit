@@ -1,5 +1,5 @@
 """tl serve, tl mcp and tl tools: the local web app and the assistant tools, as front-ends on the same operations."""
-import contextlib, html, json, os, shlex, subprocess, sys
+import contextlib, errno, html, json, os, shlex, signal, subprocess, sys, threading
 
 from trainingload.analysis.runs import latest_run
 from trainingload.cli.host import TerminalHost, open_file
@@ -76,19 +76,45 @@ def cmd_tools(p, a, host):
 
 
 def cmd_serve(p, a, host):
-    """The dashboard as a local web app (ADR 0028). Runs until Ctrl-C."""
+    """The dashboard as a local web app (ADR 0028). Runs until Ctrl-C or its window is closed."""
     run = latest_run(p)
     app = web_server.App(p, follow_up(p, host), log=host.say)
     try:
         srv, port = web_server.make_server(app, a.port)
     except (OSError, OverflowError) as e:
+        if getattr(e, 'errno', None) == errno.EADDRINUSE and not a.no_open and _reopen(p, a.port):
+            return host.say('tl serve is already running: opened its dashboard again.')
         raise DataError(f"Can't serve on port {a.port} ({getattr(e, 'strerror', None) or e}): is tl serve already running? "
                         '--port 0 picks a free one.')
     try:
         dashboard.build(p, run)   # the page this toolkit version draws
-        _serve(p, a, host, srv, app.url(port))
+        with _stopped_by_closing():
+            _serve(p, a, host, srv, app.url(port))
     finally:
         srv.server_close()
+
+
+def _reopen(p, port):
+    """Open the link of the tl serve already on this port. Its file is there only while one runs."""
+    try:
+        with open(p.serve_link, encoding='utf-8') as f:
+            return f'http://127.0.0.1:{port}/' in f.read() and open_file(p.serve_link)
+    except FileNotFoundError:
+        return False
+
+
+@contextlib.contextmanager
+def _stopped_by_closing():
+    """Closing the terminal window, or a polite kill, stops the server as Ctrl-C does, so its link's file goes too."""
+    def stop(signum, frame):
+        raise KeyboardInterrupt
+    names = [s for s in ('SIGHUP', 'SIGTERM') if hasattr(signal, s)] if threading.current_thread() is threading.main_thread() else []
+    before = {s: signal.signal(getattr(signal, s), stop) for s in names}
+    try:
+        yield
+    finally:
+        for s, old in before.items():
+            signal.signal(getattr(signal, s), old)
 
 
 def _serve(p, a, host, srv, url):

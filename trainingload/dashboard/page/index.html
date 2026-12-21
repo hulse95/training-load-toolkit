@@ -32,10 +32,7 @@
       </div>
     </div>
     <div class="controls">
-      <div class="tl-menu-wrap" id="tl-edit-wrap" hidden>
-        <button class="btn" id="tl-edit" type="button" aria-haspopup="menu" aria-expanded="false">Change ▾</button>
-        <div class="tl-menu" id="tl-menu" role="menu" hidden></div>
-      </div>
+      <button class="btn tl-pending" id="tl-pending" type="button" hidden></button>
       <div class="seg" id="range" role="group" aria-label="Date range"></div>
       <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
     </div>
@@ -69,7 +66,7 @@
   <section class="grid g-wk section anchor" id="sec-volume" data-tab="training" data-nav="Volume &amp; plan">
     <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week by sport. Outlined bars are planned weeks. Click a sport in the key to highlight it, or a week to list its activities.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div><div class="wk-pick" id="wk-pick" aria-live="polite"></div>
       <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
-    <div class="card"><h2 id="plan-title">Plan</h2><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
+    <div class="card"><div class="sec-head"><h2 id="plan-title">Plan</h2><div class="sec-acts" id="plan-acts"></div></div><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
   </section>
 
   <section class="card section anchor" id="sec-whatif" data-tab="training" data-nav="What-if">
@@ -90,6 +87,7 @@
     <div class="cal-bar">
       <div><h2 id="cal-title">Plan calendar</h2><p class="desc" id="cal-sub"></p></div>
       <div class="cal-ctl">
+        <span class="sec-acts" id="cal-acts"></span>
         <div class="seg" id="cal-view" role="group" aria-label="Calendar view"></div>
         <button type="button" class="btn" id="cal-prev" aria-label="Previous">‹</button>
         <button type="button" class="btn" id="cal-today">Today</button>
@@ -123,7 +121,7 @@
   </section>
 
   <section class="card section anchor" id="sec-events" data-tab="activities" data-nav="Races &amp; events">
-    <h2>Races and events</h2>
+    <div class="sec-head"><h2>Races and events</h2><div class="sec-acts" id="ev-acts"></div></div>
     <p class="desc">From <span class="muted">events.csv</span> in the project folder. Upcoming events first, then past ones with what the data says:
       a race's time, distance and TSS come from the sessions recorded on its dates, and CTL / TSB is your form going in (planned, for races the plan covers).
       Priority as in TrainingPeaks: <b>A</b> the goal you peak for, <b>B</b> a short taper, <b>C</b> train through.</p>
@@ -141,7 +139,7 @@
   </section>
 
   <section class="card section anchor" id="sec-activities" data-tab="activities" data-nav="Activities">
-    <h2>Activities</h2><p class="desc">Every session, newest first, 25 a page; <b>Columns</b> chooses what the table shows, remembered in this browser. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
+    <div class="sec-head"><h2>Activities</h2><div class="sec-acts" id="act-acts"></div></div><p class="desc">Every session, newest first, 25 a page; <b>Columns</b> chooses what the table shows, remembered in this browser. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
     <div class="act-bar filters" id="act-bar"></div>
     <div id="recent"></div>
   </section>

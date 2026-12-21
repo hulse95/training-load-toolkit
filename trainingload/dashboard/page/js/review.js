@@ -54,7 +54,7 @@ const GUIDE = [
   ['An activity that shouldn’t count at all: a test ride, a duplicate the toolkit missed', 'hidden from the analysis; the import is kept', 'tl data forget <uid> (tl data deleted lists them, and brings one back)'],
   ['Something you fixed in Garmin Connect: a time, a sport, a deleted activity', 'the next pull from Garmin', 'tl refresh picks up the last 14 days; tl pull garmin --full older ones'],
   ['A file that is broken, cut short or on the wrong date', 'your FIT file', 'tl fit repair|shift|trim … <file> writes a fixed copy (Tools → Work on a FIT file); tl ingest <copy>, then tl data forget the original'],
-  ['A race, trip, illness or test', 'events.csv', 'tl events add|edit|remove (or Change → Add an event); tl events link <id> <uid> for the right activity'],
+  ['A race, trip, illness or test', 'events.csv', 'tl events add|edit|remove (or + Add event under Races and events); tl events link <id> <uid> for the right activity'],
   ['FTP, LTHR, threshold pace from a date', 'config.json → thresholds.history', 'tl thresholds set --from <day> --ftp-w … (or Change → Record a threshold)'],
   ['Two power meters that disagree', 'config.json → power_preference, power_calibration', 'tl power; tl power calibrate <device> --against <device>'],
   ['Which source wins when two recorded the same thing', 'config.json → source_priority, fallback_sources', 'edit config.json, then tl analyse'],

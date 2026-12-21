@@ -127,12 +127,10 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .act-pager, .ev-more { margin-top: 8px; } .ev-more .btn { font-size: 12px; padding: 3px 9px; }
 .wk-pick { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 18px; }
 .wk-pick a { color: var(--s1); }
-.tl-menu-wrap { position: relative; }
-.tl-menu.left { left: 0; right: auto; }
-.tl-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 70; min-width: 230px; background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; }
-.tl-menu button { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--ink); background: none; border: 0; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
-.tl-menu button:hover, .tl-menu button:focus-visible { background: var(--wash); }
-.tl-menu small { display: block; color: var(--ink2); font-size: 11.5px; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .sec-head h2 { margin-right: auto; }
+.sec-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; } .btn.sec-btn { font-size: 12.5px; padding: 4px 10px; }
+.tile .btn.sec-btn { margin-top: 8px; font-size: 12px; padding: 2px 8px; align-self: flex-start; }
+.tl-pending { border-color: var(--s1); color: var(--ink); font-weight: 600; }
 .tl-dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--ring); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 18px 20px; }
 .tl-dlg::backdrop { background: rgba(0,0,0,.45); }
 .tl-dlg h2 { font-size: 16px; margin: 0 0 4px; }
@@ -314,7 +312,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 @media print {
   :root { --page: #fff; --surface: #fff; }
   body { background: #fff; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .nav, .nav-scrim, #menu-mobile, .controls, .zoom-bar, #pmc-nav, .tip, #sec-units, .wi-in, .nav-toggle, .cal-ctl { display: none !important; }
+  .nav, .nav-scrim, #menu-mobile, .controls, .zoom-bar, #pmc-nav, .tip, #sec-units, .wi-in, .nav-toggle, .cal-ctl, .sec-acts, .btn.sec-btn { display: none !important; }
   .main, body.nav-collapsed .main { margin-left: 0; }
   .wrap { max-width: none; padding: 0; }
   header.top { position: static; box-shadow: none !important; min-height: 0; }

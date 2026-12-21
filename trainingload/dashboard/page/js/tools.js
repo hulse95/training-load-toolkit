@@ -1,5 +1,5 @@
 // ---------------- the Tools page: everything that changes or works on your data, in one place. Under tl serve the
-// buttons open the same forms as the Change menu; otherwise each tool's command.
+// buttons open the same forms as those beside each section; otherwise each tool's command.
 const TOOLS = [
   ['Files', [
     ['Work on a FIT file', 'fix, trim, cut, add laps, join, merge, convert', 'tl fit <tool> <file>', () => openFit()],

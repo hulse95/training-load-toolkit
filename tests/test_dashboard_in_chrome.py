@@ -43,11 +43,11 @@ def payload(page):
 
 HEAD = """<script>window.__err=[];addEventListener('error',e=>__err.push(e.message));if(LIVE){window.TL={token:'x'};window.__sent=[];
 window.__event={id:'ID',name:'Flu',start:'2026-02-02',end:'2026-02-06',type:'illness',limits:'cap:z2',duration_h:1.5};
-window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:async()=>({ok:true,result:{pending:window.__pending||[],applied:null}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
-menu=t=>$$('#tl-menu button').find(x=>x.textContent.startsWith(t)).click();let r;try{r=await(async()=>{PROBE})()}catch(e){r='probe: '+e.stack}
+menu=t=>$$('#tool-list button').find(x=>x.textContent.startsWith(t)).click();let r;try{r=await(async()=>{PROBE})()}catch(e){r='probe: '+e.stack}
 const o=document.createElement('pre');o.id='OUT';o.textContent=JSON.stringify({r,err:__err});document.body.append(o)})()</script></body>"""
 
 
@@ -147,6 +147,22 @@ class Page(unittest.TestCase):
         self.assertIn('Finished', tile)
         self.assertIn('finished', title)
         self.assertEqual(width, '100%')
+
+    def test_each_change_is_beside_what_it_changes(self):
+        got = self.run_js("""await wait(100); const where=id=>$$(id+' .sec-btn').map(x=>x.dataset.act);
+            const out={ev:where('#ev-acts'),act:where('#act-acts'),cal:where('#cal-acts'),plan:where('#plan-acts'),tile:where('#tiles'),pending:$('#tl-pending').hidden};
+            $('#ev-acts .sec-btn').click(); out.form=$('#tl-dlg').open && $('#tl-dlg').textContent.includes('Name'); return out""", live=True)
+        self.assertEqual(got['ev'], ['+ Add event'])
+        self.assertEqual(got['act'], ['+ Add a session you did'])
+        self.assertEqual(got['cal'], ['+ Add session', 'Adapt', 'Undo'])
+        self.assertEqual(got['plan'], ['Settings', 'Availability', 'New plan'])
+        self.assertIn('Record a new one', got['tile'])
+        self.assertTrue(got['form'])
+        self.assertTrue(got['pending'])     # nothing is waiting... until something is:
+        n = self.run_js("await wait(100); return [$('#tl-pending').hidden,$('#tl-pending').textContent]", live=True,
+                        page=self.page.replace('<head>', "<head><script>window.__pending=[{id:'a'},{id:'b'}]</script>", 1))
+        self.assertEqual(n, [False, '2 changes waiting for your yes'])
+        self.assertEqual(self.run_js("return $$('.sec-btn').length"), 0)     # a saved copy: none
 
     def test_no_plan_no_calendar_in_the_menu(self):
         names, current = self.run_js("""const a=$$('#nav-list a'); return [a.map(x=>x.textContent),
@@ -357,7 +373,7 @@ FIT_TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...
 wait=async(test)=>{for(const end=Date.now()+30000;!test();await new Promise(f=>setTimeout(f,50)))if(Date.now()>end)throw new Error('waited 30 s for '+test)},button=t=>$$('#tl-dlg button').find(x=>x.textContent===t);
 let r;try{let blob=null;URL.createObjectURL=b=>{blob=b;return 'blob:x'};
 HTMLAnchorElement.prototype.click=function(){blob.text().then(t=>{window.__saved=[this.download,t.slice(0,5)]})};
-$$('#tl-menu button').find(x=>x.textContent.startsWith('Work on a FIT file')).click();await wait(()=>$('#tl-dlg select'));
+$$('#tool-list button').find(x=>x.textContent.startsWith('Work on a FIT file')).click();await wait(()=>$('#tl-dlg select'));
 const bytes=Uint8Array.from(atob('B64'),c=>c.charCodeAt(0)),dt=new DataTransfer();dt.items.add(new File([bytes],'ride.fit'));
 const pick=$('#tl-dlg input[type=file]');pick.files=dt.files;pick.dispatchEvent(new Event('change'));
 await wait(()=>$('#tl-dlg .tl-out').textContent);const about=$('#tl-dlg .tl-out').textContent;

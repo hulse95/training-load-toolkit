@@ -339,19 +339,24 @@ function sessTools(s, ms) {
   ed.addEventListener('click', (ev) => { ev.stopPropagation(); openEditSession(s, ms); });
   return h('div', { className: 'tl-tools' }, ed, mv, sk);
 }
+// Each change sits beside what it changes; the Tools page lists them all. Only under tl serve.
+function act(label, title, open) {
+  const b = h('button', { type: 'button', className: 'btn sec-btn', textContent: label, title });
+  b.dataset.act = label; b.addEventListener('click', () => open());
+  return b;
+}
+async function showPending() {   // a notice when an assistant has proposed something
+  const res = await tlCall('pending', {}), n = res.ok ? res.result.pending.length : 0, b = $('#tl-pending');
+  b.hidden = !n;
+  b.textContent = `${n} change${n === 1 ? '' : 's'} waiting for your yes`;
+}
 if (LIVE) {
-  $('#tl-edit-wrap').hidden = false;
-  const btn = $('#tl-edit'), menu = $('#tl-menu');
-  const items = [['Waiting for your yes', 'changes an assistant proposed', openPending], ['Add an event', 'race, test, trip, illness', () => openEventForm()], ['Record a threshold', 'after a test or race', openThresholds],
-    ['Record strength maxes', 'kg, or a set to estimate them', openStrength], ['Add a session', 'to the plan', () => openAddSession()],
-    ['Add a session you did', 'that no device recorded', openAddDone],
-    ['Adapt the plan', 'to what you did and readiness', openAdapt], ['Undo a plan change', 'the last move, skip, edit or adapt', openUndo],
-    ['Plan settings', 'hours, long day, strength', openSettings], ['Training availability', 'hours you have each day', openAvailability],
-    ['Make a new plan', 'for a race', openNewPlan], ['Work on a FIT file', 'fix, trim, add laps, convert', openFit]];
-  menu.replaceChildren(...items.map(([lab, sub, fn]) => { const b = h('button', { type: 'button', role: 'menuitem' }, lab, h('small', { textContent: sub }));
-    b.addEventListener('click', () => { close(); fn(); }); return b; }));
-  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-  btn.addEventListener('click', () => { menu.classList.toggle('left', btn.getBoundingClientRect().left < innerWidth / 2); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button').focus(); });
-  document.addEventListener('click', (e) => { if (!e.target.closest('#tl-edit-wrap')) close(); });
-  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(); btn.focus(); } });
+  $('#ev-acts').append(act('+ Add event', 'A race, test, trip or illness', openEventForm));
+  $('#act-acts').append(act('+ Add a session you did', 'One no device recorded', openAddDone));
+  $('#cal-acts').append(act('+ Add session', 'Put a session into the plan', openAddSession), act('Adapt', 'To what you did and readiness', openAdapt),
+    act('Undo', 'The last move, skip, edit or adapt', openUndo));
+  $('#plan-acts').append(act('Settings', 'Hours, long day, strength', openSettings), act('Availability', 'The hours you have each day', openAvailability),
+    act('New plan', 'A plan for a race', openNewPlan));
+  $('#tl-pending').addEventListener('click', openPending);
+  showPending();
 }
