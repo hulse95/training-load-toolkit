@@ -11,7 +11,7 @@ function renderDayPanel() {
   const nums = d ? `CTL ${fmtN(d.ctl, 1)} · ATL ${fmtN(d.atl, 1)} · form ${(d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1)} · ${fmtN(d.tss)} TSS`
     : p ? `planned CTL ${fmtN(p.projected_ctl, 1)} · form ${fmtN(p.projected_tsb, 1)}` : '';
   const parts = [h('div', { className: 'dp-head' }, h('b', { textContent: fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }),
-    h('span', { className: 'muted', textContent: (p ? `plan wk ${p.week} · ${p.phase} · ` : '') + nums }), close)];
+    h('span', { className: 'muted', textContent: (p ? `${p.of ? p.of + ', ' : ''}plan wk ${p.week} · ${p.phase} · ` : '') + nums }), close)];
   // activities done
   const acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
   if (d) {
@@ -30,7 +30,7 @@ function renderDayPanel() {
     }
   }
   // planned session(s)
-  const planned = ((DATA.plan_info || {}).sessions || {})[date] || (p && p.session && !/^rest\b/i.test(p.session) ? [{ session: p.session, hours: p.hours, planned_tss: p.planned_tss }] : []);
+  const planned = ((planAt(ms) || {}).sessions || {})[date] || (p && p.session && !/^rest\b/i.test(p.session) ? [{ session: p.session, hours: p.hours, planned_tss: p.planned_tss }] : []);
   if (p || planned.length) {
     parts.push(h('h4', { textContent: planned.length > 1 ? 'Planned sessions' : 'Planned session' }));
     if (planned.length) parts.push(h('ul', {}, ...planned.map((s) => h('li', {},

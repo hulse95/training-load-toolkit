@@ -1,17 +1,22 @@
 // ---------------- data prep
 const daily = DATA.daily.map((r) => ({ t: t(r[0]), tss: r[1], ctl: r[2], atl: r[3], tsb: r[4], hours: r[5] }));
 const dIdx = new Map(daily.map((d) => [d.t, d]));
-const plan = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));
-const pIdx = new Map(plan.map((p) => [p.t, p]));
-// the plans that start later (ADR 0062): from its date (a Monday) each holds the calendar's days, as tl serve's changes do
+const planNow = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));   // the plan in force, as written
+// the plans that start later (ADR 0062): from its date (a Monday) each holds the days, as tl serve's changes do
 const PLAN_NEXT = (DATA.plan_next || []).map((q) => { const rows = q.rows.map((p) => ({ ...p, t: t(p.date) }));
   return { ...q, t0: t(q.from), rows, idx: new Map(rows.map((p) => [p.t, p])) }; });
-const PLAN_NOW = DATA.plan_info ? { ...DATA.plan_info, rows: plan, idx: pIdx, t0: -Infinity } : null;
+const PLAN_NOW = DATA.plan_info ? { ...DATA.plan_info, rows: planNow, idx: new Map(planNow.map((p) => [p.t, p])), t0: -Infinity } : null;
+const planLabel = (q) => q.name || `the plan from ${fmtD(q.t0, { day: 'numeric', month: 'short' })}`;
+// the planned days, each from the plan that holds it: what the fitness chart, weekly volume, what-if and tiles follow.
+// A day of a later plan names it (of). Rows are shared with the plans above, so the projection from today reaches both.
+const plan = [...planNow.filter((p) => !PLAN_NEXT.length || p.t < PLAN_NEXT[0].t0),
+  ...PLAN_NEXT.flatMap((q, i) => q.rows.filter((p) => p.t >= q.t0 && (i + 1 >= PLAN_NEXT.length || p.t < PLAN_NEXT[i + 1].t0))
+    .map((p) => Object.assign(p, { of: planLabel(q) })))];
+const pIdx = new Map(plan.map((p) => [p.t, p]));
 function planAt(ms) {   // the plan holding a day: the latest to have started by then
   for (let i = PLAN_NEXT.length - 1; i >= 0; i--) if (ms >= PLAN_NEXT[i].t0) return PLAN_NEXT[i];
   return PLAN_NOW;
 }
-const planLabel = (q) => q.name || `the plan from ${fmtD(q.t0, { day: 'numeric', month: 'short' })}`;
 // every session, newest first: the last 90 days, then the older ones, which come as rows of values (ADR 0060)
 const OLDER = DATA.older || { cols: [], rows: [] };   // a run before Analysis 3.11 has none
 const LOG = [...(DATA.recent || []), ...OLDER.rows.map((r) => {

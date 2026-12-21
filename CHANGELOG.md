@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.45 · the fitness chart follows the next plan (ADR 0062)
+- **Changed:** the fitness chart's planned CTL, form and daily TSS, its day panel, weekly volume's planned weeks, the what-if's plan line and the date the plan reaches your goal CTL follow a plan that starts later from the day it takes over, to its end, instead of the plan it replaces. A day of the later plan is labelled with it.
+
 ### Dashboard 1.44 · the next plan in the calendar (ADR 0062)
 - **Changed:** the plan calendar shows a plan that starts later from the day it takes over, with its own week numbers, instead of the old plan's sessions; the month view says when each plan holds, and the Plan page until when the current one is in force.
 - **Fixed:** *Move*, *Skip*, *Edit* and *Add* on a day of a later plan (and `tl plan move|skip|edit|add` without `--plan`) changed the plan in force instead; they now change the plan that holds the day. A move into another plan's days, or one edit across two plans, is refused.

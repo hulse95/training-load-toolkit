@@ -152,6 +152,21 @@ class Page(unittest.TestCase):
             return [txt('#cal-sub'), txt('#cal').includes('Next ride'), txt('#cal').includes('Old ride')]""", later)
         self.assertEqual(got, ['Next · Plan week 1 of 1 · Base', True, False])
 
+    def test_the_fitness_chart_follows_a_later_plan_to_its_end(self):
+        def later(d):
+            mon = date.fromisoformat(d['as_of']) + timedelta(days=7 - date.fromisoformat(d['as_of']).weekday())
+            days = [mon + timedelta(days=i) for i in range(0, 120, 2)]
+            rows = [dict(date=str(x), week=1 + i // 4, phase='Base', day='', session='Next ride', hours=2.0, planned_tss=240,
+                         projected_ctl=40.0, projected_tsb=0.0, sport='bike') for i, x in enumerate(days)]
+            d['plan_next'] = [dict(folder=mon.strftime('%Y_%m_%d') + ' plan', name='Next', start=rows[0]['date'], end=rows[-1]['date'],
+                                   weeks=rows[-1]['week'], sport='bike', **{'from': str(mon)}, sessions={}, rows=rows)]
+            return days[-1]
+        end = {}
+        got = self.run_js("return txt('#pmc-zoom-label')", lambda d: end.setdefault('day', later(d)))
+        self.assertIn(f"{end['day'].day} {end['day']:%b %Y}", got)   # the chart runs to the later plan's end
+        hit = self.run_js("return $$('.tile')[0].textContent", later)
+        self.assertIn('plan hits it', hit)   # 240 TSS every other day reaches the goal: in the later plan
+
     def test_the_plan_builder_asks_step_by_step_then_makes_the_plan_it_showed(self):
         got = self.run_js("""localStorage.clear(); $('.pb-create').click(); await wait(50);
             const D=$('#pb-dlg'), next=()=>$$('#pb-dlg .tl-acts button').at(-1), steps=[];

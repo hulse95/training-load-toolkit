@@ -3,7 +3,7 @@ const RANGES = [['6W', 42], ['3M', 91], ['6M', 182], ['1Y', 365], ['2Y', 730], [
 let rangeDays = 182;
 const firstDate = t(DATA.daily[0][0]);
 const lo = () => rangeDays ? AS_OF - (rangeDays - 1) * DAY : firstDate;
-const planEnd = DATA.plan.length ? t(DATA.plan[DATA.plan.length - 1].date) : AS_OF;
+const planEnd = [...DATA.plan, ...(DATA.plan_next || []).flatMap((q) => q.rows)].reduce((m, p) => Math.max(m, t(p.date)), AS_OF);   // the last plan's end (ADR 0062)
 
 // ---------------- tooltip
 const tip = $('#tip');

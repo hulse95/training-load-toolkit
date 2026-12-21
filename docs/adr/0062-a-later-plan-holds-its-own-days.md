@@ -19,6 +19,10 @@ in January could be changed in the wrong plan.
 - The Plan page says until when a plan is in force when a later one takes over before its end (`DATA.plans → until`).
 - Dashboard 1.44.
 
+- The planned days the rest of the page reads (`plan` in `data.js`: the fitness chart's planned CTL, form and TSS,
+  its day panel, weekly volume's planned weeks, the what-if's plan line, the date the plan reaches the goal CTL) are
+  the plan in force up to the later plan's date, then the later plan's. Its projection from today runs on through
+  both. *This week* and the *Plan progress* tile stay with the plan in force (dashboard 1.45).
+
 ## Consequences
-- The fitness chart's projected plan, the what-if and the plan tiles still follow the plan in force only, until the
-  later one takes over.
+- The chart and the date the goal CTL is reached reflect what will be trained, not a plan that will be replaced.

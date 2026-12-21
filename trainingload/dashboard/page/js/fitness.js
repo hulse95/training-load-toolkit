@@ -55,7 +55,7 @@ function renderPMCMain() {
         { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)', k: 'form' }, { value: fmtN(d.tss), label: `TSS · ${fmtN(d.hours, 1)} h`, k: 'tss' },
         ...(p ? [{ value: fmtN(p.projected_ctl, 1), label: 'Plan as written (CTL)', color: css('--ink2'), dash: true, k: 'plan' }] : []),
         ...dayRows(ms, p)] };
-      if (p) return { title: `${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short' })} · plan wk ${p.week}`, rows: [
+      if (p) return { title: `${fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short' })} · ${p.of ? p.of + ', ' : ''}plan wk ${p.week}`, rows: [
         { value: fmtN(p.projected_ctl, 1), label: 'Planned CTL', color: C, dash: true }, { value: fmtN(p.projected_tsb, 1), label: 'Planned TSB' },
         ...(p.session ? dayRows(ms, p) : [{ value: '0', label: 'Rest day' }])] };
       return null;
