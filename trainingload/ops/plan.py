@@ -369,16 +369,16 @@ def week_availability(weekday_h=None, weekend_h=None, rest_days=(), days=None):
         if h is not None:
             out[d] = float(h)
     for r in rest_days or ():
-        d = next((x for x in periodise.DAYS if str(r).strip().lower()[:3] == x.lower()), None)
-        if d is None:
+        rd = next((x for x in periodise.DAYS if str(r).strip().lower()[:3] == x.lower()), None)
+        if rd is None:
             raise DataError(f"rest days: Mon..Sun, got {r!r}")
-        out[d] = 0.0
+        out[rd] = 0.0
     for k, v in (days or {}).items():
-        d = next((x for x in periodise.DAYS if str(k).strip().lower()[:3] == x.lower()), None)
-        if d is None:
+        kd = next((x for x in periodise.DAYS if str(k).strip().lower()[:3] == x.lower()), None)
+        if kd is None:
             raise DataError(f"days: Mon..Sun, got {k!r}")
         if v is not None:
-            out[d] = float(v)
+            out[kd] = float(v)
     for d, h in out.items():
         if h < 0 or h > 16:
             raise DataError(f'{d}: {h:g} h is not hours in a day')
