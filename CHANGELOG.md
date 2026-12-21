@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-21 · v0.19 (pre-release)
+
+> **Upgrading:** run `tl data rebuild` (fills in past sessions' temperature and which power meter each ride used), then `tl analyse` (Analysis 3.41); restart `tl serve` and any connected assistant (dashboard 1.41). The next Garmin pull fetches the recent files in its window once more. No data-folder format change.
+
 ### Analysis 3.41, dashboard 1.41 · each power meter by its name (ADR 0059)
 - **Changed:** *Power source* names the meter even where the file doesn't, such as over Bluetooth: it takes the make ("power2max") from any other ride on which the same meter gave it. It is recognised by `power_meter_id`, a 4-character code made from its serial number, which isn't kept. `tl data rebuild` fills it in; the next Garmin pull fetches the recent files in its window once more.
 - **Added (config):** `power_meter_names`: your own names for your meters, by that code (*Meter ID* in the activity log's *Columns*).
