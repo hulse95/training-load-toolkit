@@ -37,7 +37,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Changed:** under `tl serve` the *Change* menu is gone: *+ Add event* is on Races & events, *+ Add a session you did* on Activities, *+ Add session*, *Adapt* and *Undo* on the plan calendar, *Settings*, *Availability* and *New plan* on the Plan card, and *Record a new one* on the FTP or threshold tile. *Tools* still has every form. A notice at the top says when an assistant's change waits for your yes.
 
 ### Command line · a menu to double-click
-- **Added:** `tl menu`: the everyday commands to pick from, and any other typed out. `tl menu --launcher [folder]` puts a file on a Mac's Desktop that opens it.
+- **Added:** `tl menu`: the everyday commands to pick from, and any other typed out. `tl menu --launcher [folder]` puts a file in the toolkit folder (or the folder named) that opens it on a Mac.
 - **Changed:** `tl serve` started a second time opens the dashboard of the one running, instead of failing on its port. Closing its window stops it as Ctrl-C does.
 
 ## 2026-12-21 · v0.19 (pre-release)

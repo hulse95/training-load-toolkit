@@ -90,3 +90,11 @@ class Menu(unittest.TestCase):
                 f.write('mine')
             with self.assertRaisesRegex(DataError, 'not one of these'):
                 menu.make_launcher(d)
+
+    def test_the_launcher_goes_in_the_toolkit_folder_unless_told_otherwise(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(menu.sys, 'platform', 'darwin'), \
+                mock.patch.object(menu.paths_mod, 'REPO_ROOT', d), mock.patch.object(menu, 'make_launcher', wraps=menu.make_launcher) as made:
+            a = tl.parsers()[0].parse_args(['menu', '--launcher'])
+            menu.cmd_menu(None, a, mock.Mock())
+            made.assert_called_once_with(d)
+            self.assertTrue(os.path.exists(os.path.join(d, 'Training dashboard.command')))

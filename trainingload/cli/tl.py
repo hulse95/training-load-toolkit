@@ -316,8 +316,8 @@ def _front_end_commands(sp):
     sv.add_argument('--port', type=int, default=8765, help='port on 127.0.0.1 (default 8765; 0 picks a free one)')
     sv.set_defaults(f=cmd_serve)
     mn = sp.add_parser('menu', help='pick what to do from a list')
-    mn.add_argument('--launcher', nargs='?', const='~/Desktop', metavar='FOLDER',
-                    help='on a Mac: make a file to double-click that opens the menu (on the Desktop, or in FOLDER)')
+    mn.add_argument('--launcher', nargs='?', const='', metavar='FOLDER',
+                    help='on a Mac: make a file to double-click that opens the menu (in the toolkit folder, or in FOLDER)')
     mn.set_defaults(f=cmd_menu)
 
 

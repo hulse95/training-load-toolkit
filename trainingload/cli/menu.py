@@ -23,7 +23,7 @@ MADE_BY = '# Made by tl '
 
 def cmd_menu(p, a, host):
     if a.launcher is not None:
-        return host.say(f'Made {make_launcher(a.launcher)}: double-click it to open the menu.')
+        return host.say(f'Made {make_launcher(a.launcher or paths_mod.REPO_ROOT)}: double-click it to open the menu.')
     if not term.interactive():
         raise DataError('tl menu needs a terminal: it asks what to run. tl --help lists the commands.')
     cols = shutil.get_terminal_size((80, 24)).columns
