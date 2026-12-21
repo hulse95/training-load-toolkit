@@ -256,7 +256,8 @@ def _read(z, path, options, progress):
                 if f.get('sport') in INDOOR_VARIANTS.get(a['sport'], ()):
                     a['sport'] = f['sport']   # the export has no trainer flag; the device's file knows (ADR 0039)
                 for k in ('streams', 'vendor_tss', 'np_w', 'avg_power_w', 'intensity_factor', 'avg_hr', 'max_hr',
-                          'elev_gain_m', 'duration_s', 'moving_s', 'recorded', 'device', 'power_meter'):
+                          'elev_gain_m', 'duration_s', 'moving_s', 'recorded', 'device', 'power_meter', 'power_meter_id',
+                          'avg_temp_c', 'max_temp_c'):
                     if a.get(k) is None and f.get(k) is not None:
                         a[k] = f[k]
         if a['duration_s'] is None:

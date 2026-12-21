@@ -110,6 +110,8 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `recorded` | array | | The data types with real samples: any of `hr`, `power`, `cadence`, `speed`, `distance`, `altitude`, `temp`. Leave it out when unknown. A ride with only speed and distance is checked for being a speed sensor's copy of another (ADR 0043). |
 | `device` | string | | The model it was recorded on, e.g. `"Edge 530"`. Never a serial number. |
 | `power_meter` | string | | The sensor its power came from, as far as the file names it, e.g. `"Stages"` or `"Bluetooth power meter"` (ADR 0056). Never a serial number. |
+| `power_meter_id` | string | | Which meter: 4 characters of a hash of its serial number (ADR 0059), never the number. |
+| `avg_temp_c`, `max_temp_c` | number | | Temperature at the device in °C, without its first 10 minutes (ADR 0058). Computed from FIT, Garmin and Strava samples; the air's, not the body's. |
 | `streams` | object | | Raw samples. See below. They're reduced at ingest and never stored in the master. |
 
 ### Streams (optional)

@@ -106,6 +106,7 @@ def parse_fit(data, tz, problems=None):
     acts = []
     act = msgs['activity'][0] if msgs['activity'] else {}
     made = msgs['file_id'][0] if msgs['file_id'] else {}
+    sensor = fit.power_sensor(msgs['device_info']) or {}
     offset = (act['local_timestamp'] - act['timestamp']) if 'local_timestamp' in act and 'timestamp' in act else None
     if offset is not None and (not fit.is_absolute(act['local_timestamp']) or abs(offset) > MAX_OFFSET_S):
         offset = None   # some apps write 0 or junk: not an offset (local time then comes from the time zone)
@@ -135,7 +136,8 @@ def parse_fit(data, tz, problems=None):
             vendor_tss=s.get('training_stress_score'), intensity_factor=s.get('intensity_factor'),
             calories=s.get('total_calories'), streams=_streams(points, t0), recorded=_fit_recorded(recs),
             device=devices.name(made.get('manufacturer'), made.get('product')),
-            power_meter=devices.meter(fit.power_sensor(msgs['device_info'])) if any(r.get('power') for r in recs) else None))
+            **(dict(power_meter=devices.meter(sensor), power_meter_id=sensor.get('id')) if any(r.get('power') for r in recs) else {}),
+            **recording.temperature(dict(time=[r.get('timestamp') for r in recs], temp=[r.get('temperature') for r in recs]))))
     return acts
 
 

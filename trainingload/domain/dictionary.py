@@ -38,6 +38,7 @@ COLUMNS = {
     'recorded': (S, '', 'What the recording holds (hr, power, cadence, ...), separated by spaces'),
     'device': (S, '', 'The model it was recorded on'),
     'power_meter': (S, '', 'The sensor its power came from, as far as the file names it'),
+    'power_meter_id': (S, '', 'Which of your power meters: a code made from its serial number, which it does not reveal'),
     'rpe': (N, '0-10', 'How hard it felt, 0 to 10'),
     'manual_tss': (N, 'TSS', 'The training load you gave it yourself'),
     # ---- how much
@@ -152,6 +153,8 @@ COLUMNS = {
     'cadence_rpm': (N, '1/min', 'Cadence as recorded: pedal turns, or strides of one leg'),
     'speed_mps': (N, 'm/s', 'Speed'),
     'altitude_m': (N, 'm', 'Altitude'),
+    'avg_temp_c': (N, 'degC', 'Average temperature at the device, without the first 10 minutes'),
+    'max_temp_c': (N, 'degC', 'Highest temperature at the device, without the first 10 minutes'),
     'temp_c': (N, 'degC', 'Temperature at the device'),
     'grade_pct': (N, '%', 'Gradient'),
     'moving': (B, '', 'Whether the source counts this moment as moving'),

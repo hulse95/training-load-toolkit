@@ -166,7 +166,7 @@ class Page(unittest.TestCase):
         self.assertIn('Fitness & form', training)
         self.assertNotIn('Sleep', training)
         self.assertNotIn('Races & events', training)
-        self.assertEqual(log, ['Activities', 'Races & events'])
+        self.assertEqual(log, ['Races & events', 'Activities'])
         self.assertEqual(health[:1], ['Recovery'])
         self.assertIn('Changing the data', review)
         self.assertEqual(shown[:2], [True, False])
@@ -178,6 +178,7 @@ class Page(unittest.TestCase):
             d['activity_fields']['new_field_s'] = ['number', 's', 'A field no column was written for']
             for a in d['recent']:
                 a['recorded'], a['rpe'] = '', ''
+            d['older']['rows'] = []
         first, ticked, saved, again, off = self.run_js("""$('#tab-activities').click();
             const heads=()=>$$('#recent th').map(x=>x.textContent.replace(/[▲▼]/,'')), first=heads(), key='training-dashboard-activity-columns';
             const tick=id=>$(`#col-pick [data-col="${id}"]`).click(); $('#recent .col-btn').click();
@@ -192,7 +193,74 @@ class Page(unittest.TestCase):
         self.assertNotIn('Method', ticked)
         self.assertEqual(saved, dict(on=['max_hr', 'best_300s_w', 'new_field_s'], off=['method']))
         self.assertEqual(again, first)     # back to the defaults
-        self.assertEqual(off, [True, True])   # nothing to show in the last 90 days
+        self.assertEqual(off, [True, True])   # no session has any
+
+    def test_the_activity_log_has_every_session_by_page_and_date(self):
+        def many(d):
+            row = dict(uid='garmin:7', start='', name='', type='run', group='run', hours='1', km='10', tss='50', source='garmin+strava',
+                       source_ids='garmin:7 strava:8 strava:20190101T070000', corrected='tss', max_hr='181')
+            d['older'] = dict(cols=list(row), rows=[list(dict(row, start=f'2019-{m:02d}-{day:02d}T07:00', name=f'Old {m}-{day}').values())
+                                                    for m in (3, 2, 1) for day in range(28, 0, -1)])
+        n = len(self.data['recent'])
+        got = self.run_js("""$('#tab-activities').click(); const names=()=>$$('#recent tbody tr').map(x=>x.children[1].textContent), bar=()=>txt('#recent .act-bar span');
+            const out={first:[names().length,bar()]}, press=t=>$$('#recent .act-pager button').find(x=>x.textContent===t).click();
+            const set=(id,v)=>{$(id).value=v; $(id).dispatchEvent(new Event('change'))};
+            press('Next'); out.next=[bar(),txt('#recent .act-pager')];
+            set('#act-from','2019-02-10'); set('#act-to','2019-02-12'); out.dates=[bar(),names()];
+            out.links=[...$$('#recent tbody tr')[0].querySelectorAll('.src-links a')].map(x=>x.href); out.date=$$('#recent tbody td')[0].textContent;
+            set('#act-from','0002-02-10'); out.typing=bar(); set('#act-to','2019-02-01'); out.wrong=txt('#recent tbody');
+            $('#act-clear').click(); out.all=[bar(),$('#act-from').value,$('#act-clear').hidden];
+            $('#tab-training').click(); await wait(100); const w=$('#weekly svg'), b=w.getBoundingClientRect();
+            const before=$('#act-from').value, hit=[...w.querySelectorAll('rect')].find(x=>x.style.cursor==='pointer');
+            for(let x=b.right-20; x>b.left && !$('#wk-pick a'); x-=15) hit.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:b.top+60}));
+            const said=txt('#wk-pick'), still=$('#act-from').value===before; $('#wk-pick a').click();
+            out.week=[$('#act-from').value,$('#act-to').value,said,still]; return out""", many)
+        total = n + 84
+        self.assertEqual(got['first'], [25, f'1–25 of {total} activities'])
+        self.assertEqual(got['next'][0], f'26–50 of {total} activities')
+        self.assertIn('Page 2 of', got['next'][1])
+        self.assertEqual(got['dates'], ['3 activities', [f'Old 2-{x}CORRECTED' for x in (12, 11, 10)]])
+        self.assertEqual(got['links'], ['https://connect.garmin.com/modern/activity/7', 'https://www.strava.com/activities/8'])
+        self.assertIn('2019', got['date'])
+        self.assertEqual(got['typing'], '3 activities')     # a half-typed year changes nothing
+        self.assertEqual(got['wrong'], 'The first date is after the last.')
+        self.assertEqual(got['all'], [f'1–25 of {total} activities', '', True])
+        monday, sunday, said, still = got['week']
+        self.assertTrue(still)     # picking a week alone leaves the log's own filters
+        self.assertEqual((date.fromisoformat(monday).weekday(), date.fromisoformat(sunday) - date.fromisoformat(monday)), (0, timedelta(6)))
+        self.assertIn('in the activity log', said)
+
+    def test_the_activity_log_filters_by_text_sport_kind_and_year(self):
+        def two(d):
+            rows = [dict(uid='garmin:1', start='2019-05-01T07:00', name='Hill reps', type='trail_run', group='run', hours='1', tss='50', device='Watch 9'),
+                    dict(uid='garmin:2', start='2018-05-01T07:00', name='Hill ride', type='ride', group='bike', hours='1', tss='50', device='Edge')]
+            d['older'] = dict(cols=list(rows[0]), rows=[list(x.values()) for x in rows])
+        got = self.run_js("""$('#tab-activities').click(); const out={}, names=()=>$$('#recent tbody tr').map(x=>x.children[1]?.textContent);
+            const set=(id,v,e='change')=>{$(id).value=v; $(id).dispatchEvent(new Event(e))}, see=(k,id,v,e)=>{set(id,v,e); out[k]=names(); $('#act-clear').click()};
+            see('text','#act-q','hill','input'); see('words','#act-q','WATCH hill','input'); see('type','#act-sport','type:trail_run'); see('year','#act-when','2018');
+            set('#act-q','hill','input'); set('#act-sport','bike'); out.both=names(); out.events=$$('#events tbody tr').length;
+            set('#act-kind','race'); out.none=txt('#recent tbody'); $('#act-clear').click(); out.cleared=[$('#act-q').value,$('#act-sport').value,$('#act-clear').hidden]; return out""", two)
+        self.assertEqual(got['text'], ['Hill reps', 'Hill ride'])
+        self.assertEqual(got['words'], ['Hill reps'])
+        self.assertEqual(got['type'], ['Hill reps'])
+        self.assertEqual(got['year'], ['Hill ride'])
+        self.assertEqual(got['both'], ['Hill ride'])
+        self.assertGreater(got['events'], 1)     # the events have filters of their own
+        self.assertEqual(got['none'], 'No activities match these filters.')
+        self.assertEqual(got['cleared'], ['', '', True])
+
+    def test_the_events_list_is_upcoming_ongoing_and_the_last_five(self):
+        def many(d):
+            e = next(e for e in d['calendar'] if e['start'] <= d['as_of'])
+            d['calendar'] = [dict(e, id=f'x{i}', name=f'Past {i}', start=f'2025-0{i}-01', end=f'2025-0{i}-01') for i in range(1, 9)] + [
+                dict(e, id='now', name='Long trip', start='2024-01-01', end='2027-01-01'), dict(e, id='up', name='Next', start='2026-12-01', end='2026-12-01')]
+        few, label, every, dated, button = self.run_js("""const names=()=>$$('#events tbody tr:not(.div)').map(x=>x.children[2].textContent), more=()=>$('#events .ev-more .btn');
+            const few=names(), label=more().textContent; more().click(); const every=names().length; more().click();
+            $('#ev-from').value='2025-01-01'; $('#ev-from').dispatchEvent(new Event('change')); $('#ev-to').value='2025-02-15'; $('#ev-to').dispatchEvent(new Event('change'));
+            return [few,label,every,names(),!!more()]""", many)
+        self.assertEqual(few, ['Next', *(f'Past {i}' for i in (8, 7, 6, 5, 4)), 'Long trip'])
+        self.assertEqual((label, every), ('Show all 10', 10))
+        self.assertEqual((dated, button), (['Past 2', 'Past 1', 'Long trip'], False))     # every match, a long one by any of its days
 
     def test_a_saved_choice_of_columns_is_used_and_a_damaged_one_ignored(self):
         for text, shown in (('{"on":["avgp","gone"],"off":["type"]}', True), ('{"on":7}', False), ('null', False), ('{', False)):

@@ -49,6 +49,9 @@ ACTIVITY_FIELDS = {
     'recorded':         (list,  False),  # the data types its samples hold, from RECORDED (ADR 0043)
     'device':           (str,   False),  # the model it was recorded on, never a serial number (ADR 0043)
     'power_meter':      (str,   False),  # the sensor its power came from, as far as the file names it (ADR 0056)
+    'power_meter_id':   (str,   False),  # which of your meters: a 4-character code, not its serial number (ADR 0059)
+    'avg_temp_c':       (float, False),  # at the device, once it has settled: the air's, not the body's (ADR 0058)
+    'max_temp_c':       (float, False),
     'streams':          (dict,  False),  # optional raw samples, reduced at ingest (see STREAM_KEYS), never stored
 }
 # streams: equal-length lists. "time" = seconds from start (omit for 1 Hz samples). At ingest the toolkit computes
@@ -56,7 +59,7 @@ ACTIVITY_FIELDS = {
 STREAM_KEYS = ('time', 'watts', 'heartrate')
 RECORDED = ('hr', 'power', 'cadence', 'speed', 'distance', 'altitude', 'temp')   # position is never read (ADR 0030)
 NOT_NEGATIVE = ('duration_s', 'moving_s', 'elapsed_s', 'distance_m')   # a negative one would score a negative load
-ABOUT_RECORDING = ('recorded', 'device', 'power_meter', 'signal_gap_s')   # true of one recording only: not counted as data, nor lent to another
+ABOUT_RECORDING = ('recorded', 'device', 'power_meter', 'power_meter_id', 'signal_gap_s', 'avg_temp_c', 'max_temp_c')   # true of one recording only: not counted as data, nor lent to another
 
 # canonical sport -> analysis group (bike / run / swim / low / other). A group picks how a session is scored
 # (domain/load.py: which thresholds apply, the flat-rate fallback) and how volume is reported.

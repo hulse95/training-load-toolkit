@@ -14,7 +14,8 @@ function whenText(e) {
   const ago = Math.round((AS_OF - e.t1) / DAY);
   return ago < 60 ? `${ago} d ago` : ago < 730 ? `${Math.round(ago / 30.4)} mo ago` : `${Math.round(ago / 365.25)} y ago`;
 }
-let evView = null;   // 'all' | 'races' | 'tests'; null: all
+let evAll = false;   // every past event, not only the last few
+const EV_PAST = 5;
 const evOpen = new Set();   // ids of events whose sessions are shown
 const MATCHED = { linked: 'linked by you', race_tag: 'tagged as a race', longest: 'longest session', part: 'split part', multi: 'multisport leg', hardest: 'hardest session that day' };
 const srcLinks = (links) => {
@@ -47,23 +48,24 @@ function sessRows(e, span) {
     h('td', {}, (s.links || []).length ? srcLinks(s.links) : s.uid)));
   return h('tr', { className: 'ev-detail' }, h('td', { colSpan: span }, h('table', {}, h('tbody', {}, ...body))));
 }
+const EV_PLURAL = { race: 'Races', test: 'Tests' };
+const evFilter = filterBar($('#ev-bar'), 'ev', {
+  search: 'Search events',
+  lists: [{ key: 'type', label: 'Type', options: [['', 'All events'], ...counted(cal, (e) => e.type).map(([k, n]) => [k, `${EV_PLURAL[k] || k.charAt(0).toUpperCase() + k.slice(1)} (${n})`])] },
+    { key: 'sport', label: 'Sport', options: [['', 'All sports'], ...counted(cal, (e) => e.sport).map(([g]) => [g, g === 'multi' ? 'Multisport' : sportName(g)])] }],
+  days: cal.length ? [Math.min(...cal.map((e) => e.t)), Math.max(...cal.map((e) => e.t1))] : [AS_OF, AS_OF],
+  changed: () => renderEvents() });
 function renderEvents() {
-  const sec = $('#sec-events');
-  const view = evView || 'all';
-  const list = view === 'races' ? races : view === 'tests' ? tests : cal;
-  const bar = $('#ev-bar');
+  const on = evFilter.on, all = evAll || evFilter.is();   // filtered: every match, not only the last few
+  const list = cal.filter((e) => (!on.type || e.type === on.type) && (!on.sport || e.sport === on.sport) && evFilter.dates(e.t, e.t1) && evFilter.match(e.name, e.type, e.notes || ''));
+  $('#ev-bar').hidden = !cal.length;
   if (!cal.length) {
-    bar.replaceChildren();
     $('#events').replaceChildren(h('p', { className: 'muted', textContent: 'No events yet. List your races (and camps, illness, injury, tests) in events.csv in the project folder: one row each with name, start and type. See README → Races and events.' }));
+  } else if (!list.length) {
+    $('#events').replaceChildren(h('p', { className: 'muted', textContent: evFilter.empty('events') }));
   } else {
-    const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Which events');
-    for (const [lab, v, n] of [[`All events (${cal.length})`, 'all', cal.length], [`Races (${races.length})`, 'races', races.length], [`Tests (${tests.length})`, 'tests', tests.length]]) {
-      const b = h('button', { type: 'button', textContent: lab }); b.setAttribute('aria-pressed', String(v === view));
-      b.disabled = !n;
-      b.addEventListener('click', () => { evView = v; renderEvents(); }); seg.append(b);
-    }
-    bar.replaceChildren(seg);
     const up = list.filter((e) => e.t > AS_OF).sort((a, b) => a.t - b.t), past = list.filter((e) => e.t <= AS_OF).sort((a, b) => b.t - a.t);
+    const few = past.filter((e, i) => i < EV_PAST || e.t1 >= AS_OF);   // one still going on always shows
     const cols = ['Date', 'When', 'Event', 'Type', 'Priority', 'Sport', U.distUnit(), `Climb ${U.elevUnit()}`, 'Target', 'Result', 'Time', 'TSS', 'CTL / TSB in'];
     const num = [6, 7, 10, 11, 12];
     const row = (e, cls) => {
@@ -86,9 +88,15 @@ function renderEvents() {
     const divider = (txt) => h('tr', { className: 'div' }, h('td', { colSpan: cols.length, textContent: txt }));
     const rows = (es, cls) => es.flatMap((e) => evOpen.has(e.id) && (e.sessions || []).length > 1 ? [row(e, cls), sessRows(e, cols.length)] : [row(e, cls)]);
     const body = h('tbody', {}, ...(up.length ? [divider('Upcoming'), ...rows(up, '')] : []),
-      divider(`Today · ${fmtD(AS_OF)}`), ...rows(past, 'past'));
-    if (!past.length) body.append(h('tr', {}, h('td', { colSpan: cols.length, className: 'muted', textContent: 'Nothing in the past yet.' })));
+      divider(`Today · ${fmtD(AS_OF)}`), ...rows(all ? past : few, 'past'));
+    if (!past.length && !evFilter.is()) body.append(h('tr', {}, h('td', { colSpan: cols.length, className: 'muted', textContent: 'Nothing in the past yet.' })));
     $('#events').replaceChildren(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { textContent: c, className: num.includes(i) ? 'n' : '' })))), body)));
+    if (few.length < past.length && !evFilter.is()) {
+      const more = h('button', { type: 'button', className: 'btn', textContent: evAll ? 'Show fewer' : `Show all ${list.length}` });
+      more.setAttribute('aria-expanded', String(evAll));
+      more.addEventListener('click', () => { evAll = !evAll; renderEvents(); $('#events .ev-more .btn').focus(); });
+      $('#events').append(h('div', { className: 'ev-more' }, more));
+    }
   }
   const sg = DATA.race_suggestions || [];
   $('#ev-sugg').replaceChildren(...(sg.length ? [

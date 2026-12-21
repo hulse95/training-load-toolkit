@@ -55,7 +55,8 @@ EVENT_COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'dis
 # duplicates from other sources merged into it (each has a web page, schema.activity_url).
 ACTIVITY_COLUMNS = ['uid', 'start', 'name', 'type', 'sport', 'hours', 'moving_hours', 'km', 'elev_m', 'tss',
                     'tss_method', 'np', 'avg_power', 'avg_hr', 'if', 'race', 'source', 'source_ids', 'corrected',
-                    'recorded', 'device', 'power_meter']
+                    'recorded', 'device', 'power_meter', *SESSION_FIELDS, *SESSION_PEAKS]
+# SESSION_FIELDS, SESSION_PEAKS: Analysis 3.41+ (ADR 0060), as in recent_activities.csv
 # corrected (Analysis 3.21+): the fields the athlete corrected (activity_corrections.csv, ADR 0036), e.g. "sport tss"
 # recorded, device (Analysis 3.29+, ADR 0043): the data types it holds, e.g. "hr speed distance", and the model
 # power_meter (Analysis 3.39+, ADR 0056): the sensor its power came from, where the file names one

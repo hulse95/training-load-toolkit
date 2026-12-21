@@ -63,3 +63,6 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0055](0055-compare-devices-on-one-ride.md) | Compare devices on one ride: second by second, from the files | Accepted |
 | [0056](0056-where-the-power-came-from.md) | Say which sensor a session's power came from | Accepted |
 | [0057](0057-choose-the-activity-columns.md) | The activity log's columns are chosen in the browser | Accepted |
+| [0058](0058-ride-temperature.md) | Keep each session's temperature, as context only | Accepted |
+| [0059](0059-name-each-power-meter.md) | Name each power meter, by a code made from its serial number | Accepted |
+| [0060](0060-the-whole-history-in-the-activity-log.md) | The activity log holds every session | Accepted |

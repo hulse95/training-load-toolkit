@@ -118,7 +118,7 @@ def _lend(best, other):
     record stands against another source that has none."""
     powered = any(best.get(k) for k in ('avg_power_w', 'np_w'))
     if _same_file(best, other):
-        for k in ('recorded', 'device', 'power_meter'):   # about the file, so not listed as a field filled from another record
+        for k in ('recorded', 'device', 'power_meter', 'power_meter_id', 'avg_temp_c', 'max_temp_c'):   # about the file, so not listed as a field filled from another record
             if not best.get(k) and other.get(k):
                 best[k] = other[k]
     scored = any(best.get(k) is not None for k in ('rpe', 'manual_tss'))
@@ -133,6 +133,8 @@ def _lend(best, other):
         meter = other.get('power_meter') or other.get('device')   # another device's power: say whose (ADR 0056)
         if meter:
             best['power_meter'] = meter
+            if other.get('power_meter_id'):
+                best['power_meter_id'] = other['power_meter_id']
     return out
 
 

@@ -23,10 +23,10 @@ function renderDayPanel() {
           (a.links || []).length ? srcLinks(a.links) : '',
           h('span', { className: 'tss', textContent: `${fmtN(Number(a.tss) || 0)} TSS` }))))));
       const go = h('a', { href: '#sec-activities', textContent: 'show this week in the activity log' });
-      go.addEventListener('click', (ev) => { ev.preventDefault(); setActWeek(weekOf(ms)); goSection('sec-activities'); });
+      go.addEventListener('click', (ev) => { ev.preventDefault(); showWeek(weekOf(ms)); });
       parts.push(h('div', { className: 'dp-sub' }, go));
     } else {
-      parts.push(h('div', { className: 'dp-sub', textContent: d.tss ? `${fmtN(d.tss)} TSS; the page holds activities for the last 90 days only` : 'None: a rest day.' }));
+      parts.push(h('div', { className: 'dp-sub', textContent: d.tss ? `${fmtN(d.tss)} TSS; this page doesn’t hold the activities of that day` : 'None: a rest day.' }));
     }
   }
   // planned session(s)

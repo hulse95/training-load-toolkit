@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.40'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.41'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -42,7 +42,23 @@ def read_run(run_dir):
                 num(r['body_battery_change']), r['quality']] for r in rows('sleep')],
         recent=[dict(r, links=activity_links(r.get('source_ids', '')), **fixed(r, corrected))
                 for corrected in [{a['uid']: a.get('corrected', '') for a in rows('activities')}] for r in rows('recent')],
+        activities=rows('activities'),
     )
+
+
+def older(activities, recent):
+    """The sessions before the recent ones, newest first, for the activity log (ADR 0060): {cols, rows}, each row a list
+    without its trailing blanks, as there can be thousands. The page turns them into the shape of `recent` (data.js)."""
+    have = {r.get('uid') for r in recent}
+    left = [a for a in reversed(activities) if a['uid'] not in have]
+    cols = [c for c in (left[0] if left else ()) if c != 'race']
+    out = []
+    for a in left:
+        row = [a[c] for c in cols]
+        while row and row[-1] == '':
+            row.pop()
+        out.append(row)
+    return dict(cols=['group' if c == 'sport' else c for c in cols], rows=out)
 
 
 def fixed(r, corrected):
@@ -240,7 +256,8 @@ def build(paths, run_dir, current=True):
         # per sport (Analysis 3.8+); older runs: cycling only
         ef_info=m.get('ef') or {'bike': {'unit': 'W per bpm', 'baseline_median': m['baseline']['ef_median']}},
         sports=m.get('sports') or [{'group': 'bike', 'hours': None, 'share': 1}],
-        recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent']],   # the last 90 days; the table shows 20 until asked
+        recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent']],   # the last 90 days
+        older=older(s['activities'], s['recent']), activity_pages=schema.ACTIVITY_PAGES,   # the rest, for the activity log
         # what the column picker offers without a column of its own in the page (ADR 0057): field -> [type, unit, what it is]
         activity_fields={k: dictionary.COLUMNS[k] for k in (*runs.SESSION_FIELDS, *runs.SESSION_PEAKS)},
         # threshold tests and weigh-ins due (ADR 0053); runs before Analysis 3.36 have no measured, so every test is due

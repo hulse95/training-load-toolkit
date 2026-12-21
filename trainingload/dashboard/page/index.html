@@ -122,17 +122,12 @@
     <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div id="ef-sports"></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
   </section>
 
-  <section class="card section anchor" id="sec-activities" data-tab="activities" data-nav="Activities">
-    <h2>Recent activities</h2><p class="desc">Last 90 days, newest first; <b>Columns</b> chooses what the table shows, remembered in this browser. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
-    <div id="recent"></div>
-  </section>
-
   <section class="card section anchor" id="sec-events" data-tab="activities" data-nav="Races &amp; events">
     <h2>Races and events</h2>
     <p class="desc">From <span class="muted">events.csv</span> in the project folder. Upcoming events first, then past ones with what the data says:
       a race's time, distance and TSS come from the sessions recorded on its dates, and CTL / TSB is your form going in (planned, for races the plan covers).
       Priority as in TrainingPeaks: <b>A</b> the goal you peak for, <b>B</b> a short taper, <b>C</b> train through.</p>
-    <div class="act-bar" id="ev-bar"></div>
+    <div class="act-bar filters" id="ev-bar"></div>
     <div id="events"></div>
     <div class="ev-sugg" id="ev-sugg"></div>
     <div id="bench" hidden>
@@ -143,6 +138,12 @@
         Compare like with like: same course, warm-up and freshness.</p>
       <div class="scroll" id="bench-table"></div>
     </div>
+  </section>
+
+  <section class="card section anchor" id="sec-activities" data-tab="activities" data-nav="Activities">
+    <h2>Activities</h2><p class="desc">Every session, newest first, 25 a page; <b>Columns</b> chooses what the table shows, remembered in this browser. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
+    <div class="act-bar filters" id="act-bar"></div>
+    <div id="recent"></div>
   </section>
 
   <section class="card section anchor" id="sec-review" data-tab="review" data-nav="To look at">

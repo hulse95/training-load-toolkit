@@ -23,7 +23,7 @@ from trainingload.ingestion import backup, takeout
 from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 PROFILE = 'https://datapackage.org/profiles/2.0/datapackage.json'
 TABLE_PROFILE = 'https://datapackage.org/profiles/2.0/tableschema.json'
 

@@ -73,9 +73,9 @@ def fit_file(start, watts, hr, sport=2, sub_sport=0, local_offset_s=3600, cut_la
     n = len(watts)
     if device:   # (manufacturer, product), with a serial number the reader must skip
         recs += define(3, 0, [(3, 4, 0x8C), (1, 2, 0x84), (2, 2, 0x84)]) + struct.pack('<BIHH', 3, 123456789, *device)
-    for link, kind, maker, product in sensors:   # device_info: source_type, device_type, make and product (None: not given)
+    for link, kind, maker, product, *serial in sensors:   # device_info: source_type, device_type, make, product (None: not given)
         recs += define(3, 23, [(3, 4, 0x8C), (25, 1, 0x00), (1, 1, 0x02), (2, 2, 0x84), (4, 2, 0x84)])
-        recs += struct.pack('<BIBBHH', 3, 123456789, link, kind, *(0xFFFF if x is None else x for x in (maker, product)))
+        recs += struct.pack('<BIBBHH', 3, *(serial or [123456789]), link, kind, *(0xFFFF if x is None else x for x in (maker, product)))
     recs += define(0, 18, [(253, 4, 0x86), (2, 4, 0x86), (5, 1, 0x00), (6, 1, 0x00), (7, 4, 0x86), (8, 4, 0x86)])
     recs += struct.pack('<BIIBBII', 0, t0 + n, t0, sport, sub_sport, n * 1000, n * 1000)
     recs += define(1, 20, [(253, 4, 0x86), (3, 1, 0x02), (7, 2, 0x84)])

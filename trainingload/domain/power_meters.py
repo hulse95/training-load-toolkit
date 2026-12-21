@@ -15,8 +15,12 @@ config.json
                                        will do); unlisted devices after. Without it the usual rule picks (ADR 0041).
   "power_calibration": {"Zwift": [{"from": "2026-12-20", "scale": 0.971, "against": "Edge 840", "sessions": 4}]}
                                        a device's power x scale from a date (its model name, whole, case ignored).
+  "power_meter_names": {"a3f9": "P2M gravel bike"}
+                                       your names for your meters, by power_meter_id (ADR 0059)
 """
 import statistics
+
+from trainingload.domain import devices
 
 COMPARE_FROM_S = 300   # efforts this long or longer: shorter peaks catch one meter's smoothing, not its scale
 COMPARABLE = 0.9       # recordings this close in length, overlapping this much: their numbers describe one ride
@@ -27,6 +31,22 @@ MIN_SESSIONS = 3       # a calibration on fewer may still move
 SPREAD_PCT = 3.0       # sessions further apart than this: the meters don't differ by a fixed amount
 SCALE_LIMITS = (0.8, 1.25)   # further out than this, a meter is faulty or set up wrongly: fix it, don't scale it
 SIMILAR = 0.7          # the shorter at least this share of the longer: two recordings of one ride, not a part of one
+
+
+def named(acts, every, names=None):
+    """acts with power_meter as the meter's own name (ADR 0059): yours (config power_meter_names, by id), else the make
+    it gave on any recording in `every`. A meter that never gave a make keeps its kind and shows its id, to name it by."""
+    unnamed = (devices.BLUETOOTH_METER, devices.ANT_METER)
+    makes = {a['power_meter_id']: a['power_meter'] for a in sorted(every, key=lambda a: a['start_local'])
+             if a.get('power_meter_id') and a.get('power_meter') and a['power_meter'] not in unnamed}
+    yours, out = {str(k).lower(): v for k, v in (names or {}).items()}, []
+    for a in acts:
+        k, label = a.get('power_meter_id'), a.get('power_meter')
+        if k and label:
+            own = yours.get(k) or makes.get(k)
+            a = dict(a, power_meter=own or f'{label} {k}')
+        out.append(a)
+    return out
 
 
 def _label(a):

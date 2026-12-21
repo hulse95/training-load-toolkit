@@ -20,6 +20,18 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.41, dashboard 1.41 · each power meter by its name (ADR 0059)
+- **Changed:** *Power source* names the meter even where the file doesn't, such as over Bluetooth: it takes the make ("power2max") from any other ride on which the same meter gave it. It is recognised by `power_meter_id`, a 4-character code made from its serial number, which isn't kept. `tl data rebuild` fills it in; the next Garmin pull fetches the recent files in its window once more.
+- **Added (config):** `power_meter_names`: your own names for your meters, by that code (*Meter ID* in the activity log's *Columns*).
+
+### Analysis 3.41, dashboard 1.41 · every session in the activity log (ADR 0060)
+- **Added:** the activity log holds your whole history, 25 sessions a page. It and *Races & events* each have their own filters: search, sport or type, and dates (the last 30 or 90 days, a year, or your own), races and tests for sessions. A week picked in *Weekly volume* opens there from its link, however far back, and no longer filters the log by itself. The plan calendar and the fitness chart's day view list older sessions too.
+- **Changed:** `activities.csv` has every field `recent_activities.csv` has, so all of *Columns* works for old sessions.
+- **Changed:** *Races & events* comes first on the page and shows what is upcoming or going on and the last five past events, until *Show all*.
+
+### Analysis 3.41, dashboard 1.41 · each session's temperature (ADR 0058)
+- **Added:** `avg_temp_c` and `max_temp_c` on activities, from the samples of FIT files, Garmin and Strava, without the first 10 minutes while the device settles; *Avg temp* and *Max temp* in the activity log's *Columns*, and in exports (1.2.0). Context only: no score uses them. `tl data rebuild` fills in past sessions.
+
 ## 2026-12-21 · v0.18 (pre-release)
 
 > **Upgrading:** run `tl data rebuild` (fills in where past power came from, out of a Strava export's files), then `tl analyse` (Analysis 3.40); restart `tl serve` and any connected assistant (dashboard 1.40). The next Garmin pull fetches the recent files in its window once more. No data-folder format change.

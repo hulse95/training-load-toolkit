@@ -203,6 +203,7 @@ def analyse(master, cfg, as_of):
     kept, doubles, doubtful = combine.one_recording(kept, group, cfg.get('power_preference') or ())   # ADR 0041, 0054
     meters = power_meters.pairs(before, doubles, group)   # two power meters on one ride: do they agree? (ADR 0054)
     kept = corrected_merges(kept, fixes, report)
+    kept = power_meters.named(kept, acts_all, cfg.get('power_meter_names'))   # each meter by its own name (ADR 0059)
     kept, calibrated = power_meters.calibrate(kept, cfg.get('power_calibration'))   # one meter on another's scale (ADR 0054)
     acts = [a for a in kept if d(a['start_local']) <= as_of]
     if not acts:

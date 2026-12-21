@@ -85,11 +85,16 @@ def streams(st, use_power):
     return out if out and len(n) == 1 and set(out) != {'time'} else None
 
 
-def recorded(st, use_power):
-    """The data types in Strava's streams (recording.channels); estimated power was not recorded."""
+def _plain(st):
+    """Strava streams (dict or list form) -> {name: values}."""
     if isinstance(st, list):
         st = {s.get('type'): s for s in st}
-    st = {k: v.get('data') if isinstance(v, dict) else v for k, v in (st or {}).items()}
+    return {k: v.get('data') if isinstance(v, dict) else v for k, v in (st or {}).items()}
+
+
+def recorded(st, use_power):
+    """The data types in Strava's streams (recording.channels); estimated power was not recorded."""
+    st = _plain(st)
     return recording.channels({k: v for k, v in st.items() if k != 'watts' or use_power})
 
 
@@ -105,6 +110,7 @@ def activity(a, st=None):
         avg_power_w=a.get('average_watts') if power else None,
         np_w=a.get('weighted_average_watts') if power else None,
         calories=a.get('calories'), recorded=recorded(st, power), device=a.get('device_name'), streams=streams(st, power),
+        **recording.temperature(_plain(st)),
         # Strava workout type: 1 = race (runs), 11 = race (rides); given but neither: not a race, or no longer one
         race=a['workout_type'] in (1, 11) if 'workout_type' in a else None,
     )

@@ -24,7 +24,7 @@ function renderEF() {
     tooltip: (ms) => { // nearest session within 10 days
       let best = null; for (const r of sel) if (!best || Math.abs(r[0] - ms) < Math.abs(best[0] - ms)) best = r;
       if (!best || Math.abs(best[0] - ms) > 10 * DAY) return null;
-      const act = DATA.recent.find((a) => a.group === g && a.start.slice(0, 10) === new Date(best[0]).toISOString().slice(0, 10));
+      const act = LOG.find((a) => a.group === g && a.start.slice(0, 10) === new Date(best[0]).toISOString().slice(0, 10));
       return { x: best[0], title: fmtD(best[0], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: [
         { value: best[1].toFixed(2), label: `EF${split.length ? ' ' + best[3] : ''} (${info.unit || 'W per bpm'})`, color: split.length ? (best[3] === 'indoor' ? css('--s3') : B) : best[0] >= recent ? O : B },
         ...(act ? [{ value: detail(act), label: act.name }] : [])] }; } });

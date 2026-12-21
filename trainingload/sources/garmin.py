@@ -143,6 +143,8 @@ def activity(a, st=None, device=None):
         recorded=recording.channels(st), signal_gap_s=recording.signal_gap(st) or None,
         device=devices.name(device['manufacturer'], device.get('product')) if device.get('manufacturer') else None,
         power_meter=devices.meter(device.get('power')) if a.get('avgPower') else None,
+        power_meter_id=(device.get('power') or {}).get('id') if a.get('avgPower') else None,
+        **recording.temperature(st),
         streams=streams(st),   # API pulls: power samples where Garmin gave no power curve (domain.metrics fills it)
     )
     return {k: v for k, v in out.items() if v is not None}

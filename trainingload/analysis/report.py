@@ -13,7 +13,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.40'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.41'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -139,8 +139,7 @@ def write_data(res, out):
                       round(load.moving_seconds(r['a']) / 3600, 3) if r['a'].get('moving_s') else '',
                       ' '.join(r['a'].get('recorded') or []), r['a'].get('device') or '',
                       r['a'].get('power_meter') or '',
-                      *(_plain(r['a'].get(k)) for k in SESSION_FIELDS),
-                      *(_plain((r['a'].get('mean_max_power') or {}).get(k)) for k in SESSION_PEAKS.values()))
+                      *session_fields(r['a']))
                      for r in recent])
     blank = lambda v: '' if v is None else f'{v:g}' if isinstance(v, float) else v
     files.write_csv(os.path.join(out, 'events.csv'), EVENT_COLUMNS,
@@ -167,7 +166,13 @@ def activity_row(r):
             round(r['if_'], 2) if r['if_'] else '', 'true' if a.get('race') else '',
             '+'.join([a['source']] + sorted({u.split(':', 1)[0] for u in a.get('merged_from', [])})),
             ' '.join([a['uid']] + sorted(a.get('merged_from', []))), ' '.join(a.get('_corrected') or []),
-            ' '.join(a.get('recorded') or []), a.get('device') or '', a.get('power_meter') or '']
+            ' '.join(a.get('recorded') or []), a.get('device') or '', a.get('power_meter') or '', *session_fields(a)]
+
+
+def session_fields(a):
+    """The rest of what an activity stores: runs.SESSION_FIELDS, then its best powers (SESSION_PEAKS)."""
+    return [*(_plain(a.get(k)) for k in SESSION_FIELDS),
+            *(_plain((a.get('mean_max_power') or {}).get(k)) for k in SESSION_PEAKS.values())]
 
 
 def scored_with(counts):

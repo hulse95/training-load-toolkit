@@ -149,6 +149,12 @@ class Calibrate(unittest.TestCase):
 
 
 class Config(unittest.TestCase):
+    def test_meter_names_are_by_id(self):
+        for names, ok in (({'a3f9': 'P2M'}, True), ({'P2M': 'a3f9'}, False), ({'a3f9': ''}, False), (['P2M'], False)):
+            with self.subTest(names=names):
+                bad = any('power_meter_names' in x for x in config_checks.validate(dict(CONFIG, power_meter_names=names)))
+                self.assertEqual(bad, not ok)
+
     def test_power_preference_is_a_list_of_device_names(self):
         for bad in ('Edge 840', [''], [840]):
             with self.subTest(bad=bad):

@@ -248,6 +248,12 @@ def _scoring_and_sources(p, cfg):
     pp = cfg.get('power_preference')
     if pp is not None and not (isinstance(pp, list) and all(isinstance(k, str) and k.strip() for k in pp)):
         p.append('power_preference: expected a list of device names, e.g. ["Edge 840"] (ADR 0054)')
+    names = cfg.get('power_meter_names')
+    if names is not None and p.obj('power_meter_names', names):
+        for k, v in names.items():
+            if not re.fullmatch(r'[0-9a-fA-F]{4}', k) or not isinstance(v, str) or not v.strip():
+                p.append(f'power_meter_names.{k}: expected a meter\'s id and your name for it, e.g. {{"a3f9": "P2M gravel bike"}} '
+                         "(the activity log's Meter ID column, ADR 0059)")
     pc = cfg.get('power_calibration')
     if pc is not None and p.obj('power_calibration', pc):
         for dev, entries in pc.items():

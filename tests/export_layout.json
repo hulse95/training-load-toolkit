@@ -1,5 +1,5 @@
 {
- "version": "1.1.0",
+ "version": "1.2.0",
  "tables": {
   "training/activities.csv": [
    "uid",
@@ -23,7 +23,23 @@
    "corrected",
    "recorded",
    "device",
-   "power_meter"
+   "power_meter",
+   "sport_raw",
+   "signal_gap_s",
+   "elapsed_s",
+   "max_hr",
+   "hr_close_10min",
+   "vendor_tss",
+   "calories",
+   "rpe",
+   "manual_tss",
+   "power_meter_id",
+   "avg_temp_c",
+   "max_temp_c",
+   "best_5s_w",
+   "best_60s_w",
+   "best_300s_w",
+   "best_1200s_w"
   ],
   "training/daily_load.csv": [
    "date",
@@ -170,6 +186,9 @@
    "recorded",
    "device",
    "power_meter",
+   "power_meter_id",
+   "avg_temp_c",
+   "max_temp_c",
    "extract_id",
    "observed_at"
   ],

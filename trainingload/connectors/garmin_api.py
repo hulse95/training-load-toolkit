@@ -56,6 +56,7 @@ RATE_WAIT_S = 900         # how long to wait after a 429 that persists and gives
 KEEP_FIT_IDS = 20000      # how many activity ids state.samples_done remembers
 GIVE_UP = 5               # pulls in which one file failed while others came: then it counts as done
 METER_DAYS = 90            # how far back files are fetched again for their power meter (the activity log's days)
+METERS = 3                 # what is read of a power meter: 1 its make (ADR 0056), 3 which one it is too (0059)
 DONE_KEY = 'samples_done'   # state key; 'fit_done' (power and HR only, before all channels) is not honoured
 
 
@@ -411,11 +412,11 @@ class Pull:
         keeps what it fetched. Returns how many still need them. Raises RateLimited or DataError to stop."""
         self.state.pop('fit_done', None)   # power-only downloads (before all channels): fetched again
         done = self.state.setdefault(DONE_KEY, [])
-        if not self.state.get('power_meters_read'):   # files read before 0056 kept no power meter: the recent ones again
+        if self.state.get('power_meters_read') != METERS:   # files read before 0059 kept no meter's id: the recent ones again
             since = str(clock.today() - timedelta(days=METER_DAYS))
             again = {str(a['activityId']) for a in acts if a.get('avgPower') and (a.get('startTimeLocal') or '') >= since}
             done[:] = [x for x in done if x not in again]
-            self.state['power_meters_read'] = True
+            self.state['power_meters_read'] = METERS
         seen = set(done)
         todo = sorted((a for a in acts if parse.needs_samples(a) and str(a['activityId']) not in seen),
                       key=lambda a: a.get('startTimeLocal') or '', reverse=True)

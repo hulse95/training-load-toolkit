@@ -3,9 +3,19 @@ const daily = DATA.daily.map((r) => ({ t: t(r[0]), tss: r[1], ctl: r[2], atl: r[
 const dIdx = new Map(daily.map((d) => [d.t, d]));
 const plan = DATA.plan.map((p) => ({ ...p, t: t(p.date) }));
 const pIdx = new Map(plan.map((p) => [p.t, p]));
-// the fitness chart's pop-up lists a day's activities (the last 90 days the page holds) and its planned session
+// every session, newest first: the last 90 days, then the older ones, which come as rows of values (ADR 0060)
+const OLDER = DATA.older || { cols: [], rows: [] };   // a run before Analysis 3.11 has none
+const LOG = [...(DATA.recent || []), ...OLDER.rows.map((r) => {
+  const a = Object.fromEntries(OLDER.cols.map((c, i) => [c, r[i] ?? '']));
+  a.corrected = a.corrected ? a.corrected.split(' ') : [];
+  a.links = (a.source_ids || '').split(' ').map((uid) => uid.split(':')).filter(([src, id]) => DATA.activity_pages[src] && /^\d+$/.test(id))
+    .map(([source, id]) => ({ source, url: DATA.activity_pages[source].replace('{id}', id) }));
+  return a;
+})];
+const LOG_FROM = OLDER.rows.length ? -Infinity : AS_OF - 89 * DAY;   // the first day whose sessions the page holds
+// the fitness chart's pop-up lists a day's activities and its planned session
 const actsByDay = new Map();
-for (const a of DATA.recent || []) { const k = t(a.start); if (!actsByDay.has(k)) actsByDay.set(k, []); actsByDay.get(k).push(a); }
+for (const a of LOG) { const k = t(a.start); if (!actsByDay.has(k)) actsByDay.set(k, []); actsByDay.get(k).push(a); }
 const durH = (h) => { const m = Math.round(Number(h) * 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`; };
 const clip = (s, n = 44) => (s || '').length > n ? s.slice(0, n - 1) + '…' : (s || '');
 const TIP_ACTS = 6;

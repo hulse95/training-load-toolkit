@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from tests.helpers import activity, fit_file
 from trainingload.analysis import report
-from trainingload.domain import combine, devices, load, recording, schema
+from trainingload.domain import combine, devices, load, power_meters, recording, schema
 from trainingload.platform import fit
 from trainingload.sources import activity_files, garmin, strava_api
 
@@ -98,21 +98,67 @@ class Recorded(unittest.TestCase):
         self.assertEqual([devices.name(*x) for x in ((1, 3121), (1, 3349), (1, 64999), (1, None), (260, 4), (9999, 1), (None, None))],
                          ['Edge 530', 'Edge 530', 'Garmin product 64999', 'Garmin', 'Zwift', None, None])
 
+    def test_temperature_is_the_settled_one(self):
+        def of(n, **k):
+            return recording.temperature(dict(time=list(range(n)), temp=[25] * 600 + [12] * (n - 600), **k))
+        self.assertEqual(of(1300), dict(avg_temp_c=12, max_temp_c=12))
+        self.assertEqual(of(900), dict(avg_temp_c=20.7, max_temp_c=25))   # too short to leave any out
+        self.assertEqual(recording.temperature(dict(temp=[None, 0, -2])), dict(avg_temp_c=-1, max_temp_c=0))   # 0 is a reading
+        for none in (None, {}, dict(time=[0], temp=[None])):
+            self.assertEqual(recording.temperature(none), {})
+
+    def test_every_source_with_samples_gives_the_temperature(self):
+        a = dict(id=1, start_date_local='2026-01-05T07:00:00Z', elapsed_time=2, type='Ride')
+        want = dict(avg_temp_c=11, max_temp_c=12)
+        for st in ({'temp': {'data': [10, 12]}}, [{'type': 'temp', 'data': [10, 12]}]):
+            got = strava_api.activity(a, st)
+            self.assertEqual({k: got[k] for k in want}, want)
+        raw = dict(activityId=1, startTimeLocal='2026-01-05 07:00:00', activityType={'typeKey': 'cycling'}, duration=2)
+        got = garmin.activity(raw, dict(time=[0, 1], temp=[10, 12]))
+        self.assertEqual({k: got[k] for k in want}, want)
+
     def test_the_power_sensor_is_found_among_a_files_devices(self):
-        strap, stages, ble, trainer = (1, 120, 1, 4130), (1, 11, 69, 3), (3, 2, None, None), (1, 17, 89, 1)
+        strap, stages, ble, trainer = (1, 120, 1, 4130, 5), (1, 11, 69, 3), (3, 2, None, None), (1, 17, 89, 1)
         for sensors, want in (((), None), ((strap,), None), ((strap, stages), 'Stages'), ((ble,), 'Bluetooth power meter'),
                               ((trainer, stages), 'Stages'), ((trainer,), 'Tacx'), (((1, 11, None, 3), stages), 'Stages'),
                               (((1, 2, 69, 3),), None), (((1, 11, 9999, 3),), 'Power meter (make 9999)')):
             with self.subTest(sensors=sensors):
                 data = fit_file(datetime(2026, 1, 5, 7, tzinfo=timezone.utc), [200] * 60, [120] * 60, sensors=sensors)
                 info = fit.read(data)['device_info']
-                self.assertFalse([m for m in info if 'serial_number' in m])
+                self.assertNotIn('123456789', str(fit.power_sensor(info)) + str(activity_files.parse_fit(data, timezone.utc)))
                 self.assertEqual(devices.meter(fit.power_sensor(info)), want)
                 self.assertEqual(activity_files.parse_fit(data, timezone.utc)[0]['power_meter'], want)
 
+    def test_a_meter_goes_by_its_own_name_once_it_has_given_it(self):
+        def ride(n, *sensor):
+            data = fit_file(datetime(2026, 1, n, 7, tzinfo=timezone.utc), [200] * 60, [120] * 60, sensors=(sensor,))
+            return activity_files.finish(activity_files.parse_fit(data, timezone.utc)[0], 'fit', n)
+        ant, ble, mystery, no_id = ride(5, 1, 11, 29, 1033, 111), ride(1, 3, 2, None, None, 111), ride(2, 1, 11, None, None, 222), ride(3, 3, 2, None, None, 0)
+        self.assertEqual(ant['power_meter_id'], ble['power_meter_id'])   # one meter over either radio
+        self.assertNotEqual(ant['power_meter_id'], mystery['power_meter_id'])
+        self.assertNotIn('power_meter_id', no_id)
+        def shown(names=None):
+            return [a['power_meter'] for a in power_meters.named([ant, ble, mystery, no_id], [ant, ble, mystery, no_id], names)]
+        code = mystery['power_meter_id']
+        self.assertEqual(shown(), ['power2max', 'power2max', f'ANT+ power meter {code}', 'Bluetooth power meter'])
+        self.assertEqual(shown({code.upper(): 'Pedals', ant['power_meter_id']: 'P2M'}), ['P2M', 'P2M', 'Pedals', 'Bluetooth power meter'])
+
+    def test_another_sensors_number_logged_as_a_meter_is_not_the_meter(self):
+        def code(*sensors):
+            data = fit_file(datetime(2026, 1, 5, 7, tzinfo=timezone.utc), [200] * 60, [120] * 60, sensors=sensors)
+            return fit.power_sensor(fit.read(data)['device_info'])
+        meter, speed = (3, 2, None, None, 111), (3, 4, 1, 3192, 222)
+        want = code(meter)
+        self.assertEqual(want['link'], 'ble')
+        self.assertEqual(code((1, 11, None, None, 222), speed, meter), want)              # the file says 222 is a speed sensor
+        self.assertEqual(code((1, 11, None, None, 333), meter, meter), want)              # it doesn't: the one listed most
+        self.assertEqual(code((1, 11, None, None, 0), (1, 11, None, None, 0), meter), want)   # no number says nothing
+        self.assertEqual(code((1, 17, 32, 1, 444), (1, 17, 32, 1, 444), meter), want)     # nor is it the trainer
+        self.assertIsNone(code((1, 11, None, None, 222), speed))
+
     def test_a_meter_that_sent_no_power_is_not_its_source(self):
         data = fit_file(datetime(2026, 1, 5, 7, tzinfo=timezone.utc), [0] * 60, [120] * 60, sensors=((1, 11, 69, 3),))
-        self.assertIsNone(activity_files.parse_fit(data, timezone.utc)[0]['power_meter'])
+        self.assertFalse({'power_meter', 'power_meter_id'} & set(activity_files.parse_fit(data, timezone.utc)[0]))
 
     def test_power_lent_by_another_device_says_whose_it_is(self):
         kept = activity('garmin:1', '2026-01-05 07:00:00', device='Edge 530')

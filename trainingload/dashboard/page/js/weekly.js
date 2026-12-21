@@ -1,8 +1,8 @@
-// ---------------- activities: picked week (from the weekly chart), sort, show all
+// ---------------- weekly volume; a week picked in it can be opened in the activity log
 const weekOf = (ms) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;   // Monday of that week
-let actWeek = null, actSort = { col: 'date', dir: -1 }, actAll = false;
-const ACT_ROWS = 20;   // rows shown before "Show all"
-function setActWeek(wk) { actWeek = wk; renderWeekly(); renderRecent(); }
+let actWeek = null;
+function setActWeek(wk) { actWeek = wk; renderWeekly(); }
+function showWeek(wk) { actFilter.set({ from: wk, to: wk + 6 * DAY }); goSection('sec-activities'); }   // in the activity log
 const clearLink = () => { const a = h('a', { href: '#', textContent: 'clear' }); a.addEventListener('click', (ev) => { ev.preventDefault(); setActWeek(null); }); return a; };
 function renderWeekly() {
   const x0 = Math.max(lo(), firstDate) - 6 * DAY, x1 = Math.max(AS_OF, planEnd) + DAY;
@@ -31,9 +31,9 @@ function renderWeekly() {
   const pickNote = $('#wk-pick');
   if (actWeek == null) pickNote.replaceChildren();
   else {
-    const n = DATA.recent.filter((a) => weekOf(t(a.start)) === actWeek).length;
-    const go = h('a', { href: '#sec-activities', textContent: n ? `show ${n} ${n > 1 ? 'activities' : 'activity'} in the activity log` : 'none in the activities table (it holds the last 90 days)' });
-    go.addEventListener('click', (ev) => { ev.preventDefault(); goSection('sec-activities'); });
+    const n = LOG.filter((a) => weekOf(t(a.start)) === actWeek).length;
+    const go = h('a', { href: '#sec-activities', textContent: n ? `show ${n} ${n > 1 ? 'activities' : 'activity'} in the activity log` : 'this page doesn’t hold its activities' });
+    go.addEventListener('click', (ev) => { ev.preventDefault(); showWeek(actWeek); });
     pickNote.replaceChildren(`Week of ${fmtD(actWeek)} selected: `, go, ' · ', clearLink());
   }
   const rows = sel.slice(-26).reverse().map((w) => [fmtD(w.t), fmtN(w.hours, 1), ...groups.map((g) => w.by[g] ? fmtN(w.by[g][0], 1) : '–'), fmtN(w.tss), String(w.n)]);

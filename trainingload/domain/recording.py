@@ -12,6 +12,7 @@ JUMP_MIN_M = 100         # ...then moves on by this much between two samples...
 JUMP_MIN_MPS = 25.0      # ...faster than anyone rides: the signal came back, and the distance was covered meanwhile...
 TRAVEL_MPS = (1.0, 25.0)   # ...at a speed (over the whole stretch) that is neither a stop nor a position error
 LATE_START_MIN_S = 300   # a speed sensor that wakes late: no speed at all for this long from the start...
+SETTLE_S = 600           # a device takes about this long to go from the room's temperature to the ride's
 LATE_HR_MARGIN = 5       # ...with a heart rate no more than this below the rest of the session (a wait is far lower)
 
 
@@ -20,6 +21,18 @@ def channels(samples):
     def real(k, v):
         return any(x is not None and (x or k in ZERO_IS_DATA) for x in v or ())
     return [name for k, name in CHANNELS.items() if real(k, (samples or {}).get(k))] or None
+
+
+def temperature(samples):
+    """{avg_temp_c, max_temp_c} at the device, or {} without. The first SETTLE_S are left out where at least as much
+    follows. It is the air around the device (higher in the sun), never the body's (ADR 0058)."""
+    s = samples or {}
+    temp = s.get('temp') or []
+    time = s.get('time') or []
+    if len(time) == len(temp) and time and None not in time and time[-1] - time[0] >= 2 * SETTLE_S:
+        temp = [v for t, v in zip(time, temp) if t - time[0] >= SETTLE_S]
+    got = [v for v in temp if v is not None]
+    return dict(avg_temp_c=round(sum(got) / len(got), 1), max_temp_c=max(got)) if got else {}
 
 
 def signal_gap(samples):

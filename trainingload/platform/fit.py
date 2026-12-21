@@ -6,7 +6,7 @@ FIT layout: header (12 or 14 bytes) -> records -> 2-byte CRC; files may be chain
 message (field layout for a local message type) or a data message (values in that layout). Developer fields
 are skipped. Reference: Garmin FIT SDK, "FIT Protocol".
 """
-import math, struct, sys
+import hashlib, math, struct, sys
 from array import array
 from datetime import datetime, timedelta, timezone
 
@@ -33,12 +33,13 @@ WANTED = {
     # record fields 0 and 1 (position_lat, position_long) are deliberately absent
     34: {253: ('timestamp', 1, 0), 5: ('local_timestamp', 1, 0)},
     23: {0: ('device_index', 1, 0), 1: ('device_type', 1, 0), 2: ('manufacturer', 1, 0), 4: ('product', 1, 0),
-         25: ('source_type', 1, 0)},   # field 3 (serial_number) is deliberately absent, as in file_id
+         25: ('source_type', 1, 0), 3: ('serial_number', 1, 0)},   # the serial only ever leaves as power_sensor's code
 }
 NAMES = {0: 'file_id', 18: 'session', 20: 'record', 23: 'device_info', 34: 'activity'}
-# device_info (source_type, device_type) of what sends power, best first; device types are numbered per radio
+# device_info: what sends power, as (radio, device_type); device types are numbered per radio
 LINKS = {1: 'ant', 3: 'ble'}
-POWER_SENSORS = (('ant', 11), ('ble', 2), ('ant', 17))   # bike power, bike power, fitness equipment (a trainer)
+TRAINER = ('ant', 17)   # fitness equipment
+POWER_SENSORS = {('ant', 11), ('ble', 2), TRAINER}   # bike power over either
 
 
 class FitError(ValueError):
@@ -135,15 +136,31 @@ def read(data):
 
 
 def power_sensor(infos):
-    """What sent a file's power, from its device_info messages: {"link": "ant" | "ble", "manufacturer"?, "product"?}
-    (numbers), or None when the file names no such sensor. A sensor often gives its make only after a while."""
-    for link, kind in POWER_SENSORS:
-        found = [m for m in infos if LINKS.get(m.get('source_type')) == link and m.get('device_type') == kind]
-        if found:
-            best = next((m for m in found if m.get('manufacturer') is not None), found[0])
-            return dict(link=link, **{k: best[k] for k in ('manufacturer', 'product')
-                                      if best.get(k) is not None and best.get('manufacturer') is not None})
-    return None
+    """What sent a file's power, from its device_info messages: {"link": "ant" | "ble", "manufacturer"?, "product"?, "id"?},
+    or None when the file names no such sensor. A sensor often gives its make only after a while, and over Bluetooth
+    never. A bike computer looking for its meter can briefly log another sensor's number (a speed sensor's) as one, so a
+    number that is another kind of sensor's in the file is passed over, and the meter listed most often is the one.
+    id: 4 characters of a hash of its serial number, the same over either radio: enough to know one of your meters from
+    another, while thousands of serial numbers share it, so it can't be turned back into one (ADR 0059)."""
+    kind = lambda m: (LINKS.get(m.get('source_type')), m.get('device_type'))
+    number = lambda m: m.get('serial_number')
+    others = {number(m) for m in infos if m.get('manufacturer') is not None and kind(m) not in POWER_SENSORS}
+    listed = [m for m in infos if kind(m) in POWER_SENSORS and not (number(m) and number(m) in others)]
+    listed = [m for m in listed if kind(m) != TRAINER] or listed   # a trainer only where there is no power meter
+    if not listed:
+        return None
+    by: dict = {}   # serial number (None: not given) -> its messages
+    for m in listed:
+        by.setdefault(number(m), []).append(m)
+    mine = max(by.items(), key=lambda x: (x[0] is not None, len(x[1]), any(m.get('manufacturer') is not None for m in x[1])))[1]
+    named = next((m for m in mine if m.get('manufacturer') is not None), None)
+    if named is None and number(mine[0]) is None:
+        named = next((m for m in listed if m.get('manufacturer') is not None), None)
+    links = [kind(m)[0] for m in mine]
+    out = dict(link=max(LINKS.values(), key=links.count), **{k: named[k] for k in ('manufacturer', 'product') if named and named.get(k) is not None})
+    if number(mine[0]):
+        out['id'] = hashlib.sha256(b'power meter %d' % number(mine[0])).hexdigest()[:4]
+    return out
 
 
 def _compile(endian, gnum, fields, dev):

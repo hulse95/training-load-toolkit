@@ -14,6 +14,7 @@ SCRIPTS = (
     'data',          # the embedded data, indexed by day
     'fitness_day',   # the fitness chart's pinned day, and the plan projected from today
     'series',        # events, recovery and weekly series; sport names, colours and switches
+    'filters',       # the filter bar above a list: search, choices, dates
     'header',        # readiness and the tiles
     'fitness',       # the fitness chart, its zoom and navigator
     'whatif',        # the CTL what-if

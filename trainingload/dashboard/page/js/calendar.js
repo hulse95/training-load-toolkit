@@ -1,7 +1,6 @@
 // ---------------- plan calendar: the plan by week or month, a vertical lane per weekday; full screen on request
 const CAL_KEY = 'tl-cal-view';
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const RECENT_FROM = AS_OF - 89 * DAY;   // the page holds activities for the last 90 days
 let calView = (() => { try { return localStorage.getItem(CAL_KEY) === 'month' ? 'month' : 'week'; } catch (e) { return 'week'; } })();
 let calAnchor = AS_OF;
 const monthStart = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
@@ -18,7 +17,7 @@ function dayStatus(ms) {
   const byG = {};
   for (const a of acts) { const g = a.group || 'other'; (byG[g] = byG[g] || []).push(a); }
   const out = planned.map((s) => ({ s, st: null }));
-  const known = ms <= AS_OF && ms >= RECENT_FROM;
+  const known = ms <= AS_OF && ms >= LOG_FROM;
   for (const g of new Set(planned.map((s) => groupOf(s.sport)))) {
     const mine = out.filter((o) => groupOf(o.s.sport) === g), want = mine.reduce((x, o) => x + (o.s.hours || 0), 0);
     const got = (byG[g] || []).reduce((x, a) => x + Number(a.hours || 0), 0);

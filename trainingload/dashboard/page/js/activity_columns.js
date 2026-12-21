@@ -1,4 +1,4 @@
-// The activity log's columns. Everything about a session is already in DATA.recent, so showing a column is a choice made
+// The activity log's columns. Everything about a session is already in LOG (data.js), so showing a column is a choice made
 // in the browser (ADR 0057). To add one: a line in activityColumns(). A stored field without a line there still gets a
 // column by itself, off until ticked, from the data dictionary (DATA.activity_fields: field -> [type, unit, what it is]).
 const COLS_KEY = 'training-dashboard-activity-columns';
@@ -18,6 +18,7 @@ function setCol(c, on) {
 
 const FIELD_LABELS = { max_hr: ['Max HR', 'Heart rate'], hr_close_10min: ['Closing HR', 'Heart rate'], vendor_tss: ['Source TSS', 'Load'],
   rpe: ['RPE', 'Load'], manual_tss: ['Your TSS', 'Load'], elapsed_s: ['Elapsed', 'Session'], calories: ['Calories', 'Session'],
+  power_meter_id: ['Meter ID', 'Power'], avg_temp_c: ['Avg temp °C', 'Session'], max_temp_c: ['Max temp °C', 'Session'],
   sport_raw: ['Source type', 'Recording'], best_5s_w: ['Best 5 s', 'Power'], best_60s_w: ['Best 1 min', 'Power'],
   best_300s_w: ['Best 5 min', 'Power'], best_1200s_w: ['Best 20 min', 'Power'] };
 const cellNum = (v) => { const n = Number(v); return v === '' || v == null || Number.isNaN(n) ? null : n; };
@@ -70,7 +71,7 @@ function activityColumns() {
   const number = (id, label, group, value, show, more) => ({ id, label, group, num: true, sort: value, cell: (a) => (value(a) == null ? '–' : show(value(a), a)), ...more });
   const plain = (field) => (a) => cellNum(a[field]) || null;
   const cols = [
-    { id: 'date', label: 'Date', group: 'Session', lock: true, cell: (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + a.start.slice(11, 16), sort: (a) => a.start },
+    { id: 'date', label: 'Date', group: 'Session', lock: true, cell: (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short', ...(a.start.slice(0, 4) === DATA.as_of.slice(0, 4) ? {} : { year: 'numeric' }) }).replace(',', '') + ' ' + a.start.slice(11, 16), sort: (a) => a.start },
     { id: 'name', label: 'Activity', group: 'Session', lock: true, cell: nameCell, sort: (a) => (a.name || '').toLowerCase() },
     { id: 'type', label: 'Type', group: 'Session', on: true, cell: (a) => a.type.replace(/_/g, ' '), sort: (a) => a.type },
     number('time', 'Time', 'Session', (a) => cellNum(a.hours), (v) => hmm(v), { on: true }),
@@ -78,7 +79,7 @@ function activityColumns() {
     number('km', U.distUnit(), 'Session', plain('km'), (v) => U.dist(v), { on: true, desc: 'Distance' }),
     { id: 'pace', label: 'Pace / speed', group: 'Session', on: true, num: true, cell: paceCell, sort: speed },
     number('elev', `Elev ${U.elevUnit()}`, 'Session', plain('elev_m'), (v) => U.elev(v), { on: true, desc: 'Climbing' }),
-    number('tss', 'TSS', 'Load', (a) => cellNum(a.tss), (v) => v, { on: true, desc: 'Training load' }),
+    number('tss', 'TSS', 'Load', (a) => cellNum(a.tss), (v) => fmtN(v), { on: true, desc: 'Training load' }),
     text('method', 'Method', 'Load', 'tss_method', { on: true, desc: 'How the TSS was worked out' }),
     number('np', 'NP', 'Power', plain('np'), (v) => v, { on: true, desc: 'Normalised power (W)' }),
     number('avgp', 'Avg power', 'Power', plain('avg_power'), (v) => v, { desc: 'Average power (W)' }),
@@ -94,7 +95,7 @@ function activityColumns() {
   cols.splice(last, 0, ...Object.entries(DATA.activity_fields || {}).map(([id, f]) => fieldColumn(id, f)));
   return cols;
 }
-const hasData = (c) => c.lock || DATA.recent.some((a) => c.sort(a) != null);
+const hasData = (c) => c.lock || LOG.some((a) => c.sort(a) != null);
 
 // The picker: a tick per column, by group. A tick redraws the table and is remembered in this browser.
 function columnPicker(cols) {
@@ -107,7 +108,7 @@ function columnPicker(cols) {
       const some = hasData(c), tick = h('input', { type: 'checkbox', checked: colOn(c), disabled: !some });
       tick.dataset.col = c.id;
       tick.addEventListener('change', () => { setCol(c, tick.checked); renderRecent(); $(`#col-pick [data-col="${c.id}"]`)?.focus(); });
-      return h('label', { className: some ? '' : 'none', title: (c.desc || c.label) + (some ? '' : ': none in the last 90 days') }, tick, c.label);
+      return h('label', { className: some ? '' : 'none', title: (c.desc || c.label) + (some ? '' : ': none recorded') }, tick, c.label);
     })));
   }
   const reset = h('button', { type: 'button', className: 'btn', textContent: 'Back to the default columns', disabled: !colPick.on.length && !colPick.off.length });

@@ -74,6 +74,9 @@ def name(manufacturer, product=None):
     return GARMIN_PRODUCTS.get(product) or f'{maker} product {product}'
 
 
+BLUETOOTH_METER, ANT_METER = 'Bluetooth power meter', 'ANT+ power meter'   # a meter whose make the file doesn't give
+
+
 def meter(sensor):
     """The power sensor of a file (platform.fit.power_sensor) as text: 'Stages', 'Power meter (make 999)', or
     'Bluetooth power meter' when the file doesn't give its make, as most don't over Bluetooth. None without one."""
@@ -81,5 +84,5 @@ def meter(sensor):
         return None
     maker = sensor.get('manufacturer')
     if maker is None:
-        return 'Bluetooth power meter' if sensor.get('link') == 'ble' else 'ANT+ power meter'
+        return BLUETOOTH_METER if sensor.get('link') == 'ble' else ANT_METER
     return (name(maker, sensor.get('product')) if maker == GARMIN else METER_MAKERS.get(maker)) or f'Power meter (make {maker})'

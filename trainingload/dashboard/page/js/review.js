@@ -3,7 +3,7 @@
 const CHECK_NAMES = { speed: 'Impossible speed', intensity: 'Load that doesn’t fit', fit: 'Load that doesn’t fit', overlap: 'Counted twice?', guess: 'Scored by a guess', history: 'Past numbers changed' };
 const live = () => typeof LIVE !== 'undefined' && LIVE;
 const cmd = (text) => h('code', { textContent: text });
-function reviewActivity(uid) { return (DATA.recent || []).find((a) => a.uid === uid); }
+function reviewActivity(uid) { return LOG.find((a) => a.uid === uid); }
 function renderReview() {
   const R = DATA.review || { findings: [], corrections: [], manual: [], problems: [] };
   const F = R.findings || [];
