@@ -1,5 +1,5 @@
 """Minimal FIT file reader (standard library only). Reads the messages the toolkit needs:
-file_id, session (summary), record (per-sample timestamp, heart rate, power, cadence, speed, distance, altitude,
+file_id, device_info (which sensor sent power), session (summary), record (per-sample timestamp, heart rate, power, cadence, speed, distance, altitude,
 temperature), activity (local time). Position (latitude and longitude) is never read: no GPS leaves a file.
 
 FIT layout: header (12 or 14 bytes) -> records -> 2-byte CRC; files may be chained. Each record is a definition
@@ -32,8 +32,13 @@ WANTED = {
          2: ('altitude', 5, 500), 78: ('enhanced_altitude', 5, 500), 13: ('temperature', 1, 0)},
     # record fields 0 and 1 (position_lat, position_long) are deliberately absent
     34: {253: ('timestamp', 1, 0), 5: ('local_timestamp', 1, 0)},
+    23: {0: ('device_index', 1, 0), 1: ('device_type', 1, 0), 2: ('manufacturer', 1, 0), 4: ('product', 1, 0),
+         25: ('source_type', 1, 0)},   # field 3 (serial_number) is deliberately absent, as in file_id
 }
-NAMES = {0: 'file_id', 18: 'session', 20: 'record', 34: 'activity'}
+NAMES = {0: 'file_id', 18: 'session', 20: 'record', 23: 'device_info', 34: 'activity'}
+# device_info (source_type, device_type) of what sends power, best first; device types are numbered per radio
+LINKS = {1: 'ant', 3: 'ble'}
+POWER_SENSORS = (('ant', 11), ('ble', 2), ('ant', 17))   # bike power, bike power, fitness equipment (a trainer)
 
 
 class FitError(ValueError):
@@ -127,6 +132,18 @@ def read(data):
             out['problems'].append(f'stopped reading early: {e}')
         pos = end + 2
     return out
+
+
+def power_sensor(infos):
+    """What sent a file's power, from its device_info messages: {"link": "ant" | "ble", "manufacturer"?, "product"?}
+    (numbers), or None when the file names no such sensor. A sensor often gives its make only after a while."""
+    for link, kind in POWER_SENSORS:
+        found = [m for m in infos if LINKS.get(m.get('source_type')) == link and m.get('device_type') == kind]
+        if found:
+            best = next((m for m in found if m.get('manufacturer') is not None), found[0])
+            return dict(link=link, **{k: best[k] for k in ('manufacturer', 'product')
+                                      if best.get(k) is not None and best.get('manufacturer') is not None})
+    return None
 
 
 def _compile(endian, gnum, fields, dev):

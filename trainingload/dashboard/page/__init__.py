@@ -24,6 +24,7 @@ SCRIPTS = (
     'meters',        # two power meters on one ride (ADR 0054)
     'events',        # races, events, benchmarks
     'actions',       # threshold tests and weigh-ins due (ADR 0053)
+    'activity_columns',   # what the activities table can show, and the picker (ADR 0057)
     'activities',    # the activities table
     'footer',        # coverage and provenance
     'review',        # the Data review page: findings, corrections, how to change the data

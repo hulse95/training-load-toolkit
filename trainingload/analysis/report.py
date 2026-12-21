@@ -8,12 +8,12 @@ from datetime import timedelta
 
 from trainingload.analysis import charts
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS, to_come
-from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT,
+from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT, SESSION_FIELDS, SESSION_PEAKS,
                                        WEIGHT_COLUMNS)
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.38'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.40'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -137,7 +137,10 @@ def write_data(res, out):
                       '+'.join([r['a']['source']] + sorted({u.split(':', 1)[0] for u in r['a'].get('merged_from', [])})),
                       ' '.join([r['a']['uid']] + sorted(r['a'].get('merged_from', []))),
                       round(load.moving_seconds(r['a']) / 3600, 3) if r['a'].get('moving_s') else '',
-                      ' '.join(r['a'].get('recorded') or []), r['a'].get('device') or '')
+                      ' '.join(r['a'].get('recorded') or []), r['a'].get('device') or '',
+                      r['a'].get('power_meter') or '',
+                      *(_plain(r['a'].get(k)) for k in SESSION_FIELDS),
+                      *(_plain((r['a'].get('mean_max_power') or {}).get(k)) for k in SESSION_PEAKS.values()))
                      for r in recent])
     blank = lambda v: '' if v is None else f'{v:g}' if isinstance(v, float) else v
     files.write_csv(os.path.join(out, 'events.csv'), EVENT_COLUMNS,
@@ -164,7 +167,7 @@ def activity_row(r):
             round(r['if_'], 2) if r['if_'] else '', 'true' if a.get('race') else '',
             '+'.join([a['source']] + sorted({u.split(':', 1)[0] for u in a.get('merged_from', [])})),
             ' '.join([a['uid']] + sorted(a.get('merged_from', []))), ' '.join(a.get('_corrected') or []),
-            ' '.join(a.get('recorded') or []), a.get('device') or '']
+            ' '.join(a.get('recorded') or []), a.get('device') or '', a.get('power_meter') or '']
 
 
 def scored_with(counts):

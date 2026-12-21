@@ -189,7 +189,8 @@ def fit_bytes(blob):
 
 def fit_contents(blob):
     """The original file (a zip holding a .fit, or the .fit itself) -> (samples, device). device: {"manufacturer",
-    "product"} as numbers (the model, never the serial number), or None. samples: {"time": [s from start], "watts", "heartrate",
+    "product"} as numbers (the model, never the serial number), with "power" for the sensor that sent its power
+    (fit.power_sensor) where the file names one, or None. samples: {"time": [s from start], "watts", "heartrate",
     "cadence", "velocity_smooth", "distance", "altitude", "temp"} (Strava's stream names; a channel the file lacks
     is left out; a missing sample is null), or None if it holds no samples. Position is never read."""
     data = fit_bytes(blob)
@@ -197,7 +198,11 @@ def fit_contents(blob):
         return None, None
     msgs = fit.read(data)
     ids = msgs['file_id'][0] if msgs['file_id'] else {}
-    device = {k: ids[k] for k in ('manufacturer', 'product') if ids.get(k) is not None} or None
+    device = {k: ids[k] for k in ('manufacturer', 'product') if ids.get(k) is not None}
+    sensor = fit.power_sensor(msgs.get('device_info') or [])
+    if sensor:
+        device['power'] = sensor
+    device = device or None
     recs = [r for r in msgs['record'] if 'timestamp' in r]
     if not recs:
         return None, device

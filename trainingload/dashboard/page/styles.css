@@ -120,6 +120,11 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .chip:hover { border-color: var(--axis); }
 .chip span { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: var(--ink2); }
 .chip:hover span { background: var(--ring); color: var(--ink); }
+.act-bar .col-btn { margin-left: auto; }
+.col-pick { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 26px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--ring); border-radius: 8px; font-size: 12.5px; }
+.col-pick fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .col-pick legend { padding: 0 0 3px; font-weight: 600; color: var(--ink2); }
+.col-pick label { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; } .col-pick label.none { opacity: 0.5; cursor: default; }
+.col-pick .btn { font-size: 12px; padding: 3px 9px; align-self: flex-end; margin-left: auto; }
 .act-bar .btn { font-size: 12px; padding: 3px 9px; }
 .wk-pick { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 18px; }
 .wk-pick a { color: var(--s1); }

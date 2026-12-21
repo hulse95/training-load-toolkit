@@ -134,7 +134,8 @@ def parse_fit(data, tz, problems=None):
             max_hr=s.get('max_heart_rate'), avg_power_w=s.get('avg_power'), np_w=s.get('normalized_power'),
             vendor_tss=s.get('training_stress_score'), intensity_factor=s.get('intensity_factor'),
             calories=s.get('total_calories'), streams=_streams(points, t0), recorded=_fit_recorded(recs),
-            device=devices.name(made.get('manufacturer'), made.get('product'))))
+            device=devices.name(made.get('manufacturer'), made.get('product')),
+            power_meter=devices.meter(fit.power_sensor(msgs['device_info'])) if any(r.get('power') for r in recs) else None))
     return acts
 
 

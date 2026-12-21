@@ -1,10 +1,12 @@
 """What a recording holds and on what device, lost speed signals, and a speed sensor's own copies (ADR 0043)."""
 import unittest
+from datetime import datetime, timezone
 
-from tests.helpers import activity
+from tests.helpers import activity, fit_file
 from trainingload.analysis import report
 from trainingload.domain import combine, devices, load, recording, schema
-from trainingload.sources import garmin, strava_api
+from trainingload.platform import fit
+from trainingload.sources import activity_files, garmin, strava_api
 
 
 def samples(*parts):
@@ -95,6 +97,35 @@ class Recorded(unittest.TestCase):
     def test_device_names(self):
         self.assertEqual([devices.name(*x) for x in ((1, 3121), (1, 3349), (1, 64999), (1, None), (260, 4), (9999, 1), (None, None))],
                          ['Edge 530', 'Edge 530', 'Garmin product 64999', 'Garmin', 'Zwift', None, None])
+
+    def test_the_power_sensor_is_found_among_a_files_devices(self):
+        strap, stages, ble, trainer = (1, 120, 1, 4130), (1, 11, 69, 3), (3, 2, None, None), (1, 17, 89, 1)
+        for sensors, want in (((), None), ((strap,), None), ((strap, stages), 'Stages'), ((ble,), 'Bluetooth power meter'),
+                              ((trainer, stages), 'Stages'), ((trainer,), 'Tacx'), (((1, 11, None, 3), stages), 'Stages'),
+                              (((1, 2, 69, 3),), None), (((1, 11, 9999, 3),), 'Power meter (make 9999)')):
+            with self.subTest(sensors=sensors):
+                data = fit_file(datetime(2026, 1, 5, 7, tzinfo=timezone.utc), [200] * 60, [120] * 60, sensors=sensors)
+                info = fit.read(data)['device_info']
+                self.assertFalse([m for m in info if 'serial_number' in m])
+                self.assertEqual(devices.meter(fit.power_sensor(info)), want)
+                self.assertEqual(activity_files.parse_fit(data, timezone.utc)[0]['power_meter'], want)
+
+    def test_a_meter_that_sent_no_power_is_not_its_source(self):
+        data = fit_file(datetime(2026, 1, 5, 7, tzinfo=timezone.utc), [0] * 60, [120] * 60, sensors=((1, 11, 69, 3),))
+        self.assertIsNone(activity_files.parse_fit(data, timezone.utc)[0]['power_meter'])
+
+    def test_power_lent_by_another_device_says_whose_it_is(self):
+        kept = activity('garmin:1', '2026-01-05 07:00:00', device='Edge 530')
+        lender = dict(np_w=200, avg_power_w=180, device='Zwift')
+        for start, extra, want in (('07:01:00', {}, 'Zwift'), ('07:01:00', {'power_meter': 'Stages'}, 'Stages')):
+            with self.subTest(extra=extra):
+                best = dict(kept)
+                combine._lend(best, activity('strava:1', '2026-01-05 ' + start, **lender, **extra))
+                self.assertEqual((best['np_w'], best['device'], best['power_meter']), (200, 'Edge 530', want))
+        for power in (dict(np_w=210, avg_power_w=190), dict(avg_power_w=190)):   # its own power: not another's meter
+            own = dict(kept, **power)
+            combine._lend(own, activity('strava:1', '2026-01-05 07:01:00', **lender))
+            self.assertNotIn('power_meter', own)
 
     def test_the_same_file_from_another_source_names_the_device(self):
         at = dict(start_utc='2026-01-05 07:00:00')

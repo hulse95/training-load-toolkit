@@ -8,12 +8,18 @@ import os, shutil
 from datetime import datetime, timezone
 
 from trainingload.analysis.compute import SLEEP_COLS
-from trainingload.domain.schema import GROUPS
+from trainingload.domain.schema import ACTIVITY_FIELDS, GROUPS
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
 RUN_FORMAT = 1
 OTHER_GROUPS = [g for g in GROUPS if g != 'bike']
+# recent_activities.csv, for the dashboard's column picker (Analysis 3.40+, ADR 0057): every text or number an activity
+# stores that has no column of its own there, so a new schema field reaches the picker by itself; and its best powers
+_RECENT_HAS = {'uid', 'source', 'source_id', 'start_local', 'start_utc', 'sport', 'name', 'duration_s', 'moving_s', 'distance_m',
+               'elev_gain_m', 'avg_hr', 'avg_power_w', 'np_w', 'intensity_factor', 'device', 'power_meter'}
+SESSION_FIELDS = tuple(k for k, (kind, _) in ACTIVITY_FIELDS.items() if kind in (str, float) and k not in _RECENT_HAS)
+SESSION_PEAKS = {f'best_{s}s_w': str(s) for s in (5, 60, 300, 1200)}   # column -> its key in mean_max_power
 COLUMNS = {   # file -> columns, in the order written
     'daily_load.csv': ['date', 'tss', 'ctl_fitness', 'atl_fatigue', 'tsb_form', 'hours', 'bike_hours']
                       + [f'{g}_hours' for g in OTHER_GROUPS],
@@ -24,7 +30,8 @@ COLUMNS = {   # file -> columns, in the order written
     'rhr.csv': ['date', 'resting_hr'],
     'sleep.csv': SLEEP_COLS,
     'recent_activities.csv': ['start', 'name', 'type', 'hours', 'km', 'tss', 'tss_method', 'np', 'avg_power', 'avg_hr',
-                              'if', 'elev_m', 'source', 'source_ids', 'moving_hours', 'recorded', 'device'],
+                              'if', 'elev_m', 'source', 'source_ids', 'moving_hours', 'recorded', 'device',
+                              'power_meter', *SESSION_FIELDS, *SESSION_PEAKS],
     'power_curve.csv': None,   # 'window', one column per duration (compute.DUR), then 'sport' (Analysis 3.8+)
 }
 OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
@@ -33,8 +40,9 @@ OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
     'weekly_summary.csv': {f'{g}_{u}' for g in OTHER_GROUPS for u in ('hours', 'km')},
     'ef.csv': {'sport', 'setting'},                # older runs: bike only; setting from Analysis 3.23 (ADR 0039)
     # Analysis 3.9: time in motion, so pace and speed aren't diluted by stops
-    # recorded, device: Analysis 3.29 (ADR 0043)
-    'recent_activities.csv': {'source_ids', 'moving_hours', 'recorded', 'device'},
+    # recorded, device: Analysis 3.29 (ADR 0043); power_meter: 3.39 (ADR 0056)
+    'recent_activities.csv': {'source_ids', 'moving_hours', 'recorded', 'device', 'power_meter', *SESSION_FIELDS,
+                              *SESSION_PEAKS},
 }
 # Three related tables, each optional (older runs lack them and readers fall back). Keys: an event's id, an
 # activity's uid (its key in the master, e.g. "garmin:123").
@@ -47,9 +55,10 @@ EVENT_COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'dis
 # duplicates from other sources merged into it (each has a web page, schema.activity_url).
 ACTIVITY_COLUMNS = ['uid', 'start', 'name', 'type', 'sport', 'hours', 'moving_hours', 'km', 'elev_m', 'tss',
                     'tss_method', 'np', 'avg_power', 'avg_hr', 'if', 'race', 'source', 'source_ids', 'corrected',
-                    'recorded', 'device']
+                    'recorded', 'device', 'power_meter']
 # corrected (Analysis 3.21+): the fields the athlete corrected (activity_corrections.csv, ADR 0036), e.g. "sport tss"
 # recorded, device (Analysis 3.29+, ADR 0043): the data types it holds, e.g. "hr speed distance", and the model
+# power_meter (Analysis 3.39+, ADR 0056): the sensor its power came from, where the file names one
 # event_activities.csv (Analysis 3.11+): which sessions each event was, one row per (event_id, uid) pair. matched_by:
 # linked (event_activities.csv in the project folder) or how compute.race_matches found it.
 EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']

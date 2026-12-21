@@ -11,13 +11,13 @@ from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported fo
 from trainingload.dashboard import actions as actions_mod, review as review_mod, page
 from trainingload.dashboard.plan_files import DAYS, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
-from trainingload.domain import load, schema, thresholds as thr
+from trainingload.domain import dictionary, load, schema, thresholds as thr
 from trainingload.athlete import config, events as events_mod
 from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.38'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.40'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -241,6 +241,8 @@ def build(paths, run_dir, current=True):
         ef_info=m.get('ef') or {'bike': {'unit': 'W per bpm', 'baseline_median': m['baseline']['ef_median']}},
         sports=m.get('sports') or [{'group': 'bike', 'hours': None, 'share': 1}],
         recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent']],   # the last 90 days; the table shows 20 until asked
+        # what the column picker offers without a column of its own in the page (ADR 0057): field -> [type, unit, what it is]
+        activity_fields={k: dictionary.COLUMNS[k] for k in (*runs.SESSION_FIELDS, *runs.SESSION_PEAKS)},
         # threshold tests and weigh-ins due (ADR 0053); runs before Analysis 3.36 have no measured, so every test is due
         actions=actions_mod.gather(paths, m, cfg, cal, as_of) if 'measured' in m else [],
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)

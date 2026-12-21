@@ -102,6 +102,7 @@ def list_(paths, days=30, today=None):
         out.append(dict(uid=r['uid'], start=r['start'], name=r['name'], sport=r['type'], group=r['sport'],
                         hours=float(r['hours'] or 0), tss=float(r['tss'] or 0), method=r['tss_method'],
                         source=r['source'], recorded=(r.get('recorded') or '').split(), device=r.get('device') or None,
+                        power_meter=r.get('power_meter') or None,
                         corrected=(r.get('corrected') or '').split(),
                         correction=_shown(c) if c else None))
     return dict(activities=out, days=days, since=since)

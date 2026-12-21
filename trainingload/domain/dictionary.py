@@ -37,6 +37,7 @@ COLUMNS = {
     'race': (B, '', 'Marked as a race'),
     'recorded': (S, '', 'What the recording holds (hr, power, cadence, ...), separated by spaces'),
     'device': (S, '', 'The model it was recorded on'),
+    'power_meter': (S, '', 'The sensor its power came from, as far as the file names it'),
     'rpe': (N, '0-10', 'How hard it felt, 0 to 10'),
     'manual_tss': (N, 'TSS', 'The training load you gave it yourself'),
     # ---- how much
@@ -56,6 +57,10 @@ COLUMNS = {
     'activities': (I, '', 'Number of activities'),
     # ---- heart rate and power
     'avg_hr': (N, 'bpm', 'Average heart rate'),
+    'best_5s_w': (N, 'W', 'Best average power over 5 seconds'),
+    'best_60s_w': (N, 'W', 'Best average power over 1 minute'),
+    'best_300s_w': (N, 'W', 'Best average power over 5 minutes'),
+    'best_1200s_w': (N, 'W', 'Best average power over 20 minutes'),
     'max_hr': (N, 'bpm', 'Highest heart rate'),
     'hr_close_10min': (N, 'bpm', "Average heart rate over the last 10 minutes of the session's main effort"),
     'avg_power': (N, 'W', 'Average power'),

@@ -158,17 +158,48 @@ class Page(unittest.TestCase):
         def found(d):
             d['review'] = dict(findings=[dict(id='speed:garmin:1', check='speed', date=d['as_of'], uids=['garmin:1'], names=['Ride'],
                                              message='Ride: 90 km in 60 min')], corrections=[], manual=[], problems=[], older=0, reviewed=0, more=0)
-        tabs, training, health, review, shown = self.run_js("""const nav=()=>$$('#nav-list a').map(x=>x.textContent);
+        tabs, training, health, log, review, shown = self.run_js("""const nav=()=>$$('#nav-list a').map(x=>x.textContent);
             const tabs=$$('#tabs button').map(x=>x.textContent), training=nav();
-            $('#tab-health').click(); const health=nav(); $('#tab-review').click();
-            return [tabs, training, health, nav(), [!!$('#sec-review').offsetParent, !!$('#sec-pmc').offsetParent, txt('#review-findings')]]""", found)
+            $('#tab-health').click(); const health=nav(); $('#tab-activities').click(); const log=nav(); $('#tab-review').click();
+            return [tabs, training, health, log, nav(), [!!$('#sec-review').offsetParent, !!$('#sec-pmc').offsetParent, txt('#review-findings')]]""", found)
         self.assertEqual(tabs, ['Training', 'Health', 'Activity log', 'Tools', 'Data review1'])
         self.assertIn('Fitness & form', training)
         self.assertNotIn('Sleep', training)
+        self.assertNotIn('Races & events', training)
+        self.assertEqual(log, ['Activities', 'Races & events'])
         self.assertEqual(health[:1], ['Recovery'])
         self.assertIn('Changing the data', review)
         self.assertEqual(shown[:2], [True, False])
         self.assertIn('tl check ok speed:garmin:1', shown[2])
+
+    def test_the_activity_columns_are_chosen_in_the_browser(self):
+        def some(d):
+            d['recent'][0].update(max_hr='181', best_300s_w='300', new_field_s='5400')
+            d['activity_fields']['new_field_s'] = ['number', 's', 'A field no column was written for']
+            for a in d['recent']:
+                a['recorded'], a['rpe'] = '', ''
+        first, ticked, saved, again, off = self.run_js("""$('#tab-activities').click();
+            const heads=()=>$$('#recent th').map(x=>x.textContent.replace(/[▲▼]/,'')), first=heads(), key='training-dashboard-activity-columns';
+            const tick=id=>$(`#col-pick [data-col="${id}"]`).click(); $('#recent .col-btn').click();
+            for(const id of ['max_hr','best_300s_w','new_field_s','method']) tick(id);
+            const row=heads().map((x,i)=>[x,$$('#recent tbody tr')[0].children[i].textContent]), saved=JSON.parse(localStorage.getItem(key));
+            const off=['rec','rpe'].map(id=>$(`#col-pick [data-col="${id}"]`).disabled);
+            $$('#col-pick button')[0].click(); return [first,Object.fromEntries(row),saved,heads(),off]""", some)
+        self.assertEqual(first[:4], ['Date', 'Activity', 'Type', 'Time'])
+        self.assertIn('Method', first)
+        self.assertFalse({'Max HR', 'Recorded', 'New field'} & set(first))
+        self.assertEqual([ticked[k] for k in ('Max HR', 'Best 5 min', 'New field')], ['181', '300', '1:30'])
+        self.assertNotIn('Method', ticked)
+        self.assertEqual(saved, dict(on=['max_hr', 'best_300s_w', 'new_field_s'], off=['method']))
+        self.assertEqual(again, first)     # back to the defaults
+        self.assertEqual(off, [True, True])   # nothing to show in the last 90 days
+
+    def test_a_saved_choice_of_columns_is_used_and_a_damaged_one_ignored(self):
+        for text, shown in (('{"on":["avgp","gone"],"off":["type"]}', True), ('{"on":7}', False), ('null', False), ('{', False)):
+            with self.subTest(text=text):
+                page = self.page.replace('<head>', f"<head><script>localStorage.setItem('training-dashboard-activity-columns','{text}')</script>", 1)
+                heads = self.run_js("return $$('#recent th').map(x=>x.textContent)", page=page)
+                self.assertEqual(('Avg power' in heads, 'Type' in heads), (shown, not shown))
 
     def test_a_link_to_a_section_opens_its_page(self):
         page = self.page.replace('<head>', "<head><script>history.replaceState(null,'','#sec-activities')</script>", 1)

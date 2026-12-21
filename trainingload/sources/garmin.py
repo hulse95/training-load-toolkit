@@ -126,6 +126,7 @@ def streams(st):
 
 def activity(a, st=None, device=None):
     tk = a['activityType']['typeKey']
+    device = device if isinstance(device, dict) else {}
     mmp = {k.split('_', 1)[1]: v for k, v in a.items() if k.startswith('maxAvgPower_') and v}
     out = dict(
         uid=f"{KEY}:{a['activityId']}", source=KEY, source_id=str(a['activityId']),
@@ -140,7 +141,8 @@ def activity(a, st=None, device=None):
         race=a['eventType']['typeKey'] == 'race' if (a.get('eventType') or {}).get('typeKey') else None,
         # from the API connector's samples and file: what was recorded, riding the moving time misses, and on what
         recorded=recording.channels(st), signal_gap_s=recording.signal_gap(st) or None,
-        device=devices.name(**device) if isinstance(device, dict) and device.get('manufacturer') else None,
+        device=devices.name(device['manufacturer'], device.get('product')) if device.get('manufacturer') else None,
+        power_meter=devices.meter(device.get('power')) if a.get('avgPower') else None,
         streams=streams(st),   # API pulls: power samples where Garmin gave no power curve (domain.metrics fills it)
     )
     return {k: v for k, v in out.items() if v is not None}

@@ -310,6 +310,24 @@ class GarminApi(unittest.TestCase):
             self.assertFalse([c for c in fake.calls if 'download-service' in c[1]])
             self.assertEqual(master.load(t.paths).activities['garmin:1']['mean_max_power']['1200'], 310)
 
+    def test_recent_files_are_fetched_once_more_for_their_power_meter(self):
+        start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)
+        fake = FakeGarmin([run(1, ago(3)), run(2, ago(200))])   # 2 is older than the days the activity log shows
+        for a in fake.acts:
+            a['avgPower'] = 250
+            fake.fits[str(a['activityId'])] = zipped(fit_file(start, [250] * 1300, [150] * 1300, device=(1, 4062),
+                                                             sensors=((3, 2, None, None),)))
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            self.assertEqual(master.load(t.paths).activities['garmin:1']['power_meter'], 'Bluetooth power meter')
+            state = connector_state.load(t.paths, 'garmin')
+            state.pop('power_meters_read')   # as a version before ADR 0056 left it
+            connector_state.record(t.paths, 'garmin', dict(ok=True), state)
+            for want in (['/download-service/files/activity/1'], []):
+                fake.calls.clear()
+                run_tl(t, ['pull', 'garmin', '--full', '--no-open'])
+                self.assertEqual([c[1] for c in fake.calls if 'download-service' in c[1]], want)
+
     def history(self, n_old=3):
         """A fake Garmin with run 9 in the pull window and older runs 1..n_old, each with a FIT file."""
         start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)

@@ -20,6 +20,15 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.40, dashboard 1.40 · choose the activity log's columns (ADR 0057)
+- **Added:** *Columns* above the activity log ticks columns on and off, at once and without a new analysis; the choice is remembered in the browser. New to choose from: moving and elapsed time, average power, variability index, NP / HR, max and closing HR, best 5 s, 1, 5 and 20 minute power, calories, RPE, the source's TSS, *Recorded* and more. `recent_activities.csv` carries every text or number an activity stores, so a new field reaches the picker by itself.
+- **Changed:** a column with no value in the last 90 days is left out of the table.
+- **Changed:** *Races & events*, with its benchmarks, is on the *Activity log* page, under the sessions, instead of *Training*.
+
+### Analysis 3.39, dashboard 1.39 · where a session's power came from (ADR 0056)
+- **Added:** `power_meter` on activities (`activities.csv`, `recent_activities.csv`, `tl activities --json`, exports 1.1.0): the make of the power meter or trainer in the FIT file ("Stages"), or "Bluetooth power meter" where it gives none. Never a serial number. `tl data rebuild` fills it in from a Strava export's files; the next Garmin pull fetches the recent files in its window once more for it.
+- **Changed:** the activity log shows *Power source* in place of *Recorded*: the meter, else the device that recorded the ride (Zwift doesn't name the trainer). What each session recorded is still in the data and in `tl activities`.
+
 ## 2026-12-20 · v0.17 (pre-release)
 
 > **Upgrading:** run `tl analyse` (Analysis 3.38: a source's TSS on an FTP you set, a ramp test's benchmark, actions, two power meters); restart `tl serve` and any connected assistant (dashboard 1.38, assistant tools 1.12.0). `config.json` may now hold `power_preference` and `power_calibration`, both optional. No data-folder format change.

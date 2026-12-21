@@ -116,8 +116,9 @@ def _lend(best, other):
     """Fill the fields best lacks from other, another record of the session. Returns the names filled. The athlete's
     score is one thing in two fields: a record with either keeps its own, and takes neither. A race tag on one
     record stands against another source that has none."""
+    powered = any(best.get(k) for k in ('avg_power_w', 'np_w'))
     if _same_file(best, other):
-        for k in ('recorded', 'device'):   # about the file, so not listed as a field filled from another record
+        for k in ('recorded', 'device', 'power_meter'):   # about the file, so not listed as a field filled from another record
             if not best.get(k) and other.get(k):
                 best[k] = other[k]
     scored = any(best.get(k) is not None for k in ('rpe', 'manual_tss'))
@@ -128,6 +129,10 @@ def _lend(best, other):
         if best.get(k) in (None, '', {}) or (k == 'race' and v and not best[k] and 'race' not in (best.get('_corrected') or ())):
             best[k] = v
             out.append(k)
+    if not powered and {'avg_power_w', 'np_w'} & set(out) and not best.get('power_meter'):
+        meter = other.get('power_meter') or other.get('device')   # another device's power: say whose (ADR 0056)
+        if meter:
+            best['power_meter'] = meter
     return out
 
 

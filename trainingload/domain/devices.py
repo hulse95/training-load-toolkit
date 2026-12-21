@@ -59,6 +59,9 @@ GARMIN_MODELS = {
     'Vivoactive 3': (2700, 3473), 'Vivoactive 3 Music LTE': (3066,), 'Vivoactive 3 Music': (2988,),
     'Vivoactive 4 Large': (3225,), 'Vivoactive 4 Small': (3224,), 'Vivoactive 5': (4426,), 'Vivoactive 6': (4625,),
 }
+# makers of power meters and trainers, for the sensor that sent the power (ADR 0056); 29 is Saxonar, who make power2max
+METER_MAKERS = {**MANUFACTURERS, 6: 'SRM', 7: 'Quarq', 9: 'Saris', 29: 'power2max', 41: 'Shimano', 48: 'Pioneer', 51: '4iiii',
+                60: 'Rotor', 63: 'Specialized', 69: 'Stages', 73: 'Wattbike', 86: 'Elite', 263: 'Favero'}
 GARMIN_PRODUCTS = {n: name for name, numbers in GARMIN_MODELS.items() for n in numbers}
 GARMIN_PRODUCTS[65534] = 'Garmin Connect'   # made or edited on the website, e.g. activities merged there
 
@@ -69,3 +72,14 @@ def name(manufacturer, product=None):
     if manufacturer != GARMIN or product is None:
         return maker
     return GARMIN_PRODUCTS.get(product) or f'{maker} product {product}'
+
+
+def meter(sensor):
+    """The power sensor of a file (platform.fit.power_sensor) as text: 'Stages', 'Power meter (make 999)', or
+    'Bluetooth power meter' when the file doesn't give its make, as most don't over Bluetooth. None without one."""
+    if not sensor:
+        return None
+    maker = sensor.get('manufacturer')
+    if maker is None:
+        return 'Bluetooth power meter' if sensor.get('link') == 'ble' else 'ANT+ power meter'
+    return (name(maker, sensor.get('product')) if maker == GARMIN else METER_MAKERS.get(maker)) or f'Power meter (make {maker})'

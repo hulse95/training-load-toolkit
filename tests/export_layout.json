@@ -1,5 +1,5 @@
 {
- "version": "1.0.0",
+ "version": "1.1.0",
  "tables": {
   "training/activities.csv": [
    "uid",
@@ -22,7 +22,8 @@
    "source_ids",
    "corrected",
    "recorded",
-   "device"
+   "device",
+   "power_meter"
   ],
   "training/daily_load.csv": [
    "date",
@@ -168,6 +169,7 @@
    "manual_tss",
    "recorded",
    "device",
+   "power_meter",
    "extract_id",
    "observed_at"
   ],
