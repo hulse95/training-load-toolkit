@@ -281,11 +281,12 @@ class ChangeForm(unittest.TestCase):
         self.assertEqual(r['buttons'], ['Close'])
 
 
-# each wait allows 30 s: a busy machine (the whole suite at once) can take more than 5 s to convert
+# In real time, unlike the pages above: Chrome's virtual clock stops for the network but not while a file or blob is read,
+# so a wait could run out at once. The page sends its result to the server; each wait allows 30 s, for a busy machine.
 FIT_PROBE = """<script>window.__err=[];addEventListener('error',e=>__err.push(e.message));
 addEventListener('unhandledrejection',e=>__err.push(String(e.reason)));</script>"""
 FIT_TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],
-wait=async(test)=>{for(let i=0;i<600&&!test();i++)await new Promise(f=>setTimeout(f,50))},button=t=>$$('#tl-dlg button').find(x=>x.textContent===t);
+wait=async(test)=>{for(const end=Date.now()+30000;!test();await new Promise(f=>setTimeout(f,50)))if(Date.now()>end)throw new Error('waited 30 s for '+test)},button=t=>$$('#tl-dlg button').find(x=>x.textContent===t);
 let r;try{let blob=null;URL.createObjectURL=b=>{blob=b;return 'blob:x'};
 HTMLAnchorElement.prototype.click=function(){blob.text().then(t=>{window.__saved=[this.download,t.slice(0,5)]})};
 $$('#tl-menu button').find(x=>x.textContent.startsWith('Work on a FIT file')).click();await wait(()=>$('#tl-dlg select'));
@@ -301,36 +302,52 @@ button('Preview').click();await wait(()=>!button('Save').hidden||$('#tl-dlg .err
 const gpx=window.__saved;sel.value='compare';sel.dispatchEvent(new Event('change'));const more=$$('#tl-dlg input[type=file]')[1];
 const cmp={wide:$('#tl-dlg').classList.contains('wide'),multiple:more.multiple,label:more.parentElement.hidden?'':more.parentElement.textContent,fields:$$('#tl-dlg form [name]').map(x=>x.name)};
 r={about,shown,saved,gpx,cmp}}catch(e){r='probe: '+e.stack}
-const o=document.createElement('pre');o.id='OUT';o.textContent=JSON.stringify({r,err:__err});document.body.append(o)})()</script></body>"""
+fetch('/api/test/result',{method:'POST',headers:{'Content-Type':'application/json','X-TL-Token':TL.token},body:JSON.stringify({r,err:__err})})})()</script></body>"""
 
 
 @unittest.skipUnless(CHROME, 'needs Chrome')
 class FitFileUnderServe(unittest.TestCase):
     """The FIT tools' dialog against the real tl serve: a file picked, a change previewed and saved, then converted."""
     def test_pick_preview_save_and_convert(self):
-        import base64, threading
+        import base64, queue, threading
         from tests.helpers import fit_activity
         from trainingload.web import server
         with Folder() as f:
             page = f.page().replace('<head>', '<head>' + FIT_PROBE, 1)
             page = page.replace('</body>', FIT_TAIL.replace('B64', base64.b64encode(fit_activity().build()).decode()))
             files.write_text(f.paths.dashboard_copy, page)
-            app = server.App(f.paths, lambda r: None)
+            answers: queue.Queue = queue.Queue()
+
+            class App(server.App):
+                def run(self, name, q):
+                    if name != 'test/result':
+                        return super().run(name, q)
+                    answers.put(q)
+                    return 200, dict(ok=True)
+            app = App(f.paths, lambda r: None)
             srv, port = server.make_server(app, 0)
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             tmp = tempfile.mkdtemp(prefix='trainingload-test-')
             try:
-                out = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox',
-                                      '--disable-dev-shm-usage', f'--user-data-dir={tmp}/profile', '--window-size=1300,900',
-                                      '--virtual-time-budget=60000', '--dump-dom', app.url(port)],
-                                     capture_output=True, text=True, timeout=120, check=False).stdout
+                chrome = subprocess.Popen([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox',
+                                           '--disable-dev-shm-usage', f'--user-data-dir={tmp}/profile',
+                                           '--window-size=1300,900', app.url(port)],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    got = answers.get(timeout=60)
+                except queue.Empty:
+                    self.fail('the page gave no answer')
+                finally:
+                    chrome.terminate()
+                    try:
+                        chrome.wait(10)
+                    except subprocess.TimeoutExpired:
+                        chrome.kill()
+                        chrome.wait()
             finally:
                 srv.shutdown()
                 srv.server_close()
                 shutil.rmtree(tmp, ignore_errors=True)
-        m = re.search(r'<pre id="OUT">(.*?)</pre>', out, re.S)
-        self.assertIsNotNone(m, 'the page gave no answer')
-        got = json.loads(html.unescape(m.group(1)))
         self.assertEqual(got['err'], [])
         r = got['r']
         self.assertIsInstance(r, dict, r)
