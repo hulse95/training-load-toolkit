@@ -78,7 +78,8 @@ def overview(plans_root, as_of, current, events=()):
             goal=dict(id=goal['id'], name=goal['name'], start=goal['start'], type=goal.get('type'),
                       target=goal.get('target') or '') if goal else None,
             settings={k: pj[k] for k in ('approach', 'weekly_hours', 'long_day', 'sports', 'strength', 'max_key_sessions')
-                      if k in pj} if gen else None, until=None))
+                      if k in pj} if gen else None, until=None, ended=pj.get('ended'), replaced_by=pj.get('replaced_by'),
+            rebuilt_from=pj.get('rebuilt_from')))
     for newer, p in zip(out, out[1:]):   # a plan holds its days until a later one takes over (ADR 0062)
         if newer['status'] != 'past' and p['status'] != 'past':
             day = date.fromisoformat(newer['folder'][:10].replace('_', '-')) - timedelta(days=1)

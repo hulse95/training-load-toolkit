@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.17, dashboard 1.46 · one plan at a time, a rebuild from now, a phase bar to open (ADR 0063)
+- **Changed:** one plan holds each day. A new plan ends the plan running at its start the day before: its later sessions are taken out (kept in its revisions), and its `plan.json` says `ended` and `replaced_by`. A plan can't start on or before one already made, and an undo can't bring back days a later plan holds.
+- **Added:** `tl plan end [--on DATE]` ends a plan; by default the first that runs into a later one, the day before that one starts. For plans made before this, it removes the overlap.
+- **Added:** `tl plan rebuild` (the Plan page's *Rebuild*) builds a generated plan again from this week, from the fitness and recent training of the latest analysis, for its goal, with its settings, availability and pinned sessions. The weeks before stay. The preview shows each week's hours and TSS, and the fitness on the goal's day, before and after. It's undone like any plan change.
+- **Added:** on the Plan page each phase of the timeline opens what is in it: its dates, what it is for, a bar for each week's hours (each opening that week in the calendar) and its hard sessions. A note offers a rebuild when today's fitness is 5 or more off what the plan expected, and *End it* when a plan still runs into the next.
+- **Changed:** a plan's revisions keep `plan_targets.csv` and `plan_decisions.json` too, so an undo puts back a rebuilt plan's targets.
+
 ### Dashboard 1.45 · the fitness chart follows the next plan (ADR 0062)
 - **Changed:** the fitness chart's planned CTL, form and daily TSS, its day panel, weekly volume's planned weeks, the what-if's plan line and the date the plan reaches your goal CTL follow a plan that starts later from the day it takes over, to its end, instead of the plan it replaces. A day of the later plan is labelled with it.
 

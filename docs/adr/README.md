@@ -68,3 +68,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0060](0060-the-whole-history-in-the-activity-log.md) | The activity log holds every session | Accepted |
 | [0061](0061-a-plan-builder-and-a-plan-page.md) | Plans are made step by step, and have a page of their own | Accepted |
 | [0062](0062-a-later-plan-holds-its-own-days.md) | A plan that starts later holds its own days, in the calendar and in changes | Accepted |
+| [0063](0063-one-plan-at-a-time-and-a-rebuild-from-now.md) | One plan at a time, and a rebuild from where you are | Accepted |

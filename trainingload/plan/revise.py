@@ -195,7 +195,7 @@ def _brief_change(c):
 
 
 REVISION_FILES = ('sessions.csv', 'plan_schedule.csv', 'plan_meta.json', 'progression.json', 'plan.json',
-                  'availability.csv')
+                  'availability.csv', 'plan_targets.csv', 'plan_decisions.json')
 REV_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})_(\d+)$')
 
 

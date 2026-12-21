@@ -70,6 +70,8 @@ Analysis and plans
   tl plan edit <day> [<day> ...] [--session "..."] [--hours H] [--tss N] [--sport S]   change what a session is
   tl plan add|edit <day> --exercises back_squat,single_leg_rdl [--stage max]   a strength session of those exercises
   tl plan undo [--to REVISION] [--list]   put back the plan as it was before its last change (or that revision)
+  tl plan rebuild            a generated plan built again from this week: your fitness now, its goal, its settings
+  tl plan end [--on DATE]    end a plan the day before the next starts (one plan at a time), or on that day
   tl plan settings [--hours 8-11 --approach A --long-day Sun --strength 1 ...]   a generated plan's settings; rebuild from today
   tl plan availability [mon=0 sat=4:bike 2026-12-24=off thu=clear]   the hours you have each day; rebuild from today
   tl plan <folder> [--json]  build a training plan, then refresh the dashboard
@@ -131,7 +133,7 @@ def is_plan_folder(name):
 def cmd_plan(p, a, host):
     if a.args[0] == 'adapt':
         return cmd_plan_adapt(p, a, host)
-    if a.args[0] in ('new', 'move', 'skip', 'add', 'edit', 'undo', 'settings', 'availability', 'tests') and not is_plan_folder(a.args[0]):
+    if a.args[0] in ('new', 'move', 'skip', 'add', 'edit', 'undo', 'settings', 'availability', 'tests', 'rebuild', 'end') and not is_plan_folder(a.args[0]):
         return cmd_plan_change(p, a, host)
     if len(a.args) != 1 or a.apply:
         raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply] | tl plan new|move|skip|add|edit ...')
@@ -220,7 +222,8 @@ TAKES: dict[str, dict[str, set[str]]] = {
              'add': _SESSION, 'edit': _SESSION | {'slot'}, 'undo': {'to', 'list', 'plan'},
              'new': _PLAN_SETTINGS | {'event', 'start', 'working', 'name', 'goal', 'end', 'weekday_hours', 'weekend_hours',
                      'rest_days', 'max_key'},
-             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}, 'tests': {'plan'}},
+             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}, 'tests': {'plan'},
+             'rebuild': {'plan'}, 'end': {'plan', 'on'}},
 }
 ALWAYS = {'cmd', 'f', 'action', 'args', 'ids', 'json', 'no_open', 'apply'}
 
@@ -450,13 +453,15 @@ def _plan_command(sp):
                     help='<folder>: build it. adapt [<folder>]: propose changes from what was done and readiness '
                          '(default: the plan in force). new: a generated plan. move <day> <to day>. skip <day>. '
                          'add <day>. edit <day> [<day> ...]. undo [--to REVISION | --list]. settings [--hours ...]. '
-                         'availability [mon=0 sat=4 2026-12-24=off ...]. tests: put the threshold tests due into the plan.')
+                         'availability [mon=0 sat=4 2026-12-24=off ...]. tests: put the threshold tests due into the plan. '
+                         'rebuild: build a generated plan again from this week. end [--on DATE]: end a plan.')
     pn.add_argument('--slot', type=int, help='move/skip/edit: which session of the day (when it has two)')
     pn.add_argument('--note', help='move/skip/add/edit: why, kept with the change')
     pn.add_argument('--plan', metavar='FOLDER', help='move/skip/add/edit/undo/tests: a plan folder other than the one in force')
     pn.add_argument('--to', metavar='REVISION', help='undo: put back the plan as it was before that revision '
                                                      '(tl plan undo --list), not just the last change')
     pn.add_argument('--list', action='store_true', help='undo: list the kept versions of the plan')
+    pn.add_argument('--on', metavar='DATE', help='end: the plan\'s last day (default: the day before the next plan starts)')
     pn.add_argument('--hours', help='new: hours a week, min-max (6-10) or a max (8; default: the hours of --weekday-hours and --weekend-hours). add/edit: the session\'s hours (0.75)')
     pn.add_argument('--sport', choices=op_plan.SPORTS, help='add/edit: the session\'s sport (strength: other)')
     pn.add_argument('--session', help='add/edit: what it is, e.g. "Easy run 40 min"')

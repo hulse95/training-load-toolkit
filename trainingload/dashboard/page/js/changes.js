@@ -44,12 +44,16 @@ function tlResult(r) {
     box.push(h('div', { className: 'muted', textContent: 'Phases: ' + r.phases.map((x) => `${x.phase} wk ${x.weeks[0]}–${x.weeks[1]}`).join(', ') }));
     box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'Phase', 'h', 'TSS'].map((c) => h('th', { textContent: c })))),
       h('tbody', {}, ...r.weeks.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), w.phase + (w.recovery ? ' (recovery)' : ''), fmtN(w.hours, 1), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
-  } else if ((r.op === 'plan.settings' || r.op === 'plan.availability') && r.weeks) {
+  } else if ((r.op === 'plan.settings' || r.op === 'plan.availability' || r.op === 'plan.rebuild') && r.weeks) {
+    const f = r.fitness;
+    if (f && r.changes.length) box.push(h('div', { className: 'muted', textContent: `Fitness (CTL) on ${fmtD(t(f.day), { day: 'numeric', month: 'short' })} for ${f.goal}: ${fmtN(f.before, 1)} as it is, ${fmtN(f.after, 1)} with this${f.goal_ctl ? ` (goal ${f.goal_ctl})` : ''}; ${fmtN(f.now, 1)} now.` }));
     const ch = r.weeks.filter((w) => w.hours !== w.hours_before || w.tss !== w.tss_before);
     if (ch.length) box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'h before', 'h after', 'TSS before', 'TSS after'].map((c) => h('th', { textContent: c })))),
       h('tbody', {}, ...ch.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), fmtN(w.hours_before, 1), fmtN(w.hours, 1), fmtN(w.tss_before), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
   } else if (r.op === 'strength.set' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].after || {}).filter(([k]) => k !== 'from').map(([k, v]) => h('li', { textContent: `${k}: ${v ?? 'removed'}` }))));
+  } else if (r.op === 'plan.end') {
+    // the summary says it: the sessions taken out are many, and kept in the plan's revisions
   } else if (r.op.startsWith('plan.')) {
     const val = (v) => v == null ? '(none)' : typeof v === 'object' ? JSON.stringify(v) : String(v);
     box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: c.what   // the plan's settings or availability

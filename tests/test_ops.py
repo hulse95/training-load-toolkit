@@ -382,7 +382,7 @@ class Plan(unittest.TestCase):
         self.assertFalse(os.path.exists(target))
         self.assertEqual(r['event']['name'], 'Fondo')
         self.assertTrue(r['weeks'] and r['sessions'])
-        self.assertIn('takes over from 2026_11_30 plan', ' '.join(r['warnings']))
+        self.assertIn('2026_11_30 plan ends on Sun 13 Dec', ' '.join(r['warnings']))
         with self.assertRaises(DataError):
             op_plan.new(self.t.paths, 8, start=date(2026, 12, 15), today=self.today)   # not a Monday
         op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), apply=True, today=self.today)
@@ -416,7 +416,7 @@ class Plan(unittest.TestCase):
         self.assertFalse([x for x in sessions if date.fromisoformat(x['date']).weekday() == 0])   # Monday is a rest day
         self.assertTrue(any(x['date'] == '2027-03-26' and x['template'] == 'test' for x in sessions)
                         or any(x['date'] == '2027-03-26' for x in sessions))
-        self.assertEqual(r['written'], [folder, self.t.paths.events_file])
+        self.assertEqual(r['written'], [folder, self.t.paths.events_file, self.folder])
         # the Plan page lists both plans: the one in force and this one, which starts later
         from trainingload.dashboard import plan_files
         listed = plan_files.overview(self.t.paths.plans, self.today, self.folder, events_mod.read(self.t.paths)[0])
@@ -425,7 +425,69 @@ class Plan(unittest.TestCase):
         self.assertEqual(listed[0]['goal']['target'], '300 W')
         self.assertEqual(listed[0]['phases'][0]['start'], '2026-12-14')
         self.assertEqual(listed[0]['settings']['max_key_sessions'], 2)
-        self.assertEqual((listed[0]['until'], listed[1]['until']), (None, '2026-12-13'))   # the new one takes over
+        self.assertEqual((listed[1]['until'], listed[1]['ended'], listed[1]['replaced_by']),
+                         (None, '2026-12-13', '2026_12_14 Spring FTP'))   # the new one took over: the old one ended
+
+    def test_one_plan_at_a_time_a_new_plan_ends_the_one_it_takes_over_from(self):
+        r = op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), today=self.today)
+        self.assertIn('2026_11_30 plan ends on Sun 13 Dec', ' '.join(r['warnings']))
+        self.assertGreater(max(x['date'] for x in self.rows()), '2026-12-13')   # a preview writes nothing
+        r = op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), today=self.today, apply=True)
+        self.assertEqual(r['ends'], '2026_11_30 plan')
+        self.assertEqual(max(x['date'] for x in self.rows()), '2026-12-13')
+        self.assertLessEqual(max(x['date'] for x in files.read_csv(os.path.join(self.folder, 'plan_schedule.csv'))), '2026-12-13')
+        pj = files.read_json(os.path.join(self.folder, 'plan.json'))
+        self.assertEqual((pj['ended'], pj['replaced_by']), ('2026-12-13', '2026_12_14 plan'))
+        self.assertTrue(all(x['start'] <= '2026-12-13' for x in files.read_csv(os.path.join(self.folder, 'plan_targets.csv'))))
+        with self.assertRaisesRegex(DataError, 'one after another'):   # a plan can't start under one already made
+            op_plan.new(self.t.paths, 8, start=date(2026, 12, 14), name='again', today=self.today)
+        with self.assertRaisesRegex(DataError, 'runs into 2026_12_14 plan'):   # nor can an undo bring the days back
+            op_plan.undo(self.t.paths, folder=self.folder, today=self.today)
+        with self.assertRaisesRegex(DataError, 'ended on 2026-12-13'):        # an ended plan is kept as it was
+            op_plan.rebuild(self.t.paths, folder=self.folder, today=self.today)
+        self.assertIn('Nothing to end', op_plan.end(self.t.paths, today=self.today)['summary'])
+
+    def test_end_takes_out_a_plans_days_after_the_day_given(self):
+        self.assertRaisesRegex(DataError, '--on', op_plan.end, self.t.paths, today=self.today)   # no later plan: say when
+        r = op_plan.end(self.t.paths, on=date(2026, 12, 31), today=self.today)
+        n = sum(1 for x in self.rows() if x['date'] > '2026-12-31')
+        self.assertEqual((len(r['changes']), r['applied']), (n, False))
+        self.assertGreater(n, 0)
+        r = op_plan.end(self.t.paths, on=date(2026, 12, 31), today=self.today, apply=True)
+        self.assertEqual(max(x['date'] for x in self.rows()), '2026-12-31')
+        self.assertIsNone(files.read_json(os.path.join(self.folder, 'plan.json')).get('replaced_by'))
+        op_plan.undo(self.t.paths, today=self.today, apply=True)   # no later plan: it can come back
+        self.assertEqual(sum(1 for x in self.rows() if x['date'] > '2026-12-31'), n)
+        self.assertNotIn('ended', files.read_json(os.path.join(self.folder, 'plan.json')))
+
+    def test_rebuild_starts_this_week_from_the_fitness_trained_and_keeps_the_weeks_before(self):
+        before = self.rows()
+        r = op_plan.rebuild(self.t.paths, today=self.today)    # Thu 10 Dec: rebuilt from Mon 7 Dec, week 2
+        self.assertEqual((r['op'], r['applied'], r['folder']), ('plan.rebuild', False, self.folder))
+        f = r['fitness']
+        self.assertEqual((f['day'], f['goal']), ('2027-04-17', 'Fondo'))
+        self.assertEqual(self.rows(), before)
+        r = op_plan.rebuild(self.t.paths, today=self.today, apply=True)
+        self.assertTrue(r['applied'])
+        self.assertEqual(files.read_json(os.path.join(self.folder, 'plan.json'))['rebuilt_from'], '2026-12-07')
+        after = self.rows()
+        brief = lambda rows: [(x['date'], x['session'], x['hours']) for x in rows if x['date'] < '2026-12-10']
+        self.assertEqual(brief(after), brief(before))           # what is before today stays
+        self.assertTrue(all(x['week'] == '2' for x in after if '2026-12-07' <= x['date'] <= '2026-12-13'))
+        dec = files.read_json(os.path.join(self.folder, 'plan_decisions.json'))
+        # the fitness trained: the analysis ends 27 Nov, so 9 rest days to 6 Dec, not week 1 as it was planned
+        ctl, atl = build.starting_state(self.t.paths, build.read_plan_json(self.folder), date(2026, 12, 7))[5:]
+        self.assertEqual((dec['rebuilt_from'], dec['state']['ctl']), ('2026-12-07', round(ctl, 1)))
+        self.assertEqual(dec['phases'][0]['start'], '2026-11-30')   # week 1 keeps its targets and phase
+        self.assertEqual({x['week'] for x in files.read_csv(os.path.join(self.folder, 'plan_targets.csv'))
+                          if x['start'] == '2026-11-30'}, {'1'})
+        op_plan.undo(self.t.paths, today=self.today, apply=True)   # and it can be undone
+        self.assertNotIn('rebuilt_from', files.read_json(os.path.join(self.folder, 'plan.json')))
+        hand = os.path.join(self.t.paths.plans, '2026_10_05 old')
+        os.makedirs(hand)
+        files.write_json(os.path.join(hand, 'plan.json'), {'start': '2026-10-05'})
+        with self.assertRaisesRegex(DataError, 'written by hand'):
+            op_plan.rebuild(self.t.paths, folder=hand, today=self.today)
 
     def test_a_change_to_a_session_goes_to_the_plan_that_holds_its_day(self):
         op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), apply=True, today=self.today)

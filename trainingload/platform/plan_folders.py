@@ -21,6 +21,23 @@ def newest(paths, as_of):
     return os.path.join(paths.plans, max(cands)) if cands else None
 
 
+def dated(paths):
+    """Every plan folder with a schedule, oldest first: [(its date, its path)]. One plan holds each day: a plan made to
+    start while another runs ends that one the day before (ADR 0063)."""
+    if not os.path.isdir(paths.plans):
+        return []
+    out = []
+    for name in os.listdir(paths.plans):
+        m = re.match(r'(\d{4})_(\d{2})_(\d{2}) ', name)
+        try:
+            on = date(*map(int, m.groups())) if m else None
+        except ValueError:
+            on = None
+        if on and os.path.exists(os.path.join(paths.plans, name, 'plan_schedule.csv')):
+            out.append((on, os.path.join(paths.plans, name)))
+    return sorted(out)
+
+
 def ahead(paths, as_of):
     """The plan folders that matter from as_of on, oldest first: the one in force (newest, as above) and every one dated
     after it. Each holds from its date until the next one's."""

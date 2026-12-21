@@ -14,6 +14,8 @@ const TOOLS = [
     ['Put the tests in my plan', 'the threshold tests due', 'tl plan tests', () => tlDialog({ title: 'Put the tests in your plan', intro: 'Turns an easy session on each test day into the test, and an extra test too close to another into threshold work. The previous version is kept.', op: 'plan.tests', auto: true })],
     ['Add a session', 'to the plan', 'tl plan add sun --sport run --session "Easy run 40 min"', () => openAddSession()],
     ['Undo a plan change', 'the last move, skip, edit or adapt', 'tl plan undo', () => openUndo()],
+    ['Rebuild the plan', 'from your fitness now and the goal', 'tl plan rebuild', () => openRebuild()],
+    ['End a plan', 'the day before the next one starts', 'tl plan end', () => openEndPlan()],
     ['Plan settings', 'hours, long day, strength', 'tl plan settings --hours 6-8', () => openSettings()],
     ['Training availability', 'hours you have each day', 'tl plan availability mon=0 sat=4', () => openAvailability()],
     ['Make a new plan', 'step by step: goal, dates, schedule, strength', 'tl plan new --goal ftp=320 --end 2027-04-30 --weekday-hours 1.5 --weekend-hours 4', () => openPlanBuilder()]]],

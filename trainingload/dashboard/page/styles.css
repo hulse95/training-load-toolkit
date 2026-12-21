@@ -144,6 +144,26 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .pb-lab b, .pb-lab span { overflow: hidden; text-overflow: ellipsis; }
 .pb-lab span { color: var(--ink2); }
 .pb-ends { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--ink2); }
+.pb-bar.live .pb-seg { cursor: pointer; padding: 0; border-top: 0; border-bottom: 0; border-left: 0; transition: opacity .15s, transform .15s; }
+.pb-bar.live .pb-seg:hover, .pb-seg.on { transform: scaleY(1.25); z-index: 1; }
+.pb-seg:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; z-index: 2; }
+.pb-seg.dim { opacity: .35; }
+.pb-lab.live { cursor: pointer; }
+.pb-panel { margin-top: 12px; border: 1px solid var(--ring); border-radius: 8px; padding: 10px 12px; }
+.pb-ph-head { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.pb-ph-head .pb-close { margin-left: auto; padding: 2px 10px; font-size: 12px; }
+.pb-panel .desc { margin: 4px 0 10px; }
+.pb-weeks { display: flex; gap: 6px; align-items: flex-end; overflow-x: auto; padding-bottom: 2px; }
+.pb-wbar { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; background: none; border: 0; padding: 2px; border-radius: 6px; cursor: pointer; font: inherit; color: inherit; }
+.pb-wbar:hover, .pb-wbar:focus-visible { background: var(--wash); }
+.pb-wbar .col { height: 64px; width: 22px; display: flex; align-items: flex-end; }
+.pb-wbar .col i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--ph); }
+.pb-wbar.easier .col i { opacity: .55; }
+.pb-wbar b { font-size: 11.5px; font-weight: 600; } .pb-wbar span { font-size: 11px; color: var(--ink2); }
+.pb-keys { margin-top: 10px; } .pb-keys .k { font-size: 12px; color: var(--ink2); }
+.pb-keys ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.pl-note { margin: 4px 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--wash); font-size: 13.5px; }
+.pl-note .btn { margin-left: 6px; padding: 3px 10px; }
 .pl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 14px; }
 .pl-stat { border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; }
 .pl-stat .k, .pl-stat .d { font-size: 12px; color: var(--ink2); } .pl-stat .v { font-size: 18px; font-weight: 650; margin: 2px 0; }

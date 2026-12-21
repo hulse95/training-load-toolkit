@@ -17,6 +17,7 @@ from trainingload.dashboard import actions as gather
 from trainingload.domain import actions as rules
 from trainingload.platform import clock, files, plan_folders
 from trainingload.platform.errors import DataError
+from trainingload.domain import load
 from trainingload.plan import adapt as adapt_mod, build, library, periodise, revise, strength as strength_mod
 
 APPROACHES = tuple(periodise.APPROACHES)
@@ -456,14 +457,32 @@ def _new_warnings(paths, today, start, target, added):
     elif weeks_n > 36:
         warnings.append(f'{weeks_n} weeks is long: Base fills the extra weeks. A shorter plan, then another, adapts '
                         'better to what changes on the way.')
-    current = revise.find_plan(paths, max(today, start - timedelta(days=1)))
-    if current:
-        warnings.append(f'From {start:%a %d %b} this plan takes over from {os.path.basename(current)} (the newest plan '
-                        'that has started is the one in force); the old folder is kept.')
-    for later in plan_folders.ahead(paths, today):
-        if os.path.basename(later) >= f'{start:%Y_%m_%d}' and later != current:
-            warnings.append(f'{os.path.basename(later)} starts after this one, so it takes over on its own date.')
-    return warnings
+    ends = _overlapping(paths, start, today)
+    if ends:
+        warnings.append(f'{os.path.basename(ends[0])} ends on {start - timedelta(days=1):%a %d %b}, the day before this '
+                        f'plan starts: its {ends[1]} session(s) from then are taken out (one plan at a time; they are kept '
+                        'in its revisions).')
+    return warnings, ends and ends[0]
+
+
+def _overlapping(paths, start, today):
+    """A new plan starting on start: refused if a plan starts on or after it; (the plan it cuts short, how many of
+    its sessions it takes over) when one runs past start, else None."""
+    for on, f in plan_folders.dated(paths):
+        if on >= start:
+            raise DataError(f'{os.path.basename(f)} starts on {on:%a %d %b %Y}, on or after this plan would: plans run '
+                            f'one after another, so start this one after it ends ({_last_day(paths, f, today):%d %b %Y}), or '
+                            'move that folder out of plans/ first.')
+    current = revise.find_plan(paths, start - timedelta(days=1))
+    if not current:
+        return None
+    n = sum(1 for s in _plan(paths, current, today)[4] if s['date'] >= start)
+    return (current, n) if n else None
+
+
+def _last_day(paths, folder, today):
+    sessions = _plan(paths, folder, today)[4]
+    return max((s['date'] for s in sessions), default=today)
 
 
 @changes
@@ -514,7 +533,7 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
                 notes=f"Made by tl plan new for {target['name']}.")
     meta = {k: v for k, v in meta.items() if v not in (None, [], {})}
     meta['weekly_hours'] = {k: v for k, v in meta['weekly_hours'].items() if v is not None}
-    warnings = _new_warnings(paths, today, start, target, added)
+    warnings, cut = _new_warnings(paths, today, start, target, added)
     avail_rows = [dict(day_or_date=d, max_h=f'{h:g}', sport='', slots='', notes='rest day' if not h else '')
                   for d, h in availability.items()]
     work = folder if apply else tempfile.mkdtemp(prefix='tl-plan-')
@@ -529,6 +548,8 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
             files.write_csv(os.path.join(work, 'availability.csv'), AVAIL_COLUMNS,
                             [[r[c] for c in AVAIL_COLUMNS] for r in avail_rows])
         _, s = build.build(paths, work, extra_events=[added] if added and not apply else [])
+        if apply and cut:
+            _end_plan(paths, cut, start - timedelta(days=1), today, os.path.basename(folder))
     except Exception:
         if apply:
             shutil.rmtree(folder, ignore_errors=True)   # a failed build leaves no half-made plan behind
@@ -554,8 +575,8 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
     if added:
         changes.append(dict(before=None, after=dict(event={k: v for k, v in added.items() if not k.startswith('_')})))
     return result('plan.new', summary, changes=changes,
-                  warnings=warnings, applied=apply, written=([folder] + ([events_mod.file_path(paths)] if added else []))
-                  if apply else [], follow_up=['analyse' if added else 'dashboard'],
+                  warnings=warnings, applied=apply, written=([folder] + ([events_mod.file_path(paths)] if added else []) + ([cut] if cut else []))
+                  if apply else [], ends=os.path.basename(cut) if cut else None, follow_up=['analyse' if added else 'dashboard'],
                   folder=folder, name=meta.get('name'), event=dict(id=target['id'], name=target['name'],
                                                                  start=target['start'], type=target['type'], added=bool(added)),
                   phases=s.get('phases', []), weeks=weeks, ramp_cap=sm.get('ramp_cap'), availability=availability,
@@ -623,6 +644,10 @@ def undo(paths, to=None, folder=None, apply=False, today=None):
         raise DataError(f"No revision {to!r} in {os.path.basename(folder)}; it has: "
                         + ', '.join(r['name'] for r in revs[:10]), code='not_found')
     old = [revise.normalise(r, start, meta) for r in files.read_csv(os.path.join(rev['path'], 'sessions.csv'))]
+    later = next(((on, f) for on, f in plan_folders.dated(paths) if on > start), None)
+    if later and any(x['date'] >= later[0] for x in old):
+        raise DataError(f"That version of {os.path.basename(folder)} runs into {os.path.basename(later[1])}, which starts on "
+                        f"{later[0]:%a %d %b}: plans run one after another, so it can't come back while that one is there.")
     diff = _diff(sessions, old, workouts=True)
     inputs = _inputs_diff(folder, rev['path']) if os.path.exists(os.path.join(rev['path'], 'plan.json')) else []
     what = (f"undoing {rev['summary'].rstrip('.')!r}" if rev['summary'] and not rev['undo_of']
@@ -675,6 +700,10 @@ def _generated(paths, folder, today):
     if raw.get('mode') != 'generate':
         raise DataError(f'{os.path.basename(folder)} was written by hand: its settings and availability are for a '
                         'generated plan (tl plan new). Change its sessions with tl plan edit, add, move or skip.')
+    if raw.get('ended'):
+        raise DataError(f"{os.path.basename(folder)} ended on {raw['ended']}"
+                        + (f" when {raw['replaced_by']} took over" if raw.get('replaced_by') else '')
+                        + ': it is kept as it was, and not rebuilt.')
     return folder, meta, start, records, sessions, raw
 
 
@@ -685,7 +714,7 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply):
     folder, _meta, start, records, sessions, _ = _generated(paths, folder, today)
     work = tempfile.mkdtemp(prefix='tl-plan-')
     try:
-        for f in INPUT_FILES + ('sessions.csv',):
+        for f in INPUT_FILES + ('sessions.csv', 'plan_targets.csv'):   # targets: a rebuild keeps the weeks before it
             if os.path.exists(os.path.join(folder, f)):
                 shutil.copy2(os.path.join(folder, f), os.path.join(work, f))
         header = list(records[0]) if records else list(build.SESSION_COLUMNS)
@@ -704,6 +733,7 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply):
         out_header = list(rows[0]) if rows else header
         files.write_csv(os.path.join(work, 'sessions.csv'), out_header, [[r.get(c, '') for c in out_header] for r in rows])
         new_meta = build.read_plan_json(work)
+        fitness = _fitness(paths, new_meta, sessions, [revise.normalise(r, start, new_meta) for r in rows], s, today)
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, new_meta, start)
         build.schedule(work, new_meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
         new = [revise.normalise(r, start, new_meta) for r in rows]
@@ -738,7 +768,141 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply):
         summary = f'Nothing changes: {os.path.basename(folder)} already has {what}.'
     return result(op, summary, changes=diff or inputs, warnings=warnings, applied=bool(apply and (diff or inputs)),
                   written=[folder, rev] if rev else [], follow_up=['dashboard'], folder=folder, revision=rev,
-                  weeks=weeks, settings=settings, availability=avail)
+                  weeks=weeks, settings=settings, availability=avail, fitness=fitness)
+
+
+def _fitness(paths, meta, old, new, s, today):
+    """The fitness (CTL) today and, carried on from it by each version's sessions from today, on the goal's day:
+    {now, day, goal, goal_ctl, before, after}. None without a goal day."""
+    day = (s.get('event') or {}).get('start')
+    if not day:
+        return None
+    day = date.fromisoformat(day)
+    ctl0, atl0 = build.starting_state(paths, meta, today)[5:]
+
+    def at(sessions):
+        by: dict = {}
+        for x in sessions:
+            if x['date'] >= today:
+                by[x['date']] = by.get(x['date'], 0) + (x['planned_tss'] or 0)
+        ctl, atl, d = ctl0, atl0, today
+        while d <= day:
+            ctl, atl, _ = load.step(ctl, atl, by.get(d, 0))
+            d += timedelta(days=1)
+        return round(ctl, 1)
+    return dict(now=round(ctl0, 1), day=str(day), goal=(s.get('event') or {}).get('name'), goal_ctl=s.get('goal'),
+                before=at(old), after=at(new))
+
+
+# ---------------------------------------------------------------- one plan at a time; rebuild (ADR 0063)
+def _end_plan(paths, folder, on, today, replaced_by=None):
+    """End a plan on `on`: its sessions after it are taken out, plan.json says when (and which plan took over), and
+    the schedule is projected again. The current version is kept as a revision first. Returns that revision."""
+    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    summary = f'Ended on {on}' + (f' as {replaced_by} took over' if replaced_by else '') + '.'
+    rev = revise.keep_version(folder, today, summary)
+    try:
+        header = list(records[0]) if records else list(build.SESSION_COLUMNS)
+        files.write_csv(os.path.join(folder, 'sessions.csv'), header,
+                        [[s['row'].get(c, '') for c in header] for s in sessions if s['date'] <= on])
+        pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
+        pj.update(ended=str(on), **({'replaced_by': replaced_by} if replaced_by else {}))
+        files.write_json(os.path.join(folder, 'plan.json'), pj, indent=2)
+        tpath = os.path.join(folder, 'plan_targets.csv')
+        if os.path.exists(tpath):
+            rows = files.read_csv(tpath)
+            cols = list(rows[0]) if rows else build.TARGET_COLUMNS
+            files.write_csv(tpath, cols, [[r.get(c, '') for c in cols] for r in rows if r.get('start', '') <= str(on)])
+        meta = build.read_plan_json(folder)
+        run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
+        build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    except Exception:   # put the plan back as it was, keep nothing of this attempt
+        for f in os.listdir(rev):
+            if f != 'changes.json':
+                shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+        shutil.rmtree(rev, ignore_errors=True)
+        raise
+    return rev
+
+
+@changes
+def end(paths, on=None, folder=None, apply=False, today=None):
+    """End a plan on a day (ADR 0063): by default the first plan that runs into a later one, the day before that one
+    starts. Its sessions after that day are taken out (kept in its revisions)."""
+    today = today or clock.today(paths)
+    plans = plan_folders.dated(paths)
+    if folder:
+        folder = os.path.abspath(folder)
+    else:
+        folder = next((f for (_, f), (on2, _) in zip(plans, plans[1:]) if _last_day(paths, f, today) >= on2),
+                      revise.find_plan(paths, today))
+    if not folder:
+        raise DataError('No plan to end.', code='not_found')
+    later = next(((d, f) for d, f in plans if f > folder), None)
+    if on is None:
+        if not later:
+            raise DataError(f'Say the day {os.path.basename(folder)} ends: --on YYYY-MM-DD.')
+        on = later[0] - timedelta(days=1)
+    folder, _meta, start, _records, sessions = _plan(paths, folder, today)
+    if on < start:
+        raise DataError(f"{os.path.basename(folder)} starts on {start:%a %d %b %Y}: it can't end before that.")
+    gone = [s for s in sessions if s['date'] > on]
+    if not gone:
+        return result('plan.end', f'Nothing to end: {os.path.basename(folder)} has no sessions after {on:%a %d %b %Y}.',
+                      folder=folder, on=str(on))
+    by = os.path.basename(later[1]) if later and later[0] == on + timedelta(days=1) else None
+    warnings = []
+    if on < today:
+        warnings.append(f'It ends before today: {sum(1 for s in gone if s["date"] < today)} of these sessions are in '
+                        'the past, and the plan for those days changes too.')
+    if later and on >= later[0]:
+        warnings.append(f'{os.path.basename(later[1])} starts on {later[0]:%a %d %b}: the two plans still share days.')
+    summary = (f"{'Ended' if apply else 'End'} {os.path.basename(folder)} on {on:%a %d %b %Y}"
+               + (f', the day before {by} starts' if by else '') + f': its {len(gone)} session(s) after that are taken '
+               'out, kept in its revisions.')
+    rev = _end_plan(paths, folder, on, today, by) if apply else None
+    return result('plan.end', summary, changes=[dict(before=_brief(s), after=None, date=str(s['date'])) for s in gone],
+                  warnings=warnings, applied=apply, written=[folder, rev] if rev else [], follow_up=['dashboard'],
+                  folder=folder, on=str(on), replaced_by=by, revision=rev)
+
+
+def _rebuildable(folder):
+    pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
+    return isinstance(pj, dict) and pj.get('mode') == 'generate' and not pj.get('ended')
+
+
+@changes
+def rebuild(paths, folder=None, apply=False, today=None):
+    """Build a generated plan again from this week (ADR 0063): its targets start from the fitness and recent training
+    of the latest analysis, for its goal, with its settings, availability and pinned sessions. The weeks before this
+    one stay as they were; what is before today stays as planned. A plan that hasn't started is built afresh."""
+    today = today or clock.today(paths)
+    if not folder:
+        folder = next((f for f in plan_folders.ahead(paths, today) if _rebuildable(f)), None)
+        if not folder:
+            raise DataError('No plan to rebuild: only a plan the builder made (tl plan new) can be rebuilt. A '
+                            'hand-written one changes with tl plan edit, add, move, skip or adapt.', code='not_found')
+    folder = os.path.abspath(folder)
+    if build.read_plan_json(folder)['mode'] != 'generate':
+        raise DataError(f'{os.path.basename(folder)} was written by hand: only a plan the builder made (tl plan new) can be '
+                        'rebuilt. Change its sessions with tl plan edit, add, move, skip or adapt.')
+    start = date.fromisoformat(build.read_plan_json(folder)['start'])
+    monday = today - timedelta(days=today.weekday())
+
+    def change(work):
+        pj = files.read_json(os.path.join(work, 'plan.json')) or {}
+        if monday > start:
+            pj['rebuilt_from'] = str(monday)
+        else:
+            pj.pop('rebuilt_from', None)
+        files.write_json(os.path.join(work, 'plan.json'), pj, indent=2)
+    r = _regenerate(paths, folder, today, change, 'plan.rebuild', 'your current fitness and goal', apply)
+    f = r.get('fitness')
+    if f and r['changes']:
+        r['summary'] += (f" Fitness (CTL) on {date.fromisoformat(f['day']):%d %b} for {f['goal']}: {f['before']:g} as it "
+                         f"was, {f['after']:g} rebuilt, from {f['now']:g} now"
+                         + (f" (goal {f['goal_ctl']:g})" if f.get('goal_ctl') else '') + '.')
+    return r
 
 
 def settings(paths, folder=None, today=None):

@@ -220,6 +220,18 @@ TOOLS = [
          'session of the sport becomes the test (the protocol in test_protocol, the same each time), and a test too '
          'close to another becomes threshold work. Writes nothing: returns a change_id.',
          'propose', {}, (), run=_propose('plan.tests')),
+    Tool('propose_plan_rebuild', 'Propose rebuilding the plan from this week',
+         'Preview building a generated plan again from this week: from the fitness and recent training of the latest '
+         'analysis, for its goal, with its settings, availability and pinned sessions; what is before today stays. '
+         'The result shows each week\'s hours and TSS before and after, and fitness (CTL) on the goal\'s day before '
+         'and after. Writes nothing: returns a change_id.',
+         'propose', {}, (), run=_propose('plan.rebuild')),
+    Tool('propose_plan_end', 'Propose ending a plan',
+         'Preview ending the plan that runs into a later one the day before that one starts (or on the day given): '
+         'its sessions after that day are taken out, kept in its revisions. One plan holds each day. Writes nothing: '
+         'returns a change_id.',
+         'propose', {'on': {'type': 'string', 'description': 'its last day, YYYY-MM-DD (default: the day before the next plan)'}},
+         (), run=_propose('plan.end')),
     Tool('propose_plan_settings', 'Propose changing the plan\'s settings',
          'Preview changing a generated plan\'s settings and rebuilding it from today (what is before today stays): '
          'weekly_hours {min, max}, approach, long_day, sports, run_minimum, max_key_sessions, strength '

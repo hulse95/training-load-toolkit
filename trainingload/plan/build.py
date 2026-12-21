@@ -21,7 +21,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.16'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.17'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -38,10 +38,10 @@ def build(paths, folder, extra_events=()):
     run_dir, hist, goal, last, gap_days, ctl0, atl0 = starting_state(paths, meta, start)
     if meta['mode'] == 'manual' and not os.path.exists(os.path.join(folder, 'sessions.csv')):
         raise DataError(f'No sessions.csv in {folder} (start from examples/plan/, or set "mode": "generate").')
-    if meta['mode'] == 'generate':
+    if meta['mode'] == 'generate' and not meta.get('ended'):   # an ended plan keeps its sessions (ADR 0063)
         return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal, extra_events)
     rows, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
-    return rows, dict(meta_out, mode='manual', start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
+    return rows, dict(meta_out, mode=meta['mode'], start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
                       out=os.path.join(folder, 'plan_schedule.csv'))
 
 
@@ -96,21 +96,29 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         sports = [prof['sport']] + sports
     run = runs.Run(run_dir)
     acts = run.rows('activities')
-    state = dict(ctl=ctl0, atl=atl0, **recent(acts, as_of))
+    # rebuilt from a later week (tl plan rebuild, ADR 0063): its targets start from the fitness actually trained to
+    # then, and the weeks before it keep their targets and sessions
+    rf = date.fromisoformat(meta['rebuilt_from']) if meta.get('rebuilt_from') else None
+    rf = rf if rf and rf > start else None
+    ctl_s, atl_s = ctl0, atl0
+    if rf:
+        _, _, _, as_of, _, ctl_s, atl_s = starting_state(paths, meta, rf)
+    state = dict(ctl=ctl_s, atl=atl_s, **recent(acts, as_of))
     th = {**run.metrics.get('thresholds', {}), **meta['working_values']}
     avail = read_availability(folder)
     st = None
     if meta['strength']:
         st = dict(meta['strength'], profile=strength_mod.profile_for(prof['discipline']),
                   maxes=config.strength_history(paths))
-    plan = periodise.targets(start, event, prof, meta['approach'], meta['weekly_hours'], sports, state, avail,
+    plan = periodise.targets(rf or start, event, prof, meta['approach'], meta['weekly_hours'], sports, state, avail,
                              meta['long_day'], evs, run_minimum=meta['run_minimum'], strength=st)
-    rows = [[w['week'], w['start'], w['phase'], int(w['recovery']), s, sp['hours'], sp['long_h']]
+    early_targets, early_sessions = _before(folder, start, rf, plan) if rf else ([], [])
+    rows = early_targets + [[w['week'], w['start'], w['phase'], int(w['recovery']), s, sp['hours'], sp['long_h']]
             + [sp['zones'].get(z, 0) for z in demand.ZONES] + [sp['tss'], w['ctl_end'], '; '.join(w['limits'])]
             for w in plan['weeks'] for s, sp in w['sports'].items()]
     files.write_csv(os.path.join(folder, 'plan_targets.csv'), TARGET_COLUMNS, rows)
     phases: list[Any] = []
-    for w in plan['weeks']:
+    for w in _weeks_of(early_targets) + plan['weeks']:
         if not phases or phases[-1]['phase'] != w['phase']:
             phases.append(dict(phase=w['phase'], start=w['start'], weeks=[w['week'], w['week']]))
         phases[-1]['weeks'][1] = w['week']
@@ -122,11 +130,11 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         approach=meta['approach'], weekly_hours=meta['weekly_hours'], sports=sports, long_day=meta['long_day'],
         run_minimum=meta['run_minimum'] and prof['sport'] != 'run',
         strength=dict(st, maxes=len(st['maxes'])) if st else None,
-        state=dict(state, ctl=round(ctl0, 1), atl=round(atl0, 1)),
+        state=dict(state, ctl=round(ctl_s, 1), atl=round(atl_s, 1)), rebuilt_from=str(rf) if rf else None,
         zones={s: demand.zone_table(s, th) for s in sports if s in ('bike', 'run')},
         phases=phases, summary=plan['summary'], decisions=plan['decisions'], weeks=plan['weeks'])
     # sessions: placed on days, checked, then projected as any plan is
-    pinned = read_pinned(folder, start)
+    pinned = read_pinned(folder, rf or start)
     sessions, placing = place.plan_weeks(plan, prof, event, evs, avail, th, meta['approach'], meta['max_key_sessions'],
                                          meta['long_day'], pinned, state, strength=st)
     if st:
@@ -135,7 +143,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     srows = [[s['week'], s['phase'], periodise.DAYS[s['date'].weekday()], s['slot'], str(s['date']), s['sport'], s['name'],
               s['hours'], s['planned_tss'], int(bool(s.get('key'))), s.get('template', ''), s.get('structure', ''),
               workout.encode(s.get('steps')), int(bool(s.get('pinned'))), s.get('why', '')] for s in sessions]
-    files.write_csv(os.path.join(folder, 'sessions.csv'), SESSION_COLUMNS, srows)
+    files.write_csv(os.path.join(folder, 'sessions.csv'), SESSION_COLUMNS, early_sessions + srows)
     sched, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     weeks_out = meta_out['weeks']
     checks: list[Any] = []
@@ -151,6 +159,31 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     return srows, dict(decisions, goal=goal, goal_date=goal_date, start_ctl=ctl0, sessions=[_brief(s) for s in sessions],
                        plan_weeks=weeks_out,
                        out=os.path.join(folder, 'sessions.csv'))
+
+
+def _before(folder, start, rf, plan):
+    """A plan rebuilt from the Monday rf: (its plan_targets.csv rows and sessions.csv rows before rf, as written), and
+    the new targets' weeks numbered on from them."""
+    path = os.path.join(folder, 'plan_targets.csv')
+    targets = [r for r in files.read_csv(path) if r.get('start', '') < str(rf)] if os.path.exists(path) else []
+    path = os.path.join(folder, 'sessions.csv')
+    sessions = [r for r in files.read_csv(path) if r.get('date', '') < str(rf)] if os.path.exists(path) else []
+    shift = (rf - start).days // 7
+    for w in plan['weeks']:
+        w['week'] += shift
+    for d in plan['decisions']:
+        d['weeks'] = [x + shift for x in d.get('weeks') or []]
+    return ([[r.get(c, '') for c in TARGET_COLUMNS] for r in targets],
+            [[r.get(c, '') for c in SESSION_COLUMNS] for r in sessions])
+
+
+def _weeks_of(target_rows):
+    """plan_targets rows (lists, TARGET_COLUMNS order) -> one {week, start, phase} a week, for the phases."""
+    out: list[Any] = []
+    for r in target_rows:
+        if not out or out[-1]['week'] != int(r[0]):
+            out.append(dict(week=int(r[0]), start=r[1], phase=r[2]))
+    return out
 
 
 def strength_notes(sessions, maxes):
@@ -284,6 +317,12 @@ def read_plan_json(folder):
         problems.append('analysis_run: expected a run folder name or null (the latest run)')
     if meta.get('sport') is not None and meta['sport'] not in schema.GROUPS:
         problems.append(f"sport: expected one of {', '.join(schema.GROUPS)} or null, got {meta['sport']!r}")
+    for k in ('ended', 'rebuilt_from'):   # the last day of a plan another replaced; the Monday it was rebuilt from
+        if meta.get(k) is not None:
+            try:
+                date.fromisoformat(str(meta[k]))
+            except ValueError:
+                problems.append(f'{k}: expected a date "YYYY-MM-DD", got {meta[k]!r}')
     meta['working_values'], bad = thr.working(meta)
     problems += bad
     problems += check_generate_keys(meta)

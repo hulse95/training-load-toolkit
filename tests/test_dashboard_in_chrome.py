@@ -138,6 +138,33 @@ class Page(unittest.TestCase):
         self.assertEqual(empty, ['No plan yet', 0, 0])
         self.assertEqual(self.run_js("return $$('.pb-create').length", live=True, page=self.no_plan), 1)
 
+    def test_a_phase_opens_its_weeks_and_a_week_opens_the_calendar(self):
+        got = self.run_js("""$('#tab-plan').click(); const seg=$('#pl-timeline .pb-seg'), panel=$('#pl-timeline .pb-panel');
+            const closed=panel.hidden; seg.click(); const open=[panel.hidden, seg.getAttribute('aria-pressed'), $$('.pb-wbar').length,
+            txt('.pb-ph-head').length > 0]; $$('.pb-wbar').at(-1).click(); await wait(20); const cal=txt('#cal-sub');
+            seg.click(); return [closed, open, cal, panel.hidden]""")
+        self.assertTrue(got[0])
+        self.assertEqual(got[1][:2], [False, 'true'])
+        self.assertTrue(got[1][2] >= 1 and got[1][3])
+        self.assertIn('Plan week', got[2])        # the week chosen, in the calendar
+        self.assertTrue(got[3])                   # clicked again: closed
+
+    def test_a_plan_off_track_offers_a_rebuild_and_one_running_on_offers_an_end(self):
+        def off(d, cur=None):
+            d['plans'][0].update(status='current', generated=True, ended=None, until=cur)
+            d['plan'].insert(0, dict(d['plan'][0], date=d['as_of'], projected_ctl=999.0))   # far above where the athlete is
+        got = self.run_js("""$('#tab-plan').click(); const note=txt('#pl-note'); const b=$$('#pl-note button')[0];
+            const acts=$$('#plan-acts button').map(x=>x.textContent); b.click(); await wait(50);
+            return [note, b.textContent, acts.some(x=>x.startsWith('Rebuild')), __sent.at(-1)]""", off, live=True)
+        self.assertIn('below where the plan expected it today', got[0])
+        self.assertEqual((got[1], got[2]), ('Rebuild from this week', True))
+        self.assertEqual(got[3], {'apply': False})    # previewed at once: plan.rebuild takes nothing else
+        got = self.run_js("$('#tab-plan').click(); return [txt('#pl-note'), $$('#pl-note button').map(x=>x.textContent)]",
+                          lambda d: off(d, d['as_of']), live=True)
+        self.assertIn('One plan holds each day', got[0])
+        self.assertEqual(got[1], ['End it'])
+        self.assertIn('tl plan rebuild', self.run_js("$('#tab-plan').click(); return txt('#pl-note')", off))   # a saved copy says how
+
     def test_the_calendar_shows_a_later_plan_from_the_day_it_takes_over(self):
         def later(d):
             mon = date.fromisoformat(d['as_of']) + timedelta(days=7 - date.fromisoformat(d['as_of']).weekday())

@@ -61,7 +61,7 @@ def show_change(host, r, brief=False):
             elif r['op'] == 'strength.set':
                 af = af or {}
                 host.say('  ' + ', '.join(f'{k} {v}' for k, v in af.items()))
-            elif r['op'] in ('plan.settings', 'plan.availability'):
+            elif r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild', 'plan.end'):
                 pass   # the weeks below say it better than every session
             elif r['op'] == 'plan.undo':
                 def one(x):
@@ -77,7 +77,7 @@ def show_change(host, r, brief=False):
                 else:
                     host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
                              + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
-        if r['op'] in ('plan.settings', 'plan.availability'):
+        if r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild'):
             for w in r['weeks']:
                 if (w['hours'], w['tss']) != (w['hours_before'], w['tss_before']):
                     host.say(f"  wk {w['week']:>2} {w['start']}  {w['hours_before']:>5.1f} h {w['tss_before']:>4} TSS"
@@ -265,6 +265,15 @@ def cmd_plan_change(p, a, host):
         return run_change(p, a, host, lambda apply: op_plan.edit(
             p, days, session=a.session, sport=a.sport, hours=hours, planned_tss=tss, key=a.key, slot=a.slot,
             folder=a.plan, note=a.note or '', apply=apply, today=today, exercises=ex, stage=a.stage or 'max'))
+    if act == 'rebuild':
+        if rest:
+            raise DataError('Usage: tl plan rebuild [--plan FOLDER] [--apply]')
+        return run_change(p, a, host, lambda apply: op_plan.rebuild(p, folder=a.plan, apply=apply, today=today))
+    if act == 'end':
+        if rest:
+            raise DataError('Usage: tl plan end [--on DATE] [--plan FOLDER] [--apply]')
+        on = op_dates.parse(a.on, today) if a.on else None
+        return run_change(p, a, host, lambda apply: op_plan.end(p, on=on, folder=a.plan, apply=apply, today=today))
     if act == 'tests':
         if rest:
             raise DataError('Usage: tl plan tests [--plan FOLDER] [--apply]')

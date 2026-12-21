@@ -2624,6 +2624,7 @@
  "plans": [
   {
    "end": "2026-04-26",
+   "ended": null,
    "folder": "2026_03_31 plan",
    "generated": false,
    "goal": null,
@@ -2641,6 +2642,8 @@
      "start": "2026-04-20"
     }
    ],
+   "rebuilt_from": null,
+   "replaced_by": null,
    "settings": null,
    "start": "2026-04-06",
    "status": "current",

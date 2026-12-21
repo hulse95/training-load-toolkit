@@ -82,6 +82,15 @@ def plan_undo(paths, q, apply, today):
     return op_plan.undo(paths, to=q.get('revision') or None, apply=apply, today=today)
 
 
+def plan_rebuild(paths, q, apply, today):
+    return op_plan.rebuild(paths, apply=apply, today=today)
+
+
+def plan_end(paths, q, apply, today):
+    on = dates.parse(q['on'], today) if q.get('on') not in (None, '') else None
+    return op_plan.end(paths, on=on, apply=apply, today=today)
+
+
 def plan_tests(paths, q, apply, today):
     return op_plan.tests(paths, apply=apply, today=today)
 
@@ -287,6 +296,7 @@ def power_uncalibrate(paths, q, apply, today):
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
+       'plan.rebuild': plan_rebuild, 'plan.end': plan_end,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
        'activities.add': activities_add, 'activities.remove': activities_remove,
        'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review,
@@ -304,7 +314,7 @@ def settled(name, q, today):
             return str(dates.parse(v, today)) if isinstance(v, str) and v.strip() else v
         except DataError:
             return v
-    out = {k: day(v) if k in ('date', 'to_date', 'from', 'start', 'end') else v for k, v in q.items()}
+    out = {k: day(v) if k in ('date', 'to_date', 'from', 'start', 'end', 'on') else v for k, v in q.items()}
     if isinstance(out.get('dates'), list):
         out['dates'] = [day(v) for v in out['dates']]
     elif 'dates' in out:
