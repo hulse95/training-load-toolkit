@@ -391,6 +391,94 @@ class Plan(unittest.TestCase):
         with self.assertRaises(DataError):   # the folder exists now
             op_plan.new(self.t.paths, 8, start=date(2026, 12, 14), apply=True, today=self.today)
 
+    def test_new_for_an_ftp_goal_adds_its_test_only_when_applied(self):
+        events_before = files.read_text(self.t.paths.events_file)
+        goal = op_plan.goal_event('ftp', date(2027, 3, 26), '300')
+        avail = op_plan.week_availability(1.5, 4, ['mon'])
+        r = op_plan.new(self.t.paths, goal=goal, availability=avail, name='Spring FTP!', max_key=2,
+                        start=date(2026, 12, 14), today=self.today)
+        self.assertEqual(files.read_text(self.t.paths.events_file), events_before)   # a preview writes nothing
+        self.assertEqual((r['event']['name'], r['event']['added']), ('FTP test: 300 W goal', True))
+        self.assertIn("Adds test 'FTP test: 300 W goal' on 2027-03-26", ' '.join(r['warnings']))
+        self.assertEqual(r['availability'], dict(Mon=0, Tue=1.5, Wed=1.5, Thu=1.5, Fri=1.5, Sat=4, Sun=4))
+        self.assertIn('up to 14 h a week', r['summary'])   # the hours a week: the days' sum
+        self.assertTrue(all(w['ctl_end'] is not None for w in r['weeks']))
+        self.assertFalse(os.path.exists(os.path.join(self.t.paths.plans, '2026_12_14 Spring FTP')))
+        r = op_plan.new(self.t.paths, goal=goal, availability=avail, name='Spring FTP!', max_key=2,
+                        start=date(2026, 12, 14), today=self.today, apply=True)
+        folder = os.path.join(self.t.paths.plans, '2026_12_14 Spring FTP')
+        meta = files.read_json(os.path.join(folder, 'plan.json'))
+        added = next(e for e in events_mod.read(self.t.paths)[0] if e['name'] == 'FTP test: 300 W goal')
+        self.assertEqual((meta['name'], meta['max_key_sessions'], meta['goal']['event_id']), ('Spring FTP!', 2, added['id']))
+        self.assertEqual((added['type'], added['priority'], added['sport'], added['target']), ('test', 'A', 'bike', '300 W'))
+        self.assertEqual({x['day_or_date']: x['max_h'] for x in files.read_csv(os.path.join(folder, 'availability.csv'))}['Mon'], '0')
+        sessions = files.read_csv(os.path.join(folder, 'sessions.csv'))
+        self.assertFalse([x for x in sessions if date.fromisoformat(x['date']).weekday() == 0])   # Monday is a rest day
+        self.assertTrue(any(x['date'] == '2027-03-26' and x['template'] == 'test' for x in sessions)
+                        or any(x['date'] == '2027-03-26' for x in sessions))
+        self.assertEqual(r['written'], [folder, self.t.paths.events_file])
+        # the Plan page lists both plans: the one in force and this one, which starts later
+        from trainingload.dashboard import plan_files
+        listed = plan_files.overview(self.t.paths.plans, self.today, self.folder, events_mod.read(self.t.paths)[0])
+        self.assertEqual([(p['folder'], p['status'], p['name']) for p in listed],
+                         [('2026_12_14 Spring FTP', 'next', 'Spring FTP!'), ('2026_11_30 plan', 'current', None)])
+        self.assertEqual(listed[0]['goal']['target'], '300 W')
+        self.assertEqual(listed[0]['phases'][0]['start'], '2026-12-14')
+        self.assertEqual(listed[0]['settings']['max_key_sessions'], 2)
+
+    def test_new_refuses_answers_it_cannot_plan_from(self):
+        new = lambda **k: op_plan.new(self.t.paths, **dict(dict(start=date(2026, 12, 14), today=self.today), **k))
+        for bad in (lambda: op_plan.week_availability(1, None),            # weekdays but no weekend
+                    lambda: op_plan.week_availability(0, 0),               # every day off
+                    lambda: op_plan.week_availability(1, 2, ['funday']),
+                    lambda: op_plan.goal_event('ftp', date(2027, 3, 1), '2000'),
+                    lambda: op_plan.goal_event('pace', date(2027, 3, 1), 'fast'),
+                    lambda: op_plan.goal_event('ftp', None, '300'),        # no date
+                    lambda: op_plan.goal_event('swim', date(2027, 3, 1)),
+                    lambda: new(availability=op_plan.week_availability(1, 3, ['sat'])),   # the long day is a rest day
+                    lambda: new(hours_max=5, hours_min=8),
+                    lambda: new(hours_max=8, max_key=7),
+                    lambda: new(hours_max=8, event_id=events_mod.read(self.t.paths)[0][1]['id'])):   # a trip
+            with self.subTest(), self.assertRaises(DataError):
+                bad()
+        self.assertEqual(op_plan.folder_name(date(2026, 12, 14), ' A/B: "race" '), '2026_12_14 A B race')
+        self.assertEqual(op_plan.folder_name(date(2026, 12, 14), None), '2026_12_14 plan')
+
+    def test_a_new_plan_that_fails_to_build_takes_its_goal_back(self):
+        before = [e['name'] for e in events_mod.read(self.t.paths)[0]]
+        goal = op_plan.goal_event('fitness', date(2027, 3, 28), sport='bike')
+        with mock.patch.object(build, 'build', side_effect=DataError('broken')), self.assertRaises(DataError):
+            op_plan.new(self.t.paths, 8, goal=goal, start=date(2026, 12, 14), today=self.today, apply=True)
+        self.assertEqual([e['name'] for e in events_mod.read(self.t.paths)[0]], before)
+        self.assertFalse(os.path.exists(os.path.join(self.t.paths.plans, '2026_12_14 plan')))
+
+    def test_the_plan_builder_answers_through_the_operation_and_the_command_line(self):
+        r = commands.call(self.t.paths, 'plan.new', dict(
+            goal='race', race=dict(name='Hill climb', start='2027-03-20', sport='bike', distance_km=5, target='12:00'),
+            weekday_h=1, weekend_h=3, rest_days=['Fri'], days=dict(Wed=0.5), long_day='Sun', start='2026-12-14',
+            max_key='2', approach='moderate'), today=self.today)
+        self.assertEqual((r['event']['name'], r['event']['added']), ('Hill climb', True))
+        self.assertEqual((r['availability']['Fri'], r['availability']['Wed'], r['availability']['Sun']), (0, 0.5, 3))
+        r = commands.call(self.t.paths, 'plan.new', dict(goal='fitness', end='2027-03-28', weekday_h=1, weekend_h=2,
+                                                          start='2026-12-14'), today=self.today)
+        self.assertEqual(r['event']['name'], 'Fitness check')
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}), \
+                mock.patch('trainingload.platform.clock.today', return_value=self.today):
+            tl.main(['plan', 'new', '--goal', 'pace=4:05', '--end', '2027-03-28', '--weekday-hours', '1', '--weekend-hours',
+                     '2', '--rest-days', 'mon,fri', '--sports', 'run', '--name', 'Run faster', '--start', '2026-12-14',
+                     '--no-open', '--json'], host=FakeHost())
+        d = json.loads(buf.getvalue())
+        self.assertTrue(d['ok'] and not d['applied'], d)
+        self.assertEqual((d['event']['name'], d['name']), ('Threshold pace test: 4:05/km goal', 'Run faster'))
+        self.assertEqual(d['availability']['Fri'], 0)
+        for argv in (['--end', '2027-03-28', '--hours', '8'], ['--weekday-hours', '1'],
+                     ['--goal', 'ftp=300', '--end', '2027-03-28', '--event', 'x', '--hours', '8']):
+            buf = io.StringIO()
+            with self.subTest(argv), contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}), \
+                    self.assertRaises(DataError):
+                tl.main(['plan', 'new', *argv, '--no-open', '--json'], host=FakeHost())
+
     def test_cli_applies_and_runs_the_follow_up(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': self.t.dir}):

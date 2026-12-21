@@ -218,7 +218,8 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'check': {'list': {'all'}, 'ok': {'note'}, 'reopen': set()},
     'plan': {'build': set(), 'adapt': set(), 'move': {'slot', 'note', 'plan'}, 'skip': {'slot', 'note', 'plan'},
              'add': _SESSION, 'edit': _SESSION | {'slot'}, 'undo': {'to', 'list', 'plan'},
-             'new': _PLAN_SETTINGS | {'event', 'start', 'working'},
+             'new': _PLAN_SETTINGS | {'event', 'start', 'working', 'name', 'goal', 'end', 'weekday_hours', 'weekend_hours',
+                     'rest_days', 'max_key'},
              'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}, 'tests': {'plan'}},
 }
 ALWAYS = {'cmd', 'f', 'action', 'args', 'ids', 'json', 'no_open', 'apply'}
@@ -456,7 +457,7 @@ def _plan_command(sp):
     pn.add_argument('--to', metavar='REVISION', help='undo: put back the plan as it was before that revision '
                                                      '(tl plan undo --list), not just the last change')
     pn.add_argument('--list', action='store_true', help='undo: list the kept versions of the plan')
-    pn.add_argument('--hours', help='new: hours a week, min-max (6-10) or a max (8). add/edit: the session\'s hours (0.75)')
+    pn.add_argument('--hours', help='new: hours a week, min-max (6-10) or a max (8; default: the hours of --weekday-hours and --weekend-hours). add/edit: the session\'s hours (0.75)')
     pn.add_argument('--sport', choices=op_plan.SPORTS, help='add/edit: the session\'s sport (strength: other)')
     pn.add_argument('--session', help='add/edit: what it is, e.g. "Easy run 40 min"')
     pn.add_argument('--tss', help='add/edit: its planned TSS (add\'s default: an easy session\'s for its sport and hours)')
@@ -466,7 +467,14 @@ def _plan_command(sp):
                                                        'lists them), e.g. back_squat,single_leg_rdl')
     pn.add_argument('--stage', choices=op_plan.STAGES, help='add/edit with --exercises: adapt, max (default), power or '
                                                             'maintain')
-    pn.add_argument('--event', metavar='ID', help='new: the race (default: your next A race)')
+    pn.add_argument('--event', metavar='ID', help='new: the race or test it is for (default: your next A race)')
+    pn.add_argument('--goal', metavar='GOAL', help='new, without a race: ftp=320 (watts), pace=4:05 (threshold pace per '
+                                                   'km) or fitness, reached by --end (it adds a test that day to your events)')
+    pn.add_argument('--end', metavar='DATE', help='new with --goal: the day the goal is for')
+    pn.add_argument('--name', help='new: the plan\'s name (its folder is "<start> <name>")')
+    pn.add_argument('--weekday-hours', metavar='H', help='new: hours you have on a weekday (Mon-Fri)')
+    pn.add_argument('--weekend-hours', metavar='H', help='new: hours you have on Saturday and Sunday')
+    pn.add_argument('--rest-days', metavar='DAYS', help='new: days with no training, e.g. mon,fri'),
     pn.add_argument('--start', metavar='DATE', help='new: a Monday (default: the next one)')
     pn.add_argument('--approach', choices=op_plan.APPROACHES, help='new/settings: how fast load may rise (default balanced)')
     pn.add_argument('--sports', help='new/settings: e.g. bike or bike,run (default: the race\'s sport; settings: none for just it)')
@@ -474,7 +482,7 @@ def _plan_command(sp):
     pn.add_argument('--no-run-minimum', action='store_true',
                     help='new/settings: no minimum of easy running when the race is not a run (ADR 0031)')
     pn.add_argument('--run-minimum', action='store_true', help='settings: a minimum of easy running again')
-    pn.add_argument('--max-key', type=int, metavar='N', help='settings: hard sessions a week at most (0-4)')
+    pn.add_argument('--max-key', type=int, metavar='N', help='new/settings: hard sessions a week at most (0-4)')
     pn.add_argument('--strength', choices=('auto', 'off', '1', '2'),
                     help='new/settings: strength sessions a week (default auto: 2 in Base and Build, 1 later; ADR 0035)')
     pn.add_argument('--equipment', choices=('bodyweight', 'dumbbells', 'gym'),

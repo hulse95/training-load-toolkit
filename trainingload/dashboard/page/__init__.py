@@ -33,6 +33,8 @@ SCRIPTS = (
     'controls',      # range and units
     'calendar',      # the plan calendar
     'changes',       # forms that change things, under tl serve (ADR 0028)
+    'plan_page',     # the Plan page: your plan, its phases, every plan (ADR 0061)
+    'plan_builder',  # making a plan step by step, under tl serve (ADR 0061)
     'fitcompare',    # devices' recordings of one ride, charted (ADR 0055); also tl fit compare --report
     'fitfile',       # the FIT tools on a file you pick, under tl serve (ADR 0051)
     'app',           # draws everything; theme, navigation, printing

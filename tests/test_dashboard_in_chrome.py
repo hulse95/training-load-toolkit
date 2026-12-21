@@ -43,7 +43,10 @@ def payload(page):
 
 HEAD = """<script>window.__err=[];addEventListener('error',e=>__err.push(e.message));if(LIVE){window.TL={token:'x'};window.__sent=[];
 window.__event={id:'ID',name:'Flu',start:'2026-02-02',end:'2026-02-06',type:'illness',limits:'cap:z2',duration_h:1.5};
-window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:async()=>({ok:true,result:{pending:window.__pending||[],applied:null}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:async()=>({ok:true,result:{pending:window.__pending||[],applied:null}})};if(op==='plan.new'){const b=JSON.parse(o.body);__sent.push(b);return{json:async()=>({ok:true,result:{summary:'Make it',preview:'P',applied:false,warnings:['Take care','Take care'],event:{name:'Goal',start:'2027-03-28',added:true},
+phases:[{phase:'Base',start:'2027-01-04',weeks:[1,6]},{phase:'Build',start:'2027-02-15',weeks:[7,11]},{phase:'Taper',start:'2027-03-22',weeks:[12,12]}],
+weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i})),
+sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
@@ -123,12 +126,68 @@ class Page(unittest.TestCase):
             return [$('#tl-dlg').open,__sent.length]""", live=True)
         self.assertEqual(got, [True, 1])
 
+    def test_the_plan_page_shows_the_plan_its_phases_and_every_plan(self):
+        got = self.run_js("""$('#tab-plan').click(); return {on:$$('section[data-tab=plan]:not([hidden])').map(x=>x.id),
+            segs:$$('#pl-timeline .pb-seg').length, key:$$('#pl-timeline .pb-key span').length, plans:$$('#plans-list tbody tr').length,
+            title:txt('#pl-title'), btn:$$('.pb-create, .sec-btn').length}""")
+        self.assertEqual(got['on'], ['sec-plan', 'sec-plan-week', 'sec-cal', 'sec-plans'])
+        self.assertTrue(got['segs'] >= 1 and got['key'] >= 1 and got['plans'] >= 1)
+        self.assertNotEqual(got['title'], 'No plan yet')
+        self.assertEqual(got['btn'], 0)     # a saved copy changes nothing
+        empty = self.run_js("return [txt('#pl-title'), $$('.pb-create').length, $$('#sec-cal:not([hidden])').length]", page=self.no_plan)
+        self.assertEqual(empty, ['No plan yet', 0, 0])
+        self.assertEqual(self.run_js("return $$('.pb-create').length", live=True, page=self.no_plan), 1)
+
+    def test_the_plan_builder_asks_step_by_step_then_makes_the_plan_it_showed(self):
+        got = self.run_js("""localStorage.clear(); $('.pb-create').click(); await wait(50);
+            const D=$('#pb-dlg'), next=()=>$$('#pb-dlg .tl-acts button').at(-1), steps=[];
+            const step=()=>$('#pb-dlg [aria-current=step]').textContent;
+            D.querySelector('input[value=ftp]').click(); await wait(20);
+            next().click(); await wait(20); steps.push([step(), txt('#pb-dlg .status')]);     // no FTP yet: stays
+            const ftp=D.querySelector('.pb-body .tl-form input'); ftp.value='300'; ftp.dispatchEvent(new Event('input'));
+            next().click(); await wait(20); steps.push([step(), txt('#pb-dlg .status')]);
+            next().click(); await wait(20); steps.push([step(), txt('#pb-dlg .status')]);     // no goal date: stays
+            const end=D.querySelectorAll('.pb-body .tl-form input')[1]; end.value='2027-03-28'; end.dispatchEvent(new Event('input'));
+            const info=txt('#pb-dlg .pb-info');
+            next().click(); await wait(20); next().click(); await wait(20); steps.push(step());     // Sports, then Schedule
+            const sat=()=>$$('#pb-dlg .pb-day').find(x=>x.textContent.startsWith('Sat')).querySelector('input[type=checkbox]');
+            sat().click(); await wait(20); next().click(); await wait(20); steps.push([step(), txt('#pb-dlg .status')]);   // long day off
+            sat().click(); await wait(20); $$('#pb-dlg .pb-day').find(x=>x.textContent.startsWith('Wed')).querySelector('input[type=number]').value='2';
+            $$('#pb-dlg .pb-day').find(x=>x.textContent.startsWith('Wed')).querySelector('input[type=number]').dispatchEvent(new Event('input'));
+            const total=txt('#pb-dlg .pb-info b');
+            next().click(); await wait(20); D.querySelector('input[value=gym]').click(); await wait(20);
+            next().click(); await wait(20); D.querySelector('input[value=moderate]').click(); await wait(20);
+            next().click(); await wait(200); steps.push(step());
+            const review={bars:$$('#pb-dlg .pb-wk').length, recov:$$('#pb-dlg .pb-wk.recov').length, segs:$$('#pb-dlg .pb-seg').length,
+              warns:$$('#pb-dlg .pb-review li').length, sum:txt('#pb-dlg .pb-review .sum')};
+            next().click(); await wait(100);
+            const kept=JSON.parse(localStorage.getItem('training-dashboard-plan-builder'));
+            return {steps, info, total, review, sent:__sent, kept:kept && kept.equipment}""", live=True, page=self.no_plan)
+        self.assertIsInstance(got, dict, got)
+        self.assertEqual(got['steps'][0], ['Goal', 'The FTP to reach, in watts.'])
+        self.assertEqual(got['steps'][1][0], 'Dates')
+        self.assertEqual(got['steps'][2], ['Dates', 'When is the goal? Give it a date.'])
+        self.assertIn('weeks', got['info'])
+        self.assertEqual(got['steps'][3], 'Schedule')
+        self.assertEqual(got['steps'][4], ['Schedule', 'The long session is on Sat, a rest day.'])
+        self.assertEqual(got['total'], '11.0 h a week at most')     # Tue-Fri 1 h, but Wed 2, the weekend 3 each, Monday off
+        self.assertEqual(got['steps'][5], 'Review')
+        self.assertEqual(got['review'], dict(bars=12, recov=1, segs=3, warns=1, sum='Make it'))   # a warning once
+        preview, made, again = got['sent']     # not made (the server said no): previewed again
+        self.assertEqual(again, preview)
+        self.assertEqual({k: preview[k] for k in ('goal', 'goal_value', 'end', 'approach', 'equipment', 'apply')},
+                         dict(goal='ftp', goal_value='300', end='2027-03-28', approach='moderate', equipment='gym', apply=False))
+        self.assertEqual(preview['days'], dict(Mon=0, Tue=1, Wed=2, Thu=1, Fri=1, Sat=3, Sun=3))
+        self.assertEqual(made, dict(preview, apply=True, expect='P'))     # it makes the plan it showed
+        self.assertEqual(got['kept'], 'gym')     # not made (the server said no): the answers stay for next time
+
     def test_a_withdrawn_race_is_not_offered_or_aimed_at(self):
         def dns(d):
             for e in d['calendar']:
                 if e['name'] == 'Mountain 100':
                     e.update(start='2126-04-25', end='2126-04-26', status='dns')
-        self.assertEqual(self.run_js("menu('Make a new plan'); return $$('#tl-dlg [name=event_id] option').length", dns, live=True), 0)
+        self.assertEqual(self.run_js("localStorage.clear(); menu('Make a new plan'); await wait(50); return $$('#pb-dlg input[name=pb-goal]').map(x=>x.value)", dns, live=True),
+                         ['race', 'ftp', 'pace', 'fitness'])   # no race or test of yours to choose
 
         def dns_soon(d):
             for e in d['calendar']:
@@ -155,7 +214,7 @@ class Page(unittest.TestCase):
         self.assertEqual(got['ev'], ['+ Add event'])
         self.assertEqual(got['act'], ['+ Add a session you did'])
         self.assertEqual(got['cal'], ['+ Add session', 'Adapt', 'Undo'])
-        self.assertEqual(got['plan'], ['Settings', 'Availability', 'New plan'])
+        self.assertEqual(got['plan'][-1], '+ New plan')
         self.assertIn('Record a new one', got['tile'])
         self.assertTrue(got['form'])
         self.assertTrue(got['pending'])     # nothing is waiting... until something is:
@@ -170,7 +229,7 @@ class Page(unittest.TestCase):
         self.assertNotIn('Plan calendar', names)
         self.assertNotEqual(current, [])
 
-    def test_five_pages_each_with_its_own_menu(self):
+    def test_six_pages_each_with_its_own_menu(self):
         def found(d):
             d['review'] = dict(findings=[dict(id='speed:garmin:1', check='speed', date=d['as_of'], uids=['garmin:1'], names=['Ride'],
                                              message='Ride: 90 km in 60 min')], corrections=[], manual=[], problems=[], older=0, reviewed=0, more=0)
@@ -178,7 +237,7 @@ class Page(unittest.TestCase):
             const tabs=$$('#tabs button').map(x=>x.textContent), training=nav();
             $('#tab-health').click(); const health=nav(); $('#tab-activities').click(); const log=nav(); $('#tab-review').click();
             return [tabs, training, health, log, nav(), [!!$('#sec-review').offsetParent, !!$('#sec-pmc').offsetParent, txt('#review-findings')]]""", found)
-        self.assertEqual(tabs, ['Training', 'Health', 'Activity log', 'Tools', 'Data review1'])
+        self.assertEqual(tabs, ['Training', 'Plan', 'Health', 'Activity log', 'Tools', 'Data review1'])
         self.assertIn('Fitness & form', training)
         self.assertNotIn('Sleep', training)
         self.assertNotIn('Races & events', training)

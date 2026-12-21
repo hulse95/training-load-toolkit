@@ -16,7 +16,7 @@ const TOOLS = [
     ['Undo a plan change', 'the last move, skip, edit or adapt', 'tl plan undo', () => openUndo()],
     ['Plan settings', 'hours, long day, strength', 'tl plan settings --hours 6-8', () => openSettings()],
     ['Training availability', 'hours you have each day', 'tl plan availability mon=0 sat=4', () => openAvailability()],
-    ['Make a new plan', 'for a race', 'tl plan new --hours 6-10', () => openNewPlan()]]],
+    ['Make a new plan', 'step by step: goal, dates, schedule, strength', 'tl plan new --goal ftp=320 --end 2027-04-30 --weekday-hours 1.5 --weekend-hours 4', () => openPlanBuilder()]]],
   ['Power meters', [
     ['Calibrate one to the other', 'from rides recorded on both', 'tl power calibrate <device> --against <device>', () => openCalibrate()]]],
   ['Changes', [

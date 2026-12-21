@@ -127,6 +127,59 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .act-pager, .ev-more { margin-top: 8px; } .ev-more .btn { font-size: 12px; padding: 3px 9px; }
 .wk-pick { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 18px; }
 .wk-pick a { color: var(--s1); }
+/* the Plan page and the plan builder (ADR 0061) */
+.pb-time { margin: 24px 0 4px; }
+.pb-bar { position: relative; height: 22px; border-radius: 6px; background: var(--wash); }
+.pb-seg { position: absolute; top: 0; bottom: 0; border-right: 2px solid var(--surface); }
+.pb-seg:first-child { border-radius: 6px 0 0 6px; } .pb-seg:last-of-type { border-radius: 0 6px 6px 0; }
+.ph-base { --ph: var(--s1); } .ph-build { --ph: var(--s2); } .ph-spec { --ph: #9b6bdf; } .ph-taper { --ph: var(--s3); }
+.ph-rec { --ph: var(--neutral); } .ph-other { --ph: var(--s1-light); }
+.pb-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); margin: 6px 0 2px; }
+.pb-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--ph); margin-right: 5px; vertical-align: -1px; }
+.pb-seg, .pb-wk { background: var(--ph); }
+.pb-now { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+.pb-now span { position: absolute; top: -16px; left: 4px; font-size: 11px; color: var(--ink); white-space: nowrap; }
+.pb-labels { position: relative; height: 32px; }
+.pb-lab { position: absolute; top: 4px; display: flex; flex-direction: column; font-size: 11.5px; line-height: 1.3; padding-left: 2px; overflow: hidden; white-space: nowrap; }
+.pb-lab b, .pb-lab span { overflow: hidden; text-overflow: ellipsis; }
+.pb-lab span { color: var(--ink2); }
+.pb-ends { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--ink2); }
+.pl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 14px; }
+.pl-stat { border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; }
+.pl-stat .k, .pl-stat .d { font-size: 12px; color: var(--ink2); } .pl-stat .v { font-size: 18px; font-weight: 650; margin: 2px 0; }
+.pb-create { margin: 8px 0; font-size: 14px; padding: 8px 16px; background: var(--s1); color: #fff; border-color: transparent; font-weight: 600; }
+.pb-dlg { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--ring); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 18px 22px; }
+.pb-dlg::backdrop { background: rgba(0,0,0,.45); }
+.pb-head { display: flex; align-items: center; justify-content: space-between; }
+.pb-head h2 { font-size: 18px; margin: 0; }
+.pb-x { font: inherit; font-size: 22px; line-height: 1; background: none; border: 0; color: var(--ink2); cursor: pointer; padding: 2px 6px; }
+.pb-steps { display: flex; flex-wrap: wrap; gap: 4px 18px; list-style: none; margin: 12px 0 16px; padding: 0 0 10px; border-bottom: 2px solid var(--ring); }
+.pb-steps button { font: inherit; font-size: 13px; background: none; border: 0; padding: 2px 0; color: var(--ink2); cursor: pointer; }
+.pb-steps button[aria-current="step"] { color: var(--ink); font-weight: 650; box-shadow: 0 2px 0 var(--s1); }
+.pb-steps button:disabled { opacity: .45; cursor: default; }
+.pb-body { min-height: 300px; font-size: 13px; }
+.pb-body .intro { color: var(--ink2); margin: 0 0 12px; }
+.pb-body h3 { font-size: 13.5px; margin: 16px 0 6px; }
+.pb-body .hint { font-size: 11.5px; color: var(--ink2); }
+.pb-body .warn { color: var(--neg); }
+.pb-body .err { color: var(--neg); font-weight: 600; }
+.pb-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.pb-choice { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--ring); border-radius: 8px; padding: 9px 10px; cursor: pointer; }
+.pb-choice.on { border-color: var(--s1); box-shadow: inset 0 0 0 1px var(--s1); }
+.pb-choice span { display: flex; flex-direction: column; gap: 2px; } .pb-choice small { color: var(--ink2); font-size: 12px; }
+.pb-choice .pill { align-self: flex-start; font-size: 11px; border: 1px solid var(--s1); color: var(--s1); border-radius: 999px; padding: 0 7px; }
+.pb-info { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--wash); font-size: 12.5px; line-height: 1.5; }
+.pb-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.pb-day { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--ring); border-radius: 8px; padding: 6px 4px; }
+.pb-day input[type=number] { width: 100%; max-width: 70px; text-align: center; padding: 5px 2px; }
+.pb-day label { flex-direction: row; font-size: 11px; gap: 3px; align-items: center; }
+.pb-day.rest { background: var(--wash); } .pb-day.long { border-color: var(--s1); }
+.pb-day small { font-size: 10.5px; color: var(--s1); font-weight: 600; }
+.pb-weeks { display: flex; align-items: flex-end; gap: 3px; height: 110px; padding-top: 4px; border-bottom: 1px solid var(--axis); }
+.pb-wk { flex: 1; border-radius: 3px 3px 0 0; min-width: 4px; } .pb-wk.recov { opacity: .55; }
+.pb-review .sum { font-weight: 600; }
+.pb-review ul { margin: 4px 0; padding-left: 18px; }
+@media (max-width: 640px) { .pb-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .sec-head h2 { margin-right: auto; }
 .sec-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; } .btn.sec-btn { font-size: 12.5px; padding: 4px 10px; }
 .tile .btn.sec-btn { margin-top: 8px; font-size: 12px; padding: 2px 8px; align-self: flex-start; }
@@ -312,7 +365,7 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 @media print {
   :root { --page: #fff; --surface: #fff; }
   body { background: #fff; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .nav, .nav-scrim, #menu-mobile, .controls, .zoom-bar, #pmc-nav, .tip, #sec-units, .wi-in, .nav-toggle, .cal-ctl, .sec-acts, .btn.sec-btn { display: none !important; }
+  .nav, .nav-scrim, #menu-mobile, .controls, .zoom-bar, #pmc-nav, .tip, #sec-units, .wi-in, .nav-toggle, .cal-ctl, .sec-acts, .btn.sec-btn, .pb-create { display: none !important; }
   .main, body.nav-collapsed .main { margin-left: 0; }
   .wrap { max-width: none; padding: 0; }
   header.top { position: static; box-shadow: none !important; min-height: 0; }

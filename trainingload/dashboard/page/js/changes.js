@@ -152,19 +152,6 @@ function openThresholds() {
     { name: 'run_ftp_w', label: 'Run FTP, W', type: 'number', placeholder: th.run_ftp_w ? `now ${th.run_ftp_w}` : '' },
     { name: 'resting_hr', label: 'Resting HR, bpm', type: 'number', placeholder: th.resting_hr ? `now ${th.resting_hr}` : '' }] });
 }
-function openNewPlan() {
-  const races = cal.filter((e) => e.type === 'race' && e.t > TODAY_MS && e.status !== 'dns' && !e.legacy).sort((a, b) => (a.priority || 'Z').localeCompare(b.priority || 'Z') || a.t - b.t);
-  if (!races.length) return tlDialog({ title: 'Make a plan', intro: 'A plan is built for a race: add it first (type race, priority A).', fields: eventFields({ type: 'race', priority: 'A' }), op: 'events.add' });
-  const nextMon = TODAY_MS + ((8 - new Date(TODAY_MS).getUTCDay()) % 7) * DAY;
-  tlDialog({ title: 'Make a plan', intro: 'Laid out back from the race: phases, weekly hours, a long session and time in each zone, then the sessions. Preview it before it is written.', op: 'plan.new', fields: [
-    { name: 'event_id', label: 'For', type: 'select', wide: true, value: races[0].id, options: races.map((e) => [e.id, `${e.name} · ${fmtD(e.t, { day: 'numeric', month: 'short', year: 'numeric' })}${e.priority ? ' · ' + e.priority : ''}`]) },
-    { name: 'hours_min', label: 'Hours a week, least', type: 'number', value: 6 },
-    { name: 'hours_max', label: 'Hours a week, most', type: 'number', value: 10, required: true },
-    { name: 'approach', label: 'How fast load may rise', type: 'select', value: 'balanced', options: [['conservative', 'Conservative'], ['moderate', 'Moderate'], ['balanced', 'Balanced'], ['demanding', 'Demanding'], ['aggressive', 'Aggressive']] },
-    { name: 'long_day', label: 'Long session on', type: 'select', value: 'Sat', options: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => [d, d]) },
-    { name: 'start', label: 'Starts (a Monday)', type: 'date', value: isoDay(nextMon) },
-    { name: 'sports', label: 'Sports', type: 'checks', value: [], options: [['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming']] }] });
-}
 function openAdapt() {
   tlDialog({ title: 'Adapt the plan to what you did', intro: 'Compares the plan with your activities and today’s readiness. It never adds load; the previous version is kept.', op: 'plan.adapt', auto: true });
 }
@@ -355,8 +342,6 @@ if (LIVE) {
   $('#act-acts').append(act('+ Add a session you did', 'One no device recorded', openAddDone));
   $('#cal-acts').append(act('+ Add session', 'Put a session into the plan', openAddSession), act('Adapt', 'To what you did and readiness', openAdapt),
     act('Undo', 'The last move, skip, edit or adapt', openUndo));
-  $('#plan-acts').append(act('Settings', 'Hours, long day, strength', openSettings), act('Availability', 'The hours you have each day', openAvailability),
-    act('New plan', 'A plan for a race', openNewPlan));
   $('#tl-pending').addEventListener('click', openPending);
   showPending();
 }

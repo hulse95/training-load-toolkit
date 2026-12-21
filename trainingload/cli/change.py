@@ -188,10 +188,27 @@ def cmd_plan_change(p, a, host):
     if act == 'new':
         if rest:
             raise DataError('tl plan new takes options only, e.g. tl plan new --hours 6-10')
-        if not a.hours:
-            raise DataError('How many hours a week can you train? e.g. tl plan new --hours 6-10 (min-max) or --hours 8')
-        lo, _, hi = a.hours.partition('-')
-        h_min, h_max = (_number(lo, 'hours'), _number(hi, 'hours')) if hi else (None, _number(lo, 'hours'))
+        if (a.weekday_hours is None) != (a.weekend_hours is None):
+            raise DataError('Give both --weekday-hours and --weekend-hours (0 for none), e.g. --weekday-hours 1.5 '
+                            '--weekend-hours 4')
+        avail = op_plan.week_availability(
+            _number(a.weekday_hours, 'weekday_hours') if a.weekday_hours is not None else None,
+            _number(a.weekend_hours, 'weekend_hours') if a.weekend_hours is not None else None,
+            [x for x in (a.rest_days or '').split(',') if x.strip()])
+        if not a.hours and not avail:
+            raise DataError('How many hours a week can you train? e.g. tl plan new --hours 6-10 (min-max), --hours 8, or '
+                            '--weekday-hours 1.5 --weekend-hours 4 [--rest-days mon]')
+        lo, _, hi = (a.hours or '').partition('-')
+        h_min, h_max = (_number(lo, 'hours'), _number(hi, 'hours')) if hi else (None, _number(lo, 'hours') if lo else None)
+        goal = None
+        if a.goal:
+            if a.event:
+                raise DataError('--goal or --event, not both: --event names a race or test you have, --goal adds one.')
+            kind, _, value = a.goal.partition('=')
+            goal = op_plan.goal_event(kind.strip().lower(), op_dates.parse(a.end, today) if a.end else None,
+                                      value.strip() or None, (a.sports or '').split(',')[0].strip() or None)
+        elif a.end:
+            raise DataError('--end goes with --goal (a race or test has its own date).')
         working = {}
         for kv in a.working or []:
             k, _, v = kv.partition('=')
@@ -204,7 +221,7 @@ def cmd_plan_change(p, a, host):
             p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach or 'balanced', sports=sports,
             long_day=a.long_day or 'Sat', working=working, apply=apply, today=today, run_minimum=not a.no_run_minimum,
             strength=int(a.strength) if a.strength in ('1', '2') else a.strength or 'auto',
-            equipment=a.equipment or 'dumbbells'))
+            equipment=a.equipment or 'dumbbells', name=a.name, goal=goal, availability=avail, max_key=a.max_key))
     if act == 'settings':
         if rest:
             raise DataError('Usage: tl plan settings [--hours 8-11] [--approach A] [--long-day Sun] [--sports bike,run] '

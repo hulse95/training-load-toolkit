@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderCal(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderPlanPage(); renderCal(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -34,8 +34,8 @@ const ICONS = {
   'sec-guide': 'M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-4a3 3 0 0 0-2 1',
   'sec-tools': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
 };
-// ---------------- tabs: five pages of one dashboard; the side menu lists the sections of the page shown
-const TABS = [['training', 'Training'], ['health', 'Health'], ['activities', 'Activity log'], ['tools', 'Tools'], ['review', 'Data review']];
+// ---------------- tabs: six pages of one dashboard; the side menu lists the sections of the page shown
+const TABS = [['training', 'Training'], ['plan', 'Plan'], ['health', 'Health'], ['activities', 'Activity log'], ['tools', 'Tools'], ['review', 'Data review']];
 const TAB_KEY = 'training-dashboard-tab';
 let curTab = 'training';
 function goSection(id) {   // a link to a section on any page: open its page, then scroll to it
@@ -51,7 +51,7 @@ function applyCaps() {
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
-  show('#sec-cal', !!DATA.plan_info);
+  show('#sec-cal', !!DATA.plan_info); show('#sec-plan-week', !!DATA.plan_info);
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
     const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;

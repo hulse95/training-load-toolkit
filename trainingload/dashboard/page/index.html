@@ -63,10 +63,9 @@
     <dialog class="tl-dlg" id="tl-dlg" aria-labelledby="tl-dlg-title"></dialog>
   </section>
 
-  <section class="grid g-wk section anchor" id="sec-volume" data-tab="training" data-nav="Volume &amp; plan">
+  <section class="section anchor" id="sec-volume" data-tab="training" data-nav="Weekly volume">
     <div class="card"><h2>Weekly volume</h2><p class="desc">Hours per Monday-week by sport. Outlined bars are planned weeks. Click a sport in the key to highlight it, or a week to list its activities.</p><div class="legend" id="wk-legend"></div><div id="weekly"></div><div class="wk-pick" id="wk-pick" aria-live="polite"></div>
       <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
-    <div class="card"><div class="sec-head"><h2 id="plan-title">Plan</h2><div class="sec-acts" id="plan-acts"></div></div><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div></div>
   </section>
 
   <section class="card section anchor" id="sec-whatif" data-tab="training" data-nav="What-if">
@@ -83,7 +82,18 @@
     </div>
   </section>
 
-  <section class="card section anchor cal-sec" id="sec-cal" data-tab="training" data-nav="Plan calendar">
+  <section class="card section anchor" id="sec-plan" data-tab="plan" data-nav="Your plan">
+    <div class="sec-head"><h2 id="pl-title">Your plan</h2><div class="sec-acts" id="plan-acts"></div></div>
+    <p class="desc" id="pl-desc"></p>
+    <div id="pl-timeline"></div>
+    <div class="pl-stats" id="pl-stats"></div>
+  </section>
+
+  <section class="card section anchor" id="sec-plan-week" data-tab="plan" data-nav="This week">
+    <h2 id="plan-title">Plan</h2><p class="desc" id="plan-desc"></p><div class="meter"><span id="plan-meter"></span></div><div class="scroll" id="plan-week"></div>
+  </section>
+
+  <section class="card section anchor cal-sec" id="sec-cal" data-tab="plan" data-nav="Plan calendar">
     <div class="cal-bar">
       <div><h2 id="cal-title">Plan calendar</h2><p class="desc" id="cal-sub"></p></div>
       <div class="cal-ctl">
@@ -98,6 +108,14 @@
     <div id="cal"></div>
     <p class="desc cal-key">✓ done · ◐ partly done · ✗ missed (compared with your activities of the same sport that day) · <b>key</b> a key session · dashed: not in the plan. Click a day in the month view to open its week.</p>
   </section>
+
+  <section class="card section anchor" id="sec-plans" data-tab="plan" data-nav="All plans">
+    <h2>All plans</h2>
+    <p class="desc">Every plan in the plans folder, newest first. The one in force is the newest that has started; a later one takes over on its start date. Past plans are kept as they were.</p>
+    <div class="scroll" id="plans-list"></div>
+  </section>
+
+  <dialog class="pb-dlg" id="pb-dlg" aria-labelledby="pb-title"></dialog>
 
   <section class="grid g-2 section anchor" id="sec-recovery" data-tab="health" data-nav="Recovery">
     <div class="card" id="card-hrv"><h2>Overnight HRV</h2><p class="desc" id="hrv-desc">Nightly HRV, its 7-day average and your personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>

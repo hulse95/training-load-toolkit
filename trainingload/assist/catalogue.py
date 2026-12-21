@@ -284,10 +284,19 @@ TOOLS = [
          'adds load. Writes nothing: returns a change_id when there are changes.',
          'propose', run=_propose('plan.adapt')),
     Tool('propose_new_plan', 'Propose a new plan',
-         'Preview a plan generated for a race (default: the next A race; event_id from get_events): phases back from '
-         'the race, weekly hours, sessions. Ask the athlete for their hours a week first. Writes nothing: returns a '
-         'change_id.',
-         'propose', {'hours_max': {'type': 'number', 'minimum': 1, 'description': 'Most hours a week the plan may ask for'},
+         'Preview a plan generated for a goal: a race or test (event_id from get_events; default the next A race), or '
+         'goal ftp / pace / fitness with goal_value and end (it adds a test on that day). Phases back from the goal, '
+         'weekly hours, sessions. Ask the athlete for their hours first: hours_max, or weekday_h and weekend_h with '
+         'rest_days. Writes nothing: returns a change_id.',
+         'propose', {'hours_max': {'type': 'number', 'minimum': 1, 'description': 'Most hours a week the plan may ask for '
+                                   '(default: the sum of the day hours)'},
+                     'goal': {'type': 'string', 'enum': ['event', 'ftp', 'pace', 'fitness'], 'description': 'event: '
+                              'event_id; ftp: goal_value watts; pace: goal_value m:ss per km; fitness: general'},
+                     'goal_value': {'type': 'string'}, 'end': DATE, 'name': {'type': 'string', 'description': "The plan's name"},
+                     'weekday_h': {'type': 'number', 'minimum': 0, 'description': 'Hours on a weekday (Mon-Fri)'},
+                     'weekend_h': {'type': 'number', 'minimum': 0, 'description': 'Hours on Saturday and on Sunday'},
+                     'rest_days': {'type': 'array', 'items': {'type': 'string', 'enum': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}},
+                     'max_key': {'type': 'integer', 'minimum': 0, 'maximum': 4, 'description': 'Hard sessions a week at most'},
                      'hours_min': {'type': 'number', 'minimum': 0}, 'event_id': {'type': 'string'}, 'start': DATE,
                      'approach': {'type': 'string', 'enum': ['conservative', 'moderate', 'balanced', 'demanding', 'aggressive']},
                      'sports': {'type': 'array', 'items': {'type': 'string', 'enum': ['bike', 'run', 'swim']}},
@@ -298,7 +307,7 @@ TOOLS = [
                                   'sessions a week (default auto: 2 in Base and Build, 1 later)'},
                      'equipment': {'type': 'string', 'enum': ['bodyweight', 'dumbbells', 'gym'], 'description':
                                    'What the athlete has for strength (default dumbbells)'}},
-         ('hours_max',), run=_propose('plan.new')),
+         (), run=_propose('plan.new')),
     # ---------------------------------------------------------------- the athlete's FIT files (ADR 0051)
     Tool('list_fit_files', 'FIT files to work on',
          "The FIT files the athlete put in the fit folder of their data folder, for the FIT tools: name, size, date. "

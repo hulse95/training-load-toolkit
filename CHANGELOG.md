@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.16, dashboard 1.43 · a plan builder and a Plan page (ADR 0061)
+- **Added:** a *Plan* page: the plan in force (or the next one) with its phases on a timeline, today and the goal marked; this week; the plan calendar (moved from Training); and every plan, with whether it is in force, starts later or is past.
+- **Added:** under `tl serve`, *+ New plan* builds a plan step by step: goal, dates, sports and thresholds, the hours you have on weekdays and at the weekend with rest days and the long day, hard sessions a week, strength sessions and equipment, the approach (suggested from your last four weeks), then a review of the phases, hours each week, projected fitness and the first two weeks. It makes exactly the plan it showed; your answers are kept in the browser until then.
+- **Added:** `tl plan new` plans for a goal that isn't a race: `--goal ftp=320`, `--goal pace=4:05` or `--goal fitness` with `--end`, adding that test to `events.csv` when applied; a test you already have can be the goal with `--event`. `--weekday-hours`, `--weekend-hours` and `--rest-days` write the plan's `availability.csv` (and give the hours a week); `--name` names the plan (`plan.json → name`, folder `<start> <name>`); `--max-key` caps the hard sessions. The assistant's `propose_new_plan` takes the same.
+- **Changed:** the Training page's *Volume & plan* is *Weekly volume*; this week of the plan is on the Plan page.
+
 ### Dashboard 1.42 · each change beside what it changes
 - **Changed:** under `tl serve` the *Change* menu is gone: *+ Add event* is on Races & events, *+ Add a session you did* on Activities, *+ Add session*, *Adapt* and *Undo* on the plan calendar, *Settings*, *Availability* and *New plan* on the Plan card, and *Record a new one* on the FTP or threshold tile. *Tools* still has every form. A notice at the top says when an assistant's change waits for your yes.
 

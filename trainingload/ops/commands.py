@@ -109,21 +109,43 @@ def thresholds_set(paths, q, apply, today):
 
 
 def plan_new(paths, q, apply, today):
-    hmax = _num(q.get('hours_max'), 'hours a week, most')
-    if not hmax:
-        raise DataError('Hours a week, most: required')
+    """The plan builder's answers (ADR 0061): goal (event: event_id, or race: the fields of one to add; ftp, pace or
+    fitness: goal_value and end), weekday_h, weekend_h, rest_days and days (hours per weekday), or hours_max; the
+    rest as tl plan new."""
     sports = q.get('sports') or []
     if not isinstance(sports, list):
         sports = [sports]
     sports = [str(s) for s in sports if s] or None
     working = {k: (str(v) if k in config_checks.PACE_FIELDS else _num(v, k))
                for k, v in _object(q.get('working'), 'working').items() if k in THRESHOLDS and v not in (None, '')}
-    return op_plan.new(paths, hmax, event_id=q.get('event_id') or None,
+    kind = q.get('goal') or ('event' if q.get('event_id') else None)
+    goal = None
+    if kind == 'race':
+        goal = {k: v for k, v in _object(q.get('race'), 'race').items() if k in events_mod.EDITABLE and v not in (None, '')}
+        if goal.get('start'):
+            goal['start'] = str(dates.parse(goal['start'], today))
+    elif kind in ('ftp', 'pace', 'fitness'):
+        goal = op_plan.goal_event(kind, dates.parse(q['end'], today) if q.get('end') else None, q.get('goal_value'),
+                                  (sports or [None])[0])
+    elif kind not in (None, 'event'):
+        raise DataError(f'goal: event, race, ftp, pace or fitness, got {kind!r}')
+    rest = q.get('rest_days') or []
+    if not isinstance(rest, list):
+        rest = [x for x in str(rest).split(',') if x.strip()]
+    days = _object(q.get('days'), 'days')
+    avail = op_plan.week_availability(_num(q.get('weekday_h'), 'hours on a weekday'),
+                                      _num(q.get('weekend_h'), 'hours on a weekend day'), rest,
+                                      {k: _num(v, k) for k, v in days.items()})
+    max_key = q.get('max_key')
+    max_key = None if max_key in (None, '') else int(_num(max_key, 'hard sessions a week'))
+    return op_plan.new(paths, _num(q.get('hours_max'), 'hours a week, most'),
+                       event_id=(q.get('event_id') or None) if kind in (None, 'event') else None, goal=goal,
                        start=dates.parse(q['start'], today) if q.get('start') else None,
                        hours_min=_num(q.get('hours_min'), 'hours a week, least'), approach=q.get('approach') or 'balanced',
                        sports=sports, long_day=q.get('long_day') or 'Sat', working=working, apply=apply, today=today,
                        run_minimum=q.get('run_minimum') is not False, strength=_strength_count(q.get('strength')),
-                       equipment=q.get('equipment') or 'dumbbells')
+                       equipment=q.get('equipment') or 'dumbbells', name=q.get('name') or None, availability=avail,
+                       max_key=max_key)
 
 
 def _strength_count(v):

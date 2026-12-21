@@ -66,3 +66,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0058](0058-ride-temperature.md) | Keep each session's temperature, as context only | Accepted |
 | [0059](0059-name-each-power-meter.md) | Name each power meter, by a code made from its serial number | Accepted |
 | [0060](0060-the-whole-history-in-the-activity-log.md) | The activity log holds every session | Accepted |
+| [0061](0061-a-plan-builder-and-a-plan-page.md) | Plans are made step by step, and have a page of their own | Accepted |

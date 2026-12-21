@@ -21,7 +21,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.15'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.16'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -29,8 +29,9 @@ SESSION_COLUMNS = ['week', 'phase', 'day', 'slot', 'date', 'sport', 'session', '
                    'structure', 'steps', 'pinned', 'why']
 
 
-def build(paths, folder):
-    """Returns (rows, summary dict): schedule rows (manual) or session rows (generate)."""
+def build(paths, folder, extra_events=()):
+    """Returns (rows, summary dict): schedule rows (manual) or session rows (generate). extra_events: events not yet in
+    events.csv that a generated plan counts as if they were (tl plan new previews a goal it would add)."""
     folder = os.path.abspath(folder)
     meta = read_plan_json(folder)
     start = datetime.strptime(meta['start'], '%Y-%m-%d').date()
@@ -38,7 +39,7 @@ def build(paths, folder):
     if meta['mode'] == 'manual' and not os.path.exists(os.path.join(folder, 'sessions.csv')):
         raise DataError(f'No sessions.csv in {folder} (start from examples/plan/, or set "mode": "generate").')
     if meta['mode'] == 'generate':
-        return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal)
+        return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal, extra_events)
     rows, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     return rows, dict(meta_out, mode='manual', start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
                       out=os.path.join(folder, 'plan_schedule.csv'))
@@ -81,10 +82,11 @@ def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal):
     return rows, meta_out
 
 
-def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, atl0, goal):
+def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, atl0, goal, extra_events=()):
     evs, problems = events_mod.read(paths)
     if problems:
         raise DataError(f'events.csv has {len(problems)} problem(s):', problems)
+    evs = evs + [e for e in extra_events if all(x['id'] != e['id'] for x in evs)]
     event = pick_event(evs, meta['goal'].get('event_id'), start)
     demand.require_supported(event)
     prof = demand.profile(event)
