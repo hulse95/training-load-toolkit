@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-21 · v0.18 (pre-release)
+
+> **Upgrading:** run `tl data rebuild` (fills in where past power came from, out of a Strava export's files), then `tl analyse` (Analysis 3.40); restart `tl serve` and any connected assistant (dashboard 1.40). The next Garmin pull fetches the recent files in its window once more. No data-folder format change.
+
 ### Analysis 3.40, dashboard 1.40 · choose the activity log's columns (ADR 0057)
 - **Added:** *Columns* above the activity log ticks columns on and off, at once and without a new analysis; the choice is remembered in the browser. New to choose from: moving and elapsed time, average power, variability index, NP / HR, max and closing HR, best 5 s, 1, 5 and 20 minute power, calories, RPE, the source's TSS, *Recorded* and more. `recent_activities.csv` carries every text or number an activity stores, so a new field reaches the picker by itself.
 - **Changed:** a column with no value in the last 90 days is left out of the table.
