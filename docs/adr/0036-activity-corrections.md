@@ -6,6 +6,9 @@
 operations layer, previewed changes). Takes up the follow-up left by [0035](0035-strength-sessions.md) (done strength
 sessions and their load).
 
+Amended 2026-12-22: the time zone it was in can be corrected too (`timezone`), as the source's UTC start is kept and only its
+clock time is worked out again.
+
 ## Context
 Plans, events, thresholds and strength maxes can all be created, changed and removed from every front-end. Activities
 can't. What a source says about a session is final, apart from hiding the session entirely (`tl data forget`):

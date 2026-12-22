@@ -6,6 +6,7 @@ without one. An export still includes an undescribed column, as text, so nothing
 """
 import re
 
+from trainingload.domain.measures import DAILY
 from trainingload.domain.zones import ZONE_NAMES
 
 S, N, I, B, D, T = 'string', 'number', 'integer', 'boolean', 'date', 'datetime'
@@ -192,20 +193,15 @@ TABLES = {
     'weekly_summary': ('Weekly totals', 'One row per week, from Monday.', ['week_start']),
     'aerobic_efficiency': ('Aerobic efficiency', 'One row per steady session with power or pace and heart rate.', []),
     'power_curve': ('Best power', 'One row per sport and period: the best average power for each length of effort.', ['window', 'sport']),
-    'sleep': ('Sleep', 'One row per night, from the source you prefer.', ['date']),
-    'hrv': ('Heart rate variability', 'One row per night, from the source you prefer.', ['date']),
-    'resting_hr': ('Resting heart rate', 'One row per day, from the source you prefer.', ['date']),
-    'weight': ('Weight', 'One row per day with a weigh-in, from the source you prefer.', ['date']),
+    **{m.table: (m.title, f'One row per {m.row}, from the source you prefer.', ['date']) for m in DAILY.values()},
     'events': ('Races and other events', 'One row per event you recorded, with your form going in and what you did.', ['id']),
     'event_activities': ('Activities of each event', 'One row per event and activity.', ['event_id', 'uid']),
     'data_checks': ('Data checks', 'One row per thing that looked wrong in the data.', ['id']),
     'time_in_zones': ('Time in zones', 'One row per ride or run with second-by-second samples: the minutes in each training zone.', ['uid']),
     'source_activities': ('Activities, from every source', "One row per activity per source: the same ride from Garmin and Strava is two rows.", ['uid']),
     'source_power_curves': ('Best power per activity', 'One row per activity and length of effort.', ['uid', 'seconds']),
-    'source_sleep': ('Sleep, from every source', 'One row per night and source.', ['date', 'source']),
-    'source_hrv': ('Heart rate variability, from every source', 'One row per night and source.', ['date', 'source']),
-    'source_rhr': ('Resting heart rate, from every source', 'One row per day and source.', ['date', 'source']),
-    'source_weight': ('Weight, from every source', 'One row per day and source.', ['date', 'source']),
+    **{f'source_{k}': (f'{m.title}, from every source', f'One row per {m.row.split()[0]} and source.', ['date', 'source'])
+       for k, m in DAILY.items()},
     'thresholds': ('Thresholds reported by your sources', 'One row per import: the thresholds the source held that day.', []),
     'samples': ('Second-by-second samples', 'One row per activity that has a file of samples.', ['uid']),
 }

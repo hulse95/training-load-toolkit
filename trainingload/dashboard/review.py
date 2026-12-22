@@ -26,7 +26,7 @@ def gather(paths, run_dir, as_of, recent):
         f['names'] = [names.get(u, u) for u in f['uids']]
     fixes, problems = activity_corrections.read(paths)
     corrections = [dict(uid=c['uid'], name=names.get(c['uid'], c['uid']), fields=activity_corrections.corrected_fields(c),
-                        sport=c.get('sport'), tss=activity_corrections.tss_text(c) or None, race=c.get('race'),
+                        sport=c.get('sport'), tss=activity_corrections.tss_text(c) or None, race=c.get('race'), timezone=c.get('timezone'),
                         note=c.get('note') or '', at=c.get('at') or '') for c in fixes]
     manual = [dict(uid=r['uid'], name=names.get(r['uid'], r['uid'])) for r in recent if str(r.get('uid', '')).startswith('manual:')]
     return dict(findings=shown[:MAX_SHOWN], more=max(0, len(shown) - MAX_SHOWN), older=len(left) - len(shown),

@@ -38,7 +38,8 @@ def cmd_activities(p, a, host):
     if a.action == 'correct':
         if len(a.args) != 1:
             raise DataError('Which activity? tl activities correct <id or date[#n]> --sport ... (tl activities lists them)')
-        fields = {k: v for k, v in (('sport', a.sport), ('tss', _load(a)), ('race', a.race), ('name', a.name))
+        fields = {k: v for k, v in (('sport', a.sport), ('tss', _load(a)), ('race', a.race), ('name', a.name),
+                                 ('timezone', a.timezone))
                   if v is not None}
         return run_change(p, a, host, lambda apply: op_act.correct(p, a.args[0], fields, note=a.note, apply=apply,
                                                                     today=today))

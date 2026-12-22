@@ -213,6 +213,7 @@ hand.
 | `race` | `yes`, `no`, or blank |
 | `name` | Text, or blank |
 | `note`, `at` | Why, and when it was written |
+| `timezone` | The zone it was recorded in, e.g. `America/New_York`, or blank: its local start is then worked out from its UTC start |
 
 A uid the data doesn't have is reported by `tl status` and left out. The run's `activities.csv` lists the fields
 corrected per session in its `corrected` column (Analysis 3.21).

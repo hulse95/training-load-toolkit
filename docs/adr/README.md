@@ -78,3 +78,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0070](0070-a-manifest-that-can-be-put-back.md) | A manifest that can be put back together | Accepted |
 | [0071](0071-undo-any-change.md) | Undo any change to your own files | Accepted |
 | [0072](0072-time-in-zones-and-the-sample-store.md) | Time in zones, and the sample store it needs | Accepted |
+| [0073](0073-runs-share-what-is-the-same.md) | Runs share the files that are the same | Accepted |

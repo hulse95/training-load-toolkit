@@ -43,7 +43,7 @@ Races and events
 
 Activities
   tl activities [--days 30]  recent sessions, with their ids, load and any correction
-  tl activities correct <id|date[#n]> [--sport strength --rpe 7 | --tss 40 --race yes|no --name "..."]
+  tl activities correct <id|date[#n]> [--sport strength --rpe 7 | --tss 40 --race yes|no --name "..." --timezone <zone>]
                              correct a session the source got wrong (the source's data is kept as it was)
   tl activities uncorrect <id|date[#n]> [--field sport]   take a correction back
   tl activities add <date> --sport strength --minutes 45 [--rpe 7 | --tss 40] [--time 18:30]
@@ -220,7 +220,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'availability': {'list': set(), 'set': {'values', 'note'}},
     'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
                'link': {'note'}, 'unlink': set()},
-    'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note'}, 'uncorrect': {'field'},
+    'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note', 'timezone'}, 'uncorrect': {'field'},
                    'add': {'sport', 'tss', 'rpe', 'name', 'note', 'minutes', 'time'}, 'remove': set()},
     'check': {'list': {'all'}, 'ok': {'note'}, 'reopen': set()},
     'plan': {'build': set(), 'adapt': set(), 'move': {'slot', 'note', 'plan'}, 'skip': {'slot', 'note', 'plan'},
@@ -437,10 +437,11 @@ def _event_and_activity_commands(sp):
     ac.add_argument('--rpe', type=float, help='correct/add: how hard it was, 0-10; scored over its time')
     ac.add_argument('--race', help='correct: yes or no (clear for the source\'s)')
     ac.add_argument('--name', help='correct/add: its name')
+    ac.add_argument('--timezone', help='correct: the zone it was in, e.g. America/New_York (clear for the source\'s)')
     ac.add_argument('--note', help='correct/add: why, kept with it')
     ac.add_argument('--minutes', type=float, help='add: how long it took')
     ac.add_argument('--time', help='add: when it started, HH:MM (default 12:00)')
-    ac.add_argument('--field', action='append', choices=['sport', 'tss', 'race', 'name'],
+    ac.add_argument('--field', action='append', choices=['sport', 'tss', 'race', 'name', 'timezone'],
                     help='uncorrect: only this field (repeatable)')
     ac.set_defaults(f=cmd_activities)
 

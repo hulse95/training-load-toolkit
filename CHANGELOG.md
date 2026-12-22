@@ -20,6 +20,14 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · Analysis 3.45 · Dashboard 1.58 · Plan builder 1.24 · assistant tools 1.17.0 · lighter test weeks and smaller fixes
+- **Fixed:** the week of a goal has the hours of the days before it. A test on a Friday had those of a week with a race on Sunday, squeezed into four days. That week's sessions are at most 1.5 h, its one hard session is half as long and at least 3 days before the goal, and a goal from Monday to Wednesday starts its taper the week before.
+- **Added:** time in each zone, *Z4 or harder* and what the zones were judged by, as columns to choose in the activity log; and the week's hard minutes, planned and done, under the plan calendar.
+- **Added:** `tl activities correct --timezone America/New_York` (also in the dashboard's *Correct* and for assistants): an activity recorded with the clock in another zone starts, and counts on the day, by the clocks where it was.
+- **Changed:** analysis runs share the tables and charts that are the same in several, so the disk holds them once (ADR 0073).
+- **Changed:** a rebuild records which reader an early import needed, where the manifest didn't say.
+- **Changed:** what the toolkit needs to know of each daily measure (HRV, resting heart rate, sleep, weight) is in one place, `domain/measures.py`.
+
 ### Analysis 3.44 · Dashboard 1.57 · Plan builder 1.23 · assistant tools 1.16.0 · time in zones, and planned work against done (ADR 0072)
 - **Added:** *Time in zones* on the Training page: each week's hours in each zone, for cycling and running, by power or pace where they say it and by heart rate otherwise, against your thresholds on the day. In a run: `zones.csv`, `metrics.json → zones` and a line in `summary.md`; in an export: `training/time_in_zones.csv` (export 1.3.0).
 - **Added:** a planned session with hard work in it says how much of it was done, in the plan calendar and `tl plan adapt` ("Threshold or harder: 38 of 40 min"; `work` in its JSON). It changes no status and no proposal.

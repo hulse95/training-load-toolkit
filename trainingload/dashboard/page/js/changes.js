@@ -244,6 +244,7 @@ function openCorrect(a) {
       { name: 'tss', label: 'Or its TSS', type: 'number', min: '0', placeholder: `now ${a.tss} (${a.tss_method})` },
       { name: 'race', label: 'A race', type: 'select', value: '', options: [['', 'as it is'], ['yes', 'yes'], ['no', 'no']] },
       { name: 'name', label: 'Name', placeholder: a.name || '', wide: true },
+      { name: 'timezone', label: 'Time zone it was in', placeholder: 'e.g. America/New_York', wide: true },
       { name: 'note', label: 'Why (optional)', wide: true }] });
   if (fixedNow) {
     const undo = h('button', { type: 'button', className: 'btn', textContent: 'Take back the correction' });

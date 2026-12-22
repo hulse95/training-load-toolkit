@@ -60,7 +60,7 @@ trainingload/
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe),  pure core
-│                 thresholds, readiness
+│                 thresholds, readiness, zones, measures (the daily ones)
 ├── fittools/     the athlete's own FIT files, losslessly: profile, model, codec, validate, info,       a toolkit
 │                 edit, summary, structure, compare, edits/, tools, formats/, service (pure, on bytes) + run      of its own
 │                 (reads the file, writes a new one).

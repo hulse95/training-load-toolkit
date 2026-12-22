@@ -2,7 +2,7 @@
 // in the browser (ADR 0057). To add one: a line in activityColumns(). A stored field without a line there still gets a
 // column by itself, off until ticked, from the data dictionary (DATA.activity_fields: field -> [type, unit, what it is]).
 const COLS_KEY = 'training-dashboard-activity-columns';
-const COL_GROUPS = ['Session', 'Load', 'Heart rate', 'Power', 'Recording', 'More'];
+const COL_GROUPS = ['Session', 'Load', 'Heart rate', 'Power', 'Time in zones', 'Recording', 'More'];
 let colPick = { on: [], off: [] }, colsOpen = false;   // what differs from the defaults, so a new default column still appears
 try {
   const saved = JSON.parse(localStorage.getItem(COLS_KEY) || '{}');
@@ -87,6 +87,9 @@ function activityColumns() {
     number('hr', 'Avg HR', 'Heart rate', plain('avg_hr'), (v) => v, { on: true, desc: 'Average heart rate (bpm)' }),
     number('nphr', 'NP / HR', 'Heart rate', (a) => ratio(a.np, a.avg_hr), (v) => v.toFixed(2), { desc: 'Normalised power per heartbeat a minute, over the whole session' }),
     number('if', 'IF', 'Load', plain('if'), (v) => v.toFixed(2), { on: true, desc: 'Intensity factor' }),
+    ...ZKEYS.map((k, i) => number('in_' + k, k.toUpperCase(), 'Time in zones', (a) => (zoneRow(a) ? zoneRow(a)[i + 1] : null), (v) => hmm(v / 60), { desc: `Time in ${zoneName(k)}` })),
+    number('hard', 'Z4 or harder', 'Time in zones', (a) => (zoneRow(a) ? minsFrom(zoneRow(a), 'z4') : null), (v) => hmm(v / 60), { desc: 'Time at threshold or harder' }),
+    { id: 'zby', label: 'Zones by', group: 'Time in zones', cell: (a) => ZONE_BASIS[(zoneRow(a) || [])[0]] || '–', sort: (a) => (zoneRow(a) || [])[0] || null, desc: 'What its zones were judged by. Heart rate lags, so it shows less of short efforts' },
     { id: 'pm', label: 'Power source', group: 'Power', on: true, cell: powerCell, sort: powerFrom, desc: 'The power meter the file names, else the device that recorded it' },
     text('dev', 'Device', 'Recording', 'device', { on: true, desc: 'What recorded it' }),
     { id: 'rec', label: 'Recorded', group: 'Recording', cell: (a) => (a.recorded ? a.recorded.split(' ').map((k) => REC[k] || k).join(', ') : '–'), sort: (a) => (a.recorded ? a.recorded.split(' ').length : null), desc: 'The data its samples hold' },

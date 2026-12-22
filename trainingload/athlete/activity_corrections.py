@@ -6,6 +6,7 @@ value stands:
   tss    the session's load: a number (TSS), or rpe:<0-10> (scored from the session's time and effort)
   race   yes / no
   name   text
+  timezone  where it was recorded (America/New_York): its start by the clocks there, worked out from its UTC start
 then a note (why) and when it was written. Corrections never touch the extracts or the master: the analysis overlays
 them (analysis/compute.corrected). A row with nothing left to correct is dropped.
 """
@@ -14,8 +15,8 @@ import csv, io, os, re
 from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
 
-COLUMNS = ['uid', 'sport', 'tss', 'race', 'name', 'note', 'at']
-FIELDS = ('sport', 'tss', 'race', 'name')          # what can be corrected
+COLUMNS = ['uid', 'sport', 'tss', 'race', 'name', 'note', 'at', 'timezone']
+FIELDS = ('sport', 'tss', 'race', 'name', 'timezone')          # what can be corrected
 UID_RE = re.compile(r'^[a-z][a-z0-9_]*:\S+$')
 SPORT_RE = re.compile(r'^[a-z][a-z_]*$')
 YES, NO = ('yes', 'true', 'y', '1'), ('no', 'false', 'n', '0')
@@ -65,7 +66,7 @@ def _row(r, i, problems):
         problems.append(f'{where}: uid {uid!r} is not an activity id like garmin:123')
         return None
     c = dict(uid=uid, sport=r.get('sport') or None, manual_tss=None, rpe=None, race=None, name=r.get('name') or None,
-             note=r.get('note', ''), at=r.get('at', ''))
+             note=r.get('note', ''), at=r.get('at', ''), timezone=r.get('timezone') or None)
     if c['sport'] and not SPORT_RE.match(c['sport']):
         problems.append(f"{where}: sport {c['sport']!r} is not a sport name like strength")
         return None
@@ -109,7 +110,8 @@ def read(paths):
 
 def corrected_fields(c):
     """The fields a correction changes, in FIELDS order: ['sport', 'tss']."""
-    has = dict(sport=c.get('sport'), tss=tss_text(c) or None, race=c.get('race'), name=c.get('name'))
+    has = dict(sport=c.get('sport'), tss=tss_text(c) or None, race=c.get('race'), name=c.get('name'),
+               timezone=c.get('timezone'))
     return [f for f in FIELDS if has[f] is not None]
 
 
@@ -117,7 +119,7 @@ def _cells(c):
     """{column: text} of one correction as the file holds it."""
     return dict(uid=c['uid'], sport=c.get('sport') or '', tss=tss_text(c),
                 race='' if c.get('race') is None else ('yes' if c['race'] else 'no'), name=c.get('name') or '',
-                note=c.get('note') or '', at=c.get('at') or '')
+                note=c.get('note') or '', at=c.get('at') or '', timezone=c.get('timezone') or '')
 
 
 def write(paths, corrections):

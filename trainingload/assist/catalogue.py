@@ -298,7 +298,7 @@ TOOLS = [
     Tool('propose_correct_activity', 'Propose correcting an activity',
          'Preview correcting a recorded session the source got wrong: its sport (e.g. a strength session saved as '
          '"other", a hike saved as a ride), its load (tss, or rpe 0-10 scored over its time), whether it was a race, '
-         'or its name. activity: its uid from get_activities, or a date with #2 for its second session. null '
+         'its name, or the time zone it was in (its start is then shown by the clocks there). activity: its uid from get_activities, or a date with #2 for its second session. null '
          "puts a field back to the source's value. The source's data is kept; the analysis applies the correction. "
          'Writes nothing: returns a change_id.',
          'propose', {'activity': {'type': 'string'}, **_clearable({
@@ -308,14 +308,15 @@ TOOLS = [
                      'tss': {'type': 'number', 'minimum': 0, 'description': 'The session\'s TSS'},
                      'rpe': {'type': 'number', 'minimum': 0, 'maximum': 10, 'description': 'How hard it was, 0-10 '
                              '(instead of tss)'},
-                     'race': {'type': 'boolean'}, 'name': {'type': 'string'}}, 'sport', 'tss', 'race', 'name'),
+                     'race': {'type': 'boolean'}, 'name': {'type': 'string'},
+                     'timezone': {'type': 'string', 'description': 'e.g. America/New_York'}}, 'sport', 'tss', 'race', 'name', 'timezone'),
                      'note': {'type': 'string', 'description': 'Why, kept with the correction'}},
          ('activity',), run=_propose('activities.correct')),
     Tool('propose_uncorrect_activity', 'Propose taking back a correction',
          'Preview removing an activity\'s correction (all of it, or some fields), so the source\'s values stand '
          'again. Writes nothing: returns a change_id.',
          'propose', {'activity': {'type': 'string'},
-                     'fields': {'type': 'array', 'items': {'type': 'string', 'enum': ['sport', 'tss', 'race', 'name']}}},
+                     'fields': {'type': 'array', 'items': {'type': 'string', 'enum': ['sport', 'tss', 'race', 'name', 'timezone']}}},
          ('activity',), run=_propose('activities.uncorrect')),
     Tool('propose_add_activity', 'Propose adding a session no device recorded',
          'Preview adding a session done without recording it (e.g. strength without the watch): its date, sport, '

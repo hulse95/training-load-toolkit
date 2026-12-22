@@ -69,6 +69,7 @@ def run_analysis(p, as_of, label='analysis', spreads=None):
     except BaseException:   # a chart that fails, Ctrl-C: no half-written run is left
         runs.discard(out)
         raise
+    runs.share(p)
     return out, res
 
 

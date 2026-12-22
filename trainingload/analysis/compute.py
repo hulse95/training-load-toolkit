@@ -6,9 +6,9 @@ import collections, statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Optional
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
-from trainingload.domain import checks, combine, load, metrics, power_meters, schema, thresholds as thr, zones
+from trainingload.domain import checks, combine, load, measures, metrics, power_meters, schema, thresholds as thr, zones
 from trainingload.athlete import events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
@@ -278,6 +278,16 @@ def analyse(master, cfg, as_of, samples=None):
 
 
 # ---------------------------------------------------------------- the athlete's corrections (ADR 0036)
+def start_in(a, name):
+    """When the activity began by the clocks in the time zone `name` (as its start_local is written), or None without its UTC
+    start or a zone this computer knows."""
+    at = _zone(dict(timezone=name))
+    if not at or not a.get('start_utc'):
+        return None
+    return datetime.fromisoformat(a['start_utc'][:19]).replace(tzinfo=timezone.utc).astimezone(at) \
+        .strftime(f"%Y-%m-%d{(a.get('start_local') or '')[10:11] or ' '}%H:%M:%S")
+
+
 CORRECTABLE = (('sport', 'sport'), ('name', 'name'), ('race', 'race'))   # correction key -> activity field
 
 
@@ -294,6 +304,10 @@ def _overlay(a, c):
         was['tss'] = None   # the source's score is computed later; the run shows the method it replaced
         out['rpe'], out['manual_tss'] = c.get('rpe'), c.get('manual_tss')
         changed.append('tss')
+    if c.get('timezone') and start_in(a, c['timezone']):
+        was['timezone'] = a.get('start_local')
+        out['start_local'] = start_in(a, c['timezone'])
+        changed.append('timezone')
     if changed:
         out['_corrected'] = changed
         out['_source'] = {k: v for k, v in was.items() if v is not None}
@@ -305,13 +319,16 @@ def corrected(acts, fixes):
     problems (a correction to no activity, an unknown sport) and redundant (a correction the source now agrees with).
     A correction to a uid the data doesn't have is kept in the file and left out here."""
     report = dict(applied=0, problems=[], redundant=[])
-    have = {a['uid'] for a in acts}
+    have = {a['uid']: a for a in acts}
     for uid, c in fixes.items():
         if uid not in have:
             report['problems'].append(f'activity_corrections.csv: {uid} is not in the data (forgotten, or not '
                                       'ingested yet); its correction is left out')
         elif c.get('sport') and c['sport'] not in schema.SPORTS:
             report['problems'].append(f"activity_corrections.csv: {uid}: {c['sport']!r} is not a sport (docs/SCHEMA.md -> Sports)")
+        elif c.get('timezone') and not start_in(have[uid], c['timezone']):
+            report['problems'].append(f"activity_corrections.csv: {uid}: its start can't be put in {c['timezone']!r} (not a time zone "
+                                      'name, or the source gives no UTC start); that part is left out')
     out = []
     for a in acts:
         c = fixes.get(a['uid'])
@@ -320,7 +337,7 @@ def corrected(acts, fixes):
             continue
         same = [k for k, f in CORRECTABLE if c.get(k) is not None and a.get(f) == c[k]]
         if same and len(same) == len([k for k, _ in CORRECTABLE if c.get(k) is not None]) \
-                and c.get('rpe') is None and c.get('manual_tss') is None:
+                and c.get('rpe') is None and c.get('manual_tss') is None and not c.get('timezone'):
             report['redundant'].append(dict(uid=a['uid'], fields=same))
         b, changed = _overlay(a, c)
         report['applied'] += bool(changed)
@@ -339,21 +356,22 @@ def corrected_merges(kept, fixes, report):
             continue
         b, own = dict(a), list(a.get('_corrected') or [])
         for c in extra:
-            for f in ('sport', 'name', 'race', 'tss'):
-                theirs = _overlay({}, {k: c.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else (f,))})[0]
+            for f in ('sport', 'name', 'race', 'tss', 'timezone'):
+                theirs = _overlay({'start_utc': b.get('start_utc')} if f == 'timezone' else {},
+                                  {k: c.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else (f,))})[0]
                 if not theirs.get('_corrected'):
                     continue
                 if f in own:
-                    mine = {k: b.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else (f,))}
+                    mine = {k: b.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else ('start_local',) if f == 'timezone' else (f,))}
                     if any(mine.get(k) != theirs.get(k) for k in mine):
                         report['problems'].append(f"activity_corrections.csv: {c['uid']} and {a['uid']} are one session "
                                                   f"and correct its {f} differently; {a['uid']}'s is used")
                     continue
                 if f == 'sport' and theirs['sport'] not in schema.SPORTS:
                     continue
-                src = dict(b.get('_source') or {})
-                if f != 'tss' and b.get(f) is not None:
-                    src[f] = b.get(f)
+                src, held = dict(b.get('_source') or {}), 'start_local' if f == 'timezone' else f
+                if f != 'tss' and b.get(held) is not None:
+                    src[f] = b.get(held)
                 b.update({k: v for k, v in theirs.items() if not k.startswith('_')})
                 b['_source'] = src
                 own.append(f)
@@ -867,7 +885,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
     longest_gap = max(((b - a).days - 1, str(a), str(b)) for a, b in zip(gap, gap[1:])) if len(gap) > 1 else None
     goal = cfg['goal']
     # recovery rows per source up to as_of: counts, and each source's first and last date (a card can mix devices)
-    recovery = {name: [r for r in daily_rows(master, cfg, name) if d(r['date']) <= as_of] for name in ('hrv', 'rhr', 'sleep', 'weight')}
+    recovery = {name: [r for r in daily_rows(master, cfg, name) if d(r['date']) <= as_of] for name in measures.DAILY}
     spans = {name: {} for name in recovery}
     for name, rs in recovery.items():
         for r in rs:

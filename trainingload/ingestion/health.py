@@ -2,6 +2,7 @@
 
 Each function returns [{level: warn|info, about, message, fix}] from the connector run logs and the manifest, and
 changes nothing."""
+from trainingload.domain import measures
 from trainingload.ingestion import lifecycle, service
 from trainingload.store import connector_state, extracts, layout
 
@@ -84,7 +85,7 @@ def incomplete(man):
         for k, g in service.gaps(man, s).items():   # the next pull asks again, a few times
             given_up = g['tries'] >= service.GAP_TRIES
             out.append(item('warn', s, f"{k} {'from ' + g['since'] if g['since'] else 'of your full history'} failed to download and "
-                            f"{'is' if k in ('hrv', 'rhr', 'sleep', 'weight') else 'are'} still missing"
+                            f"{'is' if k in measures.DAILY else 'are'} still missing"
                             + (f" after {g['tries']} more tries" if given_up else '; the next pull asks again'),
                             f'tl pull {s}' + (' --full' if given_up else '')))
     return out

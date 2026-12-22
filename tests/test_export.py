@@ -8,7 +8,7 @@ from tests.test_tl import FakeHost
 from trainingload.analysis import runs
 from trainingload.cli import analyse, tl
 from trainingload.connectors import strava
-from trainingload.domain import dictionary, schema
+from trainingload.domain import dictionary, measures, schema
 from trainingload.ingestion import backup, lifecycle, service, takeout
 from trainingload.ops import export
 from trainingload.platform import files
@@ -165,6 +165,10 @@ class Export(unittest.TestCase):
         r = json.loads(out.getvalue())
         self.assertTrue(r['ok'] and os.path.exists(r['path']))
         self.assertEqual(r['tables']['source_activities'], 4)
+
+    def test_every_daily_measure_is_described_in_one_place(self):
+        self.assertEqual(list(measures.DAILY), list(schema.DAILY))
+        self.assertLessEqual(set(measures.DAILY), set(runs.TABLES))
 
     def test_the_layout_changes_only_with_its_version(self):
         """Someone may have built on these names. Adding a table or column: raise VERSION's minor; renaming or removing one: its

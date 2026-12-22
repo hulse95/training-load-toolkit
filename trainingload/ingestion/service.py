@@ -6,7 +6,7 @@ import os, shutil, zipfile, zlib
 from datetime import datetime, timedelta
 
 from trainingload import sources
-from trainingload.domain import combine, schema
+from trainingload.domain import combine, measures, schema
 from trainingload.platform import clock, files, parallel
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import cache, extracts, lock, master
@@ -22,7 +22,6 @@ class AlreadyIngested(DataError):
 
 LOOKBACK_DAYS = 14   # re-pull overlap: catches late syncs and edits to recent activities
 DAILY_REPULL_DAYS = 7   # overnight values can finalise late
-DAILY_FIRST_PULL_DAYS = {'hrv': 365, 'rhr': 3650, 'sleep': 730, 'weight': 3650}   # history requested when a dataset is new
 
 
 def parse_options(pairs):
@@ -284,6 +283,7 @@ def rebuild_held(paths, progress=None):
                                        f"[{e['id']}]", inner)
     for e in todo:
         cache.put(paths, keys[e['id']], results[e['id']])
+    _name_readers(paths, man, active, keys, results)
     # 3. merge in manifest order
     for e in active:
         bundle = as_pulled(results[e['id']][0], e)
@@ -293,6 +293,19 @@ def rebuild_held(paths, progress=None):
     master.save(paths, m, master.built_from(man))
     cache.prune(paths, used)
     return m, len(extracts.active(man)), master.remove_stale(paths)
+
+
+def _name_readers(paths, man, active, keys, results):
+    """An extract from before the manifest recorded which adapter read it gets the one that did, so it is no longer
+    detected at every rebuild, and read again whenever any adapter changes."""
+    unnamed = [e for e in active if not e.get('adapter')]
+    for e in unnamed:
+        e['adapter'] = results[e['id']][1]
+        k = cache.key(e['sha256'], e['adapter'], e.get('adapter_options'), sources.code_version(e['adapter']))
+        cache.put(paths, k, results[e['id']])
+        keys[e['id']] = k
+    if unnamed:
+        extracts.save_manifest(paths, man)
 
 
 def activities(paths):
@@ -360,7 +373,7 @@ def window(paths, source, today=None, full=False):
             out[f'{k}_since'] = min(since, missing.get(k, since))
             out[f'last_{k}_in_master'] = max(v)
         else:
-            out[f'{k}_since'] = str(today - timedelta(days=DAILY_FIRST_PULL_DAYS[k]))
+            out[f'{k}_since'] = str(today - timedelta(days=measures.DAILY[k].first_pull_days))
             out[f'last_{k}_in_master'] = None
     return out
 

@@ -4,6 +4,7 @@ const zoneName = (k) => `${k.toUpperCase()} ${(DATA.zone_names || {})[k] || ''}`
 const zoneRow = (a) => ZONES_BY[a.uid];
 const minsFrom = (z, k) => z.slice(1 + ZKEYS.indexOf(k)).reduce((x, v) => x + v, 0);   // minutes in zone k or above
 // a session's work ([zone, planned minutes]) and the minutes its activities spent at that zone or above, or null
+const ZONE_BASIS = { power: 'power', speed: 'pace', hr: 'heart rate' };
 function workDone(work, acts) {
   const zs = acts.map(zoneRow).filter(Boolean);
   if (!work || !zs.length) return null;

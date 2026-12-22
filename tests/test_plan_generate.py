@@ -329,6 +329,29 @@ class WeeksAndLimits(unittest.TestCase):
         self.assertEqual([x['template'] for x in s if x['date'] == date(2027, 2, 13)], ['race'])
 
 
+    def test_the_week_of_a_midweek_goal_is_light(self):
+        """A test on a Friday had the hours of a week with a race on Sunday, in four days."""
+        def last_weeks(day, hours, availability=None):
+            ev = event('T', day, type='test', sport='bike', priority='A', duration_h=0.75)
+            prof, state = demand.profile(ev), dict(ctl=60, atl=60, hours_4wk={'bike': hours - 2}, longest_30d={'bike': 2.5})
+            t = periodise.targets(date(2027, 1, 4), ev, prof, 'balanced', {'min': 8, 'max': hours}, ['bike'], state, availability,
+                                  run_minimum=False)
+            s, _ = place.plan_weeks(t, prof, ev, [ev], availability or {}, TH, 'balanced', 3, 'Sat')
+            return t['weeks'], [x for x in s if day - timedelta(days=7) < x['date'] < day]
+        for day, hours in ((date(2027, 4, 30), 15), (date(2027, 4, 30), 10), (date(2027, 5, 2), 8)):
+            weeks, s = last_weeks(day, hours)
+            mine = [x for x in s if x['week'] == weeks[-1]['week']]
+            self.assertAlmostEqual(weeks[-1]['hours'], weeks[-2]['hours'] / 2 * min(1, day.weekday() / 5), delta=0.1)
+            self.assertLessEqual(max(x['hours'] for x in mine), 1.51)
+            key, = [x for x in mine if x['key']]      # one hard session, short, well before it
+            self.assertGreaterEqual((day - key['date']).days, 3)
+            self.assertLessEqual(sum(key['zones'].get(z, 0) for z in ('z3', 'z4', 'z5')), 31)
+        _, s = last_weeks(date(2027, 4, 30), 15, {'Mon': off(), 'Tue': off()})      # only two days before it free: none
+        self.assertFalse([x for x in s if x['key'] and x['date'] >= date(2027, 4, 26)])
+        weeks, s = last_weeks(date(2027, 4, 27), 15)      # a Tuesday: the taper starts the week before
+        self.assertEqual([w['phase'] for w in weeks[-3:]], ['Specific', 'Taper', 'Taper'])
+        self.assertLess(weeks[-2]['hours'], 0.7 * weeks[-3]['hours'])
+
     def test_a_race_without_a_priority_is_a_c_race(self):
         t, s = generate([event('Local', '2027-02-14', sport='bike')])
         race, = [x for x in s if x['date'] == date(2027, 2, 14)]

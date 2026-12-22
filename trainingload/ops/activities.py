@@ -8,7 +8,7 @@ import os, re, shutil, tempfile
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from trainingload.analysis import runs
+from trainingload.analysis import compute, runs
 from trainingload.domain import schema
 from trainingload.ingestion import lifecycle, service
 from trainingload.ops import changes, dates, result
@@ -113,7 +113,7 @@ def _shown(c):
     if not c:
         return {}
     out = dict(sport=c.get('sport'), tss=fixes.tss_text(c) or None, race=c.get('race'), name=c.get('name'),
-               note=c.get('note') or None)
+               timezone=c.get('timezone'), note=c.get('note') or None)
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -142,6 +142,10 @@ def _parse(fields):
             if s not in schema.SPORTS:
                 problems.append(f"sport {v!r}: not a sport; one of {', '.join(SPORTS)}")
             out[k] = s
+        elif k == 'timezone':
+            if not clock.zone_ok(v):
+                problems.append(f'timezone {v!r}: not a time zone name such as America/New_York')
+            out[k] = v
         elif k == 'race':
             try:
                 out[k] = v if isinstance(v, bool) else fixes.parse_race(v)
@@ -173,6 +177,10 @@ def _warnings(paths, a, before, after, by_run):
         links = []
     if links:
         out.append(f"It is part of event {', '.join(sorted(set(links)))}: the event's totals change with it.")
+    if after.get('timezone') and after['timezone'] != before.get('timezone'):
+        start = compute.start_in(a, after['timezone'])
+        out.append(f"It then starts at {start[:16].replace('T', ' ')}, not {a['start_local'][:16].replace('T', ' ')}"
+                   + (': another day, so it counts and is matched to the plan there.' if start[:10] != a['start_local'][:10] else '.'))
     if a.get('vendor_tss') and (after.get('manual_tss') is not None or after.get('rpe') is not None):
         out.append(f"The source scored it {a['vendor_tss']:.0f} TSS from power; your figure replaces that.")
     return out
@@ -188,9 +196,11 @@ def correct(paths, ref, fields, note=None, apply=False, today=None):
     a = acts[uid]
     values = _parse(fields)
     if not values and note is None:
-        raise DataError('Nothing to correct: give --sport, --tss, --rpe, --race or --name.')
+        raise DataError('Nothing to correct: give --sport, --tss, --rpe, --race, --name or --timezone.')
     have = next((c for c in fixes.require(paths) if c['uid'] == uid), None)
-    base = dict(uid=uid, sport=None, manual_tss=None, rpe=None, race=None, name=None, note='', at='')
+    if values.get('timezone') and not a.get('start_utc'):
+        raise DataError(f'{_describe(a)} has no UTC start from its source, so its time zone cannot be corrected.')
+    base = dict(uid=uid, sport=None, manual_tss=None, rpe=None, race=None, name=None, timezone=None, note='', at='')
     before = dict(have or base)
     after = dict(before, **values, at=clock.now().isoformat(timespec='seconds'))
     if note is not None:
@@ -235,7 +245,7 @@ def _public(a):
 
 @changes
 def uncorrect(paths, ref, fields=None, apply=False, today=None):
-    """Take back a correction: some fields (sport, tss, race, name) or all of it."""
+    """Take back a correction: some fields (sport, tss, race, name, timezone) or all of it."""
     today = _today(paths, today)
     acts, gone = service.activities(paths)
     have = {c['uid']: c for c in fixes.require(paths)}

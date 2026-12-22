@@ -156,6 +156,36 @@ class Prune(unittest.TestCase):
             self.assertEqual(sorted(n for n, _ in drop), ['2026_01_19 analysis', '2026_02_05 analysis', '2026_02_12 analysis',
                                                          '2026_02_19 analysis', '2026_03_05 analysis'])
 
+    def test_runs_share_tables_and_charts_that_are_the_same(self):
+        with TempRoot(CFG) as t:
+            names = [f'2026_01_0{d} analysis' for d in (1, 2, 3)]
+            self.make_runs(t, [(n, n[:10].replace('_', '-'), n[:10].replace('_', '-') + 'T08:00:00') for n in names])
+            at = lambda n, f: os.path.join(t.paths.runs, n, f)
+            for n in names:
+                files.write_text(at(n, 'sleep.csv'), 'date\n' + 'same\n' * 99)
+                files.write_text(at(n, 'hrv.csv'), f'date\n{n}\n')         # the same size, not the same
+                files.write_text(at(n, os.path.join('charts', 'hrv.png')), 'png')
+                files.write_text(at(n, 'summary.md'), 'the same')         # yours to edit: never shared
+            for n in names[1:]:
+                files.write_text(at(n, 'my notes.csv'), 'the same')
+            self.assertEqual(runs.share(t.paths), 2 * (500 + 3))
+            self.assertEqual(runs.share(t.paths), 0)
+            links = lambda f: [os.stat(at(n, f)).st_nlink for n in names]
+            self.assertEqual([links(f) for f in ('sleep.csv', 'hrv.csv', os.path.join('charts', 'hrv.png'), 'summary.md')],
+                             [[3] * 3, [1] * 3, [3] * 3, [1] * 3])
+            self.assertEqual(os.stat(at(names[1], 'my notes.csv')).st_nlink, 1)
+            self.assertEqual(files.read_text(at(names[1], 'hrv.csv')), f'date\n{names[1]}\n')
+            self.assertFalse([f for n in names for f in os.listdir(os.path.join(t.paths.runs, n)) if f.endswith('.tmp')])
+            files.write_text(at(names[2], 'sleep.csv'), 'new')            # writing one leaves the others
+            self.assertEqual(links('sleep.csv'), [2, 2, 1])
+            _, drop = runs.prune_plan(t.paths, keep_last=1)
+            self.assertLess(dict(drop)[names[0]], 500)                    # what deleting it frees: not the shared
+            runs.delete(t.paths, [names[0]])
+            self.assertTrue(files.read_text(at(names[1], 'sleep.csv')).startswith('date'))
+            with mock.patch('os.link', side_effect=OSError):              # a disk without hard links
+                files.write_text(at(names[2], 'sleep.csv'), files.read_text(at(names[1], 'sleep.csv')))
+                self.assertEqual(runs.share(t.paths), 0)
+
     def test_lists_by_default_and_deletes_only_when_asked(self):
         with TempRoot(CFG) as t:
             self.make_runs(t, [(f'2026_01_{d:02d} analysis', f'2026-01-{d:02d}', f'2026-01-{d:02d}T08:00:00')

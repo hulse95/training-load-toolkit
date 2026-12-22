@@ -33,6 +33,19 @@ class Recovery(unittest.TestCase):
         self.assertIn(extracts.PREVIOUS, [n for _, n in extracts.backup_members(self.p)])
         self.assertTrue(any(n.endswith(extracts.ABOUT) for _, n in backup.members(self.p)))
 
+    def test_a_rebuild_records_which_reader_an_old_import_needed(self):
+        man = extracts.load_manifest(self.p)
+        was = man['extracts'][0].pop('adapter')
+        extracts.save_manifest(self.p, man)
+        before = files.read_bytes(os.path.join(self.p.master, 'activities.json'))
+        shutil.rmtree(os.path.join(self.p.raw, 'cache'))
+        service.rebuild(self.p)
+        self.assertEqual(extracts.load_manifest(self.p)['extracts'][0]['adapter'], was)
+        self.assertEqual(files.read_json(os.path.join(self.p.extracts, self.ids[0], extracts.ABOUT))['adapter'], was)
+        self.assertEqual(files.read_bytes(os.path.join(self.p.master, 'activities.json')), before)
+        with unittest.mock.patch.object(service, 'load_bundle', side_effect=AssertionError('read again')):
+            service.rebuild(self.p)      # its conversion is kept under its reader
+
     def test_a_missing_or_damaged_manifest_stops_everything(self):
         master_file = os.path.join(self.p.master, 'activities.json')
         before = files.read_bytes(master_file)

@@ -272,9 +272,10 @@ def strength_set(paths, q, apply, today):
 
 
 def activities_correct(paths, q, apply, today):
-    """{"activity": uid or date[#n], "sport"?, "tss"? (number or "rpe:7"), "rpe"?, "race"?, "name"?, "note"?}: a field
+    """{"activity": uid or date[#n], "sport"?, "tss"? (number or "rpe:7"), "rpe"?, "race"?, "name"?, "timezone"?,
+    "note"?}: a field
     given as null or "" goes back to the source's value."""
-    fields = {k: q[k] for k in ('sport', 'tss', 'race', 'name') if k in q}
+    fields = {k: q[k] for k in ('sport', 'tss', 'race', 'name', 'timezone') if k in q}
     if q.get('rpe') not in (None, ''):
         if 'tss' in fields and fields['tss'] not in (None, ''):
             raise DataError('give tss or rpe, not both')

@@ -4,7 +4,7 @@ Every file the toolkit writes goes through atomic_write or append_line (tools/ch
 is never left half-done (a crash or a full disk leaves the old file), and the file is readable by its owner only (it
 is the athlete's health data). make_private() takes group and other access off what is already there.
 """
-import contextlib, csv, hashlib, io, json, os, stat, tempfile, zipfile
+import contextlib, csv, filecmp, hashlib, io, json, os, stat, tempfile, zipfile
 
 from trainingload.platform.errors import ConfigError, DataError
 
@@ -62,6 +62,23 @@ def write_new(path, data):
     finally:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
+
+
+def share(path, twin):
+    """Make path another name for twin, a file with the same bytes, so the disk holds them once. True if it did; False,
+    with nothing changed, if they differ or this disk can't. Safe with atomic_write, which replaces a name and never
+    writes into a file that is there."""
+    tmp = os.path.join(os.path.dirname(os.path.abspath(path)), f'.{os.path.basename(path)}.{os.getpid()}.tmp')
+    try:
+        if os.path.samefile(path, twin) or not filecmp.cmp(path, twin, shallow=False):
+            return False
+        os.link(twin, tmp)
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        return False
 
 
 def append_line(path, line):

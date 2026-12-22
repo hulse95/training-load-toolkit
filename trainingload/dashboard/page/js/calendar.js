@@ -125,13 +125,17 @@ function calCell(ms, full, inMonth) {
   return cell;
 }
 function weekTotals(mon) {
-  let ph = 0, pt = 0, dh = 0, dt = 0;
+  let ph = 0, pt = 0, dh = 0, dt = 0, hp = 0, hd = 0;   // hp, hd: hard minutes planned, and done of those
   for (let i = 0; i < 7; i++) {
     const ms = mon + i * DAY;
     for (const s of plannedOn(ms)) { ph += s.hours || 0; pt += s.planned_tss || 0; }
+    for (const o of dayStatus(ms).items) if (o.s.work) {
+      if (o.work) { hp += o.work.planned; hd += Math.min(o.work.done, o.work.planned); }   // more in one doesn't make up for another
+      else if (!o.st || o.st === 'miss' || o.st === 'today') hp += o.s.work[1];   // to come, or missed; done without samples: nothing to say
+    }
     const d = dIdx.get(ms); if (d && ms <= AS_OF) { dh += d.hours || 0; dt += d.tss || 0; }
   }
-  return { ph, pt, dh, dt, past: mon <= AS_OF };
+  return { ph, pt, dh, dt, hp, hd, past: mon <= AS_OF };
 }
 const saveCalView = () => { try { localStorage.setItem(CAL_KEY, calView); } catch (e) {} };
 function renderCal() {
@@ -158,6 +162,7 @@ function renderCal() {
     const sum = h('div', { className: 'cal-sum' },
       h('span', {}, 'Planned ', h('b', { textContent: `${fmtN(w.ph, 1)} h · ${fmtN(w.pt)} TSS` })),
       ...(w.past ? [h('span', {}, 'Done so far ', h('b', { textContent: `${fmtN(w.dh, 1)} h · ${fmtN(w.dt)} TSS` }))] : []),
+      ...(w.hp ? [h('span', { id: 'cal-hard', title: 'The minutes the sessions’ hard steps hold, at their zone or harder' }, 'Hard minutes ', h('b', { textContent: w.past ? `${fmtN(w.hd)} of ${fmtN(w.hp)}` : `${fmtN(w.hp)} planned` }))] : []),
       ...(end ? [h('span', {}, 'Planned CTL at the week’s end ', h('b', { textContent: fmtN(end.projected_ctl, 1) }))] : []));
     if (LIVE && p && card && card.generated && !card.ended && mon + 6 * DAY >= TODAY_MS) {
       const b = h('button', { type: 'button', className: 'btn sec-btn', id: 'cal-setweek', textContent: 'Set this week', title: 'Its hours, or an easy week' });

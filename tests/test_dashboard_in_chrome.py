@@ -208,6 +208,16 @@ class Page(unittest.TestCase):
         self.assertTrue(menu)
         self.assertEqual((keys, work), (6, ['Threshold or harder: 38 of 40 min']))
         self.assertTrue(self.run_js("return $('#sec-zones').hidden"))    # no samples: no card
+        hard, z4, by = self.run_js("""$('#recent .col-btn').click(); for(const id of ['in_z4','zby']) $(`#col-pick [data-col="${id}"]`).click();
+            const at=(name)=>[...$$('#recent th')].findIndex(x=>x.textContent.trim().startsWith(name)), row=[...$$('#recent tbody tr')].find(r=>r.children[at('Zones by')].textContent==='power');
+            return [$('#cal-hard').textContent, row.children[at('Z4')].textContent, row.children[at('Zones by')].textContent]""", with_zones)
+        self.assertEqual((hard, z4, by), ('Hard minutes 38 of 40', '0:30', 'power'))
+
+        def two_that_day(d):      # which ride was which can't be told: neither counts
+            with_zones(d)
+            for ss in d['plan_info']['sessions'].values():
+                ss.append(dict(ss[0], slot=2))
+        self.assertIsNone(self.run_js("return $('#cal-hard')", two_that_day))
 
     def test_a_sessions_note_is_one_line_until_clicked(self):
         page = self.page.replace('function calItem(', 'window.__item = (o) => calItem(o, true);\nfunction calItem(', 1)

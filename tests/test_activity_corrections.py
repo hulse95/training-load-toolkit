@@ -135,6 +135,22 @@ class Analysis(unittest.TestCase):
         self.assertNotIn('corrections', m)
         self.assertNotIn('rpe', m['tss_method_counts'])
 
+    def test_a_corrected_time_zone_moves_the_start_to_its_clocks(self):
+        a = dict(activity(start='2026-01-10 01:30:00'), start_utc='2026-01-10T01:30:00')
+        fix = dict(uid=a['uid'], timezone='America/New_York')
+        (b,), report = compute.corrected([a], {a['uid']: fix})
+        self.assertEqual((b['start_local'], b['_corrected'], b['_source']),
+                         ('2026-01-09 20:30:00', ['timezone'], {'timezone': '2026-01-10 01:30:00'}))
+        self.assertEqual((report['applied'], report['problems']), (1, []))
+        for bad in (dict(a, start_utc=None), a):    # no UTC start; an unknown zone
+            zone = 'America/New_York' if bad is not a else 'Mars/Base'
+            (b,), report = compute.corrected([bad], {a['uid']: dict(fix, timezone=zone)})
+            self.assertEqual((b['start_local'], len(report['problems'])), ('2026-01-10 01:30:00', 1))
+        kept = dict(a, uid='garmin:9', merged_from=[a['uid']])      # on the copy that was merged into another
+        report = dict(applied=0, problems=[], redundant=[])
+        b, = compute.corrected_merges([kept], {a['uid']: fix}, report)
+        self.assertEqual((b['start_local'], b['_source']['timezone']), ('2026-01-09 20:30:00', '2026-01-10 01:30:00'))
+
     def test_corrected_pure_overlay(self):
         acts = [activity('garmin:1', sport='other'), activity('garmin:2')]
         out, rep = compute.corrected(acts, {'garmin:1': dict(uid='garmin:1', sport='strength', race=True),
@@ -169,6 +185,22 @@ class Operations(unittest.TestCase):
         self.assertEqual(r['follow_up'], ['analyse'])
         self.assertEqual(fixes.read(p)[0][0]['sport'], 'strength')
         self.assertEqual(changelog.read(p)[-1]['op'], 'activities.correct')
+
+    def test_a_time_zone_corrected_and_taken_back(self):
+        p = self.t.paths
+        service.ingest(p, self.t.write('z.json', bundle([activity('garmin:77', '2026-01-18 02:00:00', start_utc='2026-01-18 02:00:00')])))
+        with self.assertRaisesRegex(DataError, 'no UTC start'):
+            op_act.correct(p, 'garmin:51', {'timezone': 'America/New_York'}, today=AS_OF)
+        with self.assertRaises(DataError) as e:
+            op_act.correct(p, 'garmin:77', {'timezone': 'Mars/Base'}, today=AS_OF)
+        self.assertIn('not a time zone name', str(vars(e.exception)))
+        r = commands.call(p, 'activities.correct', dict(activity='garmin:77', timezone='America/New_York', apply=True), today=AS_OF)
+        self.assertIn('starts at 2026-01-17 21:00, not 2026-01-18 02:00: another day', r['warnings'][0])
+        analyse.run_analysis(p, AS_OF)
+        row = acts_csv(p)['garmin:77']
+        self.assertEqual((row['start'], row['corrected']), ('2026-01-17 21:00', 'timezone'))
+        op_act.uncorrect(p, 'garmin:77', ['timezone'], apply=True, today=AS_OF)
+        self.assertEqual(fixes.read(p)[0], [])
 
     def test_a_day_with_two_sessions_needs_saying_which(self):
         with self.assertRaises(DataError) as e:

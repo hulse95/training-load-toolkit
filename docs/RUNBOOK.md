@@ -300,7 +300,7 @@ written back exactly as it was read; it was checked that way on several years of
 | `run_meta.json`, `config_used.json` | Provenance. `run_meta.json → run_format` versions the files above and their columns: the dashboard checks it before reading a run, and an older or broken run gets a clear "run `tl analyse`" message (ADR 0009) |
 | *your commentary .md* | Optional narrative |
 
-## Method (analysis v3.43)
+## Method (analysis v3.45)
 
 `CHANGELOG.md` says what changed in each version.
 
@@ -441,7 +441,7 @@ Analysis runs and plans already record their versions (`run_meta.json`, folder d
   changes it, `tl status` says so: back up (`tl data backup <folder>`), then `tl data migrate`.
 
 - **Backups.** Git only holds the toolkit; your extracts are the irreplaceable part and are deliberately not in git. Files you drop in the inbox are removed after ingest, so for those the extract is the only copy. Either back up the whole folder (Time Machine is fine), or run `tl data backup <folder>` with a folder on another disk: one zip of everything `rebuild` can't regenerate (extracts, manifest, connector state, inbox, `config.json`, `events.csv` and its links, corrections, data reviews, `availability.csv`, the change log, plans, `notes.md`; `--with-runs` adds analysis runs). It is taken as one consistent state, checked against the manifest's hashes, and readable only by you. `BACKUP.txt` inside it has the restore steps (unzip, `tl data verify`, `tl data rebuild`, `tl analyse`). Your documents (`documents/`) and the files in `fit/` are not included.
-- **Old analysis runs.** Each run is about 1 MB, and `tl refresh` can make one a day. `tl prune` lists what could go; `tl prune --delete` removes it. It always keeps the newest 10 (`--keep N`), the newest run of each month, any run a plan's `plan.json → analysis_run` names, and any run you added your own files to (e.g. a commentary `.md`).
+- **Old analysis runs.** Each run is about 3 MB, less what it shares with others (tables and charts that are the same are stored once, ADR 0073), and `tl refresh` can make one a day. `tl prune` lists what could go; `tl prune --delete` removes it. It always keeps the newest 10 (`--keep N`), the newest run of each month, any run a plan's `plan.json → analysis_run` names, and any run you added your own files to (e.g. a commentary `.md`).
 - **`.gitignore` is a whitelist:** it ignores everything, then re-admits only the toolkit files. A new folder or file is private by default. To publish a new toolkit file, add a `!path` line, then check `git status` before committing.
 - Raw data, runs, plans, `config.json`, `dashboard.html`, `notes.md` and any personal documents are personal health information. Keep them out of cloud-shared folders and public repos.
 

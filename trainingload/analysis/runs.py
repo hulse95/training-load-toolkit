@@ -8,6 +8,7 @@ import os, shutil
 from datetime import datetime, timezone
 
 from trainingload.analysis.compute import SLEEP_COLS
+from trainingload.domain import measures
 from trainingload.domain.schema import ACTIVITY_FIELDS, GROUPS
 from trainingload.domain.zones import ZONES
 from trainingload.platform import files, plan_folders
@@ -79,10 +80,10 @@ OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
 
 # ---------------------------------------------------------------- reading a run (ADR 0034)
 TABLES = {   # name -> file: every table a reader may ask for (rule 14: only trainingload.analysis names the files)
-    'daily': 'daily_load.csv', 'weekly': 'weekly_summary.csv', 'ef': 'ef.csv', 'hrv': 'hrv.csv', 'rhr': 'rhr.csv',
-    'sleep': 'sleep.csv', 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
+    'daily': 'daily_load.csv', 'weekly': 'weekly_summary.csv', 'ef': 'ef.csv',
+    **{k: f'{k}.csv' for k in measures.DAILY}, 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
     'events': 'events.csv', 'activities': 'activities.csv', 'event_links': 'event_activities.csv',
-    'weight': 'weight.csv', 'checks': 'data_checks.csv', 'zones': 'zones.csv',
+    'checks': 'data_checks.csv', 'zones': 'zones.csv',
 }
 CONFIG_USED = 'config_used.json'
 
@@ -273,7 +274,33 @@ def prune_plan(paths, keep_last=KEEP_LAST):
 
 
 def _size(folder):
-    return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
+    """The bytes deleting it frees: not those of a file another run shares (share)."""
+    at = [os.stat(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs]
+    return sum(s.st_size for s in at if s.st_nlink < 2)
+
+
+def share(paths):
+    """Keep one copy of a table or chart that several runs hold byte for byte (ADR 0073): most of a run is the history
+    the day before's had too. Each run still has all its files, under the same names, and deleting one leaves the
+    others' alone. Returns the bytes freed. Only what report.py writes and nobody edits: never your notes, the summary
+    or the dashboard."""
+    by_size, freed = {}, 0   # (name, size) -> [path of each different content]
+    for name, _ in reversed(_runs(paths)):
+        folder = os.path.join(paths.runs, name)
+        charts = os.path.join(folder, 'charts')
+        held = [t for t in TABLES.values()] + [os.path.join('charts', c) for c in
+                                               (sorted(os.listdir(charts)) if os.path.isdir(charts) else ()) if c.endswith('.png')]
+        for f in held:
+            p = os.path.join(folder, f)
+            if not os.path.isfile(p) or os.path.islink(p):
+                continue
+            size = os.path.getsize(p)
+            twins = by_size.setdefault((f, size), [])
+            if any(files.share(p, t) for t in twins if not os.path.samefile(p, t)):
+                freed += size
+            elif not any(os.path.samefile(p, t) for t in twins):
+                twins.append(p)
+    return freed
 
 
 def discard(folder):

@@ -194,6 +194,7 @@ tl activities                                            # the last 30 days, wit
 tl activities correct 2026-12-14 --sport strength --rpe 7 --note "gym"   # or the id: garmin:123; a day's 2nd: 2026-12-14#2
 tl activities correct garmin:123 --tss 85                # your own TSS, e.g. when the power meter dropped out
 tl activities correct garmin:123 --race yes --name "Club 10"
+tl activities correct garmin:123 --timezone America/New_York   # the watch was on another zone's time: its start and day by the clocks there
 tl activities uncorrect garmin:123 [--field sport]       # take it back: the source's values stand again
 ```
 
@@ -201,7 +202,7 @@ tl activities uncorrect garmin:123 [--field sport]       # take it back: the sou
 45 minutes at RPE 7 is about 42 TSS, where a flat rate gives a strength session far less. A corrected sport changes
 how the session is scored, which volume bar it counts in, and which planned session it matches. Corrections live in
 `activity_corrections.csv` in the project folder (one row per activity, readable and editable), are in
-`tl data backup`, and are marked **CORRECTED** in the dashboard's activities table. Times, distance, heart rate and
+`tl data backup`, and are marked **CORRECTED** in the dashboard's activities table. Durations, distance, heart rate and
 power can't be corrected: fix those at the source, or leave the activity out with `tl data forget`. If the source
 later says the same as your correction, `tl status` says the correction can go.
 

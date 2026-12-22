@@ -31,6 +31,9 @@ LONG_MP = ('half', 'marathon')
 DURABILITY = ('road_race', 'gran_fondo', 'gravel', 'ultra_bike')
 OVERNIGHT = ('ultra_bike', 'ultra_run')
 LONG_WORK = {'bike': ('z3', 'z4')}                          # the zones whose work can go inside the long session
+RACE_WEEK_MOST_H = 1.5                                     # a session in the week of the goal, hours
+RACE_WEEK_WORK = 0.5                                       # of a key session's most work, that week
+RACE_WEEK_CLEAR = 3                                        # days from its key session to the goal
 LONG_WORK_MIN_H = 2.0                                      # the shortest long session that takes it
 KIT = ('gran_fondo', 'gravel', 'ultra_bike', 'trail', 'ultra_run')
 BACK_TO_BACK = ('ultra_bike', 'ultra_run')
@@ -217,6 +220,7 @@ class Week:
         self.zones = dict(self.target['zones'])
         self.top = demand.ZONES.index(periodise.top_zone(lim, self.main))
         self.skipped = list(skipped)
+        self.race_week = days[0]['date'] <= plan.event_start <= days[-1]['date']
         self.placed: list[Any] = []
         self.hard: set[Any] = set()          # day indexes with a hard session
         self.used: dict[Any, Any] = {}       # {day index: [slots]}
@@ -231,7 +235,7 @@ class Week:
         keys = self.build_keys(keys, days_for_keys)
         self.place_easy(easy_days)
         self.place_keys(keys)
-        if self.hours_left >= max(0.5, library.SHORT.get(self.main, 0.5)):   # less than a session's worth is rounding
+        if not self.race_week and self.hours_left >= max(0.5, library.SHORT.get(self.main, 0.5)):   # less than a session's worth is rounding
             self.note('unplaced', 'warn', f'{self.hours_left:.1f} h of {self.main} could not be placed: not enough days free '
                                           '(availability.csv) after the long and key sessions.')
         for sport, t in self.w['sports'].items():
@@ -352,7 +356,8 @@ class Week:
         picks = self._pick_zones(self._key_count())
         if 'test' in self.xs and self.allowed('z5') and picks:
             picks[0] = ('test', None, 0)
-        on = _key_days(self.days, len(picks), self.hard, self.prev_hard, self.free)
+        far = lambda d: self.free(d) and (not self.race_week or (self.plan.event_start - d['date']).days >= RACE_WEEK_CLEAR)
+        on = _key_days(self.days, len(picks), self.hard, self.prev_hard, far)
         if len(on) < len(picks):
             inside = self._work_in_long(picks)
             picks = [p for p in picks if p is not inside]
@@ -382,7 +387,7 @@ class Week:
     def _key_count(self):
         hours = self.target['hours']
         k = min(1 if hours <= 4 else 2 if hours <= 8 else 3, self.plan.max_key) \
-            - sum(1 for f in self.fixed if f.get('key')) - sum(1 for g in self.skipped if g['key'] and g['sport'] == self.main)
+            - sum(1 for f in self.fixed if f.get('key') and f.get('priority') != 'A') - sum(1 for g in self.skipped if g['key'] and g['sport'] == self.main)
         if self.w['recovery'] or any(f['template'] == 'race' for f in self.fixed):
             k = min(k, 1)
         if 'durability' in self.xs and self.long_day is not None:
@@ -398,7 +403,7 @@ class Week:
                 break
             z = max(cands, key=lambda z: (self.zones[z] / MIN_WORK[z], demand.ZONES.index(z)))
             tid = library.key_template(self.main, z, self.prof['discipline'])
-            take = min(self.zones[z], library.KEYS[tid]['work_max'])
+            take = min(self.zones[z], library.KEYS[tid]['work_max'] * (RACE_WEEK_WORK if self.race_week else 1))
             picks.append((z, tid, take))
             self.zones[z] -= take
         return picks
@@ -436,7 +441,7 @@ class Week:
 
     def place_keys(self, keys):
         """What is left lengthens the key sessions (endurance before the intervals), up to the day's cap."""
-        most = library.LONG_EASY.get(self.main, 2.0)
+        most = min(library.LONG_EASY.get(self.main, 2.0), RACE_WEEK_MOST_H if self.race_week else 99)
         share = max(1, sum(1 for x in keys if x[3] != 'test'))
         for i, s, why, family in keys:
             now = library.minutes(s['steps']) / 60   # already counted
@@ -470,6 +475,8 @@ class Week:
         chosen = sorted(sorted(days, key=lambda d: (-(d['cap'] if d['cap'] is not None else 99), d['i']))[:n],
                         key=lambda d: d['i'])
         most = library.LONG_EASY.get(main, 2.0)
+        if self.race_week:
+            most = min(most, RACE_WEEK_MOST_H)
         if self.long_hours:   # an easy session is never longer than the week's long one
             most = min(most, self.long_hours)
         amounts = _water_fill(self.hours_left, [min(d['cap'], most) if d['cap'] is not None else most for d in chosen])

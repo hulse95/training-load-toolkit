@@ -238,6 +238,8 @@ class _Targets:
         self.main = profile['sport']
         self.others = [s for s in sports if s != self.main]
         self.event_day = date.fromisoformat(event['start'])
+        if profile['taper_weeks'] == 1 and self.event_day.weekday() <= 2:   # Monday to Wednesday: its own week is too short to rest in
+            self.profile = profile = dict(profile, taper_weeks=2)
         origin = origin if origin and origin < start else start
         self.offset = (start - origin).days // 7
         self.layout = [dict(w, week=w['week'] - self.offset)
@@ -363,6 +365,8 @@ class _Targets:
             hours = 0.0
         else:
             hours = self.last_load_h * TAPER_HOURS[self.profile['taper_weeks']][self.taper_i]
+            if self._race_week(w):   # those hours are for a race at the weekend: fewer days before it, fewer hours
+                hours *= min(1.0, (self.event_day - w['start']).days / 5)
         if wk in self.b_weeks or wk in self.a_weeks:
             hours *= B_RACE_FRACTION
         if wk in self.b_weeks:
