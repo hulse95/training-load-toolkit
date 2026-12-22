@@ -79,6 +79,18 @@ class Matching(unittest.TestCase):
         m, _, _ = run(plan, [acts[1]], MON + timedelta(days=6))   # nothing better: the session was started
         self.assertEqual([x['status'] for x in m if x['session']['date'].weekday() == 5], ['partial'])
 
+    def test_a_test_is_the_activity_that_was_one(self):
+        sat = MON + timedelta(days=5)
+        plan = [dict(session(sat, 'easy', 1.25), key=True, session='FTP test: 20 min all-out'),
+                dict(session(sat, 'easy', 0.75, slot=2), key=False, session='Z2 45 min straight after the FTP test')]
+        ramp, long = dict(act('ramp', sat, 0.47, 31), event='test'), act('long', sat, 2.54, 88)
+        got = lambda acts: [(x['activity'] and x['activity']['uid'], x['status']) for x in matching.match(plan, acts, sat)[0]]
+        self.assertEqual(got([ramp, long]), [('ramp', 'done'), ('long', 'done')])      # its length says nothing
+        self.assertEqual(got([dict(ramp, event=None), long]), [('long', 'done'), ('ramp', 'partial')])   # nothing says so: by length
+        race = dict(session(sat, 'race', 3.0), session='RACE: Club 10')
+        m, _ = matching.match([race], [dict(act('r', sat, 0.5, 45), event='race'), act('home', sat, 2.9, 100)], sat)
+        self.assertEqual((m[0]['activity']['uid'], m[0]['status']), ('r', 'partial'))
+
     def test_one_session_does_not_take_the_ride_another_needs(self):
         d = lambda i: MON + timedelta(days=i)
         plan = [session(d(1), 'easy', 1.25), session(d(3), 'easy', 1.5), session(d(5), 'easy', 2.0)]
@@ -319,6 +331,20 @@ class EndToEnd(unittest.TestCase):
             except DataError:
                 pass
         return json.loads(buf.getvalue())
+
+    def test_your_events_say_which_activity_was_the_test(self):
+        i = next(i for i, r in enumerate(self.sessions) if r['date'] == '2026-12-08')
+        self.sessions[i].update(session='FTP test', key='1', hours='1.25', planned_tss='80')
+        files.write_dict_csv(os.path.join(self.folder, 'sessions.csv'), list(self.sessions[0]), self.sessions)
+        rows = files.read_csv(self.t.paths.events_file)
+        rows.append(dict(dict.fromkeys(rows[0], ''), id='ev-test', name='Test', start='2026-12-08', type='test', sport='bike'))
+        files.write_dict_csv(self.t.paths.events_file, list(rows[0]), rows)
+        service.ingest(self.t.paths, self.t.write('t.json', bundle([
+            activity('garmin:900', '2026-12-08 09:00:00', hours=0.47, np_w=240, avg_hr=160),
+            activity('garmin:901', '2026-12-08 11:00:00', hours=1.3, np_w=140, avg_hr=120)])))
+        analyse.run_analysis(self.t.paths, self.today)
+        x = next(x for x in self.tl()['matched'] if x['session']['session'] == 'FTP test')
+        self.assertEqual((x['activity']['uid'], x['status']), ('garmin:900', 'done'))
 
     def test_propose_then_apply_keeps_the_old_version(self):
         before = files.read_text(os.path.join(self.folder, 'sessions.csv'))

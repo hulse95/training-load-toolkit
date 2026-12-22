@@ -135,7 +135,8 @@ def history(before, after, mine=()):
     new = {u: t for u, (day, t) in after['tss'].items() if day <= settled and u not in mine}
     gone, come = [u for u in old if u not in new], [u for u in new if u not in old]
     moved = [u for u in new if u in old and abs(new[u] - old[u]) >= max(CHANGED_TSS, CHANGED_SHARE * old[u])]
-    ctl = {d: after['ctl'][d] - before['ctl'][d] for d in before['ctl'] if d in after['ctl'] and d <= before['as_of']}
+    known = any(before['tss'].get(u) != after['tss'].get(u) for u in mine)   # they moved fitness themselves
+    ctl = {} if known else {d: after['ctl'][d] - before['ctl'][d] for d in before['ctl'] if d in after['ctl'] and d <= settled}
     worst = max(ctl, key=lambda d: (abs(ctl[d]), d), default=None)
     shift = ctl[worst] if worst else 0.0
     if not (gone or come or moved) and abs(shift) < CHANGED_CTL:

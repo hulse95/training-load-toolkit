@@ -37,8 +37,12 @@ def propose(paths, folder=None, apply=False):
     rhr = [[r['date'], _num(r.get('resting_hr'))] for r in run.rows('rhr')]
     _signals, level, verdict, advice, _zone = readiness_mod.assess(m, cfg, rhr)
     tsb = (m.get('now') or {}).get('tsb')
+    types = {e['id']: e['type'] for e in run.rows('events') if e.get('type') in ('test', 'race')}
+    was = {x['uid']: types[x['event_id']] for x in run.rows('event_links') if x['event_id'] in types}
     acts = [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'], hours=_num(a['hours']) or 0.0,
-                 tss=_num(a['tss']), name=a.get('name') or '') for a in run.rows('activities')]
+                 tss=_num(a['tss']), name=a.get('name') or '',
+                 event=was.get(a['uid']) or ('test' if matching.TEST.search(a.get('name') or '') else None))
+            for a in run.rows('activities')]
     overrides = read_matches(folder)
     evs, problems = events_mod.read(paths)
     if problems:

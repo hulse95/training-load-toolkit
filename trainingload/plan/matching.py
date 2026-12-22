@@ -1,6 +1,6 @@
 """Pure: which activity was which planned session (ADR 0026, 0046): same sport, on the day or a day either side.
-plan_matches.csv corrects a match."""
-import math
+plan_matches.csv corrects a match. A planned test or race is first looked for among the activities that were one."""
+import math, re
 from datetime import timedelta
 from typing import Any
 
@@ -8,9 +8,17 @@ SCRAP = 1 / 3                # of the planned hours: a shorter activity is the s
 DONE = 0.85                  # of planned hours and TSS: done as planned
 
 
+TEST = re.compile(r'\btest\b', re.IGNORECASE)
+
+
+def is_test(s):
+    """Whether a planned session is a test: a key one called that ('Z2 45 min after the FTP test' isn't)."""
+    return bool(s.get('key')) and bool(TEST.search(s['session']))
+
+
 def match(sessions, activities, today, overrides=()):
     """Sessions dated up to today, each with an activity or none: [dict(session, activity, status)], plus activities
-    no session claimed (extras). overrides: [dict(date, slot, uid)] from plan_matches.csv (uid '' = missed)."""
+    no session claimed (extras). An activity's `event`: 'test' or 'race' if it was one. overrides: [dict(date, slot, uid)] from plan_matches.csv (uid '' = missed)."""
     past = sorted((s for s in sessions if s['date'] <= today), key=lambda s: (s['date'], s['slot']))
     if not past:
         return [], []
@@ -25,6 +33,14 @@ def match(sessions, activities, today, overrides=()):
             found[id(s)] = by_uid.get(uid) if uid else None
             if uid:
                 claimed.add(uid)
+    # a test or race is the activity that was one, however long the others that day
+    for kind, planned in (('test', is_test), ('race', lambda s: s.get('family') == 'race' and not is_test(s))):
+        for spread in (0, 1):
+            left = [s for s in past if id(s) not in found and planned(s)]
+            free = [a for a in acts if a['uid'] not in claimed and a.get('event') == kind]
+            for s, a in _pair(left, free, _fits(today, spread, 0)):
+                found[id(s)] = a
+                claimed.add(a['uid'])
     # same day first, then a day either side; a scrap of a ride only after both, so a commute doesn't take the session
     # from the long ride done the day before
     for scrap, spread in ((False, 0), (False, 1), (True, 0), (True, 1)):
@@ -38,6 +54,8 @@ def match(sessions, activities, today, overrides=()):
         a = found.get(id(s))
         if a is None:
             status = 'pending' if s['date'] == today else 'missed'
+        elif is_test(s) and a.get('event') == 'test':
+            status = 'done'      # it ends when you can't go on: its length says nothing
         elif a['hours'] >= DONE * s['hours'] and (not s['planned_tss'] or (a['tss'] or 0) >= DONE * s['planned_tss']):
             status = 'done'
         else:

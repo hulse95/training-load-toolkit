@@ -66,8 +66,8 @@ class Find(unittest.TestCase):
 
 
 class History(unittest.TestCase):
-    def snap(self, run, tss, ctl=50.0):
-        return dict(run=run, as_of='2026-01-31', tss={u: (d, t) for u, (d, t) in tss.items()}, ctl={'2026-01-30': ctl})
+    def snap(self, run, tss, ctl=50.0, late=50.0):
+        return dict(run=run, as_of='2026-01-31', tss={u: (d, t) for u, (d, t) in tss.items()}, ctl={'2026-01-25': ctl, '2026-01-31': late})
 
     def test_what_changed_in_the_past(self):
         before = self.snap('old', {'a:1': ('2026-01-05', 10), 'a:2': ('2026-01-06', 50), 'a:3': ('2026-01-07', 40)})
@@ -84,6 +84,14 @@ class History(unittest.TestCase):
         tss = {'a:1': ('2026-01-05', 10)}
         self.assertIsNone(checks.history(self.snap('old', tss), self.snap('new', tss, ctl=50.5)))
         self.assertEqual(checks.history(self.snap('old', tss), self.snap('new', tss, ctl=51.5))['uids'], [])
+
+    def test_the_day_that_was_not_over_and_what_you_added_yourself_are_no_surprise(self):
+        old = self.snap('old', {'a:1': ('2026-01-05', 10)})
+        run = self.snap('new', {'a:1': ('2026-01-05', 10), 'a:2': ('2026-01-31', 79)}, late=51.9)      # that afternoon's run
+        self.assertIsNone(checks.history(old, run))
+        added = self.snap('new', {'a:1': ('2026-01-05', 10), 'manual:1': ('2026-01-10', 150)}, ctl=52.0)
+        self.assertIsNone(checks.history(old, added, mine={'manual:1'}))
+        self.assertIsNotNone(checks.history(old, added))
 
 
 class EndToEnd(unittest.TestCase):
