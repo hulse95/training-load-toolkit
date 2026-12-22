@@ -20,7 +20,8 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-### Dashboard 1.50 · one menu for a planned session
+### Dashboard 1.51 · one menu for a planned session, and shorter cards
+- **Changed:** the note on a planned session in the calendar (why it is there, or what was adapted) is one line; click it for the whole note.
 - **Changed:** in the plan calendar and the fitness chart's day panel, a session's *Edit*, *Move* and *Skip* buttons are one ⋯ menu in its corner: *Edit*, *Move to another day*, *Skip session*. It works from the keyboard (arrows, Esc) and in full screen, and has a larger target on a touch screen. Dragging a session to another day works as before.
 
 ### Analysis 3.43, plan builder 1.20, dashboard 1.49 · a trip's time zone (ADR 0065), and fixes to the review

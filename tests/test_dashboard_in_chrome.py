@@ -136,6 +136,14 @@ class Page(unittest.TestCase):
         self.assertEqual(got, dict(idle=0, inline=0, items=['Edit', 'Move to another day', 'Skip session'], first='Edit', last='Skip session',
                                    inside=True, closed=0, back=True, toggled=0, outside=0, dialog='Skip a session', sent=[True, 2, False]))
 
+    def test_a_sessions_note_is_one_line_until_clicked(self):
+        page = self.page.replace('function calItem(', 'window.__item = (o) => calItem(o, true);\nfunction calItem(', 1)
+        got = self.run_js("""const host=document.createElement('div'); host.style.width='180px'; document.body.prepend(host);
+            host.append(__item({s:{session:'Run',sport:'run',hours:1,planned_tss:9,why:'Adapted for the trip. '.repeat(8)},st:null}));
+            const b=host.querySelector('.why'), one=b.offsetHeight, out=[b.getAttribute('aria-expanded'),b.scrollWidth>b.clientWidth];
+            b.click(); out.push(b.getAttribute('aria-expanded'),b.offsetHeight>3*one); b.click(); out.push(b.offsetHeight===one); return out""", page=page)
+        self.assertEqual(got, ['false', True, 'true', True, True])
+
     def with_tools(self):
         """The page with sessTools reachable: its scripts are inside one function."""
         return self.page.replace('function sessTools(', 'window.__add = (el, s, ms) => el.append(sessTools(s, ms));\nfunction sessTools(', 1)

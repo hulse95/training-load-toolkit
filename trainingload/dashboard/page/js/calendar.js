@@ -30,6 +30,17 @@ function dayStatus(ms) {
   return { items: out, extras, matched };
 }
 const ST = { done: ['✓', 'done'], part: ['◐', 'partly done'], miss: ['✗', 'missed'], today: ['•', 'today'] };
+// why a session is there, on one line until it is clicked
+function calWhy(text) {
+  const b = h('button', { type: 'button', className: 'sub why', textContent: text, title: 'Show the whole note' });
+  b.setAttribute('aria-expanded', 'false');
+  b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const open = b.classList.toggle('open');
+    b.setAttribute('aria-expanded', String(open)); b.title = open ? 'Show one line' : 'Show the whole note';
+  });
+  return b;
+}
 function calItem(o, full, ms) {
   const s = o.s, g = groupOf(s.sport);
   const it = h('div', { className: 'cal-it', title: [s.session, s.structure, s.why].filter(Boolean).join('\n') });
@@ -38,7 +49,7 @@ function calItem(o, full, ms) {
   it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), s.key ? h('span', { className: 'key', textContent: 'key' }) : '', st),
     h('div', { className: 'meta', textContent: [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).join(' · ') }));
   if (full && s.structure) it.append(h('div', { className: 'sub', textContent: s.structure }));
-  if (full && s.why) it.append(h('div', { className: 'sub', textContent: s.why }));
+  if (full && s.why) it.append(calWhy(s.why));
   if (LIVE && full && ms != null && ms >= TODAY_MS) {
     it.querySelector('.nm').append(sessTools(s, ms));
     it.draggable = true;

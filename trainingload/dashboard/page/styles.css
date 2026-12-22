@@ -297,6 +297,9 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .cal-it .st.done { color: var(--good-text, var(--good)); } .cal-it .st.part { color: var(--s2); } .cal-it .st.miss { color: var(--neg); }
 .cal-it .key { font-size: 9.5px; padding: 0 4px; border: 1px solid var(--ring); border-radius: 4px; color: var(--ink2); flex: none; }
 .cal-it .sub { color: var(--ink2); font-size: 11px; margin-top: 2px; }
+.cal-it .why { display: block; width: 100%; font: inherit; font-size: 11px; text-align: left; background: transparent; border: 0; padding: 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-it .why:hover { color: var(--ink); } .cal-it .why.open { white-space: normal; }
+.cal-it .why:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; border-radius: 3px; }
 .cal-it a { color: var(--s1); }
 .cal-wk { font-size: 11.5px; color: var(--ink2); background: var(--wash); }
 .cal-wk b { color: var(--ink); }
