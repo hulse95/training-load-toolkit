@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-22 · v0.20 (pre-release)
+
+> **Upgrading:** run `tl data rebuild` (Apple Health times and rides dated in two time zones are read again), then `tl analyse` (Analysis 3.43); restart `tl serve` and any connected assistant (dashboard 1.51). `tl events link` and `unlink` now need `--apply`. If you use Strava and copied the example `config.json`, add `"strava"` to `connectors.refresh`. If two plans overlap, `tl plan end` shows how to end one. No data-folder format change.
+
 ### Dashboard 1.51 · one menu for a planned session, and shorter cards
 - **Changed:** the note on a planned session in the calendar (why it is there, or what was adapted) is one line; click it for the whole note.
 - **Changed:** in the plan calendar and the fitness chart's day panel, a session's *Edit*, *Move* and *Skip* buttons are one ⋯ menu in its corner: *Edit*, *Move to another day*, *Skip session*. It works from the keyboard (arrows, Esc) and in full screen, and has a larger target on a touch screen. Dragging a session to another day works as before.
