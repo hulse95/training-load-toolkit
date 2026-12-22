@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard import actions as actions_mod, review as review_mod, page
-from trainingload.dashboard.plan_files import DAYS, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
+from trainingload.dashboard.plan_files import DAYS, archived, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr
 from trainingload.athlete import availability as your_time, config, events as events_mod
@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.53'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.55'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -282,7 +282,7 @@ def build(paths, run_dir, current=True):
         actions=actions_mod.gather(paths, m, cfg, cal, as_of) if 'measured' in m else [],
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)
         review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data review tab
-        plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), plan_next=plan_next,
+        plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), plans_archived=archived(paths.plans), plan_next=plan_next,
         your_time=your_time.read(paths)[0], sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,

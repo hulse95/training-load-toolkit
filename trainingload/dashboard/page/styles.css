@@ -137,7 +137,7 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .ph-rec { --ph: var(--neutral); } .ph-other { --ph: var(--s1-light); }
 .pb-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); margin: 6px 0 2px; }
 .pb-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--ph); margin-right: 5px; vertical-align: -1px; }
-.pb-seg, .pb-wk { background: var(--ph); }
+.pb-seg, .pb-wkrow .bar i { background: var(--ph); }
 .pb-now { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
 .pb-now span { position: absolute; top: -16px; left: 4px; font-size: 11px; color: var(--ink); white-space: nowrap; }
 .pb-labels { position: relative; height: 32px; }
@@ -225,7 +225,23 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .pb-day.rest { background: var(--wash); } .pb-day.long { border-color: var(--s1); }
 .pb-day small { font-size: 10.5px; color: var(--s1); font-weight: 600; }
 .pb-weeks { display: flex; align-items: flex-end; gap: 3px; height: 110px; padding-top: 4px; border-bottom: 1px solid var(--axis); }
-.pb-wk { flex: 1; border-radius: 3px 3px 0 0; min-width: 4px; } .pb-wk.recov { opacity: .55; }
+.pb-wkrow { border-top: 1px solid var(--ring); } .pb-wkrow:last-child { border-bottom: 1px solid var(--ring); }
+.pb-wkrow summary { display: grid; grid-template-columns: 84px minmax(110px, 1fr) minmax(60px, 1.2fr) 48px 64px 66px 56px; gap: 10px; align-items: center; padding: 6px 4px; cursor: pointer; list-style: none; }
+.pb-wkrow summary::-webkit-details-marker { display: none; }
+.pb-wkrow summary:hover { background: var(--wash); } .pb-wkrow[open] summary { font-weight: 600; }
+.pb-wkrow .ph { color: var(--ink2); } .pb-wkrow .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .pb-wkrow .was { color: var(--ink2); font-weight: 400; }
+.pb-wkrow .bar i { display: block; height: 10px; border-radius: 3px; } .pb-wkrow .bar i.recov { opacity: .55; }
+.pb-wkrow .pb-str { display: block; color: var(--ink2); }
+.pb-set { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 4px 12px; }
+.pb-set input, .pb-set select { font: inherit; font-size: 13px; color: var(--ink); background: var(--page); border: 1px solid var(--ring); border-radius: 6px; padding: 4px 8px; } .pb-set input { width: 76px; }
+.pb-goal { border: 1px solid var(--ring); border-left: 4px solid var(--good, var(--s1)); border-radius: 8px; padding: 8px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.pb-goal.ambitious, .pb-goal.very-ambitious { border-left-color: var(--neg); }
+.pb-keep { display: block; margin: 8px 0; }
+.btn.small { font-size: 12px; padding: 3px 9px; }
+#plans-archived { margin-top: 12px; font-size: 13px; } #plans-archived summary { cursor: pointer; color: var(--ink2); }
+.pl-arch { list-style: none; padding: 0; margin: 6px 0; } .pl-arch li { display: flex; gap: 8px; align-items: center; padding: 4px 0; } .pl-arch span { flex: 1; }
+.tl-form textarea { font: 13px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); background: var(--page); border: 1px solid var(--ring); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.tl-form .tl-workout { grid-column: 1 / -1; } .tl-parts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
 .pb-review .sum { font-weight: 600; }
 .pb-review ul { margin: 4px 0; padding-left: 18px; }
 @media (max-width: 640px) { .pb-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -310,8 +326,9 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .cal-it a { color: var(--s1); }
 .cal-wk { font-size: 11.5px; color: var(--ink2); background: var(--wash); }
 .cal-wk b { color: var(--ink); }
-.cal-sum { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--ink2); }
+.cal-sum { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--ink2); }
 .cal-sum b { color: var(--ink); font-size: 14px; }
+#cal-setweek { margin-left: auto; }
 .cal-key { margin-top: 8px; }
 .cal-sec:fullscreen, .cal-sec.fs { background: var(--page); overflow: auto; padding: 20px 24px; border-radius: 0; }
 .cal-sec.fs { position: fixed; inset: 0; z-index: 60; }

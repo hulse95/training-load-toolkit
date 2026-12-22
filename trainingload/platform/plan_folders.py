@@ -38,6 +38,18 @@ def dated(paths):
     return sorted(out)
 
 
+def archive_root(paths):
+    return os.path.join(paths.plans, 'archive')
+
+
+def archived(paths):
+    """The plan folders put away in plans/archive/ (ADR 0067), oldest first. Its name isn't a dated folder's, so nothing
+    above sees them."""
+    root = archive_root(paths)
+    return [os.path.join(root, n) for n in sorted(os.listdir(root))
+            if re.match(r'\d{4}_\d{2}_\d{2} ', n) and os.path.isdir(os.path.join(root, n))] if os.path.isdir(root) else []
+
+
 def ahead(paths, as_of):
     """The plan folders that matter from as_of on, oldest first: the one in force (newest, as above) and every one dated
     after it. Each holds from its date until the next one's."""

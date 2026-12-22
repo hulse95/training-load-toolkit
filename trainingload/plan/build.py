@@ -21,7 +21,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.20'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.22'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -117,7 +117,8 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         st = dict(meta['strength'], profile=strength_mod.profile_for(prof['discipline']),
                   maxes=config.strength_history(paths))
     plan = periodise.targets(rf or start, event, prof, meta['approach'], meta['weekly_hours'], sports, state, avail,
-                             meta['long_day'], evs, run_minimum=meta['run_minimum'], strength=st, origin=start)
+                             meta['long_day'], evs, run_minimum=meta['run_minimum'], strength=st, origin=start,
+                             set_weeks=meta['weeks'])
     early_targets, early_sessions = _before(folder, start, rf, plan) if rf else ([], [])
     levels = _levels(early_targets, early_sessions, place.START_LEVEL.get(meta['approach'], 3))
     rows = early_targets + [[w['week'], w['start'], w['phase'], int(w['recovery']), s, sp['hours'], sp['long_h']]
@@ -143,7 +144,8 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     # sessions: placed on days, checked, then projected as any plan is
     pinned = read_pinned(folder, rf or start)
     sessions, placing = place.plan_weeks(plan, prof, event, evs, avail, th, meta['approach'], meta['max_key_sessions'],
-                                         meta['long_day'], pinned, state, strength=st, levels=levels)
+                                         meta['long_day'], pinned, state, strength=st, levels=levels,
+                                         skipped=read_skipped(meta))
     if st:
         placing += strength_notes(sessions, st['maxes'])
     sessions, guarding = guard.check(sessions, plan, state, meta['weekly_hours'], evs, th)
@@ -194,10 +196,16 @@ def _levels(target_rows, session_rows, start_level):
     out: dict[str, int] = {}
     at = {c: SESSION_COLUMNS.index(c) for c in ('week', 'key', 'template')}
     for r in session_rows:
-        fam = library.KEYS.get(r[at['template']], {}).get('family')
+        fam = library.KEYS.get(r[at['template']], {}).get('family') or _long_family(r[at['template']])
         if fam and str(r[at['key']]) == '1' and r[at['week']] not in recovery:
             out[fam] = min(10, out.get(fam, start_level) + 1)
     return out
+
+
+def _long_family(template):
+    """The key family whose work a long session holds (library.long_with_work), or None."""
+    fam = template.partition('_long_')[2]
+    return fam if any(t['family'] == fam for t in library.KEYS.values()) else None
 
 
 def _weeks_of(target_rows):
@@ -272,6 +280,13 @@ def read_pinned(folder, start):
                         template=r.get('template') or 'pinned', family='pinned', structure=r.get('structure') or '',
                         zones=library.zone_minutes(sport, steps), steps=steps, why=r.get('why') or ''))
     return out
+
+
+def read_skipped(meta):
+    """plan.json skipped (ADR 0066) as place.plan_weeks takes it."""
+    return [dict(date=date.fromisoformat(g['date']), sport=g['sport'], hours=float(g.get('hours') or 0),
+                 zones=g.get('zones') or {}, key=bool(g.get('key')), long=bool(g.get('long')),
+                 strength=bool(g.get('strength'))) for g in meta['skipped']]
 
 
 def pick_event(evs, event_id, start):
@@ -358,9 +373,49 @@ def read_plan_json(folder):
     return meta
 
 
+MAX_WEEK_H = 40
+
+
+def _is_day(v, monday=False):
+    try:
+        d = date.fromisoformat(v)
+    except (TypeError, ValueError):
+        return False
+    return str(d) == v and not (monday and d.weekday())
+
+
+def _check_weeks(meta):
+    """plan.json weeks: {"2027-01-04": {"hours": 7, "easy": true}}, either part alone too (ADR 0066)."""
+    weeks, problems = meta.get('weeks') or {}, []
+    if not isinstance(weeks, dict):
+        problems.append(f'weeks: {{"2027-01-04": {{"hours": 7, "easy": true}}}}, got {weeks!r}')
+        weeks = {}
+    for k, v in weeks.items():
+        h = v.get('hours') if isinstance(v, dict) else None
+        if not _is_day(k, monday=True):
+            problems.append(f'weeks: {k!r} is not a Monday (YYYY-MM-DD)')
+        elif not isinstance(v, dict) or v.get('easy') not in (None, True, False) or h is not None and (
+                isinstance(h, bool) or not isinstance(h, (int, float)) or not 0 <= h <= MAX_WEEK_H):
+            problems.append(f'weeks.{k}: {{"hours": 0 to {MAX_WEEK_H}, "easy": true or false}}, got {v!r}')
+    meta['weeks'] = {} if problems else weeks
+    return problems
+
+
+def _check_skipped(meta):
+    """plan.json skipped: [{date, sport, session, hours, key, long, strength, zones}]."""
+    rows = meta.get('skipped') or []
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 100000
+    ok = isinstance(rows, list) and all(
+        isinstance(g, dict) and _is_day(g.get('date')) and g.get('sport') in schema.GROUPS and num(g.get('hours') or 0)
+        and isinstance(g.get('zones') or {}, dict) and all(num(x) for x in (g.get('zones') or {}).values()) for g in rows)
+    meta['skipped'] = rows if ok else []
+    return [] if ok else ['skipped: the sessions tl plan skip took out, each {"date": "YYYY-MM-DD", "sport", "hours", ...}']
+
+
 def check_generate_keys(meta):
     """mode, and for "generate": goal {event_id, ctl}, approach, weekly_hours {min, max}, sports, long_day, run_minimum,
-    strength ({"sessions": "auto" or 0-2, "equipment": "bodyweight" | "dumbbells" | "gym"}, or false). Fills in the
+    strength ({"sessions": "auto" or 0-2, "equipment": "bodyweight" | "dumbbells" | "gym"}, or false), weeks ({a
+    Monday: {hours, easy}}: weeks you set) and skipped (sessions you took out; tl plan skip writes it). Fills in the
     defaults. Returns problems."""
     problems = []
     meta['mode'] = meta.get('mode') or 'manual'
@@ -405,6 +460,7 @@ def check_generate_keys(meta):
     sports = meta.get('sports') or []
     if not isinstance(sports, list) or any(x not in schema.GROUPS for x in sports):
         problems.append(f"sports: a list of {', '.join(schema.GROUPS)}, got {meta.get('sports')!r}")
+    problems += _check_weeks(meta) + _check_skipped(meta)
     wh = meta.get('weekly_hours')
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
     if meta['mode'] == 'generate':

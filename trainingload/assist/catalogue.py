@@ -190,13 +190,15 @@ TOOLS = [
          run=_propose('plan.skip')),
     Tool('propose_add_session', 'Propose adding a session',
          'Preview putting a session into the plan on a day (today or later), after any the day has: sport, session '
-         'and hours, or exercises for a strength session (its time, load and sets from them). planned_tss '
+         'and hours, a workout (written steps: its time, load and name from them), or exercises for a strength session. planned_tss '
          "defaults to an easy (Z2) session's for its sport and hours; give it for anything harder. Adds load, so only "
          'when the athlete asks. Warns about two hard days together or a trip\'s limits. Writes nothing: returns a '
          'change_id.',
          'propose', {'date': DATE, 'sport': {'type': 'string', 'enum': ['bike', 'run', 'swim', 'other']},
                      'session': {'type': 'string', 'description': 'What it is, e.g. "Easy run 40 min"'},
                      **STRENGTH_PARAMS,
+                     'workout': {'type': 'string', 'description': 'Its steps, e.g. "15m z2, 4x(8m 95-100% / 4m z1), 10m z1": a time, then '
+                                 'a zone, % of threshold, watts (ride) or pace (run). In place of hours'},
                      'hours': {'type': 'number', 'minimum': 0.1, 'description': 'Up to 12'},
                      'planned_tss': {'type': 'number', 'minimum': 0},
                      'key': {'type': 'boolean', 'description': 'A key (hard) session'},
@@ -204,7 +206,7 @@ TOOLS = [
          ('date',), run=_propose('plan.add')),
     Tool('propose_edit_session', 'Propose editing sessions',
          'Preview changing what one or more planned sessions are (today or later), each kept on its day: name, sport, '
-         'hours, planned TSS, key, or exercises (a strength session). Give only what changes. A new name, sport or hours takes out the '
+         'hours, planned TSS, key, a workout (written steps) or exercises (a strength session). Give only what changes. A new name, sport or hours takes out the '
          'written workout, which was for the old session. One revision for all of them. Writes nothing: returns a change_id.',
          'propose', {'dates': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The sessions\' days: '
                                'YYYY-MM-DD, today, tomorrow or a weekday'},
@@ -212,6 +214,8 @@ TOOLS = [
                      'session': {'type': 'string'}, 'sport': {'type': 'string', 'enum': ['bike', 'run', 'swim', 'other']},
                      'hours': {'type': 'number', 'minimum': 0.1}, 'planned_tss': {'type': 'number', 'minimum': 0},
                      'key': {'type': 'boolean'}, **STRENGTH_PARAMS,
+                     'workout': {'type': 'string', 'description': 'Its steps, e.g. "15m z2, 4x(8m 95-100% / 4m z1), 10m z1": a time, then '
+                                 'a zone, % of threshold, watts (ride) or pace (run). In place of hours'},
                      'note': {'type': 'string', 'description': 'Why, kept with the change'}},
          ('dates',), run=_propose('plan.edit')),
     Tool('propose_undo_plan_change', 'Propose undoing a plan change',
@@ -237,6 +241,14 @@ TOOLS = [
          'returns a change_id.',
          'propose', {'on': {'type': 'string', 'description': 'its last day, YYYY-MM-DD (default: the day before the next plan)'}},
          (), run=_propose('plan.end')),
+    Tool('propose_archive_plan', 'Propose archiving a plan',
+         'Preview taking a plan out of use: its folder is kept whole in the archive, off the dashboard. plan: its name. Its days '
+         'then have no plan unless another holds them. Writes nothing: returns a change_id.',
+         'propose', {'plan': {'type': 'string', 'description': "The plan's name or folder"}}, ('plan',), run=_propose('plan.archive')),
+    Tool('propose_restore_plan', 'Propose bringing back an archived plan',
+         'Preview bringing an archived plan back, refused when another plan holds some of its days. Writes nothing: returns '
+         'a change_id.',
+         'propose', {'plan': {'type': 'string', 'description': "The plan's name or folder"}}, ('plan',), run=_propose('plan.restore')),
     Tool('propose_key_dates', "Propose marking days the athlete can't train or has less time for",
          'Preview marking dates in the athlete\'s time (availability.csv in the data folder): a day off, the most '
          'hours, one sport only or one session; null puts a date back to as usual. Every generated plan that holds '
@@ -262,6 +274,13 @@ TOOLS = [
          'generated plan from today. days: {"Mon": {"max_h": 0}, "Sat": {"max_h": 4, "sport": "bike"}, '
          '"2026-12-24": {"max_h": 1, "slots": 1}, "Thu": null (back to the usual)}. Writes nothing: returns a change_id.',
          'propose', {'days': {'type': 'object'}}, ('days',), run=_propose('plan.availability')),
+    Tool('propose_plan_week', 'Propose setting one week of the plan',
+         'Preview setting single weeks of a generated plan and rebuilding it from today: hours (the week\'s total) and '
+         'easy (true: an easy week, one hard session at most; false: a normal week where a recovery week was due). A '
+         'null week goes back to as the plan has it, with the sessions skipped in it. Later rebuilds keep it. The '
+         'result shows each week\'s hours and TSS before and after. Writes nothing: returns a change_id.',
+         'propose', {'weeks': {'type': 'object', 'description': '{"2027-01-04": {"hours": 7, "easy": true}, "2027-01-11": null}, '
+                               'by any day of the week'}}, ('weeks',), run=_propose('plan.week')),
     Tool('propose_strength_max', 'Propose recording strength maxes',
          'Preview recording the athlete\'s one-rep maxes from a date (default today), in kg, or estimated from a set '
          'as "reps x kg" ("8x80"). Generated plans then show kilograms beside % of max. Exercise ids: get_strength; null takes a max away. '
@@ -331,7 +350,12 @@ TOOLS = [
                      'strength': {'type': 'string', 'enum': ['auto', 'off', '1', '2'], 'description': 'Strength '
                                   'sessions a week (default auto: 2 in Base and Build, 1 later)'},
                      'equipment': {'type': 'string', 'enum': ['bodyweight', 'dumbbells', 'gym'], 'description':
-                                   'What the athlete has for strength (default dumbbells)'}},
+                                   'What the athlete has for strength (default dumbbells)'},
+                     'replace': {'type': 'boolean', 'description': 'Archive a plan that starts on a day of the new one '
+                                 '(else it is refused). Only when the athlete wants it replaced'},
+                     'keep_mine': {'type': 'boolean', 'description': 'Build around the sessions the athlete added, moved or '
+                                   'edited, and the weeks they set, in the plan it takes over from'},
+                     'weeks': {'type': 'object', 'description': 'Single weeks set by hand, as propose_plan_week takes them'}},
          (), run=_propose('plan.new')),
     # ---------------------------------------------------------------- the athlete's FIT files (ADR 0051)
     Tool('list_fit_files', 'FIT files to work on',

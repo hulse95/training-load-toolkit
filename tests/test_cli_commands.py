@@ -168,6 +168,18 @@ class Options(Base):
         self.assertFalse(r['applied'])
         self.assertIs(self.json('actions')['ok'], True)
 
+    def test_one_week_from_the_command_line(self):
+        from trainingload.cli.change import _week
+        today = date(2026, 12, 14)
+        day = date(2027, 1, 4)
+        for text, want in (('=7', (7.0, None)), ('=7:easy', (7.0, True)), ('=6.5:normal', (6.5, False)), ('=easy', (None, True)),
+                           ('=normal', (None, False))):
+            self.assertEqual(_week('2027-01-04' + text, today), (day, dict(hours=want[0], easy=want[1])))
+        self.assertEqual(_week('2027-01-04=clear', today), (day, None))
+        for bad in ('2027-01-04', '=7', '2027-01-04=', '2027-01-04=7:hard', '2027-01-04=easy:easy', '2027-01-04=7:easy:normal', 'soon=7'):
+            with self.assertRaises(DataError, msg=bad):
+                _week(bad, today)
+
     def test_an_option_that_does_nothing_is_refused(self):
         for argv, says in ((['thresholds', '--ftp-w', '250', '--apply'], 'did you mean tl thresholds set'),
                            (['events', '--name', 'X'], 'did you mean tl events add or edit'),

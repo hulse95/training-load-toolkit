@@ -15,4 +15,4 @@ Provider-neutral by construction:
   mcp.py         a Model Context Protocol server over stdio (JSON-RPC 2.0, standard library only), for Claude,
                  ChatGPT desktop, VS Code, Cursor, Gemini CLI and any other MCP client.
 """
-VERSION = '1.12.0'
+VERSION = '1.14.0'

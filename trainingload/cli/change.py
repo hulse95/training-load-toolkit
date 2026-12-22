@@ -9,7 +9,7 @@ from trainingload.cli import term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
-from trainingload.ops import availability as op_availability, dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, \
+from trainingload.ops import availability as op_availability, dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, plans as op_plans, \
     power as op_power, strength as op_strength, thresholds as op_thresholds
 from trainingload.plan import strength as strength_mod
 from trainingload.athlete import config, config_checks
@@ -62,7 +62,8 @@ def show_change(host, r, brief=False):
             elif r['op'] == 'strength.set':
                 af = af or {}
                 host.say('  ' + ', '.join(f'{k} {v}' for k, v in af.items()))
-            elif r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild', 'plan.end'):
+            elif r['op'] in ('plan.settings', 'plan.availability', 'plan.week', 'plan.rebuild', 'plan.end', 'plan.archive', 'plan.restore',
+                             'plan.delete'):
                 pass
             elif r['op'] == 'availability.set':
                 host.say(f"  {c['date']}  {op_availability.show(b)} -> {op_availability.show(af)}")   # the weeks below say it better than every session
@@ -73,14 +74,15 @@ def show_change(host, r, brief=False):
             elif r['op'].startswith('plan.') and r['op'] != 'plan.new':
                 if r['op'] == 'plan.edit':
                     host.say(f"  {b['date']} {b['session']} ({b['sport']}, {b['hours']:g} h, {b['planned_tss']} TSS)"
-                             f"\n{'':>13}-> {af['session']} ({af['sport']}, {af['hours']:g} h, {af['planned_tss']} TSS)")
+                             f"\n{'':>13}-> {af['session']} ({af['sport']}, {af['hours']:g} h, {af['planned_tss']} TSS)"
+                             + (f"\n{'':>16}{c['structure']}" if c.get('structure') else ''))
                 elif b is None:
                     host.say(f"  {af['date']} + {af['session']} ({af['sport']}, {af['hours']:g} h, {af['planned_tss']} TSS)"
-                             f"  [{c['reason']}]")
+                             f"  [{c['reason']}]" + (f"\n{'':>13}{c['structure']}" if c.get('structure') else ''))
                 else:
                     host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
                              + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
-        if r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild', 'availability.set'):
+        if r['op'] in ('plan.settings', 'plan.availability', 'plan.week', 'plan.rebuild', 'availability.set'):
             for w in r.get('weeks') or []:
                 if (w['hours'], w['tss']) != (w['hours_before'], w['tss_before']):
                     host.say(f"  wk {w['week']:>2} {w['start']}  {w['hours_before']:>5.1f} h {w['tss_before']:>4} TSS"
@@ -89,8 +91,9 @@ def show_change(host, r, brief=False):
             ph = ', '.join(f"{x['phase']} wk {x['weeks'][0]}-{x['weeks'][1]}" for x in r['phases'])
             host.say(f'  Phases: {ph}' + (f" (CTL ramp at most {r['ramp_cap']:g}/week)" if r.get('ramp_cap') else ''))
             for w in r['weeks']:
+                was = w.get('before')
                 host.say(f"  wk {w['week']:>2} {w['start']}  {w['phase'] + (' (recovery)' if w['recovery'] else ''):<20} "
-                         f"{w['hours']:>5.1f} h {w['tss']:>4} TSS")
+                         f"{w['hours']:>5.1f} h {w['tss']:>4} TSS" + (f"   (was {was['hours']:g} h, {was['tss']} TSS)" if was else ''))
     for w in r['warnings']:
         host.say(f'  ! {w}')
     for f in r['written']:
@@ -185,46 +188,59 @@ def _number(v, name):
     return int(x) if x == int(x) else x
 
 
+def _new_plan(p, a, host, today, rest):
+    if rest:
+        raise DataError('tl plan new takes options only, e.g. tl plan new --hours 6-10')
+    if (a.weekday_hours is None) != (a.weekend_hours is None):
+        raise DataError('Give both --weekday-hours and --weekend-hours (0 for none), e.g. --weekday-hours 1.5 '
+                        '--weekend-hours 4')
+    avail = op_plan.week_availability(
+        _number(a.weekday_hours, 'weekday_hours') if a.weekday_hours is not None else None,
+        _number(a.weekend_hours, 'weekend_hours') if a.weekend_hours is not None else None,
+        [x for x in (a.rest_days or '').split(',') if x.strip()])
+    if not a.hours and not avail:
+        raise DataError('How many hours a week can you train? e.g. tl plan new --hours 6-10 (min-max), --hours 8, or '
+                        '--weekday-hours 1.5 --weekend-hours 4 [--rest-days mon]')
+    lo, _, hi = (a.hours or '').partition('-')
+    h_min, h_max = (_number(lo, 'hours'), _number(hi, 'hours')) if hi else (None, _number(lo, 'hours') if lo else None)
+    goal = None
+    if a.goal:
+        if a.event:
+            raise DataError('--goal or --event, not both: --event names a race or test you have, --goal adds one.')
+        kind, _, value = a.goal.partition('=')
+        goal = op_plan.goal_event(kind.strip().lower(), op_dates.parse(a.end, today) if a.end else None,
+                                  value.strip() or None, (a.sports or '').split(',')[0].strip() or None)
+    elif a.end:
+        raise DataError('--end goes with --goal (a race or test has its own date).')
+    working = {}
+    for kv in a.working or []:
+        k, _, v = kv.partition('=')
+        if k not in THRESHOLD_ARGS or not v:
+            raise DataError(f'--working {kv!r}: FIELD=VALUE with FIELD one of {", ".join(THRESHOLD_ARGS)}')
+        working[k] = v if k in config_checks.PACE_FIELDS else _number(v, k)
+    start = op_dates.parse(a.start, today) if a.start else None
+    sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
+    return run_change(p, a, host, lambda apply: op_plan.new(
+        p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach or 'balanced', sports=sports,
+        replace=bool(a.replace), keep_mine=bool(a.keep_mine), long_day=a.long_day or 'Sat', working=working, apply=apply, today=today, run_minimum=not a.no_run_minimum,
+        strength=int(a.strength) if a.strength in ('1', '2') else a.strength or 'auto',
+        equipment=a.equipment or 'dumbbells', name=a.name, goal=goal, availability=avail, max_key=a.max_key))
+
+
 def cmd_plan_change(p, a, host):
     today = clock.today(p)
     act, rest = a.args[0], a.args[1:]
     if act == 'new':
+        return _new_plan(p, a, host, today, rest)
+    if act == 'list':
         if rest:
-            raise DataError('tl plan new takes options only, e.g. tl plan new --hours 6-10')
-        if (a.weekday_hours is None) != (a.weekend_hours is None):
-            raise DataError('Give both --weekday-hours and --weekend-hours (0 for none), e.g. --weekday-hours 1.5 '
-                            '--weekend-hours 4')
-        avail = op_plan.week_availability(
-            _number(a.weekday_hours, 'weekday_hours') if a.weekday_hours is not None else None,
-            _number(a.weekend_hours, 'weekend_hours') if a.weekend_hours is not None else None,
-            [x for x in (a.rest_days or '').split(',') if x.strip()])
-        if not a.hours and not avail:
-            raise DataError('How many hours a week can you train? e.g. tl plan new --hours 6-10 (min-max), --hours 8, or '
-                            '--weekday-hours 1.5 --weekend-hours 4 [--rest-days mon]')
-        lo, _, hi = (a.hours or '').partition('-')
-        h_min, h_max = (_number(lo, 'hours'), _number(hi, 'hours')) if hi else (None, _number(lo, 'hours') if lo else None)
-        goal = None
-        if a.goal:
-            if a.event:
-                raise DataError('--goal or --event, not both: --event names a race or test you have, --goal adds one.')
-            kind, _, value = a.goal.partition('=')
-            goal = op_plan.goal_event(kind.strip().lower(), op_dates.parse(a.end, today) if a.end else None,
-                                      value.strip() or None, (a.sports or '').split(',')[0].strip() or None)
-        elif a.end:
-            raise DataError('--end goes with --goal (a race or test has its own date).')
-        working = {}
-        for kv in a.working or []:
-            k, _, v = kv.partition('=')
-            if k not in THRESHOLD_ARGS or not v:
-                raise DataError(f'--working {kv!r}: FIELD=VALUE with FIELD one of {", ".join(THRESHOLD_ARGS)}')
-            working[k] = v if k in config_checks.PACE_FIELDS else _number(v, k)
-        start = op_dates.parse(a.start, today) if a.start else None
-        sports = [x.strip() for x in a.sports.split(',')] if a.sports else None
-        return run_change(p, a, host, lambda apply: op_plan.new(
-            p, h_max, event_id=a.event, start=start, hours_min=h_min, approach=a.approach or 'balanced', sports=sports,
-            long_day=a.long_day or 'Sat', working=working, apply=apply, today=today, run_minimum=not a.no_run_minimum,
-            strength=int(a.strength) if a.strength in ('1', '2') else a.strength or 'auto',
-            equipment=a.equipment or 'dumbbells', name=a.name, goal=goal, availability=avail, max_key=a.max_key))
+            raise DataError('Usage: tl plan list')
+        return _list_plans(p, a, host, today)
+    if act in ('archive', 'restore', 'delete'):
+        if len(rest) != 1:
+            raise DataError(f'Which plan? tl plan {act} "<name>" (tl plan list shows them)')
+        op = {'archive': op_plans.archive, 'restore': op_plans.restore, 'delete': op_plans.delete}[act]
+        return run_change(p, a, host, lambda apply: op(p, rest[0], apply=apply, today=today))
     if act == 'settings':
         if rest:
             raise DataError('Usage: tl plan settings [--hours 8-11] [--approach A] [--long-day Sun] [--sports bike,run] '
@@ -239,6 +255,11 @@ def cmd_plan_change(p, a, host):
         days = dict(_availability(kv) for kv in rest)
         return run_change(p, a, host, lambda apply: op_plan.set_availability(p, days, folder=a.plan, apply=apply,
                                                                              today=today))
+    if act == 'week':
+        if not rest:
+            return _show_settings(p, a, host, today)
+        weeks = dict(_week(kv, today) for kv in rest)
+        return run_change(p, a, host, lambda apply: op_plan.set_week(p, weeks, folder=a.plan, apply=apply, today=today))
     if act == 'move':
         if len(rest) != 2:
             raise DataError('Usage: tl plan move <day> <to day> [--slot N], e.g. tl plan move thu sat')
@@ -247,17 +268,18 @@ def cmd_plan_change(p, a, host):
                                                                 note=a.note or '', apply=apply, today=today))
     ex = [x for x in (a.exercises or '').split(',') if x.strip()] or None
     if act == 'add':
-        if len(rest) != 1 or not (ex or (a.sport and a.session and a.hours)):
+        if len(rest) != 1 or not (ex or (a.sport and (a.workout or a.session and a.hours))):
             raise DataError('Usage: tl plan add <day> --sport bike|run|swim|other --session "Easy run 40 min" '
                             '--hours 0.7 [--tss 35] [--key], e.g. tl plan add sun --sport run --session "Easy run" --hours 0.7; '
+                            'or a workout: tl plan add tue --sport bike --workout "15m z2, 4x(8m 95-100% / 4m z1), 10m z1"; '
                             'or a strength session: tl plan add thu --exercises back_squat,single_leg_rdl [--stage max]')
         day = op_dates.parse(rest[0], today)
         hours = _number(a.hours, 'hours') if a.hours is not None else None
         tss = _number(a.tss, 'tss') if a.tss is not None else None
         return run_change(p, a, host, lambda apply: op_plan.add(p, day, a.sport, a.session, hours, planned_tss=tss,
-                                                               key=bool(a.key), folder=a.plan, note=a.note or '',
+                                                               key=a.key if a.workout else bool(a.key), folder=a.plan, note=a.note or '',
                                                                apply=apply, today=today, exercises=ex,
-                                                               stage=a.stage or 'max'))
+                                                               stage=a.stage or 'max', workout=a.workout))
     if act == 'edit':
         if not rest:
             raise DataError('Usage: tl plan edit <day> [<day> ...] [--slot N] [--session "..."] [--sport S] [--hours H] '
@@ -267,7 +289,8 @@ def cmd_plan_change(p, a, host):
         tss = _number(a.tss, 'tss') if a.tss is not None else None
         return run_change(p, a, host, lambda apply: op_plan.edit(
             p, days, session=a.session, sport=a.sport, hours=hours, planned_tss=tss, key=a.key, slot=a.slot,
-            folder=a.plan, note=a.note or '', apply=apply, today=today, exercises=ex, stage=a.stage or 'max'))
+            folder=a.plan, note=a.note or '', apply=apply, today=today, exercises=ex, stage=a.stage or 'max',
+            workout=a.workout))
     if act == 'rebuild':
         if rest:
             raise DataError('Usage: tl plan rebuild [--plan FOLDER] [--apply]')
@@ -292,6 +315,18 @@ def cmd_plan_change(p, a, host):
     day = op_dates.parse(rest[0], today)
     return run_change(p, a, host, lambda apply: op_plan.skip(p, day, slot=a.slot, folder=a.plan, note=a.note or '',
                                                             apply=apply, today=today))
+
+
+def _list_plans(p, a, host, today):
+    rows = op_plans.listing(p, today)
+    if a.json:
+        return emit_json(dict(ok=True, plans=rows))
+    if not rows:
+        host.say('No plans yet: tl plan new makes one.')
+    for r in rows:
+        days = f"{r['start']} to {r['end']}" if r['start'] else 'no schedule'
+        host.say(f"  {r['status']:<8} {r['folder']}  ({days}, {r['sessions']} sessions"
+                 + (f", ended {r['ended']}" if r['ended'] and r['status'] != 'archived' else '') + ')')
 
 
 def _setting_values(p, a, today):
@@ -336,6 +371,24 @@ def _availability(kv):
     return k, dict(max_h=0.0 if h == 'off' else _number(h, 'hours'), sport=sport or '', slots=slots)
 
 
+def _week(kv, today):
+    """2027-01-04=7, =7:easy, =easy, =normal, =clear -> (the day, dict(hours, easy) or None)."""
+    k, sep, v = kv.partition('=')
+    parts = [x.strip().lower() for x in v.split(':')]
+    if not sep or not k.strip() or not parts[0] or len(parts) > 2:
+        raise DataError(f'{kv!r}: a day of the week = its hours, e.g. 2027-01-04=7, 2027-01-04=7:easy (an easy week), '
+                        '=easy, =normal (not a recovery week) or =clear (as the plan has it)')
+    day = op_dates.parse(k, today)
+    if parts == ['clear']:
+        return day, None
+    kinds = {'easy': True, 'normal': False}
+    easy = next((kinds[x] for x in parts if x in kinds), None)
+    hours = [x for x in parts if x not in kinds]
+    if len(hours) > 1 or len(parts) == 2 and not hours:
+        raise DataError(f'{kv!r}: hours, then :easy or :normal')
+    return day, dict(hours=_number(hours[0], 'hours') if hours else None, easy=easy)
+
+
 def _show_settings(p, a, host, today):
     name, st, avail = op_plan.settings(p, a.plan, today)
     if a.json:
@@ -346,7 +399,8 @@ def _show_settings(p, a, host, today):
     host.say('  availability      ' + ('; '.join(
         f"{r.get('day_or_date')} {r.get('max_h')} h" + (f" {r['sport']}" if r.get('sport') else '')
         + (f" ({r['slots']} session)" if r.get('slots') == '1' else '') for r in avail) or 'every day as long as needed'))
-    host.say('Change them with tl plan settings --hours 8-11 ... or tl plan availability mon=0 sat=4; each previews a '
+    host.say('Change them with tl plan settings --hours 8-11 ... or tl plan availability mon=0 sat=4, one week with '
+             'tl plan week 2027-01-04=7:easy; each previews a '
              'rebuild from today first.')
 
 

@@ -68,7 +68,6 @@
     <div id="pmc-nav" class="pmc-nav"></div>
     <div class="zoom-bar"><span id="pmc-zoom-label" aria-live="polite"></span><button type="button" class="btn" id="pmc-reset" hidden>Reset zoom</button></div>
     <div class="day-pick" id="pmc-day" aria-live="polite" hidden></div>
-    <dialog class="tl-dlg" id="tl-dlg" aria-labelledby="tl-dlg-title"></dialog>
   </section>
 
   <section class="section anchor" id="sec-volume" data-tab="training" data-nav="Weekly volume">
@@ -128,9 +127,11 @@
     <h2>All plans</h2>
     <p class="desc">Every plan in the plans folder, newest first. The one in force is the newest that has started; a later one takes over on its start date. Past plans are kept as they were.</p>
     <div class="scroll" id="plans-list"></div>
+    <details id="plans-archived" hidden></details>
   </section>
 
   <dialog class="pb-dlg" id="pb-dlg" aria-labelledby="pb-title"></dialog>
+  <dialog class="tl-dlg" id="tl-dlg" aria-labelledby="tl-dlg-title"></dialog>
 
   <section class="grid g-2 section anchor" id="sec-recovery" data-tab="health" data-nav="Recovery">
     <div class="card" id="card-hrv"><h2>Overnight HRV</h2><p class="desc" id="hrv-desc">Nightly HRV, its 7-day average and your personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>

@@ -45,6 +45,12 @@ RUN_MINIMUM = {'Base': 2, 'Build': 1, 'Specific': 1, 'recovery': 1, 'Taper': 1}
 RUN_MINIMUM_MIN = (20, 30)   # minutes: start, most (start at the most after a 30 min run this month); load weeks
                               # add 10%, rounded down, so the 110% rule for runs (Frandsen 2025) never has to cut it
 RUN_MINIMUM_DIST = {'z2': 1.0}
+# a trip that allows only another sport (only:run): that sport stands in for the event's, easy (ADR 0067). Runs a week by
+# the hours a week run lately (up to, runs), each up to 110% of the longest; rides as the hours lost call for (practice)
+STAND_IN = ('run', 'bike')
+STAND_IN_RUNS = ((1.0, 3), (2.5, 4), (99.0, 5))
+STAND_IN_RUN_RISE, STAND_IN_RUN_FLOOR_H = 1.3, 1.5   # a week's runs: at most this many times the recent hours, or the floor
+STAND_IN_MIN_H, STAND_IN_MAX_H = 20 / 60, {'run': 1.0, 'bike': 1.5}
 
 
 def parse_availability(records, lines=None):
@@ -200,18 +206,20 @@ def _capped(minutes, cap):
 
 
 def targets(start, event, profile, approach, weekly_hours, sports, state, availability=None, long_day='Sat',
-            events=(), run_minimum=True, strength=None, origin=None):
+            events=(), run_minimum=True, strength=None, origin=None, set_weeks=None):
     """The plan: dict(weeks=[{week, start, phase, recovery, sports: {sport: {hours, long_h, zones, tss}}, hours, tss,
     ctl_end, atl_end, notes}], decisions=[{week, rule, severity, message}], summary). run_minimum: keep the minimum
     running dose (ADR 0031) when the event isn't a run; the run's targets then carry sessions (how many) and
     minimum=True. strength: dict(sessions='auto' or 0-2, profile, equipment) for strength sessions (ADR 0035), whose
     targets ('strength') carry sessions, stage, stage_week and tss; None: none. origin: the Monday a plan rebuilt from
     `start` began on (ADR 0063): its phases, recovery weeks and strength stages count from there, as they did, and
-    `layout` holds all its weeks (numbered from start's as 1, so the earlier ones 0 and below)."""
+    `layout` holds all its weeks (numbered from start's as 1, so the earlier ones 0 and below). set_weeks: {a Monday
+    'YYYY-MM-DD': dict(hours, easy)}, the weeks the athlete set (ADR 0066): hours in place of the plan's; easy True: as
+    a recovery week, False: a load week where a recovery one was due. The other weeks build on as if it weren't set."""
     if approach not in APPROACHES:
         raise DataError(f"plan.json approach: one of {', '.join(APPROACHES)}, got {approach!r}")
     t = _Targets(start, event, profile, approach, weekly_hours, sports, state, availability or {}, long_day, events,
-                 run_minimum, strength, origin)
+                 run_minimum, strength, origin, set_weeks or {})
     out = [t.week(i, w) for i, w in enumerate(t.weeks)]
     summary = t.summary(out)   # adds decisions of its own
     return dict(weeks=out, decisions=merged(t.decisions), summary=summary, layout=t.layout)
@@ -222,7 +230,7 @@ class _Targets:
     before it."""
 
     def __init__(self, start, event, profile, approach, weekly_hours, sports, state, availability, long_day, events,
-                 run_minimum, strength, origin=None):
+                 run_minimum, strength, origin=None, set_weeks=None):
         self.start, self.event, self.profile, self.state = start, event, profile, state
         self.availability, self.long_day, self.events, self.strength = availability, long_day, events, strength
         self.approach = approach
@@ -235,6 +243,11 @@ class _Targets:
         self.layout = [dict(w, week=w['week'] - self.offset)
                        for w in layout(origin, self.event_day, profile['taper_weeks'], self.cadence,
                                        date.fromisoformat(event.get('end') or event['start']))]
+        self.set_weeks = set_weeks or {}
+        for w in self.layout:
+            easy = self.set_weeks.get(str(w['start']), {}).get('easy')
+            if easy is not None and w['phase'] != 'Taper':
+                w['recovery'] = easy
         self.weeks = [w for w in self.layout if w['week'] >= 1]
         self.decisions: list[Any] = []
 
@@ -268,6 +281,7 @@ class _Targets:
                                                    'comes out of the main sport\'s hours. "run_minimum": false in plan.json turns '
                                                    'it off.')
         self.n_adapt = strength_mod.adapt_weeks(self.layout) if strength else 0   # counted from the plan's own start
+        self.stand_h = None   # the longest stand-in run so far, hours: the next trip week's grow from it
         self.stage_weeks: dict[str, int] = {}
         for j, w in enumerate(self.layout[:self.offset]):   # a rebuild: the load weeks before it counted, as they were
             if strength and w['phase'] != 'Taper' and not w['recovery']:
@@ -316,12 +330,14 @@ class _Targets:
         sports = self._sports(w['week'], split, runs, lim, where)
         if st:
             sports['strength'] = st
+        self._stand_in(w, kind, split[self.main][0], sports, lim, lim_names)
         sports[self.main]['long_h'] = self._long(w, kind, sports[self.main]['hours'], lim)
         tss = self._ramp_cap(w['week'], sports)
-        self._long_after_cap(kind, sports[self.main])
+        self._long_after_cap(kind if self._set(w).get('hours') is None else 'set', sports[self.main])
         self.ctl, self.atl = _week(self.ctl, self.atl, tss)
         hours = sum(sp['hours'] for sp in sports.values())
-        if kind == 'load' and self.main not in lim.get('no', ()):   # a week a limit emptied says nothing about the next
+        own = self._set(w)
+        if kind == 'load' and self.main not in lim.get('no', ()) and own.get('hours') is None:   # a week a limit emptied, or whose hours you set, says nothing about the next
             self.last_load_h = hours
         elif kind == 'taper':
             self.taper_i += 1
@@ -330,7 +346,11 @@ class _Targets:
             sp.pop('tss_fixed', None)
         return dict(week=w['week'], start=str(w['start']), phase=w['phase'], recovery=w['recovery'], sports=sports,
                     hours=round(hours, 2), tss=round(tss), ctl_end=round(self.ctl, 1), atl_end=round(self.atl, 1),
-                    limits=lim_names)
+                    limits=lim_names, **({'set': own} if own else {}))
+
+    def _set(self, w):
+        """What the athlete set for this week: {hours, easy}, or {} (ADR 0066)."""
+        return self.set_weeks.get(str(w['start']), {})
 
     def _hours(self, w, kind, lim, where):
         """The week's hours: its place in the build, less for a race, what is available and limits."""
@@ -348,6 +368,9 @@ class _Targets:
         if wk in self.b_weeks:
             self.note(wk, 'b_race', 'info', f'{self.b_weeks[wk]} (B race): {int(B_RACE_FRACTION * 100)}% of the week\'s hours, '
                                             'a short taper into it.')
+        if self._set(w).get('hours') is not None:
+            hours = float(self._set(w)['hours'])
+            self.note(wk, 'week_set', 'info', f'You set this week to {hours:g} h.')
         caps = day_caps(w['start'], self.availability)
         if all(v is not None for v in caps.values()) and hours > sum(caps.values()):
             self.note(wk, 'availability', 'warn', f'{hours:.1f} h planned but {sum(caps.values()):g} h available: '
@@ -413,6 +436,39 @@ class _Targets:
                 out[s].update(sessions=runs, minimum=True)
         return out
 
+    def _stand_in(self, w, kind, lost, sports, lim, names):
+        """A trip allows only another sport (only:run): easy sessions of it in place of the event's sport, no more hours
+        than that sport loses (ADR 0067). Not for illness, injury or a medical limit, where easing off is the point, nor
+        in the race week."""
+        sport = next((s for s in STAND_IN if s in lim.get('only', ()) and s != self.main), None)
+        medical = any(e['name'] in names and e.get('type') in MEDICAL for e in self.events)
+        if self.main not in lim.get('no', ()) or not sport or medical or lost <= 0 or self._race_week(w):
+            return
+        if sport == 'run':
+            recent = self.state['hours_4wk'].get('run', 0)
+            n = next(k for most, k in STAND_IN_RUNS if recent <= most)
+            if self.stand_h is None:
+                self.stand_h = max(self.state['longest_30d'].get('run') or 0 if w['week'] - self.weeks[0]['week'] < 4 else 0,
+                                   self.run_m / 60 if self.dose else 0)
+            size = min(STAND_IN_MAX_H['run'], RUN_LONG_SPIKE * self.stand_h)
+            n = n if kind == 'load' else max(2, n - 1)
+            size = min(size, max(STAND_IN_RUN_FLOOR_H, STAND_IN_RUN_RISE * recent) / n)
+        else:
+            n, size = 4 if kind == 'load' else 3, min(STAND_IN_MAX_H['bike'], lost / 3)
+        size = min(max(STAND_IN_MIN_H, math.floor(size * 60) / 60), lost)
+        n = min(n, max(1, int(lost / size + 0.01)))
+        had = sports.get(sport, {})
+        if n * size <= had.get('hours', 0) or size < 0.25:   # the week's easy runs do already
+            return
+        if sport == 'run':
+            self.stand_h = max(self.stand_h, size)
+        zones = _capped({'z2': round(n * size * 60)}, top_zone(lim, sport))
+        where = ', '.join(names)
+        sports[sport] = dict(hours=round(n * size, 2), zones=zones, long_h=0.0, sessions=n, stand_in=where)
+        self.note(w['week'], 'stand_in', 'info', f'{where} allows only {sport}: ' + (
+            f'easy runs stand in for the {self.main}, as many and as long as your recent running allows.' if sport == 'run'
+            else f'easy rides stand in for the {self.main}.'))
+
     def _long(self, w, kind, main_hours, lim):
         """The length of the week's long session, in the event's sport."""
         wk, main, profile = w['week'], self.main, self.profile
@@ -441,7 +497,7 @@ class _Targets:
                                                   f'{int(share * 100)}% of the week\'s hours.')
             lng = cap
         lng = 0.0 if main in lim.get('no', ()) else round(lng, 2)
-        if kind == 'load' and lng > 0:   # a week without the sport (a limit) doesn't reset the progression
+        if kind == 'load' and lng > 0 and self._set(w).get('hours') is None:   # a week without the sport (a limit) doesn't reset the progression
             self.last_long = lng
         self.longs.append(lng)
         return lng

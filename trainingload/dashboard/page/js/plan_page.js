@@ -137,11 +137,18 @@ function renderPlanPage() {
   } else {
     planCard('#pl', show, cur, next); planCard('#pt', show, cur, next);
   }
+  const kept = DATA.plans_archived || [], box = $('#plans-archived');
+  box.hidden = !kept.length;
+  box.replaceChildren(h('summary', { textContent: `Archived (${kept.length})` }), h('ul', { className: 'pl-arch' }, ...kept.map((f) => h('li', {}, h('span', { textContent: f }),
+    ...(LIVE ? [planBtn('Bring back', () => tlDialog({ title: 'Bring back a plan', intro: 'Refused if another plan holds some of its days.', op: 'plan.restore', extra: { plan: f }, auto: true })),
+      planBtn('Delete', () => tlDialog({ title: 'Delete an archived plan', intro: 'Deletes its folder for good.', op: 'plan.delete', extra: { plan: f }, auto: true }))] : [])))));
   if (!PLANS.length) { $('#plans-list').replaceChildren(h('p', { className: 'muted', textContent: 'No plans yet.' })); return; }
-  table($('#plans-list'), ['Plan', 'Status', 'Dates', 'Weeks', 'Goal', 'Hours', 'How'],
+  table($('#plans-list'), ['Plan', 'Status', 'Dates', 'Weeks', 'Goal', 'Hours', 'How', ...(LIVE ? [''] : [])],
     PLANS.map((p) => ({ cls: p.status === 'current' ? 'today' : '', cells: [planTitle(p), STATUS_WORD[p.status] + (p.ended && p.replaced_by ? ` · ${p.status === 'past' ? 'ended' : 'ends'} ${dShort(p.ended)}` : ''), `${dShort(p.start)} – ${dShort(p.end, true)}`, String(p.weeks),
-      p.goal ? `${p.goal.name}${p.goal.target ? ' · ' + p.goal.target : ''}` : '–', fmtN(p.hours), settingsLine(p.settings)] })), [3, 5]);
+      p.goal ? `${p.goal.name}${p.goal.target ? ' · ' + p.goal.target : ''}` : '–', fmtN(p.hours), settingsLine(p.settings),
+      ...(LIVE ? [planBtn('Archive', () => tlDialog({ title: 'Archive a plan', intro: 'Takes the plan off the dashboard and out of force. It is kept whole, and can be brought back.', op: 'plan.archive', extra: { plan: p.folder }, auto: true }))] : [])] })), [3, 5]);
 }
+function planBtn(text, onclick) { return h('button', { type: 'button', className: 'btn small', textContent: text, onclick }); }
 // the card of the plan in force (or the next one): its phases, dates and what is left; at the top of the Plan page (#pl),
 // and on Training before the fitness chart (#pt)
 function planCard(at, show, cur, next) {

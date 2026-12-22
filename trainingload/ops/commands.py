@@ -2,10 +2,11 @@
 app and the assistant tools share (ADR 0028). Input is coerced and checked here (dates as words, numbers as text);
 the operations decide everything else. call(paths, "plan.move", {"date": "thu", "to_date": "sat", "apply": false})."""
 import math
+from datetime import timedelta
 
 from trainingload import ops
 from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, plan as op_plan, \
-    power as op_power, strength as op_strength, thresholds as op_thresholds
+    plans as op_plans, power as op_power, strength as op_strength, thresholds as op_thresholds
 from trainingload.athlete import config_checks, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
@@ -78,6 +79,11 @@ def plan_availability(paths, q, apply, today):
     return op_plan.set_availability(paths, out, apply=apply, today=today)
 
 
+def plan_week(paths, q, apply, today):
+    """{"weeks": {"2027-01-04": {"hours": 7, "easy": true}, "2027-01-11": null}}: single weeks (ADR 0066)."""
+    return op_plan.set_week(paths, _own_weeks(q.get('weeks') or {}, today), apply=apply, today=today)
+
+
 def plan_undo(paths, q, apply, today):
     return op_plan.undo(paths, to=q.get('revision') or None, apply=apply, today=today)
 
@@ -125,10 +131,46 @@ def thresholds_set(paths, q, apply, today):
     return op_thresholds.set_(paths, _day(q.get('from') or 'today', today, 'from'), values, apply=apply)
 
 
+def _own_weeks(v, today):
+    """{any day of a week: {"hours", "easy"} or null} -> {its Monday, a date: dict or None}."""
+    shape, out = 'weeks: {"2027-01-04": {"hours": 7, "easy": true}, "2027-01-11": null}', {}
+    if not isinstance(v, dict):
+        raise DataError(shape)
+    for k, x in v.items():
+        if x is not None and (not isinstance(x, dict) or set(x) - {'hours', 'easy'} or x.get('easy') not in (None, True, False)):
+            raise DataError(f'weeks.{k}: hours and easy (true or false), or null; {shape}')
+        day = dates.parse(k, today)
+        if day in out:
+            raise DataError(f'{day} is there twice: set each week once.')
+        out[day] = None if x is None else dict(hours=_num(x.get('hours'), f'weeks.{k}.hours'), easy=x.get('easy'))
+    return out
+
+
+def _yes(q, k):
+    v = q.get(k)
+    if v is not None and not isinstance(v, bool):
+        raise DataError(f'{k}: true or false, got {v!r}')
+    return bool(v)
+
+
+def plan_archive(paths, q, apply, today):
+    return op_plans.archive(paths, q.get('plan'), apply=apply, today=today)
+
+
+def plan_restore(paths, q, apply, today):
+    return op_plans.restore(paths, q.get('plan'), apply=apply, today=today)
+
+
+def plan_delete(paths, q, apply, today):
+    return op_plans.delete(paths, q.get('plan'), apply=apply, today=today)
+
+
 def plan_new(paths, q, apply, today):
     """The plan builder's answers (ADR 0061): goal (event: event_id, or race: the fields of one to add; ftp, pace or
     fitness: goal_value and end), weekday_h, weekend_h, rest_days and days (hours per weekday), or hours_max; the
-    rest as tl plan new."""
+    rest as tl plan new. replace, keep_mine, weeks and full: op_plan.new (ADR 0067)."""
+    weeks = {str(d - timedelta(days=d.weekday())): None if v is None else {k: x for k, x in v.items() if x is not None}
+             for d, v in _own_weeks(q.get('weeks') or {}, today).items()}
     sports = q.get('sports') or []
     if not isinstance(sports, list):
         sports = [sports]
@@ -165,7 +207,8 @@ def plan_new(paths, q, apply, today):
                        sports=sports, long_day=q.get('long_day') or 'Sat', working=working, apply=apply, today=today,
                        run_minimum=q.get('run_minimum') is not False, strength=_strength_count(q.get('strength')),
                        equipment=q.get('equipment') or 'dumbbells', name=q.get('name') or None, availability=avail,
-                       max_key=max_key, dates=_object(q.get('dates'), 'dates') or None)
+                       max_key=max_key, dates=_object(q.get('dates'), 'dates') or None,
+                       replace=_yes(q, 'replace'), keep_mine=_yes(q, 'keep_mine'), weeks=weeks, full=_yes(q, 'full'))
 
 
 def _strength_count(v):
@@ -201,12 +244,13 @@ def _ids(v, what='exercises'):
 def plan_add(paths, q, apply, today):
     hours = _num(q.get('hours'), 'hours')
     ex = _ids(q.get('exercises'))
-    if hours is None and not ex:
-        raise DataError('hours: required (or exercises, for a strength session)')
+    workout = q.get('workout') or None
+    if hours is None and not ex and not workout:
+        raise DataError('hours: required (or a workout, or exercises for a strength session)')
     return op_plan.add(paths, _day(q.get('date'), today, 'date'), q.get('sport') or ('other' if ex else ''),
                        q.get('session') or '', hours, planned_tss=_num(q.get('planned_tss'), 'planned TSS'),
-                       key=q.get('key') is True, note=q.get('note') or '', apply=apply, today=today, exercises=ex,
-                       stage=q.get('stage') or 'max')
+                       key=None if workout and q.get('key') is None else q.get('key') is True, note=q.get('note') or '',
+                       apply=apply, today=today, exercises=ex, stage=q.get('stage') or 'max', workout=workout)
 
 
 def plan_edit(paths, q, apply, today):
@@ -219,7 +263,7 @@ def plan_edit(paths, q, apply, today):
                         sport=q.get('sport') or None, hours=_num(q.get('hours'), 'hours'),
                         planned_tss=_num(q.get('planned_tss'), 'planned TSS'), key=key, slot=_slot(q.get('slot')),
                         note=q.get('note') or '', apply=apply, today=today, exercises=_ids(q.get('exercises')),
-                        stage=q.get('stage') or 'max')
+                        stage=q.get('stage') or 'max', workout=q.get('workout') or None)
 
 
 def strength_set(paths, q, apply, today):
@@ -307,6 +351,7 @@ def power_uncalibrate(paths, q, apply, today):
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
+       'plan.week': plan_week, 'plan.archive': plan_archive, 'plan.restore': plan_restore, 'plan.delete': plan_delete,
        'plan.rebuild': plan_rebuild, 'plan.end': plan_end, 'availability.set': availability_set,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
        'activities.add': activities_add, 'activities.remove': activities_remove,
@@ -337,6 +382,8 @@ def settled(name, q, today):
         out['from'] = str(today)
     if name == 'availability.set' and isinstance(out.get('days'), dict):
         out['days'] = {day(k): v for k, v in out['days'].items()}
+    if name == 'plan.week' and isinstance(out.get('weeks'), dict):
+        out['weeks'] = {day(k): v for k, v in out['weeks'].items()}
     if name == 'plan.new' and not out.get('start'):
         out['start'] = str(op_plan.next_monday(today))
     return out

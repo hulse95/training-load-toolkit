@@ -33,5 +33,35 @@ class Steps(unittest.TestCase):
             workout.decode('{"m": 1}', 'line 7')
 
 
+class Written(unittest.TestCase):
+    """A workout as the athlete writes it (ADR 0068)."""
+    def test_read_and_written_back(self):
+        for text, steps in (
+                ('15m z2, 4x(8m 95-100% / 4m z1), 10m z1', [(15, 'z2', ''), ('repeat', 4, [(8, (0.95, 1.0), ''), (4, 'z1', '')]), (10, 'z1', '')]),
+                ('10 min easy; 3 x 90s threshold / 1m30s recovery\n1h30 z2 (eat, drink)',
+                 [(10, 'z2', ''), ('repeat', 3, [(1.5, 'z4', ''), (1.5, 'z1', '')]), (90, 'z2', 'eat, drink')]),
+                ('2x(5x(30s 130% / 15s z1) / 5m z1)', [('repeat', 2, [('repeat', 5, [(0.5, (1.3, 1.3), ''), (0.25, 'z1', '')]), (5, 'z1', '')])]),
+                ('1h 5m 200–225 W · 1.5h Z2', [(65, (0.8, 0.9), ''), (90, 'z2', '')])):
+            got = workout.parse(text, 'bike', 250)
+            self.assertEqual(got, steps, text)
+            self.assertEqual(workout.parse(workout.text(got)), got, text)
+            self.assertEqual(workout.decode(workout.encode(got)), got, text)
+        self.assertEqual(workout.parse('5m 4:30-4:00/km', 'run', pace_s=270), [(5, (1.0, 1.125), '')])   # either way round
+
+    def test_what_cannot_be_read_says_which_part(self):
+        for text, why in (('', 'write its steps'), ('z4', "'z4' needs a time"), ('8m', 'how hard'), ('8m hard', "not 'hard'"),
+                          ('4x(8m z4', 'brackets'), ('8m z4)', 'brackets'), ('0m z2', 'no time'), ('99x1m z4', '1 to 60'), ('13h z2', 'more than a day'),
+                          ('8m 900%', '30 to 300%'), ('5m 250W', 'watts are for a ride'), ('5m 4:00/km', 'pace'), ('8m z9', 'how hard')):
+            with self.assertRaisesRegex(DataError, why, msg=text):
+                workout.parse(text, 'swim')
+
+    def test_every_library_session_can_be_edited_as_text(self):
+        for tid, t in library.KEYS.items():
+            steps = library.key_session(tid, t['work_min'], 5)['steps']
+            again = workout.parse(workout.text(steps), t['sport'])
+            self.assertEqual(library.zone_minutes(t['sport'], again), library.zone_minutes(t['sport'], steps), tid)
+        self.assertEqual(workout.text([('exercise', {'e': 'back_squat'})]), '')
+
+
 if __name__ == '__main__':
     unittest.main()

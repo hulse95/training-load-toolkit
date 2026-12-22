@@ -71,3 +71,7 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0063](0063-one-plan-at-a-time-and-a-rebuild-from-now.md) | One plan at a time, and a rebuild from where you are | Accepted |
 | [0064](0064-your-time-days-you-cant-train.md) | Your time: the days you can't train, on a calendar, for every plan | Accepted |
 | [0065](0065-a-trips-time-zone.md) | A trip's time zone: today and file times follow the athlete | Accepted |
+| [0066](0066-weeks-you-set-and-skips-that-stay.md) | Work inside the long ride, weeks you set, and skips that stay skipped | Accepted |
+| [0067](0067-replace-archive-and-fill-a-trip.md) | A plan replaced, archived or built around what you kept; trips filled with the sport they allow | Accepted |
+| [0068](0068-workouts-written-by-hand.md) | Workouts written as text | Accepted |
+| [0069](0069-is-the-goal-likely.md) | Saying whether a goal is likely | Accepted |

@@ -136,7 +136,8 @@ class App:
 
 READS = {'pending': lambda paths, today: dict(pending=pending.Pending(paths).list(), applied=None),
          'info/events': lambda paths, today: queries.events(paths),
-         'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings}
+         'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings,
+         'info/workouts': queries.workouts}
 
 
 def handler(app, port):

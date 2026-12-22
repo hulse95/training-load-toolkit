@@ -38,6 +38,12 @@ def plan_sessions(plan_dir, pj, first_day):
     return out
 
 
+def archived(plans_root):
+    """The archived plans' folder names, newest first, for the Plan page to bring back or delete (ADR 0067)."""
+    root = os.path.join(plans_root, 'archive')
+    return sorted((n for n in os.listdir(root) if re.match(r'\d{4}_\d{2}_\d{2} ', n)), reverse=True) if os.path.isdir(root) else []
+
+
 def plan_json(folder):
     """plan.json as a dict, or {} when it is missing or can't be read (tl plan says what is wrong with it)."""
     try:
@@ -96,7 +102,7 @@ def overview(plans_root, as_of, current, events=()):
             hours=round(sum(num(r.get('hours')) or 0 for r in rows), 1), phases=phases,
             goal=dict(id=goal['id'], name=goal['name'], start=goal['start'], type=goal.get('type'),
                       target=goal.get('target') or '') if goal else None,
-            settings={k: pj[k] for k in ('approach', 'weekly_hours', 'long_day', 'sports', 'strength', 'max_key_sessions')
+            settings={k: pj[k] for k in ('approach', 'weekly_hours', 'long_day', 'sports', 'strength', 'max_key_sessions', 'weeks')
                       if k in pj} if gen else None, until=None, ended=pj.get('ended'), replaced_by=pj.get('replaced_by'),
             rebuilt_from=pj.get('rebuilt_from'), week=usual_week(folder) if gen else None))
     for newer, p in zip(out, out[1:]):   # a plan holds its days until a later one takes over (ADR 0062)

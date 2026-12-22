@@ -121,7 +121,7 @@ def fingerprint(r):
                            **{k: r[k] for k in SIDE_EFFECTS if r.get(k)}), sort_keys=True, default=str)
 
 
-SIDE_EFFECTS = ('ends', 'plans', 'sessions', 'your_time')
+SIDE_EFFECTS = ('ends', 'archives', 'plans', 'sessions', 'your_time')
 
 
 def _when(ts):

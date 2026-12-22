@@ -129,6 +129,34 @@ def long_session(sport, hours, variant=None, quality_min=0, step=5):
                 family='long', key=False, steps=[(m, 'z2', '')], name=label)
 
 
+LONG_WORK_LEAD, LONG_WORK_TAIL = 30, 15             # endurance before and after the work in a long session, minutes
+LONG_WORK_MAX = {'z3': 60, 'z4': 30}                 # the most of it: threshold work costs more inside a long ride
+
+
+def long_with_work(sport, hours, tid, target_min, level, step=5):
+    """The long session with a key session's work inside it (ADR 0066): endurance, the intervals of template tid,
+    endurance to the end; the same length as without. Less work, or shorter intervals, where it wouldn't fit. None if
+    even the least doesn't."""
+    m, t, take = round(hours * 60 / step) * step, KEYS[tid], min(target_min, LONG_WORK_MAX[KEYS[tid]['zone']])
+    while True:
+        main = key_session(tid, take, level)['steps'][1]
+        spare = m - minutes([main])
+        fits, much = spare >= LONG_WORK_LEAD + LONG_WORK_TAIL, main[1] * main[2][0][0] > take * 1.25
+        if fits and (not much or level == 1):
+            break
+        if level > 1 and (much or take <= t['work_min']):
+            level -= 1   # shorter intervals
+        elif take > t['work_min']:
+            take = max(t['work_min'], take * 0.8)
+        else:
+            return None
+    lead = max(LONG_WORK_LEAD, round(spare * 0.6 / 5) * 5)
+    noun, what = NOUN.get(sport, 'session'), t['name'][0].lower() + t['name'][1:]
+    return dict(template=f"{sport}_long_{t['family']}", family='long', key=True,
+                steps=[(lead, 'z2', 'endurance first'), main, (spare - lead, 'z2', 'endurance to the end')],
+                name=f"Long {noun} {fmt_h(m)} with {what} {main[1]}x{main[2][0][0]:g} min")
+
+
 def test_session(sport, protocol='20min'):
     """The benchmark test for the sport: 20-minute FTP test (bike), or a ramp test (protocol 'ramp'); 30-minute
     threshold run (run); 400 m and 200 m for CSS (swim). The same protocol each time, so tests compare (ADR 0053)."""

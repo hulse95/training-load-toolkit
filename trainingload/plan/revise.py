@@ -107,9 +107,9 @@ def read_matches(folder):
     return out
 
 
-def write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, proposal, label='Adapted'):
+def write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, proposal, label='Adapted', settings=None):
     """Keep the previous version, then write the changed plan (each changed row pinned, its why starting with `label`
-    and the date). Returns the revision folder."""
+    and the date). settings: plan.json keys to write with it (None removes one). Returns the revision folder."""
     rev_root = os.path.join(folder, 'revisions')
     n = 1
     while os.path.exists(os.path.join(rev_root, f'{today}_{n}')):
@@ -153,6 +153,10 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
         rows.append([r.get(c, '') for c in header])
     files.write_csv(os.path.join(folder, 'sessions.csv'), header, rows)
     try:
+        if settings:
+            pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
+            files.write_json(os.path.join(folder, 'plan.json'),
+                             {k: v for k, v in {**pj, **settings}.items() if v is not None}, indent=2)
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     except Exception:   # the new version doesn't build: put the previous one back, keep nothing of this attempt

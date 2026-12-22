@@ -36,7 +36,8 @@ def check(sessions, targets, state, weekly_hours, events, th):
         out.append(s)
     out = _run_spikes(out, state, th, note)
     _hard_days(out, note)
-    _weekly_hours(out, weekly_hours, note)
+    _weekly_hours(out, weekly_hours, note, {w['week']: w['set']['hours'] for w in targets['weeks']
+                                       if (w.get('set') or {}).get('hours') is not None})
     _taper(out, targets, note)
     return out, decisions
 
@@ -97,15 +98,16 @@ def _hard_days(sessions, note):
                                                   f"and {ss[0]['name']} ({d}).")
 
 
-def _weekly_hours(sessions, weekly_hours, note):
-    cap = float(weekly_hours['max'])
+def _weekly_hours(sessions, weekly_hours, note, own):
+    """own: {week: the hours the athlete set for it}, its limit in place of the plan's."""
     weeks: dict[Any, Any] = {}
     for s in sessions:
         if s['template'] != 'race':
             weeks[s['week']] = weeks.get(s['week'], 0) + s['hours']
     for wk, h in sorted(weeks.items()):
+        cap = float(own.get(wk, weekly_hours['max']))
         if h > cap + 0.25:
-            note(wk, 'weekly_hours', 'warn', f'{h:.1f} h planned, over weekly_hours.max {cap:g}.')
+            note(wk, 'weekly_hours', 'warn', f'{h:.1f} h planned, over ' + ('the' if wk in own else 'weekly_hours.max') + f' {cap:g}' + (' h you set.' if wk in own else '.'))
 
 
 def _taper(sessions, targets, note):

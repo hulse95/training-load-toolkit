@@ -45,8 +45,9 @@ HEAD = """<script>window.__err=[];addEventListener('error',e=>__err.push(e.messa
 window.__event={id:'ID',name:'Flu',start:'2026-02-02',end:'2026-02-06',type:'illness',limits:'cap:z2',duration_h:1.5};
 window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:async()=>({ok:true,result:{pending:window.__pending||[],applied:null}})};if(op==='plan.new'){const b=JSON.parse(o.body);__sent.push(b);return{json:async()=>({ok:true,result:{summary:'Make it',preview:'P',applied:false,warnings:['Take care','Take care'],event:{name:'Goal',start:'2027-03-28',added:true},
 phases:[{phase:'Base',start:'2027-01-04',weeks:[1,6]},{phase:'Build',start:'2027-02-15',weeks:[7,11]},{phase:'Taper',start:'2027-03-22',weeks:[12,12]}],
-weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i})),
-sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i,set:(b.weeks||{})[new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10)]||null,before:i<2?{hours:4,tss:200}:null})),
+goal_check:{level:'very ambitious',text:'300 W is far.'},before:{plans:['2026_12_07 Winter'],hours:8,tss:400,ctl_at_event:null},own:{sessions:2,kept:b.keep_mine},
+sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
@@ -135,6 +136,50 @@ class Page(unittest.TestCase):
             out.dialog=$('#tl-dlg h2').textContent; out.sent=[__sent.at(-1).date===day,__sent.at(-1).slot,__sent.at(-1).apply]; return out""", live=True, page=self.with_tools())
         self.assertEqual(got, dict(idle=0, inline=0, items=['Edit', 'Move to another day', 'Skip session'], first='Edit', last='Skip session',
                                    inside=True, closed=0, back=True, toggled=0, outside=0, dialog='Skip a session', sent=[True, 2, False]))
+
+    def test_a_workout_is_written_from_its_steps(self):
+        got = self.run_js("""const day=new Date(Date.now()+864e5).toISOString().slice(0,10), S={session:'Easy run',sport:'run',hours:.5,planned_tss:30,slot:1};
+            window.__workouts={[day]:{1:'30m z2'}}; const host=document.createElement('div'); window.__add(host,S,Date.parse(day)); document.body.prepend(host);
+            const open=async()=>{$('.sess-more').click(); $$('.sess-menu button')[0].click(); await wait(100)}, f=n=>$(`#tl-dlg [name=${n}]`), out={};
+            await open(); out.was=f('workout').value; f('note').value='x'; button('Preview').click(); await wait(50); out.same='workout' in __sent.at(-1);
+            f('workout').value='10m z2'; f('workout').setSelectionRange(6,6); button('+ Threshold').click(); out.text=f('workout').value;
+            button('Preview').click(); await wait(50); out.sent=__sent.at(-1).workout; out.extra='workout_was' in __sent.at(-1); return out""", live=True, page=self.with_tools())
+        self.assertEqual(got, dict(was='30m z2', same=False, text='10m z2, 4x(8m 95-100% / 4m z1)', sent='10m z2, 4x(8m 95-100% / 4m z1)', extra=False))
+
+    def test_plans_are_archived_and_brought_back_from_their_list(self):
+        def kept(d):
+            d['plans_archived'] = ['2026_01_05 Old']
+        got = self.run_js("""$('#tab-plan').click(); const b=t=>$$('#sec-plans button, #plans-list button, #plans-archived button').find(x=>x.textContent===t), out=[];
+            for(const x of ['Archive','Bring back','Delete']){b(x).click(); await wait(50); out.push(__sent.at(-1).plan); $('#tl-dlg').close()} return out""", kept, live=True)
+        self.assertEqual(got, [self.data['plans'][0]['folder'], '2026_01_05 Old', '2026_01_05 Old'])
+        self.assertEqual(self.run_js("return $$('#plans-list button, #plans-archived button').length", kept), 0)
+
+    def test_a_form_shows_on_every_page_it_opens_from(self):
+        got = self.run_js("""const out=[]; for(const b of $$('#tabs button')){b.click(); menu('Add an event'); await wait(50);
+            const d=$('#tl-dlg'), r=d.getBoundingClientRect(); out.push([b.dataset.tab,d.open&&r.width>200&&r.height>100]); d.close()} return out""", live=True)
+        self.assertGreater(len(got), 4)
+        self.assertEqual([tab for tab, shown in got if not shown], [])
+
+    def test_a_week_of_a_generated_plan_can_be_set_from_the_calendar(self):
+        on = date.fromisoformat(self.data['as_of'])   # the page's week; a past one has no button, so go on to today's
+        go = f"for(let i=0;i<{(date.today() - on + timedelta(days=on.weekday())).days // 7};i++) $('#cal-next').click(); "
+
+        def generated(d, weeks=True):
+            mon = str(date.today() - timedelta(days=date.today().weekday()))
+            d['plan'] = [dict(d['plan'][0], date=mon, week=1, hours=9.0, planned_tss=400)]
+            d['plan_info'].update(folder='x plan')
+            d['plan_next'] = []
+            d['plans'] = [dict(d['plans'][0], folder='x plan', status='current', generated=True, ended=None, until=None,
+                               settings={'weeks': {mon: {'hours': 7, 'easy': True}}} if weeks else {})]
+        got = self.run_js(go + """const out=[txt('#cal-sub').includes('set by you: 7 h, easy week')]; $('#cal-setweek').click(); await wait(50);
+            const f=$('#tl-dlg form'); out.push(f.elements.hours.value,f.elements.kind.value); f.elements.hours.value='5.5'; f.elements.kind.value='';
+            button('Preview').click(); await wait(100); out.push(Object.values(__sent.at(-1).weeks)[0],__sent.at(-1).apply);
+            f.elements.hours.value=''; f.dispatchEvent(new Event('input',{bubbles:true})); button('Preview').click(); await wait(100);
+            out.push(Object.values(__sent.at(-1).weeks)[0]); return out""", generated, live=True, page=self.with_tools())
+        self.assertEqual(got, [True, '7', 'easy', {'hours': 5.5, 'easy': None}, False, None])
+        button = go + "return $('#cal-setweek')===null"
+        self.assertTrue(self.run_js(button, generated))   # a saved copy can't change it
+        self.assertTrue(self.run_js(button, lambda d: (generated(d, weeks=False), d['plans'][0].update(generated=False)), live=True, page=self.with_tools()))
 
     def test_a_sessions_note_is_one_line_until_clicked(self):
         page = self.page.replace('function calItem(', 'window.__item = (o) => calItem(o, true);\nfunction calItem(', 1)
@@ -282,11 +327,16 @@ class Page(unittest.TestCase):
             next().click(); await wait(20); D.querySelector('input[value=gym]').click(); await wait(20);
             next().click(); await wait(20); D.querySelector('input[value=moderate]').click(); await wait(20);
             next().click(); await wait(200); steps.push(step());
-            const review={bars:$$('#pb-dlg .pb-wk').length, recov:$$('#pb-dlg .pb-wk.recov').length, segs:$$('#pb-dlg .pb-seg').length,
+            const review={bars:$$('#pb-dlg .pb-wkrow').length, recov:$$('#pb-dlg .pb-wkrow .bar .recov').length, segs:$$('#pb-dlg .pb-seg').length,
               warns:$$('#pb-dlg .pb-review li').length, sum:txt('#pb-dlg .pb-review .sum')};
+            const row=()=>$$('#pb-dlg .pb-wkrow')[1], seen={goal:txt('.pb-goal'), cmp:txt('.pb-cmp'), first:$$('#pb-dlg .pb-wkrow')[0].textContent};
+            row().open=true; row().querySelector('input').value='3'; row().querySelector('select').value='easy'; row().querySelector('.pb-set button').click(); await wait(100);
+            seen.set=[row().open, row().querySelector('.ph').textContent, __sent.at(-1).weeks];
+            $$('.pb-set button').find(x=>x.textContent==='As the plan has it').click(); await wait(100); seen.cleared=__sent.at(-1).weeks;
+            $('.pb-keep input').click(); await wait(100); seen.keep=[__sent[0].keep_mine, __sent.at(-1).keep_mine]; __sent.splice(0,__sent.length-1);
             next().click(); await wait(100);
             const kept=JSON.parse(localStorage.getItem('training-dashboard-plan-builder'));
-            return {steps, info, total, review, sent:__sent, kept:kept && kept.equipment, marked}""", live=True, page=self.no_plan)
+            return {steps, info, total, review, sent:__sent, kept:kept && kept.equipment, marked, seen}""", live=True, page=self.no_plan)
         self.assertIsInstance(got, dict, got)
         self.assertEqual(got['steps'][0], ['Goal', 'The FTP to reach, in watts.'])
         self.assertEqual(got['steps'][1][0], 'Dates')
@@ -298,6 +348,12 @@ class Page(unittest.TestCase):
         self.assertEqual(got['steps'][5], 'Key dates')
         self.assertEqual(got['steps'][6], 'Review')
         self.assertEqual(got['review'], dict(bars=12, recov=1, segs=3, warns=1, sum='Make it'))   # a warning once
+        seen = got['seen']
+        self.assertIn('Very ambitious goal300 W is far.', seen['goal'])
+        self.assertIn('Against Winter', seen['cmp'])
+        self.assertTrue(all(x in seen['first'] for x in ('was 4.0 h', 'Endurance ride', 'yours', '1h 140-190 W')), seen['first'])
+        self.assertEqual(seen['set'], [True, 'Base · set by you', {'2027-01-11': {'hours': 3, 'easy': True}}])
+        self.assertEqual((seen['cleared'], seen['keep']), ({'2027-01-11': None}, [True, False]))
         preview, made, again = got['sent']     # not made (the server said no): previewed again
         self.assertEqual(again, preview)
         self.assertEqual({k: preview[k] for k in ('goal', 'goal_value', 'end', 'approach', 'equipment', 'apply')},

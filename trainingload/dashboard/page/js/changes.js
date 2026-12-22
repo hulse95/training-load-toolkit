@@ -26,11 +26,27 @@ function tlField(f) {
   if (f.type === 'hidden') return h('input', { type: 'hidden', name: f.name, value: f.value ?? '' });
   if (f.type === 'checks') return h('label', { className: 'wide' }, f.label, h('div', { className: 'checks' }, ...f.options.map(([v, lab]) =>
     h('label', {}, h('input', { type: 'checkbox', name: f.name, value: v, checked: (f.value || []).includes(v) }), ' ' + lab))));
+  if (f.type === 'workout') return workoutField(f);
   const el = f.type === 'select'
     ? h('select', { name: f.name }, ...f.options.map(([v, lab]) => h('option', { value: v, textContent: lab, selected: String(f.value ?? '') === v })))
     : h('input', { type: f.type || 'text', name: f.name, value: f.value ?? '', placeholder: f.placeholder || '', step: f.step || 'any', min: f.min || '' });
   if (f.required) el.required = true;
   return h('label', { className: f.wide ? 'wide' : '' }, f.label, el, f.hint ? h('span', { className: 'hint', textContent: f.hint }) : '');
+}
+// a workout written as its steps (ADR 0068), with buttons that put in a usual part
+const WORKOUT_PARTS = [['Warm-up', '15m z2'], ['Threshold', '4x(8m 95-100% / 4m z1)'], ['Sweet spot', '3x(12m 88-93% / 5m z1)'], ['VO2max', '5x(3m 108-115% / 3m z1)'], ['Sprints', '6x(20s 150% / 3m z1)'], ['Steady', '30m z2'], ['Cool-down', '10m z1']];
+function workoutField(f) {
+  const box = h('textarea', { name: f.name, rows: 3, spellcheck: false, placeholder: f.placeholder || '15m z2, 4x(8m 95-100% / 4m z1), 10m z1' });
+  box.value = f.value || '';
+  const put = (text) => {
+    const at = box.selectionStart ?? box.value.length, a = box.value.slice(0, at).replace(/[\s,]+$/, ''), b = box.value.slice(at).replace(/^[\s,]+/, '');
+    box.value = [a, text, b].filter(Boolean).join(', ');
+    const end = (a ? a.length + 2 : 0) + text.length;
+    box.focus(); box.setSelectionRange(end, end); box.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  return h('div', { className: 'wide tl-workout' }, h('label', {}, f.label, box),
+    h('div', { className: 'tl-parts' }, ...WORKOUT_PARTS.map(([name, text]) => h('button', { type: 'button', className: 'btn small', textContent: '+ ' + name, title: text, onclick: () => put(text) }))),
+    h('span', { className: 'hint', textContent: 'A time (8m, 90s, 1h30), then how hard: a zone (z4), % of FTP or threshold speed, watts (250W) or a pace (4:10/km). Repeats: 4x(work / rest).' }));
 }
 function tlCollect(form) {
   const out = {};
@@ -56,7 +72,7 @@ function tlResult(r) {
     box.push(h('div', { className: 'muted', textContent: 'Phases: ' + r.phases.map((x) => `${x.phase} wk ${x.weeks[0]}–${x.weeks[1]}`).join(', ') }));
     box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'Phase', 'h', 'TSS'].map((c) => h('th', { textContent: c })))),
       h('tbody', {}, ...r.weeks.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), w.phase + (w.recovery ? ' (recovery)' : ''), fmtN(w.hours, 1), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
-  } else if ((r.op === 'plan.settings' || r.op === 'plan.availability' || r.op === 'plan.rebuild' || r.op === 'availability.set') && r.weeks) {
+  } else if ((r.op === 'plan.settings' || r.op === 'plan.availability' || r.op === 'plan.week' || r.op === 'plan.rebuild' || r.op === 'availability.set') && r.weeks) {
     if (r.op === 'availability.set') box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: `${fmtD(t(c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${ytWord(c.before)} → ${ytWord(c.after)}${c.after && c.after.notes ? ' (' + c.after.notes + ')' : ''}` }))));
     const f = r.fitness;
     if (f && r.changes.length) box.push(h('div', { className: 'muted', textContent: `Fitness (CTL) on ${fmtD(t(f.day), { day: 'numeric', month: 'short' })} for ${f.goal}: ${fmtN(f.before, 1)} as it is, ${fmtN(f.after, 1)} with this${f.goal_ctl ? ` (goal ${f.goal_ctl})` : ''}; ${fmtN(f.now, 1)} now.` }));
@@ -65,8 +81,8 @@ function tlResult(r) {
       h('tbody', {}, ...ch.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), fmtN(w.hours_before, 1), fmtN(w.hours, 1), fmtN(w.tss_before), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
   } else if (r.op === 'strength.set' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].after || {}).filter(([k]) => k !== 'from').map(([k, v]) => h('li', { textContent: `${k}: ${v ?? 'removed'}` }))));
-  } else if (r.op === 'plan.end') {
-    // the summary says it: the sessions taken out are many, and kept in the plan's revisions
+  } else if (['plan.end', 'plan.archive', 'plan.restore', 'plan.delete'].includes(r.op)) {
+    // the summary says it: the sessions are many, and kept (or, deleted, counted)
   } else if (r.op.startsWith('plan.')) {
     const val = (v) => v == null ? '(none)' : typeof v === 'object' ? JSON.stringify(v) : String(v);
     box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: c.what   // the plan's settings or availability
@@ -74,7 +90,7 @@ function tlResult(r) {
       `${fmtD(t(c.before?.date || c.after?.date || c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${c.before ? c.before.session : '+ ' + (c.after?.session || '')}`
       + (c.after && c.before && c.after.date !== c.before.date ? ` → ${fmtD(t(c.after.date), { weekday: 'short', day: 'numeric', month: 'short' })}` : c.after && c.before && c.after.session !== c.before.session ? ` → ${c.after.session}` : !c.after ? ' → skipped'
         : c.before && (c.after.hours !== c.before.hours || c.after.planned_tss !== c.before.planned_tss || c.after.sport !== c.before.sport) ? ` → ${c.after.sport}, ${fmtN(c.after.hours, 2)} h, ${fmtN(c.after.planned_tss)} TSS` : '')
-      + (c.reason ? `. ${c.reason}` : '') }))));
+      + (c.reason ? `. ${c.reason}` : '') }, c.structure ? stepList(c.structure) : null))));
   } else if (r.op.startsWith('fit.') && r.changes[0]) {   // a FIT file an assistant proposed to change: what it reads, and writes beside it in fit/
     const c = r.changes[0];
     box.push(h('ul', {}, ...(c.edits || []).map((e) => h('li', { textContent: e })),
@@ -125,7 +141,7 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, pre
   dlg.replaceChildren(h('h2', { id: 'tl-dlg-title', textContent: title }), intro ? h('p', { className: 'intro', textContent: intro }) : '',
     form, out, h('div', { className: 'tl-acts' }, status, cancel, preview, apply));
   dlg.showModal();
-  if (auto) run(); else (form.querySelector('input:not([type=hidden]),select') || preview).focus();
+  if (auto) run(); else (form.querySelector('input:not([type=hidden]),select,textarea') || preview).focus();
 }
 const sportOpts = [['', '–'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['multi', 'Multisport'], ['other', 'Other']];
 function eventFields(e = {}) {
@@ -176,27 +192,34 @@ const STAGES = [['max', 'Heavy (4–6 reps)'], ['adapt', 'Adaptation (10–12 re
 const KEY_OPTS = [['', 'as it is'], ['true', 'yes'], ['false', 'no']];
 function sessionPrep(b) {
   if (b.key === '') delete b.key; else b.key = b.key === 'true';
+  if (!b.workout || b.workout === b.workout_was) delete b.workout;
+  delete b.workout_was;
   if (!b.exercises) { delete b.exercises; delete b.stage; } else delete b.sport;   // a strength session is sport other
   return b;
 }
 function openAddSession(ms) {
-  tlDialog({ title: 'Add a session', intro: 'Goes after any session the day has. Without a planned TSS it gets an easy session’s load. For a strength session give exercise ids instead (e.g. single_leg_rdl, bulgarian_split_squat).', op: 'plan.add', prep: sessionPrep, fields: [
+  tlDialog({ title: 'Add a session', intro: 'Goes after any session the day has. Give a name and hours for an easy session, or write its workout, or for strength give exercise ids.', op: 'plan.add', prep: sessionPrep, fields: [
     { name: 'date', label: 'Day', type: 'date', value: isoDay(ms ?? TODAY_MS), min: isoDay(TODAY_MS), required: true },
     { name: 'sport', label: 'Sport', type: 'select', value: 'run', options: [['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
     { name: 'session', label: 'Session', placeholder: 'e.g. Easy run 40 min', wide: true },
     { name: 'hours', label: 'Hours', type: 'number', step: '0.05', placeholder: '0.75' },
     { name: 'planned_tss', label: 'Planned TSS (optional)', type: 'number' },
-    { name: 'key', label: 'Key session', type: 'select', value: '', options: [['', 'no'], ['true', 'yes']] },
+    { name: 'workout', label: 'Or write the workout: its time, TSS and name come from it', type: 'workout' },
+    { name: 'key', label: 'Key session', type: 'select', value: '', options: [['', 'no (a hard workout: yes)'], ['true', 'yes'], ['false', 'no']] },
     { name: 'exercises', label: 'Or strength: exercise ids', placeholder: 'single_leg_rdl, bulgarian_split_squat', wide: true },
     { name: 'stage', label: 'Strength stage', type: 'select', value: 'max', options: STAGES },
     { name: 'note', label: 'Why (optional)', wide: true }] });
 }
-function openEditSession(s, ms) {
-  tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day. A new name, sport or time takes out its written workout.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
+async function openEditSession(s, ms) {
+  const res = await tlCall('info/workouts', {});
+  const now = (res.ok && res.result.workouts?.[isoDay(ms)]?.[s.slot ?? 1]) || '';
+  tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day. A new name, sport or time without a new workout takes out the one it has.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
     { name: 'session', label: 'Session', placeholder: s.session, wide: true },
     { name: 'sport', label: 'Sport', type: 'select', value: '', options: [['', 'as it is'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
     { name: 'hours', label: 'Hours', type: 'number', step: '0.05', placeholder: s.hours != null ? `now ${fmtN(s.hours, 2)}` : '' },
     { name: 'planned_tss', label: 'Planned TSS', type: 'number', placeholder: s.planned_tss != null ? `now ${fmtN(s.planned_tss)}` : '' },
+    { name: 'workout', label: 'Workout: change its steps, and its time, TSS and name follow', type: 'workout', value: now },
+    { name: 'workout_was', type: 'hidden', value: now },
     { name: 'key', label: 'Key session', type: 'select', value: '', options: KEY_OPTS },
     { name: 'exercises', label: 'Or strength: exercise ids', placeholder: 'single_leg_rdl, bulgarian_split_squat', wide: true },
     { name: 'stage', label: 'Strength stage', type: 'select', value: 'max', options: STAGES },
@@ -276,6 +299,21 @@ async function openSettings() {
       { name: 'strength', label: 'Strength sessions a week', type: 'select', value: sg ? String(sg.sessions ?? 'auto') : 'off', options: [['auto', 'Auto (2, then 1)'], ['1', '1'], ['2', '2'], ['off', 'None']] },
       { name: 'equipment', label: 'Strength equipment', type: 'select', value: (sg && sg.equipment) || 'dumbbells', options: [['bodyweight', 'Bodyweight'], ['dumbbells', 'Dumbbells'], ['gym', 'Gym']] }] });
 }
+// one week of a generated plan (ADR 0066): its hours and whether it is an easy one, kept by every rebuild
+function weekWord(own) {
+  if (!own) return '';
+  return 'set by you: ' + [own.hours != null ? `${+own.hours.toFixed(2)} h` : null, own.easy === true ? 'easy week' : own.easy === false ? 'not a recovery week' : null].filter(Boolean).join(', ');
+}
+function openWeek(mon, { own = null, hours = null } = {}) {
+  const was = own || {};
+  tlDialog({ title: `Week of ${fmtD(mon, { day: 'numeric', month: 'long' })}`, intro: `${hours != null ? `${fmtN(hours, 1)} h planned now. ` : ''}The plan is rebuilt from today with this, and later rebuilds keep it. To put the week back, leave the hours blank and choose “As the plan has it”: sessions you skipped in it come back too.`, op: 'plan.week',
+    prep: (b) => {
+      const v = { hours: b.hours === '' ? null : +b.hours, easy: b.kind === '' ? null : b.kind === 'easy' };
+      return { weeks: { [isoDay(mon)]: v.hours == null && v.easy == null ? null : v } };
+    },
+    fields: [{ name: 'hours', label: 'Hours that week', type: 'number', min: '0', step: '0.25', value: was.hours ?? '', placeholder: 'as the plan has it' },
+      { name: 'kind', label: 'Kind of week', type: 'select', value: was.easy == null ? '' : was.easy ? 'easy' : 'normal', options: [['', 'As the plan has it'], ['easy', 'Easy week'], ['normal', 'Normal week']], hint: 'easy: one hard session at most, less strength' }] });
+}
 async function openAvailability() {
   const res = await tlCall('info/plan-settings', {});
   const r = res.ok ? res.result : null;
@@ -331,7 +369,7 @@ function openMove(ms, slot, to) {
     { name: 'note', label: 'Why (optional)', placeholder: 'e.g. work trip' }] });
 }
 function openSkip(ms, slot) {
-  tlDialog({ title: 'Skip a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}. Missed load isn’t made up.`, op: 'plan.skip', extra: { date: isoDay(ms), slot }, auto: true, fields: [
+  tlDialog({ title: 'Skip a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}. Missed load isn’t made up, and a rebuild keeps it out.`, op: 'plan.skip', extra: { date: isoDay(ms), slot }, auto: true, fields: [
     { name: 'note', label: 'Why (optional)', placeholder: 'e.g. tired' }] });
 }
 // A session's actions behind one ⋯ button: a menu in the top layer, so no card or full screen clips it. Arrows, Home

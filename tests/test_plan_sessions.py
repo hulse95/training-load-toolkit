@@ -249,6 +249,164 @@ class SessionsCsv(unittest.TestCase):
             projection.parse_sessions([rows[0], dict(rows[1], slot='1')])
 
 
+def tt_plan(skipped=(), pinned=(), set_weeks=None, max_key=3, hours=None):
+    """A time-trial plan with days free all week: three key sessions a week, and a plain long ride on Saturday."""
+    event = dict(id='goal', name='Goal', start='2027-04-17', end='', type='race', priority='A', sport='bike',
+                 discipline='time_trial', duration_h=None)
+    prof, start = demand.profile(event), date(2026, 12, 14)
+    state = dict(ctl=60, atl=60, hours_4wk={'bike': 9.0}, longest_30d={'bike': 2.5})
+    wh = hours or {'min': 9, 'max': 12}
+    t = periodise.targets(start, event, prof, 'balanced', wh, ['bike'], state, {}, 'Sat', [event], run_minimum=False, set_weeks=set_weeks)
+    ss, d = place.plan_weeks(t, prof, event, [event], {}, TH, 'balanced', max_key, 'Sat', pinned, state, skipped=skipped)
+    ss, d2 = guard.check(ss, t, state, wh, [event], TH)
+    return t, ss, d + d2
+
+
+def out_of(s, **kw):
+    """A placed session as plan.json's skipped has it, read by build.read_skipped."""
+    return dict(dict(date=s['date'], sport=s['sport'], hours=s['hours'], zones=s['zones'], key=bool(s.get('key')),
+                     long=s['family'] == 'long', strength=False), **kw)
+
+
+class YourWeeks(unittest.TestCase):
+    """Work inside the long ride, weeks the athlete set and sessions taken out (ADR 0066)."""
+    def week(self, ss, n):
+        return [s for s in ss if s['week'] == n]
+
+    def test_a_key_session_with_no_day_of_its_own_goes_inside_the_long_ride(self):
+        t, ss, _ = tt_plan()
+        long = [s for s in ss if '_long_' in s['template']]
+        self.assertGreater(len(long), 3)
+        plain = {(s['date'], s['hours']) for s in tt_plan(max_key=2)[1] if s['family'] == 'long'}
+        for s in long:
+            wk = self.week(ss, s['week'])
+            self.assertEqual(sum(1 for x in wk if x.get('key') and x['family'] != 'long'), 2)   # Tue, Thu and in the ride
+            self.assertTrue(s['key'])
+            self.assertIn((s['date'], s['hours']), plain)   # no longer than without
+            self.assertGreaterEqual(s['steps'][0][0], library.LONG_WORK_LEAD)
+            self.assertEqual((s['steps'][0][1], s['steps'][-1][1]), ('z2', 'z2'))
+            work = sum(m for z, m in s['zones'].items() if z in ('z3', 'z4'))
+            self.assertTrue(10 <= work <= 60, (s['name'], work))
+            self.assertLessEqual(s['zones'].get('z4', 0), 30)
+        off = {w['week'] for w in t['weeks'] if w['recovery'] or w['phase'] == 'Taper'}
+        self.assertFalse(off & {s['week'] for s in long})
+        self.assertFalse([s for s in tt_plan(max_key=2)[1] if '_long_' in s['template']])   # two were asked for: two
+
+    def test_work_in_a_long_ride_raises_the_level_a_rebuild_starts_from(self):
+        row = dict.fromkeys(build.SESSION_COLUMNS, '')
+        rows = [list(dict(row, week='1', key='1', template=x).values()) for x in ('bike_long_sweet_spot', 'bike_long_durability')]
+        self.assertEqual(build._levels([], rows, 3), {'sweet_spot': 4})
+
+    def test_a_long_ride_too_short_for_the_work_takes_none(self):
+        self.assertIsNone(library.long_with_work('bike', 1.0, 'bike_threshold', 40, 5))
+        s = library.long_with_work('bike', 4.0, 'bike_threshold', 60, 5)   # room for more, but threshold stops at 30 min
+        self.assertEqual(library.zone_minutes('bike', s['steps'])['z4'], 30)
+        for h in (1.5, 2.0, 2.5, 4.0):
+            for tid in ('bike_threshold', 'bike_sweet_spot', 'bike_tempo'):
+                for level in range(1, 11):
+                    s = library.long_with_work('bike', h, tid, 45, level)
+                    if s:
+                        self.assertAlmostEqual(library.minutes(s['steps']), h * 60, places=3)
+                        self.assertGreaterEqual(s['steps'][2][0], library.LONG_WORK_TAIL)
+
+    def test_a_skipped_session_stays_out_and_its_hours_go_nowhere_else(self):
+        _, ss, _ = tt_plan()
+        wk = self.week(ss, 6)
+        easy = next(s for s in wk if s['family'] == 'endurance')
+        key = next(s for s in wk if s.get('key') and s['family'] != 'long')
+        long = next(s for s in wk if s['family'] == 'long')
+        for s in (easy, key, long):
+            again = self.week(tt_plan(skipped=[out_of(s)])[1], 6)
+            self.assertFalse([x for x in again if x['date'] == s['date']], s['name'])
+            self.assertAlmostEqual(sum(x['hours'] for x in again), sum(x['hours'] for x in wk) - s['hours'], delta=0.3)
+        self.assertLess(sum(1 for x in self.week(tt_plan(skipped=[out_of(key)])[1], 6) if x.get('key')), sum(1 for x in wk if x.get('key')))
+        self.assertFalse([x for x in self.week(tt_plan(skipped=[out_of(long)])[1], 6) if x['family'] == 'long'])
+
+    def test_a_week_you_set_has_its_hours_and_the_others_build_on_as_before(self):
+        t0, _, _ = tt_plan()
+        mon = t0['weeks'][5]['start']
+        t, ss, d = tt_plan(set_weeks={mon: {'hours': 5, 'easy': True}})
+        self.assertAlmostEqual(sum(s['hours'] for s in self.week(ss, 6)), 5, delta=0.3)
+        self.assertLessEqual(sum(1 for s in self.week(ss, 6) if s.get('key')), 1)
+        self.assertIn('week_set', {x['rule'] for x in t['decisions']})
+        rec = next(w['week'] for w in t0['weeks'][1:] if w['recovery'])   # sized from the week before it, unless you set that
+        t, _, _ = tt_plan(set_weeks={t0['weeks'][rec - 2]['start']: {'hours': 3}})
+        self.assertAlmostEqual(t['weeks'][rec - 1]['hours'], t0['weeks'][rec - 1]['hours'], delta=0.2 * t0['weeks'][rec - 1]['hours'])
+        t, ss, d = tt_plan(set_weeks={mon: {'hours': 14}})   # more than the plan's most: your choice, no warning
+        self.assertFalse([x for x in d if x['rule'] == 'weekly_hours' and x['week'] == 6])
+        rec = next(w for w in t0['weeks'] if w['recovery'])
+        t, _, _ = tt_plan(set_weeks={rec['start']: {'easy': False}})
+        self.assertGreater(t['weeks'][rec['week'] - 1]['hours'], 1.2 * rec['hours'])
+
+    def test_a_skip_in_a_week_you_set_keeps_the_weeks_hours(self):
+        t0, ss, _ = tt_plan()
+        s = next(s for s in self.week(ss, 6) if s['family'] == 'endurance')
+        _, ss, _ = tt_plan(set_weeks={t0['weeks'][5]['start']: {'hours': 7}}, skipped=[out_of(s)])
+        self.assertAlmostEqual(sum(x['hours'] for x in self.week(ss, 6)), 7, delta=0.3)
+        self.assertFalse([x for x in self.week(ss, 6) if x['date'] == s['date']])
+
+    def test_no_benchmark_test_near_one_you_set(self):
+        _, ss, _ = tt_plan()
+        test = next(s for s in ss if s['family'] == 'test')
+        mine = dict(test, date=test['date'] - timedelta(days=10), slot=1, template='pinned', name='FTP ramp test (Zwift)', family='pinned')
+        _, ss, _ = tt_plan(pinned=[mine])
+        self.assertFalse([s for s in ss if s['family'] == 'test'])
+        _, ss, _ = tt_plan(pinned=[dict(mine, name='Contest ride')])
+        self.assertTrue([s for s in ss if s['family'] == 'test'])
+
+
+class StandIn(unittest.TestCase):
+    """A trip that allows only another sport: that sport fills in, easy and within what the athlete is used to (ADR 0067)."""
+    def plan(self, recent=0.5, longest=0.5, type='travel', limits='only:run', sport='bike', pinned=(), set_weeks=None, run_minimum=True):
+        goal = dict(id='goal', name='Goal', start='2027-04-17', end='', type='race', priority='A', sport=sport,
+                    discipline='time_trial' if sport == 'bike' else '10k', duration_h=None)
+        evs = [goal, event('Trip', '2026-12-21', '2027-01-03', type=type, limits=limits)]
+        prof, wh = demand.profile(goal), {'min': 7, 'max': 12}
+        state = dict(ctl=60, atl=60, hours_4wk={'bike': 7.0, 'run': recent}, longest_30d={'bike': 2.5, 'run': longest})
+        t = periodise.targets(START, goal, prof, 'balanced', wh, [sport], state, {}, 'Sat', evs, run_minimum=run_minimum,
+                              set_weeks=set_weeks)
+        ss, d = place.plan_weeks(t, prof, goal, evs, {}, TH, 'balanced', 3, 'Sat', pinned, state)
+        ss, d2 = guard.check(ss, t, state, wh, evs, TH)
+        return t, {n: [s for s in ss if s['week'] == n] for n in range(1, 6)}, t['decisions'] + d + d2
+
+    def test_easy_runs_stand_in_for_the_rides(self):
+        t, wk, d = self.plan()
+        self.assertEqual([len(wk[n]) for n in (2, 3)], [3, 3])
+        for s in wk[2] + wk[3]:
+            self.assertEqual((s['sport'], set(s['zones'])), ('run', {'z2'}))
+            self.assertIn('Trip allows only run', s['why'])
+            self.assertLessEqual(s['hours'], 0.61)   # 110% of the longest, a week at a time
+        self.assertNotIn('run_spike', rules(d))      # so the guard has nothing to cut
+        days = [s['date'] for s in wk[2]]
+        self.assertTrue(all((b - a).days > 1 for a, b in zip(days, days[1:])))
+        self.assertIn('stand_in', rules(d))
+        self.assertTrue([s for s in wk[4] if s['sport'] == 'bike'])   # home again
+
+    def test_no_more_running_than_the_athlete_is_used_to(self):
+        for recent, longest, most in ((3, 1.2, 3.9), (0, 0, 1.1), (1.5, 0.75, 1.96)):
+            _, wk, _ = self.plan(recent, longest, run_minimum=False)
+            for n in (2, 3):
+                self.assertTrue(0.9 <= sum(s['hours'] for s in wk[n]) <= most + 0.05, (recent, [s['hours'] for s in wk[n]]))
+
+    def test_only_a_trip_and_never_more_than_the_hours_lost(self):
+        for kw in (dict(type='injury'), dict(type='medical'), dict(limits='only:swim'), dict(limits='no:bike')):
+            _, wk, d = self.plan(**kw)
+            self.assertNotIn('stand_in', rules(d), kw)
+        _, wk, _ = self.plan(3, 1.2, set_weeks={'2026-12-21': {'hours': 1.5}})
+        self.assertLessEqual(sum(s['hours'] for s in wk[2]), 1.55)
+
+    def test_runs_you_set_count(self):
+        mine = [dict(date=date(2026, 12, d), slot=1, sport='run', name='My run', hours=0.5, planned_tss=30, key=False,
+                     template='pinned', family='pinned', structure='', zones={'z2': 30}, steps=[], why='') for d in (22, 24)]
+        _, wk, _ = self.plan(pinned=mine)
+        self.assertEqual(len(wk[2]), 3)
+
+    def test_rides_stand_in_for_a_runner(self):
+        _, wk, _ = self.plan(sport='run', limits='only:bike', longest=1)
+        self.assertEqual({s['sport'] for s in wk[2]}, {'bike'})
+        self.assertGreater(len(wk[2]), 2)
+
+
 class EndToEnd(unittest.TestCase):
     def setUp(self):
         self.t = TempRoot(CONFIG).__enter__()

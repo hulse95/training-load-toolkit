@@ -147,11 +147,17 @@ function renderCal() {
     for (let i = 0; i < 7; i++) grid.append(calCell(mon + i * DAY, true));
     title = `Week of ${fmtD(mon, { day: 'numeric', month: 'long', year: 'numeric' })}`;
     sub = p ? `${src === PLAN_NOW ? '' : (planLabel(src) + ' · ').replace(/^./, (c) => c.toUpperCase())}Plan week ${p.week} of ${src.weeks} · ${p.phase}` : 'Outside the plan';
+    const card = src && PLANS.find((q) => q.folder === src.folder), own = card && card.generated && ((card.settings || {}).weeks || {})[isoDay(mon)];
+    if (own) sub += ' · ' + weekWord(own);
     const w = weekTotals(mon), end = src && src.idx.get(mon + 6 * DAY);
     const sum = h('div', { className: 'cal-sum' },
       h('span', {}, 'Planned ', h('b', { textContent: `${fmtN(w.ph, 1)} h · ${fmtN(w.pt)} TSS` })),
       ...(w.past ? [h('span', {}, 'Done so far ', h('b', { textContent: `${fmtN(w.dh, 1)} h · ${fmtN(w.dt)} TSS` }))] : []),
       ...(end ? [h('span', {}, 'Planned CTL at the week’s end ', h('b', { textContent: fmtN(end.projected_ctl, 1) }))] : []));
+    if (LIVE && p && card && card.generated && !card.ended && mon + 6 * DAY >= TODAY_MS) {
+      const b = h('button', { type: 'button', className: 'btn sec-btn', id: 'cal-setweek', textContent: 'Set this week', title: 'Its hours, or an easy week' });
+      b.addEventListener('click', () => openWeek(mon, { own, hours: w.ph })); sum.append(b);
+    }
     $('#cal').replaceChildren(grid, sum);
   } else {
     const m0 = monthStart(calAnchor), d1 = new Date(m0), m1 = Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth() + 1, 1);

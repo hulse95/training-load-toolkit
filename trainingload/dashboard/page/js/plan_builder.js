@@ -22,7 +22,7 @@ function pbDefaults() {
     goal_value: DATA.tiles?.ftp_goal || '', end: '', start: isoDay(TODAY_MS + ((8 - new Date(TODAY_MS).getUTCDay()) % 7) * DAY),
     sports: [pbMainSport()], run_minimum: true, ftp_w: th.ftp_w || '', pace: paceText(th.run_threshold_pace),
     weekday_h: 1, weekend_h: 3, rest: ['Mon'], days: {}, long_day: 'Sat', max_key: 3, strength: 'auto', equipment: 'dumbbells',
-    approach: '', hours_min: '', name: '', dates: {} };
+    approach: '', hours_min: '', name: '', dates: {}, weeks: {}, keep_mine: true };
 }
 let pb = null, pbPreview = null;
 function pbSave() { try { localStorage.setItem(PB_KEY, JSON.stringify(pb)); } catch (e) {} }
@@ -64,11 +64,13 @@ function pbCheck(step) {   // what stops a step, or ''
   return '';
 }
 function pbBody() {   // the answers as plan.new takes them
-  const b = { goal: pb.goal, start: pb.start, sports: pb.sports, run_minimum: pb.run_minimum, long_day: pb.long_day, max_key: +pb.max_key,
+  const b = { goal: pb.goal, start: pb.start, sports: pb.sports, run_minimum: pb.run_minimum, long_day: pb.long_day, max_key: +pb.max_key, replace: true, keep_mine: !!pb.keep_mine, full: true,
     strength: pb.strength, equipment: pb.equipment, approach: pb.approach || pbRecommend()[0], name: pb.name.trim() || null, days: {} };
   for (const d of PB_DAYS) b.days[d] = pbDayHours(d);
   if (pb.dates && Object.keys(pb.dates).length) b.dates = pb.dates;   // days marked in Key dates: your time (ADR 0064)
   if (pb.hours_min !== '') b.hours_min = +pb.hours_min;
+  const g = pbGoal(), wk = Object.entries(pb.weeks || {}).filter(([d]) => d >= pb.start && (!g || d <= g.date));   // weeks set in the review; other dates leave some out
+  if (wk.length) b.weeks = Object.fromEntries(wk);
   if (pb.goal === 'event') b.event_id = pb.event_id;
   else if (pb.goal === 'race') b.race = { ...pb.race, type: 'race', priority: 'A' };
   else { b.end = pb.end; if (pb.goal !== 'fitness') b.goal_value = String(pb.goal_value).trim(); }
@@ -166,7 +168,7 @@ function pbStep() {
         pbField('Hours on a weekend day', pbInput(() => pb.weekend_h, (v) => { pb.weekend_h = v; }, { type: 'number', min: 0, max: 16, step: 0.25 })),
         h('div', { className: 'wide' }, grid),
         pbField('Long session on', pbSelect(() => pb.long_day, (v) => { pb.long_day = v; drawDays(); }, PB_DAYS.map((d) => [d, d]))),
-        pbField('Hard sessions a week, at most', pbSelect(() => pb.max_key, (v) => { pb.max_key = +v; }, [0, 1, 2, 3, 4].map((n) => [n, String(n)])), 'intervals, threshold, race-pace work'),
+        pbField('Hard sessions a week, at most', pbSelect(() => pb.max_key, (v) => { pb.max_key = +v; }, [0, 1, 2, 3, 4].map((n) => [n, String(n)])), 'intervals, threshold, race-pace work; with three, one goes inside the long ride'),
         pbField('Hours a week, at least (optional)', pbInput(() => pb.hours_min, (v) => { pb.hours_min = v; }, { type: 'number', min: 0, step: 0.5 }), 'a floor for the early weeks'),
         h('div', { className: 'wide' }, sum))];
   }
@@ -215,24 +217,52 @@ async function pbReview(out) {
   if (!res.ok) { out.replaceChildren(h('div', { className: 'err', textContent: res.error }), ...(res.details ? [h('ul', {}, ...res.details.map((d) => h('li', { textContent: d })))] : [])); return; }
   const r = res.result; pbPreview = { body, expect: r.preview };
   const ends = r.weeks.length ? isoDay(t(r.weeks.at(-1).start) + 6 * DAY) : r.event.start;
-  const maxH = Math.max(1, ...r.weeks.map((w) => w.hours));
-  const bars = h('div', { className: 'pb-weeks', role: 'img' });
-  bars.setAttribute('aria-label', 'Hours each week: ' + r.weeks.map((w) => `week ${w.week} ${w.hours} h`).join(', '));
-  for (const w of r.weeks) {
-    const b = h('div', { className: 'pb-wk ' + PHASE_KIND(w.phase) + (w.recovery ? ' recov' : ''), title: `Week ${w.week} (${fmtD(t(w.start), { day: 'numeric', month: 'short' })}): ${w.phase}${w.recovery ? ', recovery' : ''} · ${fmtN(w.hours, 1)} h · ${w.tss} TSS${w.ctl_end != null ? ' · CTL ' + fmtN(w.ctl_end) : ''}` });
-    b.style.height = Math.max(3, 100 * w.hours / maxH) + '%'; bars.append(b);
-  }
-  const warn = [...new Set(r.warnings)];
-  out.replaceChildren(
+  const maxH = Math.max(1, ...r.weeks.map((w) => w.hours)), b = r.before;
+  const warn = [...new Set(r.warnings)].filter((w) => !r.goal_check || w !== r.goal_check.text);
+  const day = (d) => fmtD(t(d), { day: 'numeric', month: 'short' });
+  const keep = h('input', { type: 'checkbox', checked: !!pb.keep_mine });
+  keep.addEventListener('change', () => { pb.keep_mine = keep.checked; pbSave(); pbReview(out); });
+  const tot = (k) => r.weeks.reduce((a, w) => a + w[k], 0);
+  out.replaceChildren(...[
     h('p', { className: 'sum', textContent: r.summary }),
+    r.goal_check ? h('div', { className: 'pb-goal ' + r.goal_check.level.replace(' ', '-') }, h('b', { textContent: { likely: 'Within reach', ambitious: 'Ambitious goal', 'very ambitious': 'Very ambitious goal' }[r.goal_check.level] }), h('span', { textContent: r.goal_check.text })) : null,
     phaseBar(r.phases, ends, { name: r.event.name, start: r.event.start }),
-    h('h3', { textContent: 'Hours each week' }), bars,
-    h('p', { className: 'hint', textContent: `Peak ${fmtN(maxH, 1)} h. Fitness (CTL) ${fmtN(r.start_ctl)} now → ${r.ctl_at_event != null ? fmtN(r.ctl_at_event) : '?'} on the goal day${r.goal_ctl ? ` (your goal CTL is ${r.goal_ctl}${r.goal_ctl_date ? ', reached ' + fmtD(t(r.goal_ctl_date), { day: 'numeric', month: 'short' }) : ''})` : ''}.` }),
-    h('h3', { textContent: 'The first two weeks' }),
-    (() => { const d = h('div', { className: 'scroll' }); table(d, ['Day', 'Session', 'h', 'TSS'], r.sessions.map((s) => ({ cells: [fmtD(t(s.date), { weekday: 'short', day: 'numeric', month: 'short' }), (s.key ? '★ ' : '') + s.session, fmtN(s.hours, 2), fmtN(s.planned_tss)] })), [2, 3]); return d; })(),
-    warn.length ? h('div', {}, h('h3', { textContent: 'Worth knowing' }), h('ul', {}, ...warn.map((w) => h('li', { textContent: w })))) : null);
+    h('p', { className: 'hint', textContent: `Peak ${fmtN(maxH, 1)} h. Fitness (CTL) ${fmtN(r.start_ctl)} now → ${r.ctl_at_event != null ? fmtN(r.ctl_at_event) : '?'} on the goal day${r.goal_ctl ? ` (your goal CTL is ${r.goal_ctl}${r.goal_ctl_date ? ', reached ' + day(r.goal_ctl_date) : ''})` : ''}.` }),
+    b ? h('div', { className: 'pb-cmp' }, h('h3', { textContent: `Against ${b.plans.map((f) => f.replace(/^\d{4}_\d{2}_\d{2} /, '')).join(' and ')}` }),
+      (() => { const d = h('div', { className: 'scroll' }); table(d, ['', 'As planned now', 'This plan'], [
+        ['Hours from ' + day(r.weeks[0].start), fmtN(b.hours), fmtN(tot('hours'))], ['TSS', fmtN(b.tss), fmtN(tot('tss'))],
+        ['Fitness (CTL) on the goal day', b.ctl_at_event != null ? fmtN(b.ctl_at_event) : '–', r.ctl_at_event != null ? fmtN(r.ctl_at_event) : '–']].map((cells) => ({ cells })), [1, 2]); return d; })(),
+      r.own.sessions ? h('label', { className: 'pb-keep' }, keep, ` Keep the ${r.own.sessions} session${r.own.sessions === 1 ? '' : 's'} you added, moved or edited there, and the weeks you set`) : null) : null,
+    warn.length ? h('div', {}, h('h3', { textContent: 'Worth knowing' }), h('ul', {}, ...warn.map((w) => h('li', { textContent: w })))) : null,
+    h('h3', { textContent: 'Every week' }), h('p', { className: 'hint', textContent: 'Open a week to see its sessions, or to make it easier or give it other hours.' }),
+    h('div', { className: 'pb-wks' }, ...r.weeks.map((w) => pbWeek(w, r, maxH, out)))].filter(Boolean));
   pbButtons();
 }
+// one week of the review: a line with its hours, opening on its sessions and the two things you can set for it
+function pbWeek(w, r, maxH, out) {
+  const mon = t(w.start), own = (pb.weeks || {})[w.start] || w.set || null, ss = r.sessions.filter((s) => t(s.date) >= mon && t(s.date) < mon + 7 * DAY);
+  const bar = h('i', { className: PHASE_KIND(w.phase) + (w.recovery ? ' recov' : '') }); bar.style.width = Math.max(2, 100 * w.hours / maxH) + '%';
+  const d = h('details', { className: 'pb-wkrow', open: pbOpen === w.start }, h('summary', {},
+    h('span', { className: 'wk', textContent: `${w.week} · ${fmtD(mon, { day: 'numeric', month: 'short' })}` }), h('span', { className: 'ph', textContent: w.phase + (w.recovery ? ', recovery' : '') + (own ? ' · set by you' : '') }),
+    h('span', { className: 'bar' }, bar), h('span', { className: 'n', textContent: `${fmtN(w.hours, 1)} h` }), h('span', { className: 'n', textContent: `${fmtN(w.tss)} TSS` }),
+    h('span', { className: 'n was', textContent: w.before ? `was ${fmtN(w.before.hours, 1)} h` : '' }), h('span', { className: 'n', textContent: w.ctl_end != null ? `CTL ${fmtN(w.ctl_end)}` : '' })));
+  d.addEventListener('toggle', () => { if (d.open) pbOpen = w.start; else if (pbOpen === w.start) pbOpen = null; });
+  const hours = h('input', { type: 'number', min: 0, max: 40, step: 0.25, value: own?.hours ?? '', placeholder: fmtN(w.hours, 1) });
+  const kind = h('select', {}, ...[['', 'as the plan has it'], ['easy', 'easy week'], ['normal', 'normal week']].map(([v, l]) => h('option', { value: v, textContent: l })));
+  kind.value = own?.easy == null ? '' : own.easy ? 'easy' : 'normal';
+  const set = (v) => { pbOpen = w.start; pb.weeks = { ...(pb.weeks || {}), [w.start]: v }; if (!v && !w.set) delete pb.weeks[w.start]; pbSave(); pbReview(out); };
+  const go = h('button', { type: 'button', className: 'btn small', textContent: 'Set this week', onclick: () => {
+    const v = {}; if (hours.value !== '') v.hours = +hours.value; if (kind.value) v.easy = kind.value === 'easy';
+    if (hours.reportValidity()) set(Object.keys(v).length ? v : null); } });
+  const list = h('div', { className: 'scroll' });
+  table(list, ['Day', 'Session', 'h', 'TSS'], ss.map((s) => ({ cells: [fmtD(t(s.date), { weekday: 'short', day: 'numeric' }),
+    h('div', {}, (s.key ? '★ ' : '') + s.session, s.yours ? h('span', { className: 'pill', textContent: 'yours' }) : null, s.structure && s.sport !== 'other' ? h('small', { className: 'pb-str', textContent: s.structure }) : null), fmtN(s.hours, 2), fmtN(s.planned_tss)] })), [2, 3]);
+  d.append(ss.length ? list : h('p', { className: 'muted', textContent: 'No sessions.' }),
+    PHASE_KIND(w.phase) === 'taper' ? null : h('div', { className: 'pb-set' }, h('label', {}, 'Hours ', hours), h('label', {}, 'Kind of week ', kind), go,
+      own ? h('button', { type: 'button', className: 'btn small', textContent: 'As the plan has it', onclick: () => set(null) }) : null));
+  return d;
+}
+let pbOpen = null;   // the week open in the review, kept while it is built again
 let pbButtons = () => {};
 function pbDraw() {
   const dlg = $('#pb-dlg');

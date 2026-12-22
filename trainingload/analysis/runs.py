@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from trainingload.analysis.compute import SLEEP_COLS
 from trainingload.domain.schema import ACTIVITY_FIELDS, GROUPS
-from trainingload.platform import files
+from trainingload.platform import files, plan_folders
 from trainingload.platform.errors import DataError
 
 RUN_FORMAT = 1
@@ -229,9 +229,9 @@ def _pinned_by_plans(paths):
     """Run folder names a plan names in plan.json -> analysis_run (its projection starts from that run)."""
     out = set()
     if os.path.isdir(paths.plans):
-        for name in os.listdir(paths.plans):
+        for folder in [os.path.join(paths.plans, n) for n in os.listdir(paths.plans)] + plan_folders.archived(paths):
             try:
-                pj = files.read_json(os.path.join(paths.plans, name, 'plan.json')) or {}
+                pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
             except ValueError:
                 continue
             if isinstance(pj, dict) and isinstance(pj.get('analysis_run'), str):

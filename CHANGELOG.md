@@ -20,6 +20,23 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.22 · Dashboard 1.55 · assistant tools 1.14.0 · runs on trips, plans archived and replaced, your own workouts, a fuller review (ADR 0067, 0068, 0069)
+- **Added:** when a trip allows only running (`only:run`), a cyclist's plan fills it with easy runs in place of the riding, as many and as long as their recent running allows; for a runner on an `only:bike` trip, easy rides. Not for illness or injury.
+- **Added:** `tl plan list`, `archive`, `restore` and `delete`, and *Archive*, *Bring back* and *Delete* under *All plans*. Archiving keeps a plan whole in `plans/archive/`; only an archived plan can be deleted.
+- **Added:** `tl plan new --replace` archives a plan in the new one's way, which was refused before, and `--keep-mine` builds around the sessions you added, moved or edited, and the weeks you set, in the plan it takes over from.
+- **Added:** write a workout as its steps, `15m z2, 4x(8m 95-100% / 4m z1), 10m z1`: `tl plan add|edit --workout`, or the *Workout* field when adding or editing a session. Its time, TSS and name come from the steps.
+- **Added:** a new or rebuilt plan for an FTP or threshold pace says whether the goal is likely, ambitious or very ambitious by its day, with the value more likely by then. A rule of thumb: it changes nothing in the plan.
+- **Changed:** the plan builder's review shows every week and its sessions, against the plan it replaces, and any week can be made easier or given other hours there before the plan is made.
+- **Changed:** a plan that starts after a new one's goal no longer stops the new one.
+
+### Plan builder 1.21 · Dashboard 1.54 · assistant tools 1.13.0 · hard work in the long ride, weeks you set, skips that stay (ADR 0066)
+- **Added:** when a week calls for more hard sessions than there are days that keep a day between them, one goes inside the long ride: endurance first, then sweet spot or threshold, in the same length of ride. It counts as one of your hard sessions a week, so a most of 2 keeps the long ride easy.
+- **Added:** set one week of a generated plan: its hours, or an easy week. *Set this week* in the plan calendar, `tl plan week 2027-01-04=7:easy`, or `propose_plan_week`. Later rebuilds keep it, and the weeks after aren't sized from it.
+- **Fixed:** a rebuild put back sessions you had skipped, and filled the time of ones you had shortened or moved to another week. It now leaves them out, until you undo it, add a session that day or clear the week. Sessions skipped before this version aren't recorded.
+- **Fixed:** the builder no longer sets its own benchmark test within 28 days of one you put in.
+- **Fixed:** under `tl serve`, the forms opened from any page but *Training* (a session's edit, move and skip, the plan's settings, adding an event) opened out of sight. They show on every page.
+- **Changed:** `tl plan settings` lists the weeks you set and what you skipped.
+
 ### Dashboard 1.53 · your plan on Training and on its charts, and a theme to choose
 - **Added:** the card of your plan (its phases, dates and what is left) is on *Training* too, before *Performance management*.
 - **Added:** dotted lines on the fitness chart mark where each training plan starts and where the last one ends, or its goal.

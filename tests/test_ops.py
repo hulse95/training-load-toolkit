@@ -371,6 +371,93 @@ class Plan(unittest.TestCase):
         self.assertEqual((d['changes'][0]['after']['planned_tss'], d['changes'][0]['after']['key']), (33, False))
         self.assertEqual(files.read_text(path), before)
 
+    def plan_json(self):
+        return files.read_json(os.path.join(self.folder, 'plan.json'))
+
+    def rebuilt(self):
+        """The sessions after a rebuild for a setting that says what the plan already does."""
+        op_plan.set_settings(self.t.paths, {'approach': 'balanced', 'max_key_sessions': 3}, apply=True, today=self.today)
+        return self.rows()
+
+    def test_what_you_skip_stays_out_of_every_rebuild_until_you_undo_or_add(self):
+        self.rebuilt()
+        s = next(r for r in self.rows() if r['date'] > '2026-12-28' and r['sport'] == 'bike' and r['key'] == '0' and '_long' not in r['template'])
+        day, week = date.fromisoformat(s['date']), s['week']
+        hours = lambda rows: sum(float(r['hours']) for r in rows if r['week'] == week)
+        full = hours(self.rows())
+        on = lambda rows: [r for r in rows if r['date'] == s['date'] and r['sport'] == 'bike']
+        r = op_plan.skip(self.t.paths, day, slot=int(s['slot']), today=self.today)
+        self.assertNotIn('skipped', self.plan_json())   # a preview writes nothing
+        op_plan.skip(self.t.paths, day, slot=int(s['slot']), apply=True, today=self.today)
+        self.assertEqual([(g['date'], g['sport'], g['hours']) for g in self.plan_json()['skipped']], [(s['date'], 'bike', float(s['hours']))])
+        rows = self.rebuilt()
+        self.assertEqual(on(rows), [])
+        self.assertAlmostEqual(hours(rows), full - float(s['hours']), delta=0.3)
+        r = op_plan.set_week(self.t.paths, {day: None}, today=self.today)   # the week as the plan has it: it comes back
+        self.assertTrue([c for c in r['changes'] if c.get('after') and c['after']['date'] == s['date']])
+        op_plan.add(self.t.paths, day, 'bike', 'Easy spin', 0.75, apply=True, today=self.today)
+        self.assertNotIn('skipped', self.plan_json())
+        self.assertEqual([x['session'] for x in on(self.rebuilt())], ['Easy spin'])
+
+    def test_an_undone_skip_comes_back_with_a_rebuild(self):
+        self.rebuilt()
+        s = self.first('0')
+        op_plan.skip(self.t.paths, date.fromisoformat(s['date']), apply=True, today=self.today)
+        r = op_plan.undo(self.t.paths, apply=True, today=self.today)
+        self.assertNotIn('Its settings change too', r['summary'])
+        self.assertNotIn('skipped', self.plan_json())
+
+    def test_a_session_made_shorter_or_easier_leaves_its_time_free(self):
+        self.rebuilt()
+        s = next(r for r in self.rows() if r['date'] > '2026-12-28' and '_long' in r['template'])
+        day, h = date.fromisoformat(s['date']), float(s['hours'])
+        op_plan.edit(self.t.paths, [day], session='Long ride, short', hours=h - 1, slot=int(s['slot']), apply=True, today=self.today)
+        self.assertEqual([(g['hours'], g['long']) for g in self.plan_json()['skipped']], [(1.0, False)])
+        op_plan.edit(self.t.paths, [day], hours=h, slot=int(s['slot']), apply=True, today=self.today)
+        self.assertNotIn('skipped', self.plan_json())   # as long as it was
+        op_plan.edit(self.t.paths, [day], session='Easy spin', hours=h, slot=int(s['slot']), apply=True, today=self.today)
+        self.assertEqual([(g['hours'], g['long']) for g in self.plan_json()['skipped']], [(0.0, True)])
+        week = [r for r in self.rebuilt() if r['week'] == s['week']]
+        self.assertFalse([r for r in week if '_long' in r['template']])   # no second long ride that week
+
+    def test_a_session_moved_to_another_week_leaves_its_place_empty(self):
+        self.rebuilt()
+        s = next(r for r in self.rows() if r['date'] > '2026-12-28' and '_long' in r['template'])   # a Saturday
+        day = date.fromisoformat(s['date'])
+        op_plan.move(self.t.paths, day, day + timedelta(days=1), slot=int(s['slot']), apply=True, today=self.today)
+        self.assertNotIn('skipped', self.plan_json())   # the same week: its hours count there
+        op_plan.move(self.t.paths, day + timedelta(days=1), day + timedelta(days=2), apply=True, today=self.today)
+        self.assertEqual([(g['date'], g['long']) for g in self.plan_json()['skipped']], [(str(day + timedelta(days=1)), True)])
+
+    def test_a_week_you_set_is_kept_by_later_rebuilds(self):
+        self.rebuilt()
+        q = {'weeks': {'2027-01-13': {'hours': 4, 'easy': True}}}   # a Wednesday: its week
+        before = files.read_text(os.path.join(self.folder, 'plan.json'))
+        r = commands.call(self.t.paths, 'plan.week', q, today=self.today)
+        self.assertEqual((r['op'], r['applied']), ('plan.week', False))
+        self.assertEqual(files.read_text(os.path.join(self.folder, 'plan.json')), before)
+        w = next(w for w in r['weeks'] if w['start'] == '2027-01-11')
+        self.assertAlmostEqual(w['hours'], 4, delta=0.3)
+        self.assertLess(w['hours'], w['hours_before'])
+        commands.call(self.t.paths, 'plan.week', dict(q, apply=True), today=self.today)
+        self.assertEqual(self.plan_json()['weeks'], {'2027-01-11': {'hours': 4, 'easy': True}})
+        hours = lambda rows: sum(float(x['hours']) for x in rows if '2027-01-11' <= x['date'] <= '2027-01-17')
+        self.assertAlmostEqual(hours(self.rebuilt()), 4, delta=0.3)
+        op_plan.rebuild(self.t.paths, apply=True, today=self.today)
+        self.assertAlmostEqual(hours(self.rows()), 4, delta=0.3)
+        self.assertEqual(op_plan.settings(self.t.paths, today=self.today)[1]['weeks'], {'2027-01-11': {'hours': 4, 'easy': True}})
+        r = commands.call(self.t.paths, 'plan.week', {'weeks': {'2027-01-11': None}, 'apply': True}, today=self.today)
+        self.assertNotIn('weeks', self.plan_json())
+        self.assertGreater(hours(self.rows()), 5)
+
+    def test_a_week_that_cannot_be_set_is_refused(self):
+        call = lambda weeks: commands.call(self.t.paths, 'plan.week', {'weeks': weeks}, today=self.today)
+        for weeks in ({}, {'2026-12-01': {'hours': 5}}, {'2027-08-02': {'hours': 5}}, {'2027-01-11': {'hours': -1}},
+                      {'2027-01-11': {'hours': 'lots'}}, {'2027-01-11': {'easy': 'yes'}}, {'2027-01-11': {'tss': 200}},
+                      {'2027-01-11': 5}, {'2027-01-11': {'hours': 5}, '2027-01-12': {'hours': 6}}, {'soon': {'hours': 5}}):
+            with self.assertRaises(DataError, msg=weeks):
+                call(weeks)
+
     def test_a_move_before_the_plan_starts_is_refused_and_a_bad_build_leaves_the_plan_as_it_was(self):
         with self.assertRaises(DataError):
             op_plan.move(self.t.paths, date(2026, 12, 1), date(2026, 11, 29), today=date(2026, 11, 20))

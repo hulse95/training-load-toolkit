@@ -12,9 +12,9 @@ from trainingload.dashboard import build as dashboard
 from trainingload.ops import plan as op_plan
 from trainingload.domain.readiness import assess
 from trainingload.athlete import config, config_checks, events as events_mod
-from trainingload.platform import clock, files
+from trainingload.platform import clock, files, plan_folders
 from trainingload.platform.errors import DataError
-from trainingload.plan import build as plan_build, revise, strength as strength_mod
+from trainingload.plan import build as plan_build, revise, strength as strength_mod, workout
 
 MAX_DAYS = 400
 MAX_ACTIVITIES = 300
@@ -181,6 +181,21 @@ def your_time(paths, today=None):
     """The days marked from today (ADR 0064), and the events that limit days from today."""
     from trainingload.ops import availability as op_availability
     return op_availability.listing(paths, today or clock.today(paths))
+
+
+def workouts(paths, today=None):
+    """The written steps of the planned sessions from today, as text to edit (plan/workout.text, ADR 0068): {day: {slot:
+    text}}, the plan holding each day as the calendar shows it. A session without any is left out."""
+    today = today or clock.today(paths)
+    out: dict[str, dict] = {}
+    plans = plan_folders.ahead(paths, today)
+    starts = [os.path.basename(f)[:10].replace('_', '-') for f in plans[1:]] + ['9999-12-31']
+    for folder, until in zip(plans, starts):
+        path = os.path.join(folder, 'sessions.csv')
+        for r in files.read_csv(path) if os.path.exists(path) else []:
+            if str(today) <= (r.get('date') or '') < until and (text := workout.text(workout.decode(r.get('steps')))):
+                out.setdefault(r['date'], {})[r.get('slot') or '1'] = text
+    return dict(workouts=out)
 
 
 def plan_settings(paths, today=None):

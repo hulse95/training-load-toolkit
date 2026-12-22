@@ -76,6 +76,7 @@ Analysis and plans
   tl plan end [--on DATE]    end a plan the day before the next starts (one plan at a time), or on that day
   tl plan settings [--hours 8-11 --approach A --long-day Sun --strength 1 ...]   a generated plan's settings; rebuild from today
   tl plan availability [mon=0 sat=4:bike 2026-12-24=off thu=clear]   the hours you have each day; rebuild from today
+  tl plan week [2027-01-04=7:easy 2027-01-11=clear]   one week's hours, or make it easy; rebuilds keep it
   tl plan <folder> [--json]  build a training plan, then refresh the dashboard
   tl plan adapt [<folder>] [--apply] [--json]
                              what you did against the plan, and changes it proposes (written with --apply)
@@ -135,7 +136,8 @@ def is_plan_folder(name):
 def cmd_plan(p, a, host):
     if a.args[0] == 'adapt':
         return cmd_plan_adapt(p, a, host)
-    if a.args[0] in ('new', 'move', 'skip', 'add', 'edit', 'undo', 'settings', 'availability', 'tests', 'rebuild', 'end') and not is_plan_folder(a.args[0]):
+    if a.args[0] in ('new', 'move', 'skip', 'add', 'edit', 'undo', 'settings', 'availability', 'week', 'tests', 'rebuild', 'end', 'list',
+                     'archive', 'restore', 'delete') and not is_plan_folder(a.args[0]):
         return cmd_plan_change(p, a, host)
     if len(a.args) != 1 or a.apply:
         raise DataError('Usage: tl plan <folder> | tl plan adapt [<folder>] [--apply] | tl plan new|move|skip|add|edit ...')
@@ -209,7 +211,7 @@ def cmd_prune(p, a, host):
 # ---------------------------------------------------------------- argument parsing
 # The options each action of a command takes (a command not here takes all of its own). One given to an action that
 # doesn't use it is an error: ignored, it would look as if it had been done.
-_SESSION = {'sport', 'session', 'hours', 'tss', 'key', 'exercises', 'stage', 'note', 'plan'}
+_SESSION = {'sport', 'session', 'hours', 'tss', 'key', 'workout', 'exercises', 'stage', 'note', 'plan'}
 _PLAN_SETTINGS = {'hours', 'approach', 'sports', 'long_day', 'no_run_minimum', 'strength', 'equipment'}
 TAKES: dict[str, dict[str, set[str]]] = {
     'thresholds': {'list': set(), 'set': {'date', 'clear', *THRESHOLD_ARGS}},
@@ -224,9 +226,9 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'plan': {'build': set(), 'adapt': set(), 'move': {'slot', 'note', 'plan'}, 'skip': {'slot', 'note', 'plan'},
              'add': _SESSION, 'edit': _SESSION | {'slot'}, 'undo': {'to', 'list', 'plan'},
              'new': _PLAN_SETTINGS | {'event', 'start', 'working', 'name', 'goal', 'end', 'weekday_hours', 'weekend_hours',
-                     'rest_days', 'max_key'},
-             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}, 'tests': {'plan'},
-             'rebuild': {'plan'}, 'end': {'plan', 'on'}},
+                     'rest_days', 'max_key', 'replace', 'keep_mine'},
+             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}, 'week': {'plan'}, 'tests': {'plan'},
+             'rebuild': {'plan'}, 'end': {'plan', 'on'}, 'list': set(), 'archive': set(), 'restore': set(), 'delete': set()},
 }
 ALWAYS = {'cmd', 'f', 'action', 'args', 'ids', 'json', 'no_open', 'apply'}
 
@@ -479,8 +481,9 @@ def _plan_command(sp):
                     help='<folder>: build it. adapt [<folder>]: propose changes from what was done and readiness '
                          '(default: the plan in force). new: a generated plan. move <day> <to day>. skip <day>. '
                          'add <day>. edit <day> [<day> ...]. undo [--to REVISION | --list]. settings [--hours ...]. '
-                         'availability [mon=0 sat=4 2026-12-24=off ...]. tests: put the threshold tests due into the plan. '
-                         'rebuild: build a generated plan again from this week. end [--on DATE]: end a plan.')
+                         'availability [mon=0 sat=4 2026-12-24=off ...]. week [2027-01-04=7:easy ...]: one week\'s hours. tests: put the threshold tests due into the plan. '
+                         'rebuild: build a generated plan again from this week. end [--on DATE]: end a plan. list: every plan. '
+                         'archive/restore/delete <plan>: put a plan away, bring it back, delete an archived one.')
     pn.add_argument('--slot', type=int, help='move/skip/edit: which session of the day (when it has two)')
     pn.add_argument('--note', help='move/skip/add/edit: why, kept with the change')
     pn.add_argument('--plan', metavar='FOLDER', help='move/skip/add/edit/undo/tests: a plan folder other than the one in force')
@@ -494,6 +497,8 @@ def _plan_command(sp):
     pn.add_argument('--tss', help='add/edit: its planned TSS (add\'s default: an easy session\'s for its sport and hours)')
     pn.add_argument('--key', action='store_true', default=None, help='add/edit: a key (hard) session')
     pn.add_argument('--not-key', dest='key', action='store_false', default=None, help='edit: no longer a key session')
+    pn.add_argument('--workout', metavar='STEPS', help='add/edit: its steps, e.g. "15m z2, 4x(8m 95-100%% / 4m z1), 10m z1": a time, then a '
+                                                       'zone, %% of threshold, watts or pace; its time and TSS come from them')
     pn.add_argument('--exercises', metavar='IDS', help='add/edit: a strength session of these exercises (tl strength '
                                                        'lists them), e.g. back_squat,single_leg_rdl')
     pn.add_argument('--stage', choices=op_plan.STAGES, help='add/edit with --exercises: adapt, max (default), power or '
@@ -503,6 +508,8 @@ def _plan_command(sp):
                                                    'km) or fitness, reached by --end (it adds a test that day to your events)')
     pn.add_argument('--end', metavar='DATE', help='new with --goal: the day the goal is for')
     pn.add_argument('--name', help='new: the plan\'s name (its folder is "<start> <name>")')
+    pn.add_argument('--replace', action='store_true', help='new: archive a plan that starts on a day of the new one')
+    pn.add_argument('--keep-mine', action='store_true', help='new: build around your own sessions and set weeks in the plan it takes over from')
     pn.add_argument('--weekday-hours', metavar='H', help='new: hours you have on a weekday (Mon-Fri)')
     pn.add_argument('--weekend-hours', metavar='H', help='new: hours you have on Saturday and Sunday')
     pn.add_argument('--rest-days', metavar='DAYS', help='new: days with no training, e.g. mon,fri'),
