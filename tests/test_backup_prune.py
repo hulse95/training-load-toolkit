@@ -83,7 +83,7 @@ class Backup(unittest.TestCase):
             self.assertTrue(any(n.startswith('03_Training plan/') for n in names))
             p = paths_mod.Paths(new)
             service.rebuild(p)
-            self.assertEqual(os.listdir(p.master), os.listdir(t.paths.master))
+            self.assertEqual(set(os.listdir(p.master)), set(os.listdir(t.paths.master)) - {'streams'})   # made by the next analysis
             self.assertFalse(os.path.exists(os.path.join(new, 'raw')))
             self.assertEqual(paths_mod.unused_names(p), [])
             os.makedirs(os.path.join(new, 'raw'))

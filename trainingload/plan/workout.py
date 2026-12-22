@@ -17,6 +17,7 @@ Written by hand (ADR 0068), parse() reads and text() writes: "15m z2, 4x(8m 95-1
 import json
 import re
 
+from trainingload.domain import zones
 from trainingload.platform.errors import DataError
 
 
@@ -47,19 +48,10 @@ def decode(text, where='sessions.csv'):
     if not (text or '').strip():
         return []
     try:
-        return [_in(x) for x in json.loads(text)]
+        return [zones.step_from(x) for x in json.loads(text)]
     except (ValueError, TypeError, KeyError, AttributeError) as e:
         raise DataError(f'{where}: the steps column is not a list of steps ({e}). Clear the cell to keep the session '
                         'without them.')
-
-
-def _in(d):
-    if 'e' in d:
-        return ('exercise', {k: v for k, v in d.items()})
-    if 'x' in d:
-        return ('repeat', int(d['x']), [_in(x) for x in d['s']])
-    t = d['t']
-    return (float(d['m']), tuple(float(v) for v in t) if isinstance(t, list) else str(t), d.get('l', ''))
 
 
 # ---------------------------------------------------------------- a workout as the athlete writes it (ADR 0068)

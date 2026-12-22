@@ -23,14 +23,14 @@ from trainingload.ingestion import backup, takeout
 from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 PROFILE = 'https://datapackage.org/profiles/2.0/datapackage.json'
 TABLE_PROFILE = 'https://datapackage.org/profiles/2.0/tableschema.json'
 
 # the run's tables, by their name in an export
 RUN_TABLES = {'activities': 'activities', 'daily': 'daily_load', 'weekly': 'weekly_summary', 'ef': 'aerobic_efficiency',
               'power_curve': 'power_curve', 'sleep': 'sleep', 'hrv': 'hrv', 'rhr': 'resting_hr', 'weight': 'weight',
-              'events': 'events', 'event_links': 'event_activities', 'checks': 'data_checks'}
+              'events': 'events', 'event_links': 'event_activities', 'checks': 'data_checks', 'zones': 'time_in_zones'}
 RUN_TABLES_LEFT_OUT = {'recent': 'the last rows of activities, with fields that are in sources/activities.csv'}
 # every folder and file of Paths: where its contents go, or why they don't
 PLACES = {

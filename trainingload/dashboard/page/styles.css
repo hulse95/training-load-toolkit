@@ -4,6 +4,7 @@
   --ring: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04);
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s1-light: #84b9f3; --neg: #ec4647; --neutral: #9c9c9c;
   --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --good-text: #006c10;
+  --z1: #84b9f3; --z2: #519ced; --z3: #257de0; --z4: #1a63b8; --z5: #0f4a96; --z6: #08306b;   /* zones: one hue, harder is darker */
   --ev-block: rgba(244,114,48,0.10); --ev-medical: rgba(236,70,71,0.08); --ev-race: rgba(11,11,11,0.08);
 }
 @media (prefers-color-scheme: dark) {
@@ -12,6 +13,7 @@
     --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
     --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
     --s1: #338ced; --s2: #e76624; --s3: #00a888; --s1-light: #1757ac; --neg: #eb6263; --neutral: #777777;
+    --z1: #1757ac; --z2: #2370cd; --z3: #338ced; --z4: #6aaaf1; --z5: #9cc8f7; --z6: #d3e6fc;
     --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09); --ev-race: rgba(255,255,255,0.09);
   }
 }
@@ -20,6 +22,7 @@
   --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
   --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
   --s1: #338ced; --s2: #e76624; --s3: #00a888; --s1-light: #1757ac; --neg: #eb6263; --neutral: #777777;
+  --z1: #1757ac; --z2: #2370cd; --z3: #338ced; --z4: #6aaaf1; --z5: #9cc8f7; --z6: #d3e6fc;
   --good: #0aac23; --good-text: #53c556; --ev-block: rgba(231,102,36,0.11); --ev-medical: rgba(235,98,99,0.09); --ev-race: rgba(255,255,255,0.09);
 }
 * { box-sizing: border-box; }
@@ -314,6 +317,7 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .cal-it .st { margin-left: auto; flex: none; font-weight: 700; }
 .cal-it .st.done { color: var(--good-text, var(--good)); } .cal-it .st.part { color: var(--s2); } .cal-it .st.miss { color: var(--neg); }
 .cal-it .key { font-size: 9.5px; padding: 0 4px; border: 1px solid var(--ring); border-radius: 4px; color: var(--ink2); flex: none; }
+.cal-it .zn-work { color: var(--ink); }
 .cal-it .sub { color: var(--ink2); font-size: 11px; margin-top: 2px; }
 .steps, .steps ul { list-style: none; margin: 0; padding: 0; }
 .steps, .day-pick .steps { margin: 3px 0; color: var(--ink2); font-size: 11px; line-height: 1.35; } .day-pick .steps { font-size: 12px; }

@@ -27,6 +27,10 @@ function dayStatus(ms) {
   }
   const extras = acts.filter((a) => !planned.some((s) => groupOf(s.sport) === (a.group || 'other')));
   const matched = acts.filter((a) => !extras.includes(a));
+  for (const o of out) {   // the one session of its sport that day with work in it, against that sport's activities
+    const g = groupOf(o.s.sport), same = out.filter((q) => q.s.work && groupOf(q.s.sport) === g);
+    if (known && same.length === 1 && same[0] === o) o.work = workDone(o.s.work, byG[g] || []);
+  }
   return { items: out, extras, matched };
 }
 const ST = { done: ['✓', 'done'], part: ['◐', 'partly done'], miss: ['✗', 'missed'], today: ['•', 'today'] };
@@ -71,6 +75,7 @@ function calItem(o, full, ms) {
   const st = o.st ? h('span', { className: 'st ' + o.st, textContent: ST[o.st][0], title: ST[o.st][1] }) : '';
   it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), s.key ? h('span', { className: 'key', textContent: 'key' }) : '', st),
     h('div', { className: 'meta', textContent: [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).map((x) => x.replace(/ /g, '\u00a0')).join(' · ') }));
+  if (full && o.work) it.append(h('div', { className: 'sub zn-work', textContent: workText(o.work) }));
   if (full && s.structure) it.append(stepList(s.structure));
   if (full && s.why) it.append(calWhy(s.why));
   if (LIVE && full && ms != null && ms >= TODAY_MS) {

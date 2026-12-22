@@ -23,6 +23,7 @@ from trainingload.analysis import charts, compute, report
 from trainingload.cli import term
 from trainingload.cli.host import open_file
 from trainingload.dashboard import build as dashboard
+from trainingload.ingestion import samples
 from trainingload.athlete import config, events
 from trainingload.platform import clock
 from trainingload.ops.queries import run_summary
@@ -30,15 +31,30 @@ from trainingload.platform.errors import DataError
 from trainingload.store import extracts, master
 
 
-def run_analysis(p, as_of, label='analysis'):
-    """One analysis run: compute, write the run folder and its charts, build the dashboard. Returns (folder, Result)."""
+def recorded(p, ui=None):
+    """What the sample store says of each activity (ADR 0072), brought up to date first. If that fails (a full disk,
+    say) the analysis has no time in zones, and everything else."""
+    try:
+        if ui is None:
+            return samples.sync(p)
+        with ui.progress('reading second-by-second samples') as progress:
+            return samples.sync(p, progress)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        if ui:
+            ui.warn(f'Time in zones left out: the second-by-second samples could not be stored ({e}).')
+        return {}
+
+
+def run_analysis(p, as_of, label='analysis', spreads=None):
+    """One analysis run: compute, write the run folder and its charts, build the dashboard. Returns (folder, Result).
+    spreads: as recorded() gives them; read here without."""
     events.assign_ids(p)   # ids written into events.csv before they're used as keys in the run
     cfg = config.load(p)
     m = master.load(p)
     if not m.activities:
         raise DataError('No data yet. Ingest a source first: python3 scripts/tl.py pull inbox, or tl ingest <file> '
                         '(see docs/RUNBOOK.md).')
-    res = compute.analyse(m, cfg, as_of)
+    res = compute.analyse(m, cfg, as_of, recorded(p) if spreads is None else spreads)
     out = report.new_run_folder(p.runs, as_of, label)
     try:
         report.write_data(res, out)
@@ -85,7 +101,8 @@ def finish_with_dashboard(p, run, host, open_it):
 def run_with_progress(p, as_of, host, label='analysis'):
     """One analysis run, with a live line while it works. Returns the run folder."""
     ui = term.reporter_for(host)
+    spreads = recorded(p, ui)
     with ui.waiting('analysing'):
-        out, _ = run_analysis(p, as_of, label)
+        out, _ = run_analysis(p, as_of, label, spreads)
     ui.ok(f'Wrote {out}')
     return out

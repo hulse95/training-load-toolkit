@@ -19,6 +19,7 @@ SCRIPTS = (
     'fitness',       # the fitness chart, its zoom and navigator
     'whatif',        # the CTL what-if
     'weekly',        # weekly volume
+    'zones',         # time in zones by week, planned work against done (ADR 0072)
     'plan_week',     # this week of the plan
     'recovery',      # HRV, resting HR, weight, sleep
     'performance',   # efficiency, the power curve

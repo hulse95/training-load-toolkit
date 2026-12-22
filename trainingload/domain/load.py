@@ -134,6 +134,13 @@ def moving_seconds(a):
     return max(moving, min(moving + (a.get('signal_gap_s') or 0), total))
 
 
+def pace_counts(a):
+    """True where a run's pace says how hard it was: road, track or treadmill, and flat enough (no grade adjustment)."""
+    dist = a.get('distance_m') or 0
+    return bool(dist and a.get('sport') not in PACE_SPORTS_EXCLUDED
+                and (a.get('elev_gain_m') or 0) / (dist / 1000) <= PACE_MAX_CLIMB_M_PER_KM)
+
+
 def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False):
     """TSS for one canonical activity, given th = {threshold field: value in force that day}. Returns a Score.
 
@@ -167,9 +174,7 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False):
     dist = a.get('distance_m') or 0
     if dist and secs:
         speed = dist / secs
-        climb = (a.get('elev_gain_m') or 0) / (dist / 1000)
-        if (group == 'run' and th.get('run_threshold_pace') and a.get('sport') not in PACE_SPORTS_EXCLUDED
-                and climb <= PACE_MAX_CLIMB_M_PER_KM):
+        if (group == 'run' and th.get('run_threshold_pace') and pace_counts(a)):
             t, i_f = pace_tss(secs, speed, 1000 / th['run_threshold_pace'])
             return Score(t, 'pace', ('run_threshold_pace',), i_f)
         if group == 'swim' and th.get('swim_css'):

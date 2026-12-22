@@ -191,6 +191,24 @@ class Page(unittest.TestCase):
         self.assertTrue(self.run_js(button, generated))   # a saved copy can't change it
         self.assertTrue(self.run_js(button, lambda d: (generated(d, weeks=False), d['plans'][0].update(generated=False)), live=True, page=self.with_tools()))
 
+    def test_time_in_zones_by_week_and_planned_work_against_done(self):
+        def with_zones(d):
+            day = d['as_of']
+            for a in d['recent']:
+                if a['group'] == 'bike':
+                    d['zones'][a['uid']] = ['power', 20, 30, 5, 30, 8, 0]
+            a = next(a for a in d['recent'] if a['group'] == 'bike')
+            a['start'] = day + ' 07:00'
+            d['plan_info']['sessions'] = {day: [dict(sport='bike', session='Threshold 5x8', hours=1.5, planned_tss=90, structure='', why='',
+                                                     key=True, slot=1, work=['z4', 40])]}
+            d['plan_info']['start'] = day
+        bars, keys, work, menu = self.run_js("""return [$$('#zones g[data-k=z4] rect').length, $$('#zn-legend button').length,
+            $$('#cal .zn-work').map(x=>x.textContent), $('#nav').textContent.includes('Time in zones')]""", with_zones)
+        self.assertGreater(bars, 3)
+        self.assertTrue(menu)
+        self.assertEqual((keys, work), (6, ['Threshold or harder: 38 of 40 min']))
+        self.assertTrue(self.run_js("return $('#sec-zones').hidden"))    # no samples: no card
+
     def test_a_sessions_note_is_one_line_until_clicked(self):
         page = self.page.replace('function calItem(', 'window.__item = (o) => calItem(o, true);\nfunction calItem(', 1)
         got = self.run_js("""const host=document.createElement('div'); host.style.width='180px'; document.body.prepend(host);

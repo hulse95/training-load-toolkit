@@ -11,13 +11,13 @@ from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported fo
 from trainingload.dashboard import actions as actions_mod, review as review_mod, page
 from trainingload.dashboard.plan_files import DAYS, archived, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
-from trainingload.domain import dictionary, load, schema, thresholds as thr
+from trainingload.domain import dictionary, load, schema, thresholds as thr, zones
 from trainingload.athlete import availability as your_time, config, events as events_mod
 from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.56'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.57'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -43,6 +43,8 @@ def read_run(run_dir):
         recent=[dict(r, links=activity_links(r.get('source_ids', '')), **fixed(r, corrected))
                 for corrected in [{a['uid']: a.get('corrected', '') for a in rows('activities')}] for r in rows('recent')],
         activities=rows('activities'),
+        # time in zones (Analysis 3.44+, ADR 0072): uid -> [basis, minutes in z1 to z6]
+        zones={u: [z['basis'], *(num(f'{v:g}') for v in z['minutes'].values())] for u, z in runs.Run(run_dir).zones().items()},
     )
 
 
@@ -268,6 +270,7 @@ def build(paths, run_dir, current=True):
         readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
         readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},
         tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,
+        zones=s['zones'], zone_names=zones.ZONE_NAMES,
         weight=s['weight'], weight_summary=m.get('weight'),
         sleep_summary=m.get('sleep'),
         ef_baseline=m['baseline']['ef_median'], rhr_baseline=(m.get('rhr') or {}).get('baseline_avg'),

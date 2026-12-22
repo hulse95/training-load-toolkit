@@ -16,7 +16,8 @@ Version 1.15 · adapted from the Ultra Router Architecture Principles (v1.7) for
    dependencies are optional: matplotlib (charts), pypdf and Pillow (an assistant reading your documents), and keyring
    where the system has no keychain command. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
-   lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator.
+   lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator. The
+   training zones live in `domain/zones.py`, shared by the plan builder and the analysis.
    Config validation lives in `athlete/config_checks.py`, events in `athlete/events.py` (`events.csv`) and `athlete/event_links.py` (`event_activities.csv`), and the folder
    layout in `platform/paths.py`. Docs describe the
    code; if they disagree, the code wins and the docs get fixed.
@@ -191,7 +192,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the d
  │ c. convert    sources.load(): JSON adapter by detect(raw) (garmin, strava_api), file adapter by extension  │
  │               and claims() (whoop_export, strava_export, file: FIT/TCX/GPX) ──▶ canonical bundle           │
  │               ──▶ domain.schema.validate (the one edge check) ──▶ domain.metrics.derive_activity           │
- │               (streams ──▶ NP, avg power, mean-max power; samples are not kept)                            │
+ │               (streams ──▶ NP, avg power, mean-max power; the samples: ingestion/samples.py)               │
  │ d. cache      store.cache: the bundle, keyed by hash + adapter + options + adapter code version            │
  │ e. file       store.extracts.store ──▶ raw/extracts/<YYYY-MM-DD-HH-MM>_<source>_<method>[_mode][_n]/       │
  │               read-only; manifest.json entry: hashes, counts, coverage, merge result, warnings             │
@@ -206,6 +207,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the d
  │ raw/manifest.json         one entry per extract; retired flags; tombstones. Each entry also in its extract  │
  │ raw/master/               activities.json (one record per activity per source), hrv/rhr/sleep/weight.csv   │
  │                           (one row per date per source), thresholds.json, master_meta.json   ◀ derived     │
+ │ raw/master/streams/       samples per activity, and an index with each one's spread (ADR 0072) ◀ derived    │
  │ raw/cache/                converted bundles                                                   ◀ derived    │
  │                                                                                                            │
  │ lifecycle (tl data): rebuild · verify · retire/restore · forget/unforget · deleted · trim · relabel ·      │

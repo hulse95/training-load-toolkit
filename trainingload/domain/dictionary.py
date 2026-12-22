@@ -6,6 +6,8 @@ without one. An export still includes an undescribed column, as text, so nothing
 """
 import re
 
+from trainingload.domain.zones import ZONE_NAMES
+
 S, N, I, B, D, T = 'string', 'number', 'integer', 'boolean', 'date', 'datetime'
 FORMATS = {'start': '%Y-%m-%d %H:%M', 'start_local': '%Y-%m-%d %H:%M:%S', 'start_utc': '%Y-%m-%d %H:%M:%S'}
 
@@ -83,6 +85,8 @@ COLUMNS = {
     'atl_fatigue': (N, 'TSS/day', 'Fatigue: acute training load, a 7-day weighted average of daily load'),
     'tsb_form': (N, 'TSS/day', 'Form: training stress balance, fitness minus fatigue'),
     'ctl_end_of_week': (N, 'TSS/day', "Fitness at the week's end"),
+    'basis': (S, '', 'What the zones are of: power, speed (running) or hr (heart rate, which lags on short efforts)'),
+    'anchor': (N, '', 'The threshold they are fractions of that day: watts, metres per second or bpm, as the basis'),
     # ---- recovery
     'last_night_avg': (N, 'ms', "The night's average heart rate variability (Garmin: RMSSD)"),
     'weekly_avg': (N, 'ms', 'Seven-day average heart rate variability'),
@@ -175,6 +179,7 @@ OVERRIDES = {
     ('samples', 'distance_m'): (N, 'm', 'Distance since the start. A recording merged from several starts again at each join'),
 }
 PATTERNS = [
+    (re.compile(r'^z([1-6])_min$'), lambda m: (N, 'min', f"Time in zone {m[1]}: {ZONE_NAMES['z' + m[1]].lower()}")),
     (re.compile(r'^(\d+)(s|min)$'), lambda m: (N, 'W', f"Best average power over {m[1]} {'seconds' if m[2] == 's' else 'minutes'}")),
     (re.compile(r'^(bike|run|swim|low|other)_(hours|km)$'), lambda m: (N, 'h' if m[2] == 'hours' else 'km',
      f"{'Duration' if m[2] == 'hours' else 'Distance'} of {dict(bike='rides', run='runs', swim='swims', low='easy activity (walks, yoga)', other='other sports')[m[1]]}")),
@@ -194,6 +199,7 @@ TABLES = {
     'events': ('Races and other events', 'One row per event you recorded, with your form going in and what you did.', ['id']),
     'event_activities': ('Activities of each event', 'One row per event and activity.', ['event_id', 'uid']),
     'data_checks': ('Data checks', 'One row per thing that looked wrong in the data.', ['id']),
+    'time_in_zones': ('Time in zones', 'One row per ride or run with second-by-second samples: the minutes in each training zone.', ['uid']),
     'source_activities': ('Activities, from every source', "One row per activity per source: the same ride from Garmin and Strava is two rows.", ['uid']),
     'source_power_curves': ('Best power per activity', 'One row per activity and length of effort.', ['uid', 'seconds']),
     'source_sleep': ('Sleep, from every source', 'One row per night and source.', ['date', 'source']),

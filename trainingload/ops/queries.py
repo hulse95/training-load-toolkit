@@ -76,7 +76,7 @@ def activities(paths, start=None, end=None, sport=None, today=None):
     """Sessions between two dates (default: the last 28 days), newest first: when, what, how long and hard."""
     run = runs.latest(paths)
     start, end = _range(start, end, 28, today or clock.today(paths))
-    out = []
+    out, in_zones = [], run.zones()
     for a in run.rows('activities'):
         d = a['start'][:10]
         if not (str(start) <= d <= str(end)) or (sport and a['sport'] != sport):
@@ -85,7 +85,9 @@ def activities(paths, start=None, end=None, sport=None, today=None):
                         hours=_num(a['hours']), km=_num(a['km'], 1), elevation_m=_num(a['elev_m'], 0),
                         tss=_num(a['tss'], 0), np_w=_num(a['np'], 0), avg_hr=_num(a['avg_hr'], 0),
                         intensity_factor=_num(a['if']), race=bool(a.get('race')), tss_method=a.get('tss_method'),
-                        corrected=(a.get('corrected') or '').split()))
+                        corrected=(a.get('corrected') or '').split(),
+                        **({'zones': dict(basis=z['basis'], minutes={k: round(v) for k, v in z['minutes'].items()})}
+                           if (z := in_zones.get(a['uid'])) else {})))
     out.sort(key=lambda a: a['start'], reverse=True)
     return dict(as_of=run.metrics['as_of'], start=str(start), end=str(end), sport=sport, count=len(out), truncated=len(out) > MAX_ACTIVITIES,
                 activities=out[:MAX_ACTIVITIES])

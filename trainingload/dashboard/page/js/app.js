@@ -35,6 +35,7 @@ const ICONS = {
   'sec-weight': 'M4 5h16v15H4zM8 9a5.5 5.5 0 0 1 8 0l-2 2.5h-4z',
   'sec-pmc': 'M3 17l5-6 4 3 8-9M15 5h5v5',
   'sec-volume': 'M5 20V10M10 20V4M15 20v-7M20 20v-11',
+  'sec-zones': 'M4 20h16M6 20v-5h3v5M10.5 20V9h3v11M15 20V4h3v16',
   'sec-whatif': 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h2M16 15v3',
   'sec-recovery': 'M3 12h4l2-5 4 10 2-5h6',
   'sec-sleep': 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
@@ -62,6 +63,7 @@ function goSection(id) {   // a link to a section on any page: open its page, th
 // ---------------- capabilities: hide what no source provides; a section left with one card goes full width
 function applyCaps() {
   const show = (id, on) => { $(id).hidden = !on; };
+  show('#sec-zones', LOG.some(zoneRow));   // before the menu is made
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));

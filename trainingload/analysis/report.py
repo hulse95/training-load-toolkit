@@ -9,11 +9,11 @@ from datetime import timedelta
 from trainingload.analysis import charts
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS, to_come
 from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT, SESSION_FIELDS, SESSION_PEAKS,
-                                       WEIGHT_COLUMNS)
+                                       WEIGHT_COLUMNS, ZONE_COLUMNS)
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.43'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.44'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -60,6 +60,14 @@ def ef_lines(res):
             out.append(f"| EF on recent steady {name} ({e['unit']}) | "
                        f"{', '.join(f'{v} ({x[5:]})' for x, v in recent) or 'none'} |")
     return out
+
+
+def zone_lines(z):
+    """Time in zones over the last 28 days, a row per sport."""
+    return [f"| Time in zones, last 28 days: {SPORT_NAMES[g]} | "
+            + ', '.join(f"{k.upper()} {v['minutes'][k] / 60:.1f} h" for k in v['minutes'])
+            + (f" ({v['without']} session(s) without samples)" if v['without'] else '') + ' |'
+            for g, v in ((z or {}).get('last_28d') or {}).items()]
 
 
 def weight_lines(w):
@@ -148,6 +156,9 @@ def write_data(res, out):
                     [activity_row(r) for r in sorted(res.rows, key=lambda r: r['a']['start_local'])])
     files.write_csv(os.path.join(out, 'data_checks.csv'), CHECK_COLUMNS,
                     [[f['id'], f['check'], f['date'], ' '.join(f['uids']), f['message']] for f in res.checks])
+    files.write_csv(os.path.join(out, 'zones.csv'), ZONE_COLUMNS,
+                    [[z['uid'], z['date'], z['sport'], z['basis'], round(z['anchor'], 2), *(round(v, 1) for v in z['minutes'].values())]
+                     for z in res.zones])
     files.write_csv(os.path.join(out, 'event_activities.csv'), EVENT_LINK_COLUMNS, res.event_links)
 
 
@@ -276,8 +287,7 @@ def write_summary(res, cfg, out):
              *[f'- **{thr.LABELS[f]} check:** {thr.high_text(f, h)}.'
                for f, h in (m['thresholds'].get('likely_high') or {}).items()],
              *bench_lines(m.get('benchmarks') or []),
-             '- **Not included:** minute-by-minute sleep stages, all-day Body Battery/stress/SpO2, Training Readiness/Status, '
-             'second-by-second FIT data. See docs/RUNBOOK.md → Foreword.', '',
+             '- **Not included:** minute-by-minute sleep stages, all-day Body Battery/stress/SpO2, Training Readiness/Status. See docs/RUNBOOK.md → Foreword.', '',
              '## Headline numbers', '',
              '| Metric | Value |', '|---|---|',
              f"| CTL / ATL / TSB | {m['now']['ctl']} / {m['now']['atl']} / {m['now']['tsb']} |",
@@ -287,6 +297,7 @@ def write_summary(res, cfg, out):
              f"| Last 28 days | {m['last_28d']['sessions']} sessions, {m['last_28d']['hours']} h, {m['last_28d']['tss']} TSS"
              f"{' (' + hours_by_sport(m['last_28d']['hours_by_sport']) + ')' if len(m['last_28d']['hours_by_sport']) > 1 else ''} |",
              f"| Your sports, last {SPORTS_WINDOW_DAYS} days | {sports_line(m['sports'])} |"]
+    lines += zone_lines(m.get('zones'))
     lines += ef_lines(res)
     lines += [
              f"| Resting HR, 7-day avg | {m['rhr']['last_7d_avg'] if rhr else '-'} bpm (baseline window {m['rhr']['baseline_avg'] if rhr else '-'}, last 365 d {m['rhr']['last_365d_avg'] if rhr else '-'}) |",

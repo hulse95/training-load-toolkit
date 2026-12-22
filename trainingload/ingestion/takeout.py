@@ -52,7 +52,7 @@ def _channels(st, estimated):
     return out
 
 
-def _in_extract(path, source):
+def in_extract(path, source):
     """(uid, channels) for each activity of a stored JSON bundle that has samples."""
     raw = json.loads(unpack.gunzip_file(path, os.path.basename(path)) if path.endswith('.gz') else files.read_bytes(path))
     if not isinstance(raw, dict):
@@ -76,7 +76,7 @@ def samples(paths, progress=None):
     for i, e in enumerate(todo):
         if progress:
             progress(i, len(todo), 'second-by-second samples')
-        for uid, channels in _in_extract(extracts.path_of(paths, e), service.source_of(e)):
+        for uid, channels in in_extract(extracts.path_of(paths, e), service.source_of(e)):
             if uid not in seen and channels:
                 seen.add(uid)
                 yield uid, channels

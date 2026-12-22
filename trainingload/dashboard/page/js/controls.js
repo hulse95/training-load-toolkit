@@ -5,7 +5,7 @@ function renderRange() {
     b.addEventListener('click', () => { rangeDays = days; pmcView = null; renderRange(); renderCharts(); }); return b; }));
 }
 function renderCharts() {
-  renderPMC(); renderWhatIf(); renderWeekly();
+  renderPMC(); renderWhatIf(); renderWeekly(); renderZones();
   if (CAPS.hrv) renderHRV();
   if (CAPS.rhr) renderRHR();
   if (CAPS.weight) renderWeight();

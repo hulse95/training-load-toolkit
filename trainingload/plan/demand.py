@@ -9,22 +9,8 @@ intensity. Zones are the same six buckets for every sport; each sport anchors th
 """
 from typing import Any
 
+from trainingload.domain.zones import BOUNDS, ZONE_IF, ZONE_IF_RUN, ZONE_NAMES, ZONES
 from trainingload.platform.errors import DataError
-
-ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
-ZONE_NAMES = {'z1': 'Recovery', 'z2': 'Endurance', 'z3': 'Tempo / sweet spot', 'z4': 'Threshold', 'z5': 'VO2max',
-              'z6': 'Anaerobic / sprint'}
-# intensity factor at a typical effort in each zone, to estimate TSS (100 x IF^2 per hour): cycling and other sports
-# by power (IF = NP / FTP), running by speed (IF = speed / threshold speed, as rTSS scores it)
-ZONE_IF = {'z1': 0.50, 'z2': 0.65, 'z3': 0.83, 'z4': 0.97, 'z5': 1.12, 'z6': 1.35}
-ZONE_IF_RUN = {'z1': 0.72, 'z2': 0.83, 'z3': 0.915, 'z4': 0.985, 'z5': 1.06, 'z6': 1.15}
-# zone bounds as fractions of the anchor, each zone starting where the one below ends: power (% FTP; Coggan), running speed (% threshold speed; close to Daniels'
-# E/M/T/I/R) and heart rate (% LTHR; Friel). A bound of None is open.
-BOUNDS = {
-    'power': {'z1': (None, 0.55), 'z2': (0.55, 0.75), 'z3': (0.75, 0.90), 'z4': (0.90, 1.05), 'z5': (1.05, 1.20), 'z6': (1.20, None)},
-    'speed': {'z1': (None, 0.78), 'z2': (0.78, 0.88), 'z3': (0.88, 0.95), 'z4': (0.95, 1.02), 'z5': (1.02, 1.10), 'z6': (1.10, None)},
-    'hr': {'z1': (None, 0.81), 'z2': (0.81, 0.89), 'z3': (0.89, 0.93), 'z4': (0.93, 0.99), 'z5': (0.99, 1.06), 'z6': (1.06, None)},
-}
 
 # zone time fractions per phase (taper keeps the specific phase's intensity, with less volume)
 _BASE = {'z1': .10, 'z2': .80, 'z3': .08, 'z4': .02}

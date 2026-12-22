@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta
 
-from trainingload.domain import checks, combine, load, metrics, power_meters, schema, thresholds as thr
+from trainingload.domain import checks, combine, load, metrics, power_meters, schema, thresholds as thr, zones
 from trainingload.athlete import events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
@@ -83,6 +83,8 @@ class Result:
     across: dict = field(default_factory=dict)              # uid -> records other sources had of it
     weight: list = field(default_factory=list)              # [(date, kg)]: the day's latest weigh-in (ADR 0037)
     weight_rows: list = field(default_factory=list)         # the same days' rows from the master, for weight.csv
+
+    zones: list = field(default_factory=list)               # time in zones per ride and run (zone_rows, ADR 0072)
 
     @property
     def by_date(self):
@@ -198,7 +200,8 @@ def daily_rows(master, cfg, name):
 
 
 # ---------------------------------------------------------------- the analysis
-def analyse(master, cfg, as_of):
+def analyse(master, cfg, as_of, samples=None):
+    """samples: {uid: its recording's spread} (ingestion/samples.py), for time in zones; None: not known."""
     groups = cfg.get('sport_groups') or {}
     def group(sport): return schema.sport_group(sport, groups)
 
@@ -267,6 +270,7 @@ def analyse(master, cfg, as_of):
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight, cfg.get('test_protocol'))
     res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
+    res.zones = zone_rows(rows, th, samples or {})
     report['problems'] = list(cfg.get('activity_correction_problems') or []) + report['problems']
     res.corrections = report
     res.metrics = headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb)
@@ -682,6 +686,56 @@ def activity_rows(acts, th, group, tss_from_np):
     return rows
 
 
+ZONE_SHARE = 0.8   # another record's samples stand in for the kept one's when they cover this much of the session
+
+
+def zone_rows(rows, th, samples):
+    """[dict(uid, date, sport, basis, anchor, minutes)]: minutes in each zone of every ride and run with samples, by
+    the thresholds in force that day. Rides by power, runs by speed where pace says what the effort was
+    (load.pace_counts), either by heart rate otherwise."""
+    out = []
+    for r in rows:
+        a, g = r['a'], r['group']
+        if g not in zones.ANCHOR:
+            continue
+        on = lambda f: th.series[f].on(r['date'])[0]   # noqa: B023 - used within this round only
+        pace = on('run_threshold_pace') if g == 'run' and load.pace_counts(a) else None
+        lthr = (on('run_lthr') if g == 'run' else None) or on('lthr')
+        # a power meter on another's scale (ADR 0054): the samples are as recorded, so FTP goes onto theirs
+        first = ('power', (on('ftp_w') or 0) / a.get('_calibrated', 1)) if g == 'bike' else ('speed', 1000 / pace if pace else 0)
+        for basis, anchor in (first, ('hr', lthr)):
+            counts = _samples_of(a, basis, samples) if anchor else None
+            if counts:
+                out.append(dict(uid=a['uid'], date=r['date'], sport=g, basis=basis, anchor=anchor,
+                                minutes=zones.minutes_done(counts, anchor, basis)))
+                break
+    return sorted(out, key=lambda z: (z['date'], z['uid']))
+
+
+def _samples_of(a, channel, samples):
+    """The session's spread for a channel: its own recording's, or another record's of it that covers the session."""
+    own = (samples.get(a['uid']) or {}).get(channel)
+    if own:
+        return own
+    least = ZONE_SHARE * load.moving_seconds(a)
+    return next((c for u in a.get('merged_from', []) for c in [(samples.get(u) or {}).get(channel)]
+                 if c and sum(c.values()) >= least), None)
+
+
+def zone_totals(res, days=28):
+    """metrics.json -> zones: per sport, sessions and minutes in each zone over the last `days`, and how many sessions
+    of that sport have no samples."""
+    since = res.as_of - timedelta(days=days)
+    out = {}
+    for g in zones.ANCHOR:
+        mine = [z for z in res.zones if z['sport'] == g and z['date'] > since]
+        n = sum(1 for r in res.rows if r['group'] == g and r['date'] > since)
+        if mine:
+            out[g] = dict(sessions=len(mine), without=n - len(mine),
+                          minutes={k: round(sum(z['minutes'][k] for z in mine)) for k in zones.ZONES})
+    return out
+
+
 def _by_group():
     return {g: 0.0 for g in schema.GROUPS}
 
@@ -862,6 +916,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         last_28d=dict(hours=round(sum(r['hours'] for r in l28rows), 1), tss=round(sum(p['tss'] for p in l28)),
                       sessions=len(l28rows), ef_rides=res.ef_recent['bike'], hours_by_sport=by_sport(l28rows)),
         sports=sports(rows, as_of),
+        **({'zones': dict(last_28d=zone_totals(res))} if res.zones else {}),   # only with samples (ADR 0072)
         # when each threshold was last measured, and the breaks from each sport: what actions are due (ADR 0053)
         measured=measured(th, cfg, res.benchmarks), sport_gaps=sport_gaps(rows, as_of),
         # aerobic efficiency per sport (EF_RULES): bike in W per bpm, run in m/min per bpm; not comparable across

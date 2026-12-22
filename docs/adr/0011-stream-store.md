@@ -1,6 +1,6 @@
 # 0011 · A derived stream store, built when the first consumer needs it
 
-**Status:** Proposed (2026-12-07). Not implemented.
+**Status:** Superseded by [0072](0072-time-in-zones-and-the-sample-store.md) (2026-12-22), which built it with changes. Proposed 2026-12-07.
 
 ## Context
 The canonical model holds activity summaries and daily rows. Sample streams (time, power, HR, cadence, speed)

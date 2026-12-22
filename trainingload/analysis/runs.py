@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from trainingload.analysis.compute import SLEEP_COLS
 from trainingload.domain.schema import ACTIVITY_FIELDS, GROUPS
+from trainingload.domain.zones import ZONES
 from trainingload.platform import files, plan_folders
 from trainingload.platform.errors import DataError
 
@@ -68,6 +69,9 @@ EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']
 WEIGHT_COLUMNS = ['date', 'weight_kg', 'min_kg', 'max_kg', 'body_fat_pct', 'muscle_mass_kg']
 # data_checks.csv (Analysis 3.30+, ADR 0044): data that looks wrong (domain/checks.py). Optional like the tables above
 CHECK_COLUMNS = ['id', 'check', 'date', 'uids', 'message']
+# zones.csv (Analysis 3.44+, ADR 0072): one row per ride or run with samples; basis: power, speed or hr; anchor: the
+# FTP (W), threshold speed (m/s) or LTHR its zones are fractions of. Optional like the tables above
+ZONE_COLUMNS = ['uid', 'date', 'sport', 'basis', 'anchor', *(f'{z}_min' for z in ZONES)]
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
@@ -78,7 +82,7 @@ TABLES = {   # name -> file: every table a reader may ask for (rule 14: only tra
     'daily': 'daily_load.csv', 'weekly': 'weekly_summary.csv', 'ef': 'ef.csv', 'hrv': 'hrv.csv', 'rhr': 'rhr.csv',
     'sleep': 'sleep.csv', 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
     'events': 'events.csv', 'activities': 'activities.csv', 'event_links': 'event_activities.csv',
-    'weight': 'weight.csv', 'checks': 'data_checks.csv',
+    'weight': 'weight.csv', 'checks': 'data_checks.csv', 'zones': 'zones.csv',
 }
 CONFIG_USED = 'config_used.json'
 
@@ -129,6 +133,10 @@ class Run:
         """A table's rows as dicts, [] if this run has none (an older run). An unknown name is a bug: KeyError."""
         path = os.path.join(self.folder, TABLES[table])
         return files.read_csv(path) if os.path.exists(path) else []
+
+    def zones(self):
+        """{uid: dict(basis, minutes {zone: minutes})}: time in zones per ride and run (Analysis 3.44+), {} without."""
+        return {r['uid']: dict(basis=r['basis'], minutes={z: float(r[f'{z}_min']) for z in ZONES}) for r in self.rows('zones')}
 
     def header(self, table):
         """A table's column names, also when it has no rows."""

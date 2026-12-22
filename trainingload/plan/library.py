@@ -13,11 +13,9 @@ zone. Accumulated work per session follows common practice: VO2max about 12-30 m
 """
 from typing import Any
 from trainingload.domain import load
+from trainingload.domain.zones import ANCHOR, flat, fraction, zone_minutes, zone_of
 from trainingload.plan import demand
 
-ANCHOR = {'bike': 'power', 'run': 'speed'}          # zone bounds per sport (demand.BOUNDS); other sports: by zone
-# a typical effort in each zone, as a fraction of the anchor (for TSS: IF; running IF = speed / threshold speed)
-ZONE_FRACTION = {'power': demand.ZONE_IF, 'speed': demand.ZONE_IF_RUN}
 WARM, COOL = 15, 10
 NOUN = {'bike': 'ride', 'run': 'run', 'swim': 'swim', 'other': 'session', 'multi': 'session'}
 
@@ -208,19 +206,6 @@ def _fit(steps, total):
     return steps
 
 
-def flat(steps, times=1):
-    """Steps with repeats expanded: [(minutes, target, label)] (each repeat's minutes multiplied, not listed)."""
-    out = []
-    for s in steps:
-        if s[0] == 'exercise':   # strength (plan/strength.py) has no zone time
-            continue
-        if s[0] == 'repeat':
-            out += flat(s[2], times * s[1])
-        else:
-            out.append((s[0] * times, s[1], s[2]))
-    return out
-
-
 def within(hours, most, step=5):
     """hours, or where it is over `most` (None: no limit), `most` rounded down to whole `step` minutes."""
     return hours if most is None or hours <= most + 1e-9 else int(most * 60 / step + 0.01) * step / 60
@@ -228,30 +213,6 @@ def within(hours, most, step=5):
 
 def minutes(steps):
     return sum(m for m, _, _ in flat(steps))
-
-
-def fraction(sport, target):
-    """A step's typical fraction of the anchor (its IF)."""
-    kind = ANCHOR.get(sport, 'power')
-    if isinstance(target, tuple):
-        return (target[0] + target[1]) / 2
-    return ZONE_FRACTION[kind][target]
-
-
-def zone_of(sport, target):
-    if isinstance(target, str):
-        return target
-    f = fraction(sport, target)
-    bounds = demand.BOUNDS[ANCHOR.get(sport, 'power')]
-    return next(z for z in demand.ZONES if bounds[z][1] is None or f < bounds[z][1])
-
-
-def zone_minutes(sport, steps):
-    out: dict[Any, Any] = {}
-    for m, target, _ in flat(steps):
-        z = zone_of(sport, target)
-        out[z] = out.get(z, 0) + m
-    return {z: round(v, 1) for z, v in out.items()}
 
 
 def planned_tss(sport, steps):

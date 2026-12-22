@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.44 · Dashboard 1.57 · Plan builder 1.23 · assistant tools 1.16.0 · time in zones, and planned work against done (ADR 0072)
+- **Added:** *Time in zones* on the Training page: each week's hours in each zone, for cycling and running, by power or pace where they say it and by heart rate otherwise, against your thresholds on the day. In a run: `zones.csv`, `metrics.json → zones` and a line in `summary.md`; in an export: `training/time_in_zones.csv` (export 1.3.0).
+- **Added:** a planned session with hard work in it says how much of it was done, in the plan calendar and `tl plan adapt` ("Threshold or harder: 38 of 40 min"; `work` in its JSON). It changes no status and no proposal.
+- **Added:** `tl activities --json` and the assistant's `get_activities` give each session's minutes in zones.
+- **Added:** a store of second-by-second samples (`raw/master/streams/`), made from the imports by the first analysis (a minute or two, about 40 KB an activity) and kept up to date by each later one. Derived: safe to delete. No positions.
+
 ### Pipeline · Dashboard 1.56 · assistant tools 1.15.0 · a manifest that can be put back, and undo for every change (ADR 0070, 0071)
 - **Fixed:** with `manifest.json` missing, `tl data rebuild` emptied the master and reported success; damaged, it stopped every command with a Python error. Both are now refused, and a rebuild won't leave out an extract the manifest has lost.
 - **Added:** `tl data recover` puts a lost or damaged manifest back together. Each extract keeps its own entry (`extract.json`) the forgotten activities are also in `forgotten.json`, and the manifest before the last change is kept (`manifest.prev.json`).

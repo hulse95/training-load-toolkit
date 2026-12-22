@@ -2533,7 +2533,8 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
-     "why": ""
+     "why": "",
+     "work": null
     }
    ],
    "2026-04-09": [
@@ -2545,7 +2546,8 @@
      "slot": 1,
      "sport": "run",
      "structure": "",
-     "why": ""
+     "why": "",
+     "work": null
     }
    ],
    "2026-04-11": [
@@ -2557,7 +2559,8 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
-     "why": ""
+     "why": "",
+     "work": null
     }
    ],
    "2026-04-14": [
@@ -2569,7 +2572,8 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
-     "why": ""
+     "why": "",
+     "work": null
     }
    ],
    "2026-04-19": [
@@ -2581,7 +2585,8 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
-     "why": ""
+     "why": "",
+     "work": null
     }
    ],
    "2026-04-22": [
@@ -2593,7 +2598,8 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
-     "why": ""
+     "why": "",
+     "work": null
     }
    ]
   },
@@ -8305,5 +8311,14 @@
  "zone": {
   "home": null,
   "trips": []
- }
+ },
+ "zone_names": {
+  "z1": "Recovery",
+  "z2": "Endurance",
+  "z3": "Tempo / sweet spot",
+  "z4": "Threshold",
+  "z5": "VO2max",
+  "z6": "Anaerobic / sprint"
+ },
+ "zones": {}
 }

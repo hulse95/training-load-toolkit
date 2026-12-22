@@ -102,10 +102,10 @@ class Matching(unittest.TestCase):
         d = lambda i: MON + timedelta(days=i)
         plan = [session(d(i), 'easy', 1.0, slot=n) for i in range(0, 360, 2) for n in (1, 2)]
         acts = [act(f'{i}-{n}', d(i), 0.5 + n / 4, 30) for i in range(1, 360, 2) for n in range(4)]
-        start = time.monotonic()
+        start = time.process_time()
         m, _ = matching.match(plan, acts, d(360))
         self.assertTrue(all(x['activity'] for x in m))
-        self.assertLess(time.monotonic() - start, 5)
+        self.assertLess(time.process_time() - start, 5)
 
     def test_overrides_and_pending_today(self):
         plan = week()

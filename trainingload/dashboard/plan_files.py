@@ -1,12 +1,23 @@
 """A plan folder's sessions as the dashboard and the actions read them."""
+import json
 import os
 import re
 from datetime import date, timedelta
 
+from trainingload.domain import zones
 from trainingload.platform import files
 from trainingload.platform.numbers import to_float as num
 
 DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+
+
+def _work(r, sport):
+    """[zone, minutes]: the hard part of a planned session (zones.work), or None: an easy one, or without steps."""
+    try:
+        w = zones.work(zones.zone_minutes(sport, [zones.step_from(x) for x in json.loads(r.get('steps') or '[]')]))
+    except (ValueError, TypeError, KeyError, AttributeError):   # tl plan reports a damaged cell
+        return None
+    return list(w) if w and sport in zones.ANCHOR else None
 
 
 def plan_sessions(plan_dir, pj, first_day):
@@ -32,6 +43,7 @@ def plan_sessions(plan_dir, pj, first_day):
         out.setdefault(d, []).append(dict(
             sport=r.get('sport') or pj.get('sport') or '', session=r.get('session') or '', hours=num(r.get('hours')),
             planned_tss=num(r.get('planned_tss')), structure=r.get('structure') or '', why=r.get('why') or '',
+            work=_work(r, r.get('sport') or pj.get('sport') or ''),
             key=(r.get('key') or '') in ('1', 'yes', 'true'), slot=int(r.get('slot') or 1) if str(r.get('slot') or '1').isdigit() else 1))
     for v in out.values():
         v.sort(key=lambda x: x['slot'])

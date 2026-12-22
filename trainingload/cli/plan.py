@@ -24,6 +24,7 @@ listed as test days on the dashboard.
 """
 import argparse
 
+from trainingload.domain.zones import ZONE_NAMES
 from trainingload.plan import build
 from trainingload.platform import paths as paths_mod
 
@@ -100,6 +101,10 @@ def print_adapt(r):
         s, a = x['session'], x['activity']
         did = f" <- {a['name'] or a['uid']} {a['hours']:.2f} h" + (f", {a['tss']} TSS" if a['tss'] is not None else '') if a else ''
         print(f"  {s['date']} {STATUS[x['status']]:<6} {s['session']} ({s['hours']:.2f} h, {s['planned_tss']} TSS){did}")
+        if x.get('work'):
+            k = x['work']
+            print(f"{'':20}{ZONE_NAMES[k['zone']]} or harder: {k['done_min']} of {k['planned_min']} min"
+                  + (' by heart rate, which lags' if k['basis'] == 'hr' else ''))
     for a in r['extras']:
         print(f"  {a['date']} extra  {a['name'] or a['uid']} ({a['sport']}, {a['hours']:.2f} h"
               + (f", {a['tss']} TSS" if a['tss'] is not None else '') + ')')

@@ -16,7 +16,7 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0008](0008-extract-lifecycle.md) | Extracts are never deleted; retirement and tombstones are manifest records | Accepted |
 | [0009](0009-dated-thresholds-and-run-format.md) | Thresholds are dated series; the run folder is a versioned contract | Accepted |
 | [0010](0010-connector-state-and-health.md) | Connectors keep state between pulls; `tl status` reports pipeline health | Accepted |
-| [0011](0011-stream-store.md) | A derived stream store, built when the first consumer needs it | Proposed |
+| [0011](0011-stream-store.md) | A derived stream store, built when the first consumer needs it | Superseded by 0072 |
 | [0012](0012-backup-and-pruning.md) | One verified backup of what can't be regenerated; pruning keeps the record | Accepted |
 | [0013](0013-sport-specific-scoring.md) | Each sport is scored with its own thresholds | Accepted (amended by 0046) |
 | [0014](0014-events-csv.md) | Races and other events live in events.csv; the analysis matches past races to their sessions | Accepted; superseded in part by 0024 |
@@ -77,3 +77,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0069](0069-is-the-goal-likely.md) | Saying whether a goal is likely | Accepted |
 | [0070](0070-a-manifest-that-can-be-put-back.md) | A manifest that can be put back together | Accepted |
 | [0071](0071-undo-any-change.md) | Undo any change to your own files | Accepted |
+| [0072](0072-time-in-zones-and-the-sample-store.md) | Time in zones, and the sample store it needs | Accepted |

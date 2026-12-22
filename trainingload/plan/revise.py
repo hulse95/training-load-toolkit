@@ -11,7 +11,7 @@ import shutil
 from datetime import date, timedelta
 
 from trainingload.analysis import runs
-from trainingload.domain import readiness as readiness_mod
+from trainingload.domain import readiness as readiness_mod, zones
 from trainingload.athlete import availability as your_time, events as events_mod
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
@@ -22,7 +22,7 @@ from trainingload.plan import adapt, build, library, matching, periodise, place,
 
 def propose(paths, folder=None, apply=False):
     run = runs.latest(paths, check_format=True)
-    m, cfg = run.metrics, run.config
+    m, cfg, in_zones = run.metrics, run.config, run.zones()
     today = date.fromisoformat(m['as_of'])
     folder = os.path.abspath(folder) if folder else find_plan(paths, today)
     if not folder:
@@ -52,7 +52,7 @@ def propose(paths, folder=None, apply=False):
     out = dict(folder=folder, run=run.name, today=str(today),
                readiness=dict(level=level, verdict=verdict, advice=advice), tsb=tsb,
                week=adapt.summary(matched, extras, sessions, today),
-               matched=[_brief_match(x) for x in matched if x['session']['date'] >= today - timedelta(days=13)],
+               matched=[_brief_match(x, in_zones) for x in matched if x['session']['date'] >= today - timedelta(days=13)],
                extras=[_brief_act(a) for a in extras if a['date'] >= today - timedelta(days=13)],
                changes=[_brief_change(c) for c in changes], progression=levels, applied=None)
     if apply and any(c['action'] in ('drop', 'move', 'replace') for c in changes):
@@ -188,9 +188,18 @@ def _brief_act(a):
                 tss=None if a['tss'] is None else round(a['tss']))
 
 
-def _brief_match(x):
+def _brief_match(x, in_zones=None):
     return dict(status=x['status'], session=_brief_session(x['session']),
-                activity=_brief_act(x['activity']) if x['activity'] else None)
+                activity=_brief_act(x['activity']) if x['activity'] else None, work=_work(x, in_zones or {}))
+
+
+def _work(x, in_zones):
+    """The session's hard minutes, planned and done (zones.work, ADR 0072): {zone, planned_min, done_min, basis}, or
+    None for an easy session or an activity without samples. basis hr: heart rate lags, so short efforts show less."""
+    want, got = zones.work(x['session'].get('zones') or {}), in_zones.get((x['activity'] or {}).get('uid'))
+    if not want or not got:
+        return None
+    return dict(zone=want[0], planned_min=round(want[1]), done_min=round(zones.at_least(got['minutes'], want[0])), basis=got['basis'])
 
 
 def _brief_change(c):
