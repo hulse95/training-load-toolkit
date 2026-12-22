@@ -32,7 +32,7 @@
     { "name": "Last 28 days", "days": 28 }
   ],
   "goal": {
-    "_comment": "Target fitness. ctl drives the goal line, the plan's goal date and the what-if default.",
+    "_comment": "Target fitness. ctl drives the fitness tile, the plan's goal date and the what-if's target line and default.",
     "name": "Baseline fitness",
     "ctl": 80,
     "ftp_w": 260,

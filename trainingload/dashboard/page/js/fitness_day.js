@@ -38,7 +38,7 @@ function renderDayPanel() {
         h('span', { className: 'muted', textContent: [s.sport ? sportName(s.sport) : '', s.hours ? durH(s.hours) : ''].filter(Boolean).join(' · ') }),
         h('span', { className: 'tss', textContent: `${fmtN(s.planned_tss)} TSS` }),
         LIVE && ms >= TODAY_MS ? sessTools(s, ms) : ''),
-      s.structure ? h('div', { className: 'dp-sub', textContent: s.structure }) : '',
+      s.structure ? stepList(s.structure) : '',
       s.why ? h('div', { className: 'dp-sub', textContent: s.why }) : ''))));
     else parts.push(h('div', { className: 'dp-sub', textContent: 'Rest.' }));
   }
@@ -53,7 +53,7 @@ function renderDayPanel() {
   for (let ms = AS_OF + DAY; ms <= plan[plan.length - 1].t; ms += DAY) {
     const p = pIdx.get(ms), tsb = ctl - atl, tss = p ? p.planned_tss : 0;
     ctl += (tss - ctl) * MODEL.k_ctl; atl += (tss - atl) * MODEL.k_atl;
-    if (p) { p.projected_ctl = Math.round(ctl * 10) / 10; p.projected_tsb = Math.round(tsb * 10) / 10; }
+    if (p) { p.projected_ctl = Math.round(ctl * 10) / 10; p.projected_atl = Math.round(atl * 10) / 10; p.projected_tsb = Math.round(tsb * 10) / 10; }
   }
 })();
 // two dashed segments, never joined: the plan as written up to today, and the plan from the Today marker on

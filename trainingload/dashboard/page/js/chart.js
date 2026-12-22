@@ -12,7 +12,7 @@ function showTip(ev, title, rows, focusKey) {
   for (const r of rows) {
     if (r.head) { tip.append(h('div', { className: 'h' + (focusKey && r.k && r.k !== focusKey ? ' faint' : ''), textContent: r.head })); continue; }   // a section heading
     const row = h('div', { className: 'r' + (focusKey && r.k && r.k !== focusKey ? ' faint' : '') });
-    if (r.color) { const k = h('i'); k.style.borderTopColor = r.color; if (r.dash) k.style.borderTopStyle = 'dashed'; row.append(k); }
+    if (r.color) { const k = h('i'); k.style.borderTopColor = r.color; if (r.dash) k.style.borderTopStyle = r.dash === 'dot' ? 'dotted' : 'dashed'; row.append(k); }
     row.append(h('b', { textContent: r.value }), h('span', { className: 'l', textContent: r.label }));
     tip.append(row);
   }
@@ -151,7 +151,7 @@ function drawLayer(g, L, x, y, top, ph, x0, x1) {
       }
       return;
     }
-    el('path', { d, fill: 'none', stroke: L.color, 'stroke-width': L.width ?? 2, 'stroke-dasharray': L.dash ? '5 4' : 'none', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+    el('path', { d, fill: 'none', stroke: L.color, 'stroke-width': L.width ?? 2, 'stroke-dasharray': L.dash === 'dot' ? '0.1 4.5' : L.dash ? '5 4' : 'none', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
   } else if (L.type === 'band') {
     const ok = pts.filter((p) => p[1] != null && p[2] != null); if (!ok.length) return;
     let d = ok.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ',' + y(p[2]).toFixed(1)).join('');
@@ -198,6 +198,22 @@ function drawLayer(g, L, x, y, top, ph, x0, x1) {
       if (pri === 'C' || !pri) el('circle', { cx: fx, cy: top + 4, r: 3, fill: L.color, opacity: 0.7 }, g);
       else el('path', { d: `M${fx},${top + 12}V${top}L${fx + 10},${top + 4}L${fx},${top + 8}`, fill: pri === 'A' ? L.color : css('--surface'), stroke: L.color, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, g);
     }
+  } else if (L.type === 'posts') {
+    // a dotted vertical line at a date, with its label beside it at the top; a label that would run into the one before
+    // goes a line lower, and one that would leave the chart goes on the line's left
+    const ends = [];
+    for (const [ms, label] of pts) {
+      if (ms < x0 || ms > x1) continue;
+      const px = x(ms);
+      el('line', { x1: px, x2: px, y1: top, y2: top + ph, stroke: L.color, 'stroke-width': 1.5, 'stroke-dasharray': '0.1 4', 'stroke-linecap': 'round' }, g);
+      if (!L.labels) continue;
+      const tx = el('text', { fill: css('--ink'), 'font-size': 11, 'font-weight': 600, stroke: css('--surface'), 'stroke-width': 3, 'paint-order': 'stroke' }, g);
+      tx.textContent = label;
+      const w = tx.getComputedTextLength(), left = px + 14 + w > x(x1), from = left ? px - 5 - w : px + 5;
+      let row = 0; while (ends[row] != null && from < ends[row] + 8) row++;
+      ends[row] = from + w;
+      tx.setAttribute('x', from); tx.setAttribute('y', top + 22 + 14 * row);
+    }
   } else if (L.type === 'hline') {
     el('line', { x1: x(x0), x2: x(x1), y1: y(L.y), y2: y(L.y), stroke: L.color, 'stroke-width': L.width ?? 1, 'stroke-dasharray': L.dash ?? '2 3' }, g);
     if (L.label) el('text', { x: x(x1) - 4, y: y(L.y) - 5, 'text-anchor': 'end', fill: css('--ink') }, g).textContent = L.label;
@@ -225,7 +241,7 @@ function legend(host, items, chart) {
     host.querySelectorAll('button.lg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === focus[chart.id])));
   };
   host.replaceChildren(...items.map(([label, color, kind, key]) => {
-    const k = h('i', { className: kind || '' }); if (kind === 'box' || kind === 'dotk') k.style.background = color; else k.style.borderTopColor = color;
+    const k = h('i', { className: kind || '' }); if (['box', 'dotk', 'flag'].includes(kind)) k.style.background = color; else k.style.borderTopColor = color;
     if (!chart || !key) return h('span', {}, k, label);
     const b = h('button', { type: 'button', className: 'lg', title: 'Highlight ' + label }, k, label); b.dataset.k = key;
     b.addEventListener('click', () => { if (focus[chart.id] === key) delete focus[chart.id]; else focus[chart.id] = key; paint(); applyFocus(chart); });

@@ -1,17 +1,27 @@
 // ---------------- charts (range-dependent)
+// the training plans on the chart: where each one starts, and where the last ends (its goal, if it has one)
+function planPosts() {
+  const live = PLANS.filter((p) => p.status !== 'past').sort((a, b) => a.start.localeCompare(b.start)), last = live.at(-1);
+  if (!last) return [];
+  const goal = last.goal && !last.ended ? last.goal : null;
+  return [...live.map((p) => [t(p.start), clip(planTitle(p), 34), `${planTitle(p)} starts`]),
+    [t(goal ? goal.start : last.ended || last.end), clip(goal ? goal.name : 'Plan ends', 34), goal ? `${planTitle(last)}: its goal` : `${planTitle(last)} ends`]];
+}
 function renderPMC() { renderPMCMain(); renderPMCNav(); zoomLabel(); }
 function renderPMCMain() {
   const [x0, x1] = pmcWin();
   const sel = daily.filter((d) => d.t >= x0 && d.t <= x1), planIn = plan.filter((p) => p.t >= x0 && p.t <= x1);
   const C = css('--s1'), A = css('--s2');
-  const maxY = Math.max(DATA.goal.ctl + 10, ...sel.map((d) => Math.max(d.ctl, d.atl)), ...planIn.map((p) => p.projected_ctl)) * 1.05;
+  const maxY = Math.max(40, ...sel.map((d) => Math.max(d.ctl, d.atl)), ...planIn.map((p) => p.projected_ctl)) * (planPosts().length ? 1.18 : 1.05);   // room for the plans' labels
   const tsbs = sel.map((d) => d.tsb).concat(planIn.map((p) => p.projected_tsb));
   const tmin = Math.min(-20, ...tsbs), tmax = Math.max(20, ...tsbs);
   const sorted = sel.map((d) => d.tss).filter((v) => v > 0).sort((a, b) => a - b);
   const tssCap = Math.max(200, Math.ceil((sorted[Math.floor(sorted.length * 0.98)] ?? 200) * 1.15 / 50) * 50);
   const markers = DATA.markers.map((m) => [t(m.date), dIdx.get(t(m.date))?.ctl, m.name]).filter((m) => m[1] != null && m[0] >= x0 && m[0] <= x1);
   if (AS_OF >= x0 && AS_OF <= x1) markers.push([AS_OF, dIdx.get(AS_OF)?.ctl, 'Today']);
-  legend($('#pmc-legend'), [['Fitness (CTL)', C, '', 'ctl'], ['Fatigue (ATL)', A, '', 'atl'], ['Planned CTL', C, 'dash', 'plan'], [`Goal CTL ${DATA.goal.ctl}`, css('--ink2'), 'dash', 'goal'],
+  const posts = planPosts().filter((p) => p[0] >= x0 && p[0] <= x1), post = (labels) => ({ type: 'posts', values: posts, color: css('--ink2'), labels, key: 'post' });
+  legend($('#pmc-legend'), [['Fitness (CTL)', C, '', 'ctl'], ['Fatigue (ATL)', A, '', 'atl'], ['Planned CTL', C, 'dash', 'plan'],
+    ...(posts.length ? [['Training plans', css('--ink2'), 'post', 'post']] : []),
     ['Form +', css('--s1-light'), 'box', 'form'], ['Form −', css('--neg'), 'box', 'form'], ['Daily TSS (actual / planned)', css('--neutral'), 'box', 'tss'],
     ...(races.length ? [['Races (A · B · C)', css('--ink'), 'flag', 'race']] : [])], $('#pmc'));
   timeChart($('#pmc'), {
@@ -19,24 +29,24 @@ function renderPMCMain() {
     panels: [
       { height: 230, y: [0, maxY], layers: [
         ...dayMark(0, maxY),
-        { type: 'hline', y: DATA.goal.ctl, color: css('--ink2'), dash: '2 3', label: `Goal ${DATA.goal.ctl}`, key: 'goal' },
         { type: 'line', values: sel.map((d) => [d.t, d.atl]), color: A, width: 1.5, key: 'atl' },
         { type: 'line', values: sel.map((d) => [d.t, d.ctl]), color: C, width: 2.5, key: 'ctl' },
         ...planSegs(planIn, 'projected_ctl').map((values, i) => ({ type: 'line', values, color: i ? C : css('--ink2'), width: i ? 2 : 1.2, dash: true, key: 'plan' })),
         { type: 'marker', values: markers, color: C, key: 'ctl' },
-        { type: 'flags', values: races.map((e) => [e.t, e.priority, e.t1 > e.t]), color: css('--ink'), key: 'race' } ] },
+        { type: 'flags', values: races.map((e) => [e.t, e.priority, e.t1 > e.t]), color: css('--ink'), key: 'race' }, post(true) ] },
       { height: 80, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10 + 0, 0, Math.round(tmax / 10) * 10].filter((v, i, a) => a.indexOf(v) === i), layers: [
-        ...dayMark(tmin, tmax),
+        ...dayMark(tmin, tmax), post(false),
         { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7, key: 'form' },
         ...planSegs(planIn, 'projected_tsb').map((values) => ({ type: 'line', values, color: css('--ink2'), width: 1.2, dash: true, key: 'plan' })) ] },
       { height: 70, y: [0, tssCap], label: 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
-        ...dayMark(0, tssCap),
+        ...dayMark(0, tssCap), post(false),
         { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap, trim: true, key: 'tss' },
         { type: 'bars', values: planIn.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap, trim: true, key: 'tss' } ] },
     ],
     tooltip: (ms) => {
       const d = dIdx.get(ms), p = pIdx.get(ms);
       const rr = racesOn(ms).map((e) => ({ value: e.priority ? PRI_TEXT[e.priority] : 'Race', label: e.name + (e.act_tss ? ` · ${fmtN(e.act_tss)} TSS` : ''), k: 'race' }));
+      rr.push(...posts.filter((q) => q[0] === ms).map((q) => ({ value: 'Plan', label: q[2], k: 'post' })));
       const res = pmcTip(ms, d, p);
       if (!res) return rr.length ? { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), rows: rr } : null;
       res.rows.unshift(...rr); return res;
@@ -106,7 +116,7 @@ function renderPMCNav() {
     const a = Math.max(t(e.start), f0), b = Math.min(t(e.end) + DAY, f1);
     if (b > a) el('rect', { x: x(a), y: 0, width: x(b) - x(a), height: TH, fill: css(EV_FILL[e.kind] || '--ev-block') }, svg);
   }
-  const vmax = Math.max(DATA.goal.ctl, ...daily.map((d) => d.ctl), ...plan.map((p) => p.projected_ctl)) * 1.1;
+  const vmax = Math.max(...daily.map((d) => d.ctl), ...plan.map((p) => p.projected_ctl)) * 1.1;
   const y = lin(0, vmax, TH - 3, 4);
   drawLayer(svg, { type: 'line', values: daily.map((d) => [d.t, d.ctl]), color: C, width: 1.25 }, x, y, 0, TH, f0, f1);
   for (const values of planSegs(plan, 'projected_ctl')) drawLayer(svg, { type: 'line', values, color: C, width: 1.25, dash: true }, x, y, 0, TH, f0, f1);

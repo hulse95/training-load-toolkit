@@ -144,9 +144,47 @@ class Page(unittest.TestCase):
             b.click(); out.push(b.getAttribute('aria-expanded'),b.offsetHeight>3*one); b.click(); out.push(b.offsetHeight===one); return out""", page=page)
         self.assertEqual(got, ['false', True, 'true', True, True])
 
+    def test_a_workouts_steps_are_lines_with_repeats_grouped(self):
+        page = self.page.replace('function stepItems(', 'window.__steps = (t) => stepList(t);\nfunction stepItems(', 1)
+        got = self.run_js("""const read=ul=>[...ul.children].map(li=>li.className==='rep'?[li.firstChild.textContent,read(li.lastChild)]:li.textContent.replace(/\\u00a0/g,' '));
+            return ['15m 140-190 W (warm up) · 5x(6m 269-292 W / 30s <140 W (easy)) · 1h20 <140 W', '1x(15m 4:55-4:34/km / 3m slower than 5:33/km (easy))',
+              '2x(3x(1m 300 W / 1m <140 W) / 5m <140 W)', 'Goblet squat 3x10 (3 RIR) · Side plank 3x30 s/side', 'as you feel (hills', '30 min easy']
+              .map(t=>read(__steps(t)))""", page=page)
+        self.assertEqual(got, [['15m 140-190 W (warm up)', ['5 ×', ['6m 269-292 W', '30s <140 W (easy)']], '1h20 <140 W'],
+                               ['15m 4:55-4:34/km', '3m slower than 5:33/km (easy)'],
+                               [['2 ×', [['3 ×', ['1m 300 W', '1m <140 W']], '5m <140 W']]],
+                               ['Goblet squat 3x10 (3 RIR)', 'Side plank 3x30 s/side'], ['as you feel (hills'], ['30 min easy']])
+
     def with_tools(self):
         """The page with sessTools reachable: its scripts are inside one function."""
         return self.page.replace('function sessTools(', 'window.__add = (el, s, ms) => el.append(sessTools(s, ms));\nfunction sessTools(', 1)
+
+    def test_the_page_opens_on_training_and_every_section_has_an_icon(self):
+        got = self.run_js("""const first=$('#tabs [aria-selected=true]').dataset.tab, bare=[];
+            for(const b of $$('#tabs button')){b.click(); bare.push(...$$('#nav-list a').filter(a=>a.querySelector('path').getAttribute('d')==='M4 12h16').map(a=>a.title))}
+            return [first,bare,location.hash]""")
+        self.assertEqual(got[:2], ['training', []])
+
+    def test_the_theme_is_dark_light_or_the_systems(self):
+        got = self.run_js("""const root=document.documentElement, on=()=>[root.getAttribute('data-theme'),$('#theme [aria-pressed=true]').dataset.theme], out=[on()];
+            for(const x of ['light','system','dark']){$(`#theme [data-theme=${x}]`).click(); out.push([...on(),localStorage.getItem('training-dashboard-theme')])} return out""")
+        self.assertEqual(got, [['dark', 'dark'], ['light', 'light', 'light'], [None, 'system', 'system'], ['dark', 'dark', 'dark']])
+
+    def test_training_shows_the_plan_and_the_charts_mark_it(self):
+        js = """const order=$$('section[data-tab=training]').filter(s=>!s.hidden).map(s=>s.id);
+            return {next:order[order.indexOf('sec-plan-top')+1], same:txt('#pt-title')===txt('#pl-title'), segs:$$('#pt-timeline .pb-seg').length,
+              posts:$$('#pmc [data-k=post] text').map(x=>x.textContent), goal:$('#pmc-legend').textContent.includes('Goal'),
+              wi:$$('#wi-legend span').map(x=>x.textContent), dots:$$('#wi-chart path[stroke-dasharray="0.1 4.5"]').length}"""
+        got = self.run_js(js)
+        self.assertEqual(got['next'], 'sec-pmc')
+        self.assertTrue(got['same'] and got['segs'] >= 1)
+        self.assertEqual(len(got['posts']), 2)      # where the plan starts, and its goal or end
+        self.assertFalse(got['goal'])
+        self.assertIn('Plan CTL', got['wi'])
+        self.assertIn('Plan ATL', got['wi'])
+        self.assertEqual(got['dots'], 2)
+        none = self.run_js("return [$('#sec-plan-top').hidden, $$('#pmc [data-k=post] line').length, $$('#wi-chart path[stroke-dasharray=\"0.1 4.5\"]').length]", page=self.no_plan)
+        self.assertEqual(none, [True, 0, 0])
 
     def test_enter_previews_instead_of_closing(self):
         got = self.run_js("""menu('Record a threshold'); $('#tl-dlg form').requestSubmit(); await wait(100);

@@ -86,9 +86,12 @@ function renderWhatIf() {
   const endMs = Math.max(S.hit ? S.hit + 21 * DAY : AS_OF + 26 * 7 * DAY, planEnd);
   const sim = S.out.filter((d) => d.t <= endMs), hist = daily.filter((d) => d.t >= x0);
   const sIdx = new Map(sim.map((d) => [d.t, d]));
-  legend($('#wi-legend'), [['Actual CTL', C], ['What-if CTL', C, 'dash'], ['What-if ATL', A, 'dash'], ...(plan.length ? [['Plan CTL', css('--neutral'), 'dash']] : []),
+  // the training plan from today, to its end (a later plan follows on): the same model, on the plan's sessions
+  const ahead = plan.filter((p) => p.t > AS_OF && p.projected_atl != null), planLine = (key, now) => [[AS_OF, now], ...ahead.map((p) => [p.t, p[key]])];
+  legend($('#wi-legend'), [['Actual CTL', C], ['What-if CTL', C, 'dash'], ['What-if ATL', A, 'dash'],
+    ...(ahead.length ? [['Plan CTL', C, 'dot'], ['Plan ATL', A, 'dot']] : []),
     [`Target ${wi.target}`, css('--ink2'), 'dash'], ['What-if daily TSS', css('--neutral'), 'box']]);
-  const yMax = Math.max(wi.target + 10, ...sim.map((d) => Math.max(d.ctl, d.atl)), ...hist.map((d) => d.ctl)) * 1.05;
+  const yMax = Math.max(wi.target + 10, ...sim.map((d) => Math.max(d.ctl, d.atl)), ...hist.map((d) => Math.max(d.ctl, d.atl)), ...ahead.map((p) => Math.max(p.projected_ctl, p.projected_atl))) * 1.05;
   const tsbs = sim.map((d) => d.tsb).concat(hist.map((d) => d.tsb));
   const tmin = Math.min(-20, ...tsbs), tmax = Math.max(20, ...tsbs);
   const markers = [[AS_OF, today0().ctl, 'Today']]; if (S.hit) markers.push([S.hit, sIdx.get(S.hit).ctl, `CTL ${wi.target}`]);
@@ -97,11 +100,12 @@ function renderWhatIf() {
     panels: [
       { height: 200, y: [0, yMax], layers: [
         { type: 'hline', y: wi.target, color: css('--ink2'), dash: '2 3' },
-        ...(plan.length ? planSegs(plan, 'projected_ctl').map((values) => ({ type: 'line', values, color: css('--neutral'), width: 1.5, dash: true })) : []),
         { type: 'line', values: hist.map((d) => [d.t, d.atl]), color: A, width: 1.2 },
         { type: 'line', values: [[AS_OF, today0().atl], ...sim.map((d) => [d.t, d.atl])], color: A, width: 1.2, dash: true },
         { type: 'line', values: hist.map((d) => [d.t, d.ctl]), color: C, width: 2.5 },
         { type: 'line', values: [[AS_OF, today0().ctl], ...sim.map((d) => [d.t, d.ctl])], color: C, width: 2.5, dash: true },
+        ...(ahead.length ? [{ type: 'line', values: planLine('projected_atl', today0().atl), color: A, width: 2, dash: 'dot' },
+          { type: 'line', values: planLine('projected_ctl', today0().ctl), color: C, width: 2.75, dash: 'dot' }] : []),
         { type: 'marker', values: markers, color: C } ] },
       { height: 60, y: [tmin, tmax], label: 'Form (TSB)', ticks: [Math.round(tmin / 10) * 10, 0].filter((v, i, a) => a.indexOf(v) === i), layers: [
         { type: 'hline', y: tsbMin, color: css('--serious'), dash: '3 3' },
@@ -116,7 +120,7 @@ function renderWhatIf() {
       const rows = [{ value: fmtN(d.ctl, 1), label: isSim ? 'What-if CTL' : 'Actual CTL', color: C, dash: isSim },
         { value: fmtN(d.atl, 1), label: 'Fatigue (ATL)', color: A, dash: isSim },
         { value: (d.tsb > 0 ? '+' : '') + fmtN(d.tsb, 1), label: 'Form (TSB)' }, { value: fmtN(d.tss), label: 'TSS' }];
-      if (p) rows.push({ value: fmtN(p.projected_ctl, 1), label: 'Plan CTL', color: css('--neutral'), dash: true });
+      if (p && p.projected_atl != null) rows.push({ value: fmtN(p.projected_ctl, 1), label: 'Plan CTL', color: C, dash: 'dot' }, { value: fmtN(p.projected_atl, 1), label: 'Plan ATL', color: A, dash: 'dot' });
       return { title: fmtD(ms, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (isSim ? ' · what-if' : ''), rows };
     },
   });

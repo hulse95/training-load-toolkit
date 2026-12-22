@@ -6,7 +6,7 @@
 <!-- nothing is loaded from or sent to anywhere else (ADR 0042); tl serve adds a stricter policy of its own -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Training dashboard</title>
-<script>/* saved theme, applied before first paint (no flash) */try { const th = localStorage.getItem('training-dashboard-theme'); if (th === 'light' || th === 'dark') document.documentElement.setAttribute('data-theme', th); } catch (e) {}</script>
+<script>/* the theme, applied before first paint (no flash): dark unless this browser chose light or the system's */{ let th = null; try { th = localStorage.getItem('training-dashboard-theme'); } catch (e) {} if (th !== 'system') document.documentElement.setAttribute('data-theme', th === 'light' ? 'light' : 'dark'); }</script>
 <style>
 /*__STYLES__*/
 </style>
@@ -34,7 +34,7 @@
     <div class="controls">
       <button class="btn tl-pending" id="tl-pending" type="button" hidden></button>
       <div class="seg" id="range" role="group" aria-label="Date range"></div>
-      <button class="btn" id="theme" type="button" aria-label="Toggle light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Theme</button>
+      <div class="seg" id="theme" role="group" aria-label="Theme"></div>
     </div>
     <div class="tabs" id="tabs" role="tablist" aria-label="Dashboard pages"></div>
   </header>
@@ -51,9 +51,17 @@
 
   <section class="grid g-tiles section anchor" id="tiles" data-tab="training" data-nav="Key numbers"></section>
 
+  <section class="card section anchor" id="sec-plan-top" data-tab="training" data-nav="Your plan">
+    <div class="sec-head"><h2 id="pt-title">Your plan</h2><a class="pt-open" id="pt-open" href="#sec-plan">Open the plan →</a></div>
+    <p class="desc" id="pt-desc"></p>
+    <div id="pt-note"></div>
+    <div id="pt-timeline"></div>
+    <div class="pl-stats" id="pt-stats"></div>
+  </section>
+
   <section class="card section anchor" id="sec-pmc" data-tab="training" data-nav="Fitness &amp; form">
     <h2>Performance management</h2>
-    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan: grey as written up to today, then blue from today’s fitness with the plan’s remaining sessions; the dotted line is the goal. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
+    <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan: grey as written up to today, then blue from today’s fitness with the plan’s remaining sessions. Dotted vertical lines mark where each training plan starts and the last one ends. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
       Click a day for its activities and planned sessions. Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
     <div class="legend" id="pmc-legend"></div>
     <div id="pmc"></div>
@@ -70,7 +78,7 @@
 
   <section class="card section anchor" id="sec-whatif" data-tab="training" data-nav="What-if">
     <h2>CTL what-if</h2>
-    <p class="desc">Repeat a training pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling.</p>
+    <p class="desc">Repeat a training pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling. Dashed lines are the what-if, dotted ones your training plan.</p>
     <div class="wi">
       <div class="wi-in" id="wi-in"></div>
       <div>

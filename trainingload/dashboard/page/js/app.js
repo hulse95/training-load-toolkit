@@ -1,13 +1,21 @@
 function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderPlanPage(); renderCal(); renderYourTime(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
-$('#theme').addEventListener('click', () => {
-  const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const next = cur === 'dark' ? 'light' : 'dark', system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', next);
-  // remembered in this browser; choosing the system's own theme goes back to following the system
-  try { if (next === system) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch (e) {}
-  renderAll();
-});
+const THEMES = [['light', 'Light', 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5'],
+  ['dark', 'Dark', 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'], ['system', 'Same as the system', 'M3 5h18v11H3zM8 20h8M12 16v4']];
+let theme = document.documentElement.getAttribute('data-theme') || 'system';   // no attribute: the page follows the system
+function setTheme(name) {
+  theme = name;
+  if (name === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', name);
+  try { localStorage.setItem(THEME_KEY, name); } catch (e) {}
+  paintTheme(); renderAll();
+}
+const paintTheme = () => $('#theme').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === theme)));
+$('#theme').replaceChildren(...THEMES.map(([name, label, path]) => {
+  const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: path }, svg);
+  const b = h('button', { type: 'button', title: label }, svg); b.dataset.theme = name; b.setAttribute('aria-label', label);
+  b.addEventListener('click', () => setTheme(name)); return b;
+}));
+paintTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
 // charts follow the main column's width (window resize and nav collapse/expand)
 let rt, lastW = 0;
@@ -18,6 +26,13 @@ const ICONS = {
   'sec-readiness': 'M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z',
   'sec-actions': 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   'tiles': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  'sec-plan-top': 'M9 4L3 6.5v14L9 18l6 2.5 6-2.5V4l-6 2.5zM9 4v14M15 6.5v14',
+  'sec-plan': 'M9 4L3 6.5v14L9 18l6 2.5 6-2.5V4l-6 2.5zM9 4v14M15 6.5v14',
+  'sec-plan-week': 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10',
+  'sec-cal': 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  'sec-time': 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3.5 2',
+  'sec-plans': 'M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
+  'sec-weight': 'M4 5h16v15H4zM8 9a5.5 5.5 0 0 1 8 0l-2 2.5h-4z',
   'sec-pmc': 'M3 17l5-6 4 3 8-9M15 5h5v5',
   'sec-volume': 'M5 20V10M10 20V4M15 20v-7M20 20v-11',
   'sec-whatif': 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h2M16 15v3',
@@ -36,7 +51,6 @@ const ICONS = {
 };
 // ---------------- tabs: six pages of one dashboard; the side menu lists the sections of the page shown
 const TABS = [['training', 'Training'], ['plan', 'Plan'], ['health', 'Health'], ['activities', 'Activity log'], ['tools', 'Tools'], ['review', 'Data review']];
-const TAB_KEY = 'training-dashboard-tab';
 let curTab = 'training';
 function goSection(id) {   // a link to a section on any page: open its page, then scroll to it
   const sec = document.getElementById(id);
@@ -52,6 +66,7 @@ function applyCaps() {
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
   show('#sec-cal', !!(DATA.plan_info || (DATA.plan_next || []).length)); show('#sec-plan-week', !!DATA.plan_info);
+  show('#sec-plan-top', (DATA.plans || []).some((p) => p.status !== 'past'));
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
     const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
@@ -94,7 +109,6 @@ function showTab(name, top = true) {
     a.addEventListener('click', (ev) => { ev.preventDefault(); goSection(sec.id); document.body.classList.remove('nav-open'); });
     return h('li', {}, a);
   }));
-  try { localStorage.setItem(TAB_KEY, name); } catch (e) {}
   if (top) { history.replaceState(null, '', '#' + name); scrollTo(0, 0); }
   renderAll();   // a chart on a page that was hidden had no width to draw at
   onScroll();
@@ -146,9 +160,8 @@ addEventListener('afterprint', () => {
 });
 
 renderRange();
-{   // the page to open: the link's (#health, or a section's #sec-sleep), else the one shown last in this browser
+{   // the page to open: the link's (#health, or a section's #sec-sleep; a reload keeps it), else Training
   const hash = location.hash.slice(1), named = TABS.some(([k]) => k === hash), sec = !named && hash && document.getElementById(hash);
-  let last = null; try { last = localStorage.getItem(TAB_KEY); } catch (e) {}
-  showTab(named ? hash : sec && sec.dataset.tab ? sec.dataset.tab : last || 'training', named);
+  showTab(named ? hash : sec && sec.dataset.tab ? sec.dataset.tab : 'training', named);
   if (sec) setTimeout(() => sec.scrollIntoView(), 50);
 }

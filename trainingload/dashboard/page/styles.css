@@ -34,7 +34,7 @@ body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 sy
   cursor: pointer; display: grid; place-items: center; font-size: 15px; }
 .nav-toggle:hover { background: var(--wash); }
 .nav-toggle svg, #theme svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; }
-#theme { display: inline-flex; align-items: center; gap: 6px; }
+#theme button { display: grid; place-items: center; padding: 5px 8px; }
 #theme svg { width: 15px; height: 15px; }
 .nav ul { list-style: none; margin: 8px 0; padding: 0 8px; overflow-y: auto; }
 .nav a { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 9px; border-radius: 8px; color: var(--ink2); text-decoration: none;
@@ -128,6 +128,7 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .wk-pick { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 18px; }
 .wk-pick a { color: var(--s1); }
 /* the Plan page and the plan builder (ADR 0061) */
+.pt-open { color: var(--s1); font-size: 13px; text-decoration: none; } .pt-open:hover { text-decoration: underline; }
 .pb-time { margin: 24px 0 4px; }
 .pb-bar { position: relative; height: 22px; border-radius: 6px; background: var(--wash); }
 .pb-seg { position: absolute; top: 0; bottom: 0; border-right: 2px solid var(--surface); }
@@ -297,6 +298,12 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .cal-it .st.done { color: var(--good-text, var(--good)); } .cal-it .st.part { color: var(--s2); } .cal-it .st.miss { color: var(--neg); }
 .cal-it .key { font-size: 9.5px; padding: 0 4px; border: 1px solid var(--ring); border-radius: 4px; color: var(--ink2); flex: none; }
 .cal-it .sub { color: var(--ink2); font-size: 11px; margin-top: 2px; }
+.steps, .steps ul { list-style: none; margin: 0; padding: 0; }
+.steps, .day-pick .steps { margin: 3px 0; color: var(--ink2); font-size: 11px; line-height: 1.35; } .day-pick .steps { font-size: 12px; }
+.steps li { margin: 0; padding: 1px 0 1px 8px; text-indent: -8px; } .steps li > * { text-indent: 0; }
+.steps .timed { display: flex; gap: 5px; padding-left: 0; text-indent: 0; }
+.steps b { flex: none; min-width: 2.2em; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.steps .rep { padding-left: 0; text-indent: 0; } .steps .rep > ul { margin-left: 3px; padding-left: 7px; border-left: 2px solid var(--grid); }
 .cal-it .why { display: block; width: 100%; font: inherit; font-size: 11px; text-align: left; background: transparent; border: 0; padding: 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-it .why:hover { color: var(--ink); } .cal-it .why.open { white-space: normal; }
 .cal-it .why:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; border-radius: 3px; }
@@ -339,7 +346,8 @@ th.n button.sort { flex-direction: row-reverse; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
 .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
 .legend i.box { height: 10px; border: 0; border-radius: 2px; }
-.legend i.dash { border-top-style: dashed; }
+.legend i.dash { border-top-style: dashed; } .legend i.dot { width: 17px; border-top-style: dotted; border-top-width: 3px; }
+.legend i.post { width: 0; height: 12px; border-top: 0; border-left: 2px dotted var(--ink2); margin-left: 4px; }
 .legend button.lg { font: inherit; color: inherit; background: none; border: 0; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; cursor: pointer;
   display: inline-flex; align-items: center; transition: opacity .15s ease; }
 .legend button.lg:hover { background: var(--wash); color: var(--ink); }
@@ -467,6 +475,6 @@ button.tool { cursor: pointer; } button.tool:hover { background: var(--wash); }
 .tool small { color: var(--ink2); font-size: 12px; }
 .tool code { font-size: 11.5px; color: var(--ink2); word-break: break-word; }
 .ok { color: var(--ink2); }
-@media print { .tabs { display: none; } }
+@media print { .tabs, #sec-plan-top { display: none; } }   /* the Plan page's card is printed */
 .review .err, #review-corrections .err { color: var(--neg); font-weight: 600; }
 .yt-grid.live { touch-action: none; }   /* a finger drags across days instead of scrolling the page */

@@ -30,6 +30,29 @@ function dayStatus(ms) {
   return { items: out, extras, matched };
 }
 const ST = { done: ['✓', 'done'], part: ['◐', 'partly done'], miss: ['✗', 'missed'], today: ['•', 'today'] };
+// a session's structure ('15m 140-190 W (warm up) · 4x(8m 238-255 W / 4m <138 W) · 10m <138 W'), a line for each step
+// and a repeat's steps under its count; text that isn't written so stays as it is
+function splitTop(text, sep) {   // at `sep`, outside brackets
+  const out = []; let depth = 0, from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++; else if (text[i] === ')') depth--;
+    else if (!depth && text.startsWith(sep, i)) { out.push(text.slice(from, i)); from = i + sep.length; i = from - 1; }
+  }
+  return [...out, text.slice(from)];
+}
+const keepNote = (text) => text.replace(/\([^()]{1,12}\)/g, (x) => x.replace(/ /g, '\u00a0'));   // '(warm up)' stays on one line
+function stepItems(text, sep) {
+  return splitTop(text, sep).flatMap((part) => {
+    const rep = /^(\d+)x\((.*)\)$/.exec(part);
+    if (rep) {
+      const inner = stepItems(rep[2], ' / ');
+      return rep[1] === '1' ? inner : [h('li', { className: 'rep' }, h('b', { textContent: `${rep[1]} ×` }), h('ul', {}, ...inner))];
+    }
+    const st = /^(\d+h\d*|\d+m\d*|\d+ ?s) (.+)$/.exec(part);
+    return [st ? h('li', { className: 'timed' }, h('b', { textContent: st[1] }), ' ', h('span', { textContent: keepNote(st[2]) })) : h('li', { textContent: keepNote(part) })];
+  });
+}
+const stepList = (text) => h('ul', { className: 'steps' }, ...stepItems(text, ' · '));
 // why a session is there, on one line until it is clicked
 function calWhy(text) {
   const b = h('button', { type: 'button', className: 'sub why', textContent: text, title: 'Show the whole note' });
@@ -47,8 +70,8 @@ function calItem(o, full, ms) {
   it.style.setProperty('--c', sportColor(g));
   const st = o.st ? h('span', { className: 'st ' + o.st, textContent: ST[o.st][0], title: ST[o.st][1] }) : '';
   it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), s.key ? h('span', { className: 'key', textContent: 'key' }) : '', st),
-    h('div', { className: 'meta', textContent: [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).join(' · ') }));
-  if (full && s.structure) it.append(h('div', { className: 'sub', textContent: s.structure }));
+    h('div', { className: 'meta', textContent: [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).map((x) => x.replace(/ /g, '\u00a0')).join(' · ') }));
+  if (full && s.structure) it.append(stepList(s.structure));
   if (full && s.why) it.append(calWhy(s.why));
   if (LIVE && full && ms != null && ms >= TODAY_MS) {
     it.querySelector('.nm').append(sessTools(s, ms));

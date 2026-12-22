@@ -20,6 +20,18 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.53 · your plan on Training and on its charts, and a theme to choose
+- **Added:** the card of your plan (its phases, dates and what is left) is on *Training* too, before *Performance management*.
+- **Added:** dotted lines on the fitness chart mark where each training plan starts and where the last one ends, or its goal.
+- **Added:** *CTL what-if* draws your training plan's CTL and ATL from today, dotted, beside the what-if's dashed lines.
+- **Changed:** the fitness chart no longer has a line at your goal CTL; it is the what-if's target, and on the *Fitness* tile.
+- **Changed:** the theme is light, dark or the system's, chosen in the header; dark until you choose. A choice of the system's own theme made before counts as no choice.
+- **Changed:** the dashboard opens on *Training*, not the page last shown; a link to a page or section, and a reload, still open that one.
+- **Fixed:** the Plan page's sections and *Weight* have icons in the side menu, and the fitness chart's key shows the race flag.
+
+### Dashboard 1.52 · a workout's steps on their own lines
+- **Changed:** in the plan calendar and the fitness chart's day panel, a planned session's structure has a line for each step or exercise, its time first, and a repeat's steps are grouped under its count (*5 ×*). A session's time and TSS no longer break in the middle.
+
 ## 2026-12-22 · v0.20 (pre-release)
 
 > **Upgrading:** run `tl data rebuild` (Apple Health times and rides dated in two time zones are read again), then `tl analyse` (Analysis 3.43); restart `tl serve` and any connected assistant (dashboard 1.51). `tl events link` and `unlink` now need `--apply`. If you use Strava and copied the example `config.json`, add `"strava"` to `connectors.refresh`. If two plans overlap, `tl plan end` shows how to end one. No data-folder format change.
