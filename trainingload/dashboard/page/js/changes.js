@@ -44,7 +44,8 @@ function tlResult(r) {
     box.push(h('div', { className: 'muted', textContent: 'Phases: ' + r.phases.map((x) => `${x.phase} wk ${x.weeks[0]}–${x.weeks[1]}`).join(', ') }));
     box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'Phase', 'h', 'TSS'].map((c) => h('th', { textContent: c })))),
       h('tbody', {}, ...r.weeks.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), w.phase + (w.recovery ? ' (recovery)' : ''), fmtN(w.hours, 1), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
-  } else if ((r.op === 'plan.settings' || r.op === 'plan.availability' || r.op === 'plan.rebuild') && r.weeks) {
+  } else if ((r.op === 'plan.settings' || r.op === 'plan.availability' || r.op === 'plan.rebuild' || r.op === 'availability.set') && r.weeks) {
+    if (r.op === 'availability.set') box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: `${fmtD(t(c.date), { weekday: 'short', day: 'numeric', month: 'short' })}: ${ytWord(c.before)} → ${ytWord(c.after)}${c.after && c.after.notes ? ' (' + c.after.notes + ')' : ''}` }))));
     const f = r.fitness;
     if (f && r.changes.length) box.push(h('div', { className: 'muted', textContent: `Fitness (CTL) on ${fmtD(t(f.day), { day: 'numeric', month: 'short' })} for ${f.goal}: ${fmtN(f.before, 1)} as it is, ${fmtN(f.after, 1)} with this${f.goal_ctl ? ` (goal ${f.goal_ctl})` : ''}; ${fmtN(f.now, 1)} now.` }));
     const ch = r.weeks.filter((w) => w.hours !== w.hours_before || w.tss !== w.tss_before);

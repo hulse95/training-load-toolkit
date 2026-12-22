@@ -57,6 +57,8 @@ Thresholds
   tl power uncalibrate <device> [--from D]   take a calibration out
                              record a new value from a date (a test, a race); sessions from then are rescored
   tl strength                the exercise library and your strength maxes (config.json -> strength.history)
+  tl availability [set 2027-01-14=off 2027-01-16..2027-01-17=1.5 --note "away"]
+                             your time: days you can't train or have less time; the plans that hold them are rebuilt
   tl strength set [--from D] back_squat=100 single_leg_rdl=8x20
                              record maxes in kg, or estimate one from a set (reps x kg); plans show kilograms
 
@@ -93,8 +95,8 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import fit as fit_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
-from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_plan_change, cmd_power, cmd_strength, \
-    cmd_thresholds
+from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_availability, cmd_plan_change, cmd_power, \
+    cmd_strength, cmd_thresholds
 from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.export import cmd_export
@@ -213,6 +215,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'thresholds': {'list': set(), 'set': {'date', 'clear', *THRESHOLD_ARGS}},
     'power': {'list': set(), 'calibrate': {'device', 'against', 'date'}, 'uncalibrate': {'device', 'date'}},
     'strength': {'list': set(), 'set': {'date', 'values'}},
+    'availability': {'list': set(), 'set': {'values', 'note'}},
     'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
                'link': {'note'}, 'unlink': set()},
     'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note'}, 'uncorrect': {'field'},
@@ -443,6 +446,15 @@ def _threshold_commands(sp):
     sg.add_argument('values', nargs='*', metavar='EXERCISE=KG', help='back_squat=100, or back_squat=8x80 (reps x kg)')
     sg.add_argument('--from', dest='date', metavar='DATE', help='the date the maxes hold from (default today)')
     sg.set_defaults(f=cmd_strength)
+
+    av = sp.add_parser('availability', parents=[NO_OPEN, JSON, APPLY],
+                       help="your time: the days you can't train or have less time for (every generated plan reads them)")
+    av.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
+    av.add_argument('values', nargs='*', metavar='DATE=HOURS',
+                    help='2027-01-14=off, 2027-01-16=1.5, 2027-01-16..2027-01-18=1:run, fri=0.75/1 (one session), '
+                         '2027-01-14=clear (as usual)')
+    av.add_argument('--note', help='set: why, kept with the days (e.g. "work dinner")')
+    av.set_defaults(f=cmd_availability)
 
 
 def _plan_command(sp):

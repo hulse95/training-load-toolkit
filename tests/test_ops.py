@@ -489,6 +489,66 @@ class Plan(unittest.TestCase):
         with self.assertRaisesRegex(DataError, 'written by hand'):
             op_plan.rebuild(self.t.paths, folder=hand, today=self.today)
 
+    def test_your_time_marks_days_and_rebuilds_the_plan_that_holds_them(self):
+        from trainingload.athlete import availability as your_time
+        from trainingload.ops import availability as op_av
+        days = {'2026-12-16': dict(max_h=0, notes='work dinner'), '2026-12-17': dict(max_h=1, sport='run')}
+        before = self.rows()
+        r = op_av.set_days(self.t.paths, days, today=self.today)
+        self.assertFalse(os.path.exists(self.t.paths.availability_file))   # a preview writes nothing
+        self.assertEqual(self.rows(), before)
+        self.assertEqual([c['date'] for c in r['changes']], ['2026-12-16', '2026-12-17'])
+        self.assertEqual(r['plans'][0]['folder'], '2026_11_30 plan')
+        r = op_av.set_days(self.t.paths, days, today=self.today, apply=True)
+        self.assertEqual(your_time.read(self.t.paths)[0]['2026-12-16']['notes'], 'work dinner')
+        on = lambda d: [x for x in self.rows() if x['date'] == d]
+        self.assertFalse([x for x in on('2026-12-16') if float(x['hours'] or 0)])       # a day off
+        self.assertLessEqual(sum(float(x['hours'] or 0) for x in on('2026-12-17')), 1)  # an hour, running only
+        self.assertTrue(all(x['sport'] == 'run' for x in on('2026-12-17') if float(x['hours'] or 0)))
+        keep = lambda rows: [(x['date'], x['session']) for x in rows if x['date'] < '2026-12-14']
+        self.assertEqual(keep(self.rows()), keep(before))   # the weeks before the days marked stay
+        self.assertIn('Nothing changes', op_av.set_days(self.t.paths, days, today=self.today)['summary'])
+        op_plan.undo(self.t.paths, today=self.today, apply=True)   # the plan's undo puts the days back too
+        self.assertFalse(os.path.exists(self.t.paths.availability_file))
+        for bad in ({'2026-12-01': dict(max_h=0)}, {'2026-12-20': dict(max_h=30)}, {'2026-12-20': dict(max_h=1, sport='ski')}, {}):
+            with self.subTest(bad=bad), self.assertRaises(DataError):
+                op_av.set_days(self.t.paths, bad, today=self.today)
+
+    def test_marking_a_day_keeps_the_fitness_the_plan_was_built_on(self):
+        from trainingload.ops import availability as op_av
+        mark = lambda: op_av.set_days(self.t.paths, {'2027-02-03': dict(max_h=0)}, today=self.today)['sessions']
+        was = mark()
+        # a long ride the plan wasn't built with, in a newer analysis: a fresh start would plan from it; a marked day doesn't
+        service.ingest(self.t.paths, self.t.write('b.json', bundle([activity('garmin:99', '2026-11-28 08:00:00', hours=5,
+                                                                             np_w=230, avg_hr=150)])))
+        analyse.run_analysis(self.t.paths, date(2026, 12, 9))
+        self.assertEqual(mark(), was)
+
+    def test_a_new_plan_takes_the_days_marked_in_the_builder(self):
+        from trainingload.athlete import availability as your_time
+        days = {'2026-12-16': dict(max_h=0, notes='away')}
+        op_plan.new(self.t.paths, 8, start=date(2026, 12, 14), today=self.today, dates=days)
+        self.assertFalse(os.path.exists(self.t.paths.availability_file))
+        op_plan.new(self.t.paths, 8, start=date(2026, 12, 14), today=self.today, dates=days, apply=True)
+        self.assertEqual(your_time.read(self.t.paths)[0]['2026-12-16']['max_h'], 0)
+        rows = files.read_csv(os.path.join(self.t.paths.plans, '2026_12_14 plan', 'sessions.csv'))
+        self.assertFalse([x for x in rows if x['date'] == '2026-12-16' and float(x['hours'] or 0)])
+
+    def test_a_hand_written_plans_sessions_on_marked_days_are_flagged(self):
+        from trainingload.ops import availability as op_av
+        s = [dict(date=date(2026, 12, 16), session='Long ride', hours=3.0, sport='bike'),
+             dict(date=date(2026, 12, 17), session='Easy ride', hours=1.0, sport='bike'),
+             dict(date=date(2026, 12, 18), session='Run', hours=0.5, sport='run')]
+        after = {'2026-12-16': dict(max_h=2, sport='any'), '2026-12-17': dict(max_h=2, sport='run'), '2026-12-18': dict(max_h=0)}
+        got = op_av.clashes(s, after, ['2026-12-16', '2026-12-17', '2026-12-18'])
+        self.assertEqual(len(got), 3)
+        self.assertIn("it's 3 h and you have 2", got[0])
+        self.assertIn('run only', got[1])
+        self.assertIn("can't train", got[2])
+        from trainingload.athlete import availability as your_time
+        from trainingload.domain import schema
+        self.assertEqual(your_time.SPORTS, schema.GROUPS)
+
     def test_a_change_to_a_session_goes_to_the_plan_that_holds_its_day(self):
         op_plan.new(self.t.paths, 8, hours_min=5, start=date(2026, 12, 14), apply=True, today=self.today)
         later = os.path.join(self.t.paths.plans, '2026_12_14 plan')

@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderPlanPage(); renderCal(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderPlanPage(); renderCal(); renderYourTime(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 $('#theme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');

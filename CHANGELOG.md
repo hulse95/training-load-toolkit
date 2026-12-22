@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.18, dashboard 1.47 · your time: the days you can't train, on a calendar (ADR 0064)
+- **Added:** *Your time* on the Plan page: a month calendar of the days you can't train or have less time for, with the plan's usual hours each day and your travel, holidays, camps, illness and races over it. Under `tl serve`, drag across days, choose *Can't train*, *Limited* (hours, one sport, one session) or *As usual* with a note, then preview: the plans holding those days are rebuilt from today. A saved mark a planned session breaks is flagged.
+- **Added:** `availability.csv` in the data folder holds those days for every generated plan, now and later (over a plan's own availability), and `tl plan adapt` reads it. `tl availability` lists them with the events that limit days; `tl availability set 2027-01-14=off 2027-01-16..2027-01-17=1.5:run --note "away"` marks days (a preview first). `tl plan undo` puts the days back with the plan.
+- **Added:** the plan builder's *Key dates* step: the same calendar, so a new plan starts around those days.
+- **Changed:** a rebuild for a setting or a marked day starts from the analysis the plan was last built on, so it changes what you changed; only `tl plan rebuild` starts from your fitness now.
+- **Added:** for assistants, `get_your_time` and `propose_key_dates`.
+
 ### Plan builder 1.17, dashboard 1.46 · one plan at a time, a rebuild from now, a phase bar to open (ADR 0063)
 - **Changed:** one plan holds each day. A new plan ends the plan running at its start the day before: its later sessions are taken out (kept in its revisions), and its `plan.json` says `ended` and `replaced_by`. A plan can't start on or before one already made, and an undo can't bring back days a later plan holds.
 - **Added:** `tl plan end [--on DATE]` ends a plan; by default the first that runs into a later one, the day before that one starts. For plans made before this, it removes the overlap.

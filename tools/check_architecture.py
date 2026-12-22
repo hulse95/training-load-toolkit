@@ -91,7 +91,8 @@ OWNERS = {'raw': 'trainingload.store', 'config_file': ('trainingload.athlete.con
           'events_file': 'trainingload.athlete.events',
           'event_links_file': 'trainingload.athlete.event_links',
           'activity_corrections_file': 'trainingload.athlete.activity_corrections',
-          'data_reviews_file': 'trainingload.athlete.data_reviews'}
+          'data_reviews_file': 'trainingload.athlete.data_reviews',
+          'availability_file': 'trainingload.athlete.availability'}
 # rule 9: outbound network modules, and where they may be imported; local servers, and where
 OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
             'requests', 'httpx', 'urllib3', 'aiohttp'}

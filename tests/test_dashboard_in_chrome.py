@@ -130,7 +130,7 @@ class Page(unittest.TestCase):
         got = self.run_js("""$('#tab-plan').click(); return {on:$$('section[data-tab=plan]:not([hidden])').map(x=>x.id),
             segs:$$('#pl-timeline .pb-seg').length, key:$$('#pl-timeline .pb-key span').length, plans:$$('#plans-list tbody tr').length,
             title:txt('#pl-title'), btn:$$('.pb-create, .sec-btn').length}""")
-        self.assertEqual(got['on'], ['sec-plan', 'sec-plan-week', 'sec-cal', 'sec-plans'])
+        self.assertEqual(got['on'], ['sec-plan', 'sec-plan-week', 'sec-cal', 'sec-time', 'sec-plans'])
         self.assertTrue(got['segs'] >= 1 and got['key'] >= 1 and got['plans'] >= 1)
         self.assertNotEqual(got['title'], 'No plan yet')
         self.assertEqual(got['btn'], 0)     # a saved copy changes nothing
@@ -211,6 +211,9 @@ class Page(unittest.TestCase):
             sat().click(); await wait(20); $$('#pb-dlg .pb-day').find(x=>x.textContent.startsWith('Wed')).querySelector('input[type=number]').value='2';
             $$('#pb-dlg .pb-day').find(x=>x.textContent.startsWith('Wed')).querySelector('input[type=number]').dispatchEvent(new Event('input'));
             const total=txt('#pb-dlg .pb-info b');
+            next().click(); await wait(20); steps.push(step());     // Key dates: mark the first day shown
+            const day=$('#pb-dlg [data-day]'); day.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); dispatchEvent(new PointerEvent('pointerup'));
+            await wait(20); const marked=day.dataset.day; $$('#pb-dlg .yt-panel .tl-acts button').at(-1).click(); await wait(20);
             next().click(); await wait(20); D.querySelector('input[value=gym]').click(); await wait(20);
             next().click(); await wait(20); D.querySelector('input[value=moderate]').click(); await wait(20);
             next().click(); await wait(200); steps.push(step());
@@ -218,7 +221,7 @@ class Page(unittest.TestCase):
               warns:$$('#pb-dlg .pb-review li').length, sum:txt('#pb-dlg .pb-review .sum')};
             next().click(); await wait(100);
             const kept=JSON.parse(localStorage.getItem('training-dashboard-plan-builder'));
-            return {steps, info, total, review, sent:__sent, kept:kept && kept.equipment}""", live=True, page=self.no_plan)
+            return {steps, info, total, review, sent:__sent, kept:kept && kept.equipment, marked}""", live=True, page=self.no_plan)
         self.assertIsInstance(got, dict, got)
         self.assertEqual(got['steps'][0], ['Goal', 'The FTP to reach, in watts.'])
         self.assertEqual(got['steps'][1][0], 'Dates')
@@ -227,15 +230,42 @@ class Page(unittest.TestCase):
         self.assertEqual(got['steps'][3], 'Schedule')
         self.assertEqual(got['steps'][4], ['Schedule', 'The long session is on Sat, a rest day.'])
         self.assertEqual(got['total'], '11.0 h a week at most')     # Tue-Fri 1 h, but Wed 2, the weekend 3 each, Monday off
-        self.assertEqual(got['steps'][5], 'Review')
+        self.assertEqual(got['steps'][5], 'Key dates')
+        self.assertEqual(got['steps'][6], 'Review')
         self.assertEqual(got['review'], dict(bars=12, recov=1, segs=3, warns=1, sum='Make it'))   # a warning once
         preview, made, again = got['sent']     # not made (the server said no): previewed again
         self.assertEqual(again, preview)
         self.assertEqual({k: preview[k] for k in ('goal', 'goal_value', 'end', 'approach', 'equipment', 'apply')},
                          dict(goal='ftp', goal_value='300', end='2027-03-28', approach='moderate', equipment='gym', apply=False))
         self.assertEqual(preview['days'], dict(Mon=0, Tue=1, Wed=2, Thu=1, Fri=1, Sat=3, Sun=3))
+        self.assertEqual(preview['dates'], {got['marked']: dict(max_h=0, sport='any', slots=2, notes='')})   # can't train
         self.assertEqual(made, dict(preview, apply=True, expect='P'))     # it makes the plan it showed
         self.assertEqual(got['kept'], 'gym')     # not made (the server said no): the answers stay for next time
+
+    def test_your_time_marks_days_then_previews_them_and_shows_events(self):
+        def marks(d):
+            d['your_time'] = {'2099-01-01': dict(max_h=0, sport='any', slots=2, notes='far away')}
+        got = self.run_js("""$('#tab-plan').click(); const days=$$('#yt-cal [data-day]'), a=days[0], b=days[1];
+            const db=b.dataset.day; a.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+            $(`#yt-cal [data-day="${db}"]`).dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));   // drawn again: look it up
+            dispatchEvent(new PointerEvent('pointerup')); await wait(20);
+            const sel=$$('#yt-cal .yt-day.sel').length, panel=!$('#yt-cal .yt-panel').hidden;
+            $('#yt-cal input[value=lim]').click(); const hrs=$$('#yt-cal .yt-panel input[type=number]')[0]; hrs.value='1.5';
+            $$('#yt-cal .yt-panel input[type=text]')[0].value='work dinner'; $$('#yt-cal .yt-panel .tl-acts button').at(-1).click(); await wait(20);
+            const pend=$$('#yt-cal .yt-day.pending').length, bar=txt('#yt-cal .yt-bar span');
+            $$('#yt-cal .yt-bar button').at(-1).click(); await wait(50);
+            return {sel, panel, pend, bar, days:[a.dataset.day, b.dataset.day], sent:__sent.at(-1), list:txt('#yt-cal .yt-list')}""", marks, live=True)
+        self.assertEqual((got['sel'], got['panel'], got['pend']), (2, True, 2))
+        self.assertEqual(got['bar'], '2 days changed, not saved yet')
+        v = dict(max_h=1.5, sport='any', slots=2, notes='work dinner')
+        self.assertEqual(got['sent'], dict(days={got['days'][0]: v, got['days'][1]: v}, apply=False))
+        self.assertIn("Thu 1 Jan can't train (far away)", got['list'])   # 1 Jan 2099
+        ro = self.run_js("$('#tab-plan').click(); return [$$('#yt-cal [data-day]').length, txt('#yt-desc')]")
+        self.assertEqual(ro[0], 0)                       # a saved copy only shows
+        self.assertIn('tl availability set', ro[1])
+        evs = self.run_js("""$('#tab-plan').click(); return $$('#yt-cal .yt-ev').length""",
+                          lambda d: d['calendar'].append(dict(name='Away', type='travel', start=d['as_of'], end='2100-01-01', limits='only:run')))
+        self.assertGreater(evs, 20)                      # a trip over every day shown
 
     def test_a_withdrawn_race_is_not_offered_or_aimed_at(self):
         def dns(d):

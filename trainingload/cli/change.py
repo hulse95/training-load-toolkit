@@ -2,13 +2,14 @@
 previewed, then written with --apply or after a yes at a terminal, then followed by what it needs."""
 
 import math
+from datetime import date, timedelta
 
 from trainingload.analysis.runs import latest_run
 from trainingload.cli import term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
-from trainingload.ops import dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, \
+from trainingload.ops import availability as op_availability, dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, \
     power as op_power, strength as op_strength, thresholds as op_thresholds
 from trainingload.plan import strength as strength_mod
 from trainingload.athlete import config, config_checks
@@ -62,7 +63,9 @@ def show_change(host, r, brief=False):
                 af = af or {}
                 host.say('  ' + ', '.join(f'{k} {v}' for k, v in af.items()))
             elif r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild', 'plan.end'):
-                pass   # the weeks below say it better than every session
+                pass
+            elif r['op'] == 'availability.set':
+                host.say(f"  {c['date']}  {op_availability.show(b)} -> {op_availability.show(af)}")   # the weeks below say it better than every session
             elif r['op'] == 'plan.undo':
                 def one(x):
                     return f"{x['session']} ({x['sport']}, {x['hours']:g} h, {x['planned_tss']} TSS)" if x else '(none)'
@@ -77,7 +80,7 @@ def show_change(host, r, brief=False):
                 else:
                     host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
                              + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
-        if r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild'):
+        if r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild', 'availability.set'):
             for w in r['weeks']:
                 if (w['hours'], w['tss']) != (w['hours_before'], w['tss_before']):
                     host.say(f"  wk {w['week']:>2} {w['start']}  {w['hours_before']:>5.1f} h {w['tss_before']:>4} TSS"
@@ -383,6 +386,36 @@ def cmd_strength(p, a, host):
         values[k.strip().lower()] = None if v.strip().lower() in ('', 'none', 'clear') else v.strip()
     start = op_dates.parse(a.date or 'today', clock.today(p))
     return run_change(p, a, host, lambda apply: op_strength.set_(p, start, values, apply=apply))
+
+
+def cmd_availability(p, a, host):
+    """tl availability: your time (ADR 0064); tl availability set 2027-01-14=off 2027-01-16..2027-01-17=1.5."""
+    today = clock.today(p)
+    if a.action == 'list':
+        got = op_availability.listing(p, today)
+        if a.json:
+            return emit_json(dict(ok=True, **got))
+        host.say('Your time from today:' if got['dates'] else 'No days marked from today: every day as your plan\'s usual week.')
+        for d, v in sorted(got['dates'].items()):
+            host.say(f"  {date.fromisoformat(d):%a %d %b %Y}  {op_availability.show(v)}")
+        for e in got['events']:
+            host.say(f"  {e['start']} - {e['end']}  {e['name']} ({e['type']}" + (f", {e['limits']}" if e['limits'] else '') + ')')
+        host.say('Mark days: tl availability set 2027-01-14=off 2027-01-16=1.5 --note "work dinner" (a preview first).')
+        return
+    days = {}
+    for kv in a.values or []:
+        k, v = _availability(kv)
+        first, _, last = k.strip().partition('..')
+        d0 = op_dates.parse(first, today)
+        d1 = op_dates.parse(last, today) if last else d0
+        if d1 < d0 or (d1 - d0).days > 366:
+            raise DataError(f'{k!r}: a date, or a range first..last of at most a year')
+        for i in range((d1 - d0).days + 1):
+            days[str(d0 + timedelta(days=i))] = None if v is None else dict(
+                max_h=v['max_h'], sport=v['sport'] or 'any', slots=v['slots'] or '2', notes=a.note or '')
+    if not days:
+        raise DataError('Usage: tl availability set 2027-01-14=off 2027-01-16..2027-01-17=1.5 [--note "why"]')
+    return run_change(p, a, host, lambda apply: op_availability.set_days(p, days, apply=apply, today=today))
 
 
 def follow_up(p, host):

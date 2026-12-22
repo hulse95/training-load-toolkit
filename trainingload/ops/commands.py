@@ -4,7 +4,7 @@ the operations decide everything else. call(paths, "plan.move", {"date": "thu", 
 import math
 
 from trainingload import ops
-from trainingload.ops import activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, plan as op_plan, \
+from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, plan as op_plan, \
     power as op_power, strength as op_strength, thresholds as op_thresholds
 from trainingload.athlete import config_checks, events as events_mod
 from trainingload.platform import clock
@@ -91,6 +91,14 @@ def plan_end(paths, q, apply, today):
     return op_plan.end(paths, on=on, apply=apply, today=today)
 
 
+def availability_set(paths, q, apply, today):
+    days = q.get('days') or {}
+    if not isinstance(days, dict):
+        raise DataError('days: {"2027-01-14": {"max_h": 0, "notes": "work dinner"}, "2027-01-16": {"max_h": 1.5}, '
+                        '"2027-01-20": null}')
+    return op_availability.set_days(paths, {str(dates.parse(k, today)): v for k, v in days.items()}, apply=apply, today=today)
+
+
 def plan_tests(paths, q, apply, today):
     return op_plan.tests(paths, apply=apply, today=today)
 
@@ -154,7 +162,7 @@ def plan_new(paths, q, apply, today):
                        sports=sports, long_day=q.get('long_day') or 'Sat', working=working, apply=apply, today=today,
                        run_minimum=q.get('run_minimum') is not False, strength=_strength_count(q.get('strength')),
                        equipment=q.get('equipment') or 'dumbbells', name=q.get('name') or None, availability=avail,
-                       max_key=max_key)
+                       max_key=max_key, dates=_object(q.get('dates'), 'dates') or None)
 
 
 def _strength_count(v):
@@ -296,7 +304,7 @@ def power_uncalibrate(paths, q, apply, today):
 OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
-       'plan.rebuild': plan_rebuild, 'plan.end': plan_end,
+       'plan.rebuild': plan_rebuild, 'plan.end': plan_end, 'availability.set': availability_set,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
        'activities.add': activities_add, 'activities.remove': activities_remove,
        'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review,
@@ -324,6 +332,8 @@ def settled(name, q, today):
         out['activity'] = f'{day(on)}{sep}{n}'
     if name in ('thresholds.set', 'strength.set') and not out.get('from'):
         out['from'] = str(today)
+    if name == 'availability.set' and isinstance(out.get('days'), dict):
+        out['days'] = {day(k): v for k, v in out['days'].items()}
     if name == 'plan.new' and not out.get('start'):
         out['start'] = str(op_plan.next_monday(today))
     return out

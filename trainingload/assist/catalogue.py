@@ -154,6 +154,11 @@ TOOLS = [
          'athlete can train on which days. A plan written by hand has none (generated: false): its sessions are '
          'changed one by one instead.',
          'read', run=_read(lambda ai, a, t: queries.plan_settings(ai.paths, t))),
+    Tool('get_your_time', "The days the athlete can't train or has less time for",
+         'Dates from today the athlete marked (max_h: 0 for no training, else the most hours; sport: any or the one '
+         'allowed; slots: 1 for one session; notes), and the events that limit days (travel, holidays, camps, '
+         'illness, injury) with their limits. Every generated plan plans around both.',
+         'read', run=_read(lambda ai, a, t: queries.your_time(ai.paths, t))),
     # ---------------------------------------------------------------- propose (writes nothing)
     Tool('propose_add_event', 'Propose adding an event',
          'Preview adding a race, test, trip, camp, illness or injury. Writes nothing: returns the preview and a '
@@ -232,6 +237,14 @@ TOOLS = [
          'returns a change_id.',
          'propose', {'on': {'type': 'string', 'description': 'its last day, YYYY-MM-DD (default: the day before the next plan)'}},
          (), run=_propose('plan.end')),
+    Tool('propose_key_dates', "Propose marking days the athlete can't train or has less time for",
+         'Preview marking dates in the athlete\'s time (availability.csv in the data folder): a day off, the most '
+         'hours, one sport only or one session; null puts a date back to as usual. Every generated plan that holds '
+         'a date is previewed rebuilt from today with it; a hand-written plan\'s sessions those days are warned '
+         'about. Writes nothing: returns a change_id.',
+         'propose', {'days': {'type': 'object', 'description': '{"2027-01-14": {"max_h": 0, "notes": "work dinner"}, '
+                              '"2027-01-16": {"max_h": 1.5, "sport": "run", "slots": 1}, "2027-01-20": null}'}},
+         ('days',), run=_propose('availability.set')),
     Tool('propose_plan_settings', 'Propose changing the plan\'s settings',
          'Preview changing a generated plan\'s settings and rebuilding it from today (what is before today stays): '
          'weekly_hours {min, max}, approach, long_day, sports, run_minimum, max_key_sessions, strength '

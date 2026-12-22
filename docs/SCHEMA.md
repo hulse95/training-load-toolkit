@@ -221,6 +221,20 @@ corrected per session in its `corrected` column (Analysis 3.21).
 `manual:<date>-<HHMM>`, with `sport_raw` `manual` and `rpe` or `manual_tss`. They are stored and rebuilt like any
 extract; `tl data forget` (or `tl activities remove`) leaves one out.
 
+## Your time (`availability.csv`)
+
+The days the athlete can't train or has less time for (ADR 0064), in the data folder beside `events.csv`. Every
+generated plan reads them over its own `availability.csv` (its usual week); on the same date these win. Written by
+`tl availability set` and the Plan page's *Your time*; editable by hand.
+
+| Column | What it holds |
+|---|---|
+| `date` | `YYYY-MM-DD`, one row a date (a later row wins) |
+| `max_h` | The most hours that day, 0-16; `0`: no training |
+| `sport` | Blank or `any`, or the one sport group allowed (`bike`, `run`, `swim`, `low`, `other`) |
+| `slots` | Blank (up to two sessions) or `1` (one session) |
+| `notes` | Why, shown on the calendar |
+
 ## Data reviews (`data_reviews.csv`)
 
 Data-check findings you've marked as fine (ADR 0044), one row each: `id` (as `tl check` shows it), `note` (why) and `at`

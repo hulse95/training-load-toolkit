@@ -16,12 +16,12 @@ from typing import Any
 from trainingload.analysis import charts, runs
 from trainingload.analysis.runs import latest_run
 from trainingload.domain import schema, thresholds as thr
-from trainingload.athlete import config, events as events_mod
+from trainingload.athlete import availability as your_time, config, events as events_mod
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.17'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.18'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -29,9 +29,10 @@ SESSION_COLUMNS = ['week', 'phase', 'day', 'slot', 'date', 'sport', 'session', '
                    'structure', 'steps', 'pinned', 'why']
 
 
-def build(paths, folder, extra_events=()):
+def build(paths, folder, extra_events=(), dates=None):
     """Returns (rows, summary dict): schedule rows (manual) or session rows (generate). extra_events: events not yet in
-    events.csv that a generated plan counts as if they were (tl plan new previews a goal it would add)."""
+    events.csv that a generated plan counts as if they were (tl plan new previews a goal it would add). dates: your
+    time as it would be (ADR 0064; default: availability.csv in the data folder), for a preview."""
     folder = os.path.abspath(folder)
     meta = read_plan_json(folder)
     start = datetime.strptime(meta['start'], '%Y-%m-%d').date()
@@ -39,7 +40,7 @@ def build(paths, folder, extra_events=()):
     if meta['mode'] == 'manual' and not os.path.exists(os.path.join(folder, 'sessions.csv')):
         raise DataError(f'No sessions.csv in {folder} (start from examples/plan/, or set "mode": "generate").')
     if meta['mode'] == 'generate' and not meta.get('ended'):   # an ended plan keeps its sessions (ADR 0063)
-        return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal, extra_events)
+        return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal, extra_events, dates)
     rows, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     return rows, dict(meta_out, mode=meta['mode'], start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
                       out=os.path.join(folder, 'plan_schedule.csv'))
@@ -82,7 +83,7 @@ def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal):
     return rows, meta_out
 
 
-def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, atl0, goal, extra_events=()):
+def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, atl0, goal, extra_events=(), dates=None):
     evs, problems = events_mod.read(paths)
     if problems:
         raise DataError(f'events.csv has {len(problems)} problem(s):', problems)
@@ -105,7 +106,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         _, _, _, as_of, _, ctl_s, atl_s = starting_state(paths, meta, rf)
     state = dict(ctl=ctl_s, atl=atl_s, **recent(acts, as_of))
     th = {**run.metrics.get('thresholds', {}), **meta['working_values']}
-    avail = read_availability(folder)
+    avail = read_availability(folder, your_time.read_checked(paths) if dates is None else dates)
     st = None
     if meta['strength']:
         st = dict(meta['strength'], profile=strength_mod.profile_for(prof['discipline']),
@@ -286,13 +287,17 @@ def recent(acts, as_of):
     return dict(hours_4wk={k: round(v, 2) for k, v in hours.items()}, longest_30d={k: round(v, 2) for k, v in longest.items()})
 
 
-def read_availability(folder):
-    """availability.csv in the plan folder, if any: {Mon..Sun or YYYY-MM-DD: max hours}."""
+def read_availability(folder, dates=None):
+    """availability.csv in the plan folder, if any: {Mon..Sun or YYYY-MM-DD: dict(max_h, sport, slots, indoor)},
+    with your time's dates over it (dates: {YYYY-MM-DD: dict(max_h, sport, slots)}, ADR 0064)."""
     path = os.path.join(folder, 'availability.csv')
-    if not os.path.exists(path):
-        return {}
-    _, rows, lines = files.read_user_csv(path)
-    return periodise.parse_availability(rows, lines)
+    out = {}
+    if os.path.exists(path):
+        _, rows, lines = files.read_user_csv(path)
+        out = periodise.parse_availability(rows, lines)
+    for d, v in (dates or {}).items():
+        out[d] = dict(max_h=float(v['max_h']), sport=v.get('sport') or 'any', slots=int(v.get('slots') or 2), indoor=False)
+    return out
 
 
 def read_plan_json(folder):

@@ -174,6 +174,12 @@ def strength(paths, today=None, every=False):
     return dict(exercises=out, recorded=hist)
 
 
+def your_time(paths, today=None):
+    """The days marked from today (ADR 0064), and the events that limit days from today."""
+    from trainingload.ops import availability as op_availability
+    return op_availability.listing(paths, today or clock.today(paths))
+
+
 def plan_settings(paths, today=None):
     """The plan in force: its folder, whether it was generated (only then does it have settings), its settings as
     plan.json has them and its availability.csv rows."""

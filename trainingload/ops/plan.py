@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from trainingload.analysis import runs
 from trainingload.ops import changes, result
-from trainingload.athlete import config, events as events_mod
+from trainingload.athlete import availability as your_time, config, events as events_mod
 from trainingload.dashboard import actions as gather
 from trainingload.domain import actions as rules
 from trainingload.platform import clock, files, plan_folders
@@ -416,6 +416,13 @@ def folder_name(start, name):
     return f'{start:%Y_%m_%d} {safe or "plan"}'
 
 
+def _new_dates(paths, dates, today):
+    """Your time with the builder's marked days over it (ADR 0064), or None when it marked none."""
+    if not dates:
+        return None
+    return your_time.merged(paths, dates, today)[1]
+
+
 def _new_goal(paths, event_id, goal, start):
     """(the plan's goal event, the same if tl plan new adds it to events.csv else None): event_id, else goal (the
     fields of one to add), else the next A race from start."""
@@ -488,12 +495,13 @@ def _last_day(paths, folder, today):
 @changes
 def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approach='balanced', sports=None, long_day='Sat',
         working=None, apply=False, today=None, run_minimum=True, strength='auto', equipment='dumbbells', name=None,
-        goal=None, availability=None, max_key=None):
+        goal=None, availability=None, max_key=None, dates=None):
     """A generated plan (ADR 0024, 0025, 0061): plan.json, and availability.csv when given, in a new folder
     "<start> <name>", then built. The goal: event_id (a race or test in events.csv), else goal (events.csv fields of
     one to add: goal_event()), else the next A race. availability: {Mon..Sun: hours} (week_availability());
     hours_max defaults to its sum. Without apply it is built in a temporary folder to show what it would be, and
-    nothing is kept; with apply a goal to add is written to events.csv too."""
+    nothing is kept; with apply a goal to add is written to events.csv too, and dates (days to mark in your time,
+    ADR 0064: {YYYY-MM-DD: dict(max_h, ...) or None}) to availability.csv."""
     today = today or clock.today(paths)
     start = start or next_monday(today)
     if start.weekday() != 0:
@@ -537,7 +545,7 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
     avail_rows = [dict(day_or_date=d, max_h=f'{h:g}', sport='', slots='', notes='rest day' if not h else '')
                   for d, h in availability.items()]
     work = folder if apply else tempfile.mkdtemp(prefix='tl-plan-')
-    wrote_event = False
+    wrote_event, marks, time_was = False, _new_dates(paths, dates, today), None
     try:
         if added and apply:
             events_mod.add(paths, added)
@@ -547,7 +555,10 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
         if avail_rows:
             files.write_csv(os.path.join(work, 'availability.csv'), AVAIL_COLUMNS,
                             [[r[c] for c in AVAIL_COLUMNS] for r in avail_rows])
-        _, s = build.build(paths, work, extra_events=[added] if added and not apply else [])
+        _, s = build.build(paths, work, extra_events=[added] if added and not apply else [], dates=marks)
+        if apply and marks is not None:
+            time_was = your_time.snapshot(paths)
+            your_time.write(paths, marks)
         if apply and cut:
             _end_plan(paths, cut, start - timedelta(days=1), today, os.path.basename(folder))
     except Exception:
@@ -555,6 +566,8 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
             shutil.rmtree(folder, ignore_errors=True)   # a failed build leaves no half-made plan behind
             if wrote_event:
                 events_mod.remove(paths, added['id'])
+            if time_was is not None:
+                your_time.put_back(paths, time_was)
         raise
     finally:
         if not apply:
@@ -707,9 +720,11 @@ def _generated(paths, folder, today):
     return folder, meta, start, records, sessions, raw
 
 
-def _regenerate(paths, folder, today, change_inputs, op, what, apply):
+def _regenerate(paths, folder, today, change_inputs, op, what, apply, dates=None, fresh=False):
     """Build the plan again from changed inputs, keeping what is before today as it was planned. change_inputs(work)
-    edits plan.json / availability.csv in a scratch copy of the folder. Previews from the copy; with apply the current
+    edits plan.json / availability.csv in a scratch copy of the folder. It starts from the analysis run the plan was
+    last built on, so a setting or a day changes only what it changes; fresh (tl plan rebuild): from the latest.
+    dates: your time as it would be (ADR 0064). Previews from the copy; with apply the current
     files are kept as a revision (tl plan undo puts them back) and the copy's are written."""
     folder, _meta, start, records, sessions, _ = _generated(paths, folder, today)
     work = tempfile.mkdtemp(prefix='tl-plan-')
@@ -726,14 +741,16 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply):
         files.write_csv(os.path.join(work, 'sessions.csv'), header,
                         [[r.get(c, '') for c in header] for r in past + future_pinned])
         change_inputs(work)
-        _, s = build.build(paths, work)
+        was_run = None if fresh else _built_on(paths, folder, work)
+        _, s = build.build(paths, work, dates=dates)
         rows = files.read_csv(os.path.join(work, 'sessions.csv'))
         keep = {(r['date'], r.get('slot') or '1') for r in past}
         rows = [r for r in rows if r['date'] >= str(today) or (r['date'], r.get('slot') or '1') in keep]
         out_header = list(rows[0]) if rows else header
         files.write_csv(os.path.join(work, 'sessions.csv'), out_header, [[r.get(c, '') for c in out_header] for r in rows])
         new_meta = build.read_plan_json(work)
-        fitness = _fitness(paths, new_meta, sessions, [revise.normalise(r, start, new_meta) for r in rows], s, today)
+        fitness = _fitness(paths, dict(new_meta, analysis_run=None), sessions,
+                           [revise.normalise(r, start, new_meta) for r in rows], s, today)
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, new_meta, start)
         build.schedule(work, new_meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
         new = [revise.normalise(r, start, new_meta) for r in rows]
@@ -745,6 +762,10 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply):
             weeks.append(dict(week=wk, start=str(start + timedelta(weeks=wk - 1)),
                               hours_before=round(sum(x['hours'] for x in o), 1), hours=round(sum(x['hours'] for x in n), 1),
                               tss_before=round(sum(x['planned_tss'] or 0 for x in o)), tss=round(sum(x['planned_tss'] or 0 for x in n))))
+        if was_run:   # the run was only for this build: plan.json goes on naming none
+            pj = files.read_json(os.path.join(work, 'plan.json'))
+            pj.pop('analysis_run', None)
+            files.write_json(os.path.join(work, 'plan.json'), pj, indent=2)
         warnings = [d['message'] for d in s.get('decisions', []) if d.get('severity') == 'warn']
         summary = (f"{'Rebuilt' if apply else 'Rebuild'} {os.path.basename(folder)} with {what}: {len(diff)} session(s) "
                    f"from {today:%a %d %b} change; what is before today stays as planned.")
@@ -769,6 +790,18 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply):
     return result(op, summary, changes=diff or inputs, warnings=warnings, applied=bool(apply and (diff or inputs)),
                   written=[folder, rev] if rev else [], follow_up=['dashboard'], folder=folder, revision=rev,
                   weeks=weeks, settings=settings, availability=avail, fitness=fitness)
+
+
+def _built_on(paths, folder, work):
+    """Name the run the plan was last built on in the scratch copy's plan.json, when the plan names none and the run is
+    still there. Returns its name, or None."""
+    pj = files.read_json(os.path.join(work, 'plan.json')) or {}
+    run = (files.read_json(os.path.join(folder, 'plan_meta.json')) or {}).get('run')
+    if pj.get('analysis_run') or not run or not os.path.isdir(os.path.join(paths.runs, run)):
+        return None
+    pj['analysis_run'] = run
+    files.write_json(os.path.join(work, 'plan.json'), pj, indent=2)
+    return run
 
 
 def _fitness(paths, meta, old, new, s, today):
@@ -896,7 +929,7 @@ def rebuild(paths, folder=None, apply=False, today=None):
         else:
             pj.pop('rebuilt_from', None)
         files.write_json(os.path.join(work, 'plan.json'), pj, indent=2)
-    r = _regenerate(paths, folder, today, change, 'plan.rebuild', 'your current fitness and goal', apply)
+    r = _regenerate(paths, folder, today, change, 'plan.rebuild', 'your current fitness and goal', apply, fresh=True)
     f = r.get('fitness')
     if f and r['changes']:
         r['summary'] += (f" Fitness (CTL) on {date.fromisoformat(f['day']):%d %b} for {f['goal']}: {f['before']:g} as it "

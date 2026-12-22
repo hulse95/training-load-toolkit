@@ -4,7 +4,8 @@ Pass a Paths built on another root (Paths('/tmp/x')) to run the toolkit against 
 Only trainingload.store may use the raw-data attributes (raw, extracts, master, manifest), only
 trainingload.athlete.config may use config_file (and the clock, for the time zone), only trainingload.athlete.events may use events_file (and
 event_links its event_links_file), only trainingload.athlete.activity_corrections may use activity_corrections_file, and
-only trainingload.athlete.data_reviews may use data_reviews_file:
+only trainingload.athlete.data_reviews may use data_reviews_file, and only trainingload.athlete.availability may use
+availability_file:
 tools/check_architecture.py enforces them.
 """
 import os
@@ -85,6 +86,9 @@ class Paths:
     def events_file(self): return os.path.join(self.root, 'events.csv')
 
     @property
+    def availability_file(self): return os.path.join(self.root, 'availability.csv')   # your time (ADR 0064)
+
+    @property
     def event_links_file(self): return os.path.join(self.root, 'event_activities.csv')
 
     # ---- the athlete's corrections to activities (ADR 0036): owned by trainingload.athlete.activity_corrections
@@ -138,5 +142,6 @@ def _holds(folder):
     """Which of the athlete's files and folders are in this folder."""
     p = Paths(folder)
     return [os.path.relpath(x, folder) for x in (p.raw, p.runs, p.plans, p.config_file, p.events_file, p.event_links_file,
-                                                 p.activity_corrections_file, p.data_reviews_file, p.change_log)
+                                                 p.activity_corrections_file, p.data_reviews_file, p.availability_file,
+                                                 p.change_log)
             if os.path.exists(x)]

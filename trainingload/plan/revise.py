@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from trainingload.analysis import runs
 from trainingload.domain import readiness as readiness_mod
-from trainingload.athlete import events as events_mod
+from trainingload.athlete import availability as your_time, events as events_mod
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.platform.plan_folders import newest as find_plan
@@ -43,7 +43,7 @@ def propose(paths, folder=None, apply=False):
     evs, problems = events_mod.read(paths)
     if problems:
         raise DataError(f'events.csv has {len(problems)} problem(s):', problems)
-    avail = build.read_availability(folder)
+    avail = build.read_availability(folder, your_time.read_checked(paths))   # your time too (ADR 0064)
     th = {**(m.get('thresholds') or {}), **meta['working_values']}
     matched, extras = matching.match(sessions, acts, today, overrides)
     changes = adapt.propose(sessions, matched, extras, acts, today, level, tsb, evs, avail, th)
@@ -196,6 +196,7 @@ def _brief_change(c):
 
 REVISION_FILES = ('sessions.csv', 'plan_schedule.csv', 'plan_meta.json', 'progression.json', 'plan.json',
                   'availability.csv', 'plan_targets.csv', 'plan_decisions.json')
+YOUR_TIME = 'your_time.csv'   # in a revision: availability.csv of the data folder before the change (ADR 0064)
 REV_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})_(\d+)$')
 
 
@@ -249,7 +250,12 @@ def restore(paths, folder, meta, start, rev, today, summary):
     """Put a kept version back: the current one is kept first as a new revision (so this can be undone too), then the
     version's files are copied in and the schedule projected again. Returns the new revision folder."""
     keep = keep_version(folder, today, summary, undo_of=os.path.basename(rev))
+    mine = os.path.join(rev, YOUR_TIME)   # the change marked days too (ADR 0064): they go back with it
+    if os.path.exists(mine):
+        files.write_text(os.path.join(keep, YOUR_TIME), your_time.snapshot(paths))
     try:
+        if os.path.exists(mine):
+            your_time.put_back(paths, files.read_text(mine))
         for f in REVISION_FILES:
             if os.path.exists(os.path.join(rev, f)):
                 shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
@@ -261,7 +267,9 @@ def restore(paths, folder, meta, start, rev, today, summary):
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     except Exception:   # put the current version back, keep nothing of this attempt
         for f in os.listdir(keep):
-            if f != 'changes.json':
+            if f == YOUR_TIME:
+                your_time.put_back(paths, files.read_text(os.path.join(keep, f)))
+            elif f != 'changes.json':
                 shutil.copy2(os.path.join(keep, f), os.path.join(folder, f))
         shutil.rmtree(keep, ignore_errors=True)
         raise

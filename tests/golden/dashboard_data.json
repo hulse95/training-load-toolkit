@@ -2648,6 +2648,7 @@
    "start": "2026-04-06",
    "status": "current",
    "until": null,
+   "week": null,
    "weeks": 3
   }
  ],
@@ -8298,5 +8299,6 @@
   "weigh_ins": 9,
   "weigh_ins_28d": 3,
   "weigh_ins_7d": 1
- }
+ },
+ "your_time": {}
 }

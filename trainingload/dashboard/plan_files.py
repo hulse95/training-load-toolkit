@@ -38,6 +38,17 @@ def plan_sessions(plan_dir, pj, first_day):
     return out
 
 
+def usual_week(folder):
+    """A generated plan's usual week from its availability.csv: {Mon..Sun: most hours} for the days it limits."""
+    path = os.path.join(folder, 'availability.csv')
+    out = {}
+    for r in files.read_csv(path) if os.path.exists(path) else []:
+        d = (r.get('day_or_date') or '').strip()[:3].title()
+        if d in DAYS and num(r.get('max_h')) is not None:
+            out[d] = num(r.get('max_h'))
+    return out
+
+
 def overview(plans_root, as_of, current, events=()):
     """Every plan folder with a schedule, newest first, for the Plan page (ADR 0061): its name, dates, weeks, phases
     (from its schedule), goal (a generated plan's event, found in events), hours planned and, for a generated plan,
@@ -79,7 +90,7 @@ def overview(plans_root, as_of, current, events=()):
                       target=goal.get('target') or '') if goal else None,
             settings={k: pj[k] for k in ('approach', 'weekly_hours', 'long_day', 'sports', 'strength', 'max_key_sessions')
                       if k in pj} if gen else None, until=None, ended=pj.get('ended'), replaced_by=pj.get('replaced_by'),
-            rebuilt_from=pj.get('rebuilt_from')))
+            rebuilt_from=pj.get('rebuilt_from'), week=usual_week(folder) if gen else None))
     for newer, p in zip(out, out[1:]):   # a plan holds its days until a later one takes over (ADR 0062)
         if newer['status'] != 'past' and p['status'] != 'past':
             day = date.fromisoformat(newer['folder'][:10].replace('_', '-')) - timedelta(days=1)

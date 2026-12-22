@@ -201,6 +201,22 @@ class Options(Base):
 CFG = dict(CONFIG, thresholds={'lthr': 170, 'resting_hr': 45, 'ftp_override_w': 250})
 
 
+class YourTime(Base):
+    def test_tl_availability_marks_a_range_of_days_and_lists_them(self):
+        r = self.json('availability', 'set', '2026-12-16..2026-12-18=1:run/1', '--note', 'away')
+        self.assertEqual([c['date'] for c in r['changes']], ['2026-12-16', '2026-12-17', '2026-12-18'])
+        self.assertEqual(r['changes'][0]['after'], dict(max_h=1.0, sport='run', slots=1, notes='away'))
+        self.assertFalse(r['applied'])
+        self.json('availability', 'set', '2026-12-16..2026-12-18=1:run/1', '--note', 'away', '--apply')
+        self.json('availability', 'set', 'fri=off', '--apply')   # 11 Dec
+        got = self.json('availability')
+        self.assertEqual(sorted(got['dates']), ['2026-12-11', '2026-12-16', '2026-12-17', '2026-12-18'])
+        self.assertEqual([e['name'] for e in got['events']], ['Trip'])
+        out = self.tl('availability', 'set', '2026-12-17=clear', '--json', '--no-open')[0]
+        self.assertEqual(json.loads(out)['changes'][0]['after'], None)
+        self.assertIn("can't train", self.tl('availability', '--no-open')[1])
+
+
 class OpenByRunName(unittest.TestCase):
     """Important: `tl open <run name>` resolved the name against the current folder and crashed."""
 

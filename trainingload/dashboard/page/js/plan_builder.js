@@ -1,7 +1,7 @@
 // ---------------- making a plan, step by step (ADR 0061), under tl serve: goal, dates, sports, schedule, strength,
 // approach, then a review built by tl plan new. Answers are kept in this browser until the plan is made.
 const PB_KEY = 'training-dashboard-plan-builder';
-const PB_STEPS = [['goal', 'Goal'], ['dates', 'Dates'], ['sports', 'Sports'], ['schedule', 'Schedule'], ['strength', 'Strength'], ['approach', 'Approach'], ['review', 'Review']];
+const PB_STEPS = [['goal', 'Goal'], ['dates', 'Dates'], ['sports', 'Sports'], ['schedule', 'Schedule'], ['time', 'Key dates'], ['strength', 'Strength'], ['approach', 'Approach'], ['review', 'Review']];
 const PB_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const PB_APPROACH = [
   ['conservative', 'Conservative', 'Fitness (CTL) rises up to about 3 a week, with a recovery week every third. For a return from a break, illness or injury, or a first plan.'],
@@ -22,7 +22,7 @@ function pbDefaults() {
     goal_value: DATA.tiles?.ftp_goal || '', end: '', start: isoDay(TODAY_MS + ((8 - new Date(TODAY_MS).getUTCDay()) % 7) * DAY),
     sports: [pbMainSport()], run_minimum: true, ftp_w: th.ftp_w || '', pace: paceText(th.run_threshold_pace),
     weekday_h: 1, weekend_h: 3, rest: ['Mon'], days: {}, long_day: 'Sat', max_key: 3, strength: 'auto', equipment: 'dumbbells',
-    approach: '', hours_min: '', name: '' };
+    approach: '', hours_min: '', name: '', dates: {} };
 }
 let pb = null, pbPreview = null;
 function pbSave() { try { localStorage.setItem(PB_KEY, JSON.stringify(pb)); } catch (e) {} }
@@ -67,6 +67,7 @@ function pbBody() {   // the answers as plan.new takes them
   const b = { goal: pb.goal, start: pb.start, sports: pb.sports, run_minimum: pb.run_minimum, long_day: pb.long_day, max_key: +pb.max_key,
     strength: pb.strength, equipment: pb.equipment, approach: pb.approach || pbRecommend()[0], name: pb.name.trim() || null, days: {} };
   for (const d of PB_DAYS) b.days[d] = pbDayHours(d);
+  if (pb.dates && Object.keys(pb.dates).length) b.dates = pb.dates;   // days marked in Key dates: your time (ADR 0064)
   if (pb.hours_min !== '') b.hours_min = +pb.hours_min;
   if (pb.goal === 'event') b.event_id = pb.event_id;
   else if (pb.goal === 'race') b.race = { ...pb.race, type: 'race', priority: 'A' };
@@ -168,6 +169,13 @@ function pbStep() {
         pbField('Hard sessions a week, at most', pbSelect(() => pb.max_key, (v) => { pb.max_key = +v; }, [0, 1, 2, 3, 4].map((n) => [n, String(n)])), 'intervals, threshold, race-pace work'),
         pbField('Hours a week, at least (optional)', pbInput(() => pb.hours_min, (v) => { pb.hours_min = v; }, { type: 'number', min: 0, step: 0.5 }), 'a floor for the early weeks'),
         h('div', { className: 'wide' }, sum))];
+  }
+  if (k === 'time') {
+    const m = new Map(Object.entries(pb.dates || {}));
+    const c = timeCalendar({ live: true, pending: m, first: pb.start ? t(pb.start) : TODAY_MS, clashes: false,
+      usual: (ms) => ms >= t(pb.start || isoDay(TODAY_MS)) ? pbDayHours(ytDow(ms)) : null,
+      onChange: () => { pb.dates = Object.fromEntries(m); pbSave(); } });
+    return [h('p', { className: 'intro', textContent: "Days you can't train or have less time for: a work dinner, a weekend away, an evening you're busy. Drag across them (or shift-click), then choose. Travel, holidays and camps from your events are shown, and planned around already. The days are kept for every plan, this one and later ones." }), c.el];
   }
   if (k === 'strength') {
     return [h('p', { className: 'intro', textContent: 'Strength work supports endurance (and bone health). Sessions are placed away from hard days, and change with the phases: heavier in Base and Build, maintenance later.' }),

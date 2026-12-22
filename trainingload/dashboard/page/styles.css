@@ -164,6 +164,34 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .pb-keys ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .pl-note { margin: 4px 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--wash); font-size: 13.5px; }
 .pl-note .btn { margin-left: 6px; padding: 3px 10px; }
+.yt-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.yt-head .yt-month { min-width: 150px; text-align: center; font-size: 15px; }
+.yt-head .btn { padding: 3px 10px; }
+.yt-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; user-select: none; touch-action: pan-y; }
+.yt-dow { font-size: 11.5px; color: var(--ink2); text-align: left; padding: 2px 4px; }
+.yt-day { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-height: 74px; padding: 4px; border: 1px solid var(--ring); border-radius: 6px;
+  background: var(--surface); color: inherit; font: inherit; text-align: left; overflow: hidden; }
+button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink2); }
+.yt-day:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.yt-day.out { opacity: .45; } .yt-day.past { opacity: .5; background: var(--wash); }
+.yt-day.today { border-color: var(--s1); }
+.yt-day .n { font-size: 12px; font-weight: 600; }
+.yt-day.off { background: color-mix(in srgb, var(--critical) 14%, var(--surface)); }
+.yt-day.lim { background: color-mix(in srgb, var(--warning) 16%, var(--surface)); }
+.yt-day.pending { border-style: dashed; border-color: var(--ink2); }
+.yt-day.sel { outline: 2px solid var(--s1); outline-offset: -1px; }
+.yt-ev { display: block; font-size: 10.5px; line-height: 1.5; padding: 0 4px; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--s3) 30%, transparent); }
+.yt-ev.ev-illness, .yt-ev.ev-injury, .yt-ev.ev-medical { background: color-mix(in srgb, var(--critical) 30%, transparent); }
+.yt-ev.ev-race, .yt-ev.ev-test { background: color-mix(in srgb, var(--s2) 30%, transparent); }
+.yt-mark { font-size: 11.5px; font-weight: 600; } .yt-usual, .yt-note { font-size: 11px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yt-clash { font-size: 11px; color: var(--critical); }
+.yt-panel { margin-top: 10px; border: 1px solid var(--ring); border-radius: 8px; padding: 10px 12px; }
+.yt-kinds { display: flex; gap: 16px; margin-bottom: 8px; font-size: 13.5px; } .yt-kind { cursor: pointer; }
+.yt-panel .yt-one { flex-direction: row; align-items: center; gap: 6px; }
+.yt-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--wash); font-size: 13.5px; }
+.yt-bar span { margin-right: auto; }
+.yt-list { margin-top: 8px; font-size: 12.5px; }
 .pl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 14px; }
 .pl-stat { border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; }
 .pl-stat .k, .pl-stat .d { font-size: 12px; color: var(--ink2); } .pl-stat .v { font-size: 18px; font-weight: 650; margin: 2px 0; }

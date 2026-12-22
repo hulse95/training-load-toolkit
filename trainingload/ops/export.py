@@ -41,6 +41,7 @@ PLACES = {
     'dashboard_copy': 'left out: made from the same data', 'config_file': 'your-files/',
     'config_file_before': 'your-files/ (if it is the one in use)', 'events_file': 'your-files/',
     'event_links_file': 'your-files/', 'activity_corrections_file': 'your-files/', 'data_reviews_file': 'your-files/',
+    'availability_file': 'your-files/',
     'notes': 'your-files/',
     'documents': 'left out: files you put there yourself; copy the folder',
     'fit_files': 'left out: FIT files you put there to edit, and what the FIT tools wrote; copy the folder',
