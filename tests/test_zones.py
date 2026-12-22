@@ -9,6 +9,7 @@ from trainingload.cli import analyse
 from trainingload.cli.plan import print_adapt
 from trainingload.domain import zones
 from trainingload.ingestion import lifecycle, samples, service
+from trainingload.ops import activities as op_activities, queries
 from trainingload.plan import revise
 from trainingload.store import master, streams
 
@@ -174,6 +175,9 @@ class Store(unittest.TestCase):
         out, _ = analyse.run_analysis(self.p, date(2026, 2, 1))
         self.assertEqual(list(runs.Run(out).zones()), ['garmin:1'])
         self.assertEqual(runs.Run(out).metrics['zones']['last_28d']['bike']['sessions'], 1)
+        for got in (op_activities.list_(self.p, days=30, today=date(2026, 2, 1)), queries.activities(self.p, today=date(2026, 2, 1))):
+            z = got['activities'][0]['zones']      # tl activities --json, and an assistant's get_activities
+            self.assertEqual((z['basis'], sum(z['minutes'].values())), ('hr', 85))      # this config has no FTP
         with mock.patch.object(samples, 'sync', side_effect=OSError('No space left on device')):
             out, res = analyse.run_analysis(self.p, date(2026, 2, 1))
         self.assertEqual((runs.Run(out).zones(), len(res.rows)), ({}, 1))

@@ -12,6 +12,7 @@ from trainingload.analysis import compute, runs
 from trainingload.domain import schema
 from trainingload.ingestion import lifecycle, service
 from trainingload.ops import changes, dates, result
+from trainingload.ops.queries import zones_of
 from trainingload.athlete import activity_corrections as fixes
 from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
@@ -94,6 +95,7 @@ def list_(paths, days=30, today=None):
     rows, _ = _run_rows(paths)
     have = {c['uid']: c for c in fixes.read(paths)[0]}
     since = str(today - timedelta(days=days - 1))
+    in_zones = runs.latest(paths).zones() if rows else {}
     out = []
     for r in sorted(rows, key=lambda r: r['start'], reverse=True):
         if r['start'][:10] < since:
@@ -104,7 +106,7 @@ def list_(paths, days=30, today=None):
                         source=r['source'], recorded=(r.get('recorded') or '').split(), device=r.get('device') or None,
                         power_meter=r.get('power_meter') or None,
                         corrected=(r.get('corrected') or '').split(),
-                        correction=_shown(c) if c else None))
+                        correction=_shown(c) if c else None, **zones_of(in_zones, r['uid'])))
     return dict(activities=out, days=days, since=since)
 
 

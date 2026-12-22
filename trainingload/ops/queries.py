@@ -72,6 +72,12 @@ def today(paths, today=None):
     return s
 
 
+def zones_of(in_zones, uid):
+    """{'zones': {basis, minutes in each}} of a session, from Run.zones(); {} for one without."""
+    z = in_zones.get(uid)
+    return dict(zones=dict(basis=z['basis'], minutes={k: round(v) for k, v in z['minutes'].items()})) if z else {}
+
+
 def activities(paths, start=None, end=None, sport=None, today=None):
     """Sessions between two dates (default: the last 28 days), newest first: when, what, how long and hard."""
     run = runs.latest(paths)
@@ -86,8 +92,7 @@ def activities(paths, start=None, end=None, sport=None, today=None):
                         tss=_num(a['tss'], 0), np_w=_num(a['np'], 0), avg_hr=_num(a['avg_hr'], 0),
                         intensity_factor=_num(a['if']), race=bool(a.get('race')), tss_method=a.get('tss_method'),
                         corrected=(a.get('corrected') or '').split(),
-                        **({'zones': dict(basis=z['basis'], minutes={k: round(v) for k, v in z['minutes'].items()})}
-                           if (z := in_zones.get(a['uid'])) else {})))
+                        **zones_of(in_zones, a['uid'])))
     out.sort(key=lambda a: a['start'], reverse=True)
     return dict(as_of=run.metrics['as_of'], start=str(start), end=str(end), sport=sport, count=len(out), truncated=len(out) > MAX_ACTIVITIES,
                 activities=out[:MAX_ACTIVITIES])

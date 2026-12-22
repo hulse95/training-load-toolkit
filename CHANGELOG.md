@@ -20,6 +20,8 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+- **Fixed:** `tl activities --json` gives each session's minutes in zones, as it was documented to; only the assistant's tool did.
+
 ### Pipeline · Analysis 3.45 · Dashboard 1.58 · Plan builder 1.24 · assistant tools 1.17.0 · lighter test weeks and smaller fixes
 - **Fixed:** the week of a goal has the hours of the days before it. A test on a Friday had those of a week with a race on Sunday, squeezed into four days. That week's sessions are at most 1.5 h, its one hard session is half as long and at least 3 days before the goal, and a goal from Monday to Wednesday starts its taper the week before.
 - **Added:** time in each zone, *Z4 or harder* and what the zones were judged by, as columns to choose in the activity log; and the week's hard minutes, planned and done, under the plan calendar.
