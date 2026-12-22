@@ -20,6 +20,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+- **Added** (Dashboard 1.59): *Weekly volume* shows hours or TSS by sport, planned weeks too, with a switch on the card; the browser remembers it.
 - **Fixed:** `tl activities --json` gives each session's minutes in zones, as it was documented to; only the assistant's tool did.
 - **Fixed:** the check for changes to your past no longer reports a session done later on the day of the earlier analysis, nor fitness moved by a session you added or corrected yourself.
 - **Fixed:** a planned test or race is matched to the activity that was one, by your events or its name, not to the ride nearest its length; and a test that is done is done, however soon it ended.

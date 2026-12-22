@@ -191,6 +191,22 @@ class Page(unittest.TestCase):
         self.assertTrue(self.run_js(button, generated))   # a saved copy can't change it
         self.assertTrue(self.run_js(button, lambda d: (generated(d, weeks=False), d['plans'][0].update(generated=False)), live=True, page=self.with_tools()))
 
+    def test_weekly_volume_in_hours_or_tss(self):
+        got = self.run_js("""const head=()=>$$('#wk-table th').map(x=>x.textContent), rows=()=>$$('#wk-table tbody tr').map(r=>[...r.children].map(x=>x.textContent)),
+            state=()=>({on:$$('#wk-by button').map(b=>b.getAttribute('aria-pressed')),head:head(),rows:rows(),bars:$$('#weekly rect').length,desc:txt('#wk-desc')});
+            const hours=state(); $('#wk-by [data-by=tss]').click(); return [hours,state(),localStorage.getItem('trainingload-week-by')]""")
+        hours, tss, kept = got
+        self.assertEqual((hours['on'], tss['on'], kept), (['true', 'false'], ['false', 'true'], 'tss'))
+        self.assertTrue(hours['desc'].startswith('Hours per') and tss['desc'].startswith('Training load (TSS) per'))
+        self.assertGreater(tss['bars'], 3)
+        sports = [i for i, h in enumerate(tss['head']) if h.endswith(' TSS')]
+        self.assertEqual([h.replace(' TSS', ' h') for h in tss['head']], hours['head'])
+        self.assertGreater(len(sports), 1)
+        total, n = tss['head'].index('TSS'), lambda x: 0 if x == '–' else float(x.replace(',', ''))
+        for h, r in zip(hours['rows'], tss['rows']):
+            self.assertAlmostEqual(sum(n(r[i]) for i in sports), n(r[total]), delta=2.5)   # the sports add up to the week
+            self.assertEqual([h[i] == '–' for i in sports], [r[i] == '–' for i in sports])
+
     def test_time_in_zones_by_week_and_planned_work_against_done(self):
         def with_zones(d):
             day = d['as_of']
