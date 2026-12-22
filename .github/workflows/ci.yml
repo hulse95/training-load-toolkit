@@ -107,7 +107,12 @@ jobs:
       - name: Known vulnerabilities in the dependencies (pip-audit)
         run: |
           python -c "import tomllib; print(*sum(tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies'].values(), []), sep='\n')" > /tmp/extras.txt
-          pip-audit -r /tmp/extras.txt
+          # CVE-2026-137940 (Pillow 13.0.0, no fixed release yet): ImageMath crashes dividing by -1. Nothing here, nor pypdf or
+          # matplotlib, uses ImageMath, and the first line fails if this code starts to. Anything else still fails. When
+          # a fixed Pillow is out, the notice says so: take this out and raise pillow>= in pyproject.toml.
+          if grep -rn ImageMath trainingload tools scripts; then exit 1; fi
+          pip-audit -r /tmp/extras.txt --ignore-vuln CVE-2026-137940
+          if pip-audit -r /tmp/extras.txt > /dev/null 2>&1; then echo "::warning::Pillow is fixed: remove --ignore-vuln CVE-2026-137940 and raise pillow>= in pyproject.toml"; fi
 
   # Secrets anywhere in the history (gitleaks): every commit, not just the latest. The release is pinned by checksum.
   secrets:
