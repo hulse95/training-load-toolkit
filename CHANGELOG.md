@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.50 · one menu for a planned session
+- **Changed:** in the plan calendar and the fitness chart's day panel, a session's *Edit*, *Move* and *Skip* buttons are one ⋯ menu in its corner: *Edit*, *Move to another day*, *Skip session*. It works from the keyboard (arrows, Esc) and in full screen, and has a larger target on a touch screen. Dragging a session to another day works as before.
+
 ### Analysis 3.43, plan builder 1.20, dashboard 1.49 · a trip's time zone (ADR 0065), and fixes to the review
 - **Added:** a travel, holiday, camp or block row in `events.csv` can have a `timezone`: where you are. On its days "today" is that place's date (at 17:00 in Los Angeles `tl plan skip today` is still that day, though it is past midnight at home), files without a zone (GPX, TCX, some FIT files, a Strava export) date their activities where you were, and the dashboard agrees. `tl events add|edit --timezone America/Los_Angeles`.
 - **Added:** `tl status` warns when your computer's clock is in another zone than the one `tl` dates days in.

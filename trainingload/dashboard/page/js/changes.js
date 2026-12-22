@@ -334,14 +334,53 @@ function openSkip(ms, slot) {
   tlDialog({ title: 'Skip a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}. Missed load isn’t made up.`, op: 'plan.skip', extra: { date: isoDay(ms), slot }, auto: true, fields: [
     { name: 'note', label: 'Why (optional)', placeholder: 'e.g. tired' }] });
 }
+// A session's actions behind one ⋯ button: a menu in the top layer, so no card or full screen clips it. Arrows, Home
+// and End move in it; Esc, Tab, a click elsewhere or a scroll closes it.
+let sessMenu = null;
+function closeSessMenu(focus) {
+  if (!sessMenu) return;
+  const { el, btn } = sessMenu; sessMenu = null;
+  btn.setAttribute('aria-expanded', 'false'); el.remove();
+  if (focus) btn.focus();
+}
+function openSessMenu(btn, label, items) {
+  closeSessMenu();
+  const el = h('div', { className: 'sess-menu' }, ...items.map(([text, cls, run]) => {
+    const b = h('button', { type: 'button', className: cls, textContent: text, tabIndex: -1 });
+    b.setAttribute('role', 'menuitem');
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); closeSessMenu(true); run(); });
+    return b;
+  }));
+  el.setAttribute('role', 'menu'); el.setAttribute('aria-label', label); el.setAttribute('popover', 'manual');
+  el.addEventListener('keydown', (ev) => {
+    const all = [...el.children], at = all.indexOf(document.activeElement), n = all.length;
+    const to = { ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 }[ev.key];
+    if (to != null) { ev.preventDefault(); all[to].focus(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeSessMenu(true); }
+    else if (ev.key === 'Tab') closeSessMenu(true);
+  });
+  (btn.closest('.cal-sec') || document.body).append(el);
+  if (el.showPopover) el.showPopover();
+  const r = btn.getBoundingClientRect(), w = el.offsetWidth, tall = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  el.style.top = `${r.bottom + 4 + tall > innerHeight - 8 ? Math.max(8, r.top - tall - 4) : r.bottom + 4}px`;
+  sessMenu = { el, btn }; btn.setAttribute('aria-expanded', 'true');
+  el.firstChild.focus({ preventScroll: true });
+}
+document.addEventListener('pointerdown', (ev) => { if (sessMenu && !sessMenu.el.contains(ev.target) && !sessMenu.btn.contains(ev.target)) closeSessMenu(); });
+addEventListener('scroll', () => closeSessMenu(), true);
+addEventListener('resize', () => closeSessMenu());
 function sessTools(s, ms) {
-  const mv = h('button', { type: 'button', textContent: 'Move', title: 'Move this session to another day' });
-  const sk = h('button', { type: 'button', textContent: 'Skip', title: 'Take this session out of the plan' });
-  mv.addEventListener('click', (ev) => { ev.stopPropagation(); openMove(ms, s.slot ?? null); });
-  const ed = h('button', { type: 'button', textContent: 'Edit', title: 'Change what this session is' });
-  sk.addEventListener('click', (ev) => { ev.stopPropagation(); openSkip(ms, s.slot ?? null); });
-  ed.addEventListener('click', (ev) => { ev.stopPropagation(); openEditSession(s, ms); });
-  return h('div', { className: 'tl-tools' }, ed, mv, sk);
+  const label = `Actions for ${s.session}`, slot = s.slot ?? null;
+  const b = h('button', { type: 'button', className: 'sess-more', textContent: '⋯', title: 'Edit, move or skip' });
+  b.setAttribute('aria-label', label); b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+  b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (sessMenu && sessMenu.btn === b) { closeSessMenu(true); return; }
+    openSessMenu(b, label, [['Edit', '', () => openEditSession(s, ms)], ['Move to another day', '', () => openMove(ms, slot)],
+      ['Skip session', 'danger', () => openSkip(ms, slot)]]);
+  });
+  return b;
 }
 // Each change sits beside what it changes; the Tools page lists them all. Only under tl serve.
 function act(label, title, open) {

@@ -121,6 +121,25 @@ class Page(unittest.TestCase):
         self.assertIn('writes ride.sport.fit beside it', got)
         self.assertIn('an AI assistant', got)
 
+    def test_a_sessions_actions_are_one_menu(self):
+        got = self.run_js("""const S={session:'Easy run',sport:'run',hours:.5,planned_tss:30,slot:2}, host=document.createElement('div');
+            const day=new Date(Date.now()+864e5).toISOString().slice(0,10); window.__add(host,S,Date.parse(day)); document.body.prepend(host);
+            const b=$('.sess-more'), key=k=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+            const items=()=>$$('.sess-menu [role=menuitem]').map(x=>x.textContent), out={idle:items().length,inline:$$('.cal-it .tl-tools').length};
+            b.click(); out.items=items(); out.first=document.activeElement.textContent; key('ArrowUp'); out.last=document.activeElement.textContent;
+            const m=$('.sess-menu').getBoundingClientRect(); out.inside=m.left>=0&&m.right<=innerWidth&&m.top>=0&&m.bottom<=innerHeight;
+            key('Escape'); out.closed=items().length; out.back=document.activeElement===b;
+            b.click(); b.click(); out.toggled=items().length;
+            b.click(); document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); out.outside=items().length;
+            b.click(); $$('.sess-menu button')[2].click(); await wait(100);
+            out.dialog=$('#tl-dlg h2').textContent; out.sent=[__sent.at(-1).date===day,__sent.at(-1).slot,__sent.at(-1).apply]; return out""", live=True, page=self.with_tools())
+        self.assertEqual(got, dict(idle=0, inline=0, items=['Edit', 'Move to another day', 'Skip session'], first='Edit', last='Skip session',
+                                   inside=True, closed=0, back=True, toggled=0, outside=0, dialog='Skip a session', sent=[True, 2, False]))
+
+    def with_tools(self):
+        """The page with sessTools reachable: its scripts are inside one function."""
+        return self.page.replace('function sessTools(', 'window.__add = (el, s, ms) => el.append(sessTools(s, ms));\nfunction sessTools(', 1)
+
     def test_enter_previews_instead_of_closing(self):
         got = self.run_js("""menu('Record a threshold'); $('#tl-dlg form').requestSubmit(); await wait(100);
             return [$('#tl-dlg').open,__sent.length]""", live=True)

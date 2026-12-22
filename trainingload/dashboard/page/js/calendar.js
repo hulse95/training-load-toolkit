@@ -40,7 +40,7 @@ function calItem(o, full, ms) {
   if (full && s.structure) it.append(h('div', { className: 'sub', textContent: s.structure }));
   if (full && s.why) it.append(h('div', { className: 'sub', textContent: s.why }));
   if (LIVE && full && ms != null && ms >= TODAY_MS) {
-    it.append(sessTools(s, ms));
+    it.querySelector('.nm').append(sessTools(s, ms));
     it.draggable = true;
     it.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/plain', JSON.stringify({ ms, slot: s.slot ?? null })); ev.dataTransfer.effectAllowed = 'move'; });
   }
@@ -96,6 +96,7 @@ function weekTotals(mon) {
 }
 const saveCalView = () => { try { localStorage.setItem(CAL_KEY, calView); } catch (e) {} };
 function renderCal() {
+  if (typeof closeSessMenu === 'function') closeSessMenu();
   const P = PLAN_NOW || PLAN_NEXT[0], sec = $('#sec-cal');
   if (!P) { sec.hidden = true; return; }
   sec.hidden = false;

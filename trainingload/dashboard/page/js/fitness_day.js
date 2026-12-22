@@ -36,10 +36,10 @@ function renderDayPanel() {
     if (planned.length) parts.push(h('ul', {}, ...planned.map((s) => h('li', {},
       h('div', { className: 'dp-row' }, h('span', { textContent: s.session }), s.key ? h('span', { className: 'key', textContent: 'key' }) : '',
         h('span', { className: 'muted', textContent: [s.sport ? sportName(s.sport) : '', s.hours ? durH(s.hours) : ''].filter(Boolean).join(' · ') }),
-        h('span', { className: 'tss', textContent: `${fmtN(s.planned_tss)} TSS` })),
+        h('span', { className: 'tss', textContent: `${fmtN(s.planned_tss)} TSS` }),
+        LIVE && ms >= TODAY_MS ? sessTools(s, ms) : ''),
       s.structure ? h('div', { className: 'dp-sub', textContent: s.structure }) : '',
-      s.why ? h('div', { className: 'dp-sub', textContent: s.why }) : '',
-      LIVE && ms >= TODAY_MS ? sessTools(s, ms) : ''))));
+      s.why ? h('div', { className: 'dp-sub', textContent: s.why }) : ''))));
     else parts.push(h('div', { className: 'dp-sub', textContent: 'Rest.' }));
   }
   box.replaceChildren(...parts); box.hidden = false;
