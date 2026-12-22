@@ -70,3 +70,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0062](0062-a-later-plan-holds-its-own-days.md) | A plan that starts later holds its own days, in the calendar and in changes | Accepted |
 | [0063](0063-one-plan-at-a-time-and-a-rebuild-from-now.md) | One plan at a time, and a rebuild from where you are | Accepted |
 | [0064](0064-your-time-days-you-cant-train.md) | Your time: the days you can't train, on a calendar, for every plan | Accepted |
+| [0065](0065-a-trips-time-zone.md) | A trip's time zone: today and file times follow the athlete | Accepted |

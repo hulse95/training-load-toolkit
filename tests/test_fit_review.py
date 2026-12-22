@@ -23,6 +23,21 @@ class Strip(unittest.TestCase):
         self.assertIn('developer (Connect IQ) fields are kept', ' '.join(r.changes))   # it has one: said
         self.assertNotIn('kept', ' '.join(strip.strip(codec.decode(b.build()), ['gps', 'developer']).changes))
 
+    def test_a_split_loses_its_place_too(self):
+        b = fit_activity()
+        b.define(7, 312, [(253, 4, 0x86), (21, 4, 0x85), (22, 4, 0x85), (23, 4, 0x85), (24, 4, 0x85)])
+        b.data(7, T + 5, FAKE_LAT, FAKE_LONG, FAKE_LAT, FAKE_LONG)
+        f = codec.decode(codec.encode(strip.strip(codec.decode(b.build()), ['gps']).file))
+        self.assertEqual({k: v for k, v in f.first(312).raw().items() if k != 253 and v is not None}, {})
+
+    def test_a_cut_takes_the_stretchs_gps_metadata_with_it(self):
+        b = fit_activity()
+        b.define(8, 160, [(253, 4, 0x86), (1, 4, 0x85), (2, 4, 0x85)])
+        for t in (T + 5, T + 30, T + 60):
+            b.data(8, t, FAKE_LAT, FAKE_LONG)
+        f = trim.cut(codec.decode(b.build()), T + 20, T + 40).file
+        self.assertEqual([m.timestamp for m in f.messages(160)], [T + 5, T + 60])
+
     def test_their_names_are_the_profiles(self):
         self.assertEqual((P.MESSAGES[142], P.MESSAGES[148], P.MESSAGES[160]), ('segment_lap', 'segment_id', 'gps_metadata'))
         self.assertNotIn(113, P.MESSAGES)
@@ -49,6 +64,20 @@ class Trim(unittest.TestCase):
         f = trim.trim(codec.decode(b.build()), T, T + 59).file
         s = f.first(P.SESSION)
         self.assertEqual((s.get('avg_speed'), s.get('max_speed')), (8.0, 8.0))
+
+    def test_a_laps_enhanced_speeds_are_worked_out_again(self):
+        b = FitBuilder().define(0, 0, [(0, 1, 0x00)]).data(0, 4)
+        b.define(1, 20, [(253, 4, 0x86), (5, 4, 0x86), (73, 4, 0x86)])
+        d = 0
+        for i in range(120):
+            v = 8 if i < 60 else 25
+            b.data(1, T + i, d * 100, v * 1000)
+            d += v
+        b.define(2, 19, [(253, 4, 0x86), (2, 4, 0x86), (7, 4, 0x86), (8, 4, 0x86), (9, 4, 0x86), (110, 4, 0x86),
+                         (111, 4, 0x86)])
+        b.data(2, T + 119, T, 119000, 119000, d * 100, 16500, 25000)
+        lap = trim.trim(codec.decode(b.build()), T, T + 59).file.first(P.LAP)
+        self.assertEqual((lap.get('enhanced_avg_speed'), lap.get('enhanced_max_speed')), (8.0, 8.0))
 
     def test_a_climb_outside_what_is_kept_goes_and_there_is_one_start(self):
         b = fit_activity()

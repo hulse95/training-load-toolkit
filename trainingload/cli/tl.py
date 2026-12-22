@@ -413,6 +413,8 @@ def _event_and_activity_commands(sp):
         ev.add_argument('--' + f.replace('_', '-'), dest=f, metavar=f.upper(),
                         help={'start': 'YYYY-MM-DD, today, tomorrow or a weekday', 'type': ', '.join(events.TYPES),
                               'limits': 'e.g. only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01',
+                              'timezone': "a trip's: the zone you are in those days (America/Los_Angeles); "
+                                          "today and file times follow it",
                               'priority': 'A (the goal), B or C'}.get(f))
     ev.set_defaults(f=cmd_events)
 

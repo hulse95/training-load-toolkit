@@ -29,9 +29,9 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 **A weekly check-in (about 5 minutes).** Run `tl refresh`: it pulls new data, analyses it and opens the dashboard. Start at the top: the readiness verdict says whether today is a day to train as planned, ease off, or recover, and the readiness signals underneath say why (HRV, resting HR, sleep, form). Then glance at the fitness chart to see whether the trend is going the way you want.
 
-**Training towards a goal.** Set a goal fitness (CTL) in `config.json`, and a baseline window: a period you'd like to get back to or beat. Write your plan week by week in a CSV (start from `examples/plan/`). The dashboard then draws your projected fitness to the goal, shows this week's sessions, and compares actual weekly hours with the plan. Use the **CTL what-if** calculator to test alternatives, e.g. *"four 75-TSS rides a week: when do I reach CTL 80?"*
+**Training towards a goal.** Set a goal fitness (CTL) in `config.json`, and a baseline window: a period you'd like to get back to or beat. Have a plan made for your goal (`tl plan new`, or *+ New plan* under `tl serve`), or write one week by week in a CSV (start from `examples/plan/`). The dashboard then draws your projected fitness to the goal, shows this week's sessions, and compares actual weekly hours with the plan. Use the **CTL what-if** calculator to test alternatives, e.g. *"four 75-TSS rides a week: when do I reach CTL 80?"*
 
-**Coming back from a break, illness or injury.** Mark the period as an event (`"kind": "medical"`) so it's shaded on every chart. Set your baseline window to the period before it, so resting HR, HRV, sleep and efficiency are compared against your normal. Set conservative readiness rules: the verdict turns amber or red when recovery signals slip. Your clinician's advice always comes first.
+**Coming back from a break, illness or injury.** Add the period to your events (`tl events add --type medical`, or `illness` or `injury`) so it's shaded on every chart. Set your baseline window to the period before it, so resting HR, HRV, sleep and efficiency are compared against your normal. Set conservative readiness rules: the verdict turns amber or red when recovery signals slip. Your clinician's advice always comes first.
 
 **Several devices or apps.** Ingest Garmin, a Strava export and files from other devices side by side: drop files into the inbox folder and the next `tl refresh` picks them up. A ride recorded by more than one source is counted once, and `source_priority` decides which source wins. Each row in Recent activities links back to the activity on Garmin Connect or Strava.
 
@@ -83,7 +83,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 **Strength.** A generated plan includes strength sessions (ADR 0035), chosen for the goal: heavy squats, hinges and single-leg work for cycling, adding trunk and back work for ultras; single-leg, calf and plyometric work for running, adding eccentric work for trails. They follow the phases: a few weeks of adaptation, heavy work twice a week in Base, power in Build, one maintenance session a week after that, and none in the last 9 days before the race. The calendar shows each exercise with its sets, reps and reps in reserve, e.g. `Back squat 4x5 @ ≈80 kg (82%, 2 RIR)`. The kilograms need a max: `tl strength set back_squat=100`, or estimate one from a set with `tl strength set back_squat=8x80`. `tl strength` lists the exercises. Choose what you have with `tl plan new --equipment gym` (or `bodyweight`, or the default `dumbbells`), and the number of sessions with `--strength 1` (or `off`). To write one by hand: `tl plan add thu --exercises single_leg_rdl,bulgarian_split_squat` (or `tl plan edit` an existing session the same way). A session's planned TSS comes from its sets, rests and effort, not a flat rate.
 
-After that, every refresh is `tl refresh` and one paste. Run `tl --help` for every command.
+After that, every refresh is `tl refresh` and one paste (none with a Garmin API key). Run `tl --help` for every command.
 
 ## Races and events
 
@@ -92,7 +92,8 @@ the project folder. It's a plain spreadsheet: start from the example, then open 
 
 ```bash
 tl events add --name "Spring fondo" --start 2027-04-17 --type race --priority A --sport bike --duration-h 6
-tl events add --name "Skiing" --start 2027-02-06 --end 2027-02-14 --type holiday --limits only:run
+tl events add --name "Skiing" --start 2027-02-06 --end 2027-02-14 --type holiday --limits only:run \
+              --timezone America/Los_Angeles                           # where you are: today and file times follow it
 tl events edit <id> --result 5:01:10 --status finished   # tl events lists the ids
 tl events remove <id>                                    # a duplicate or cancelled event, with its links
 ```
@@ -108,9 +109,10 @@ dashboard shows the change. Or edit the file yourself: start from `cp examples/e
 | `end` | For events over several days, such as a 100-mile race through the night or a training camp |
 | `priority` | Races, as in TrainingPeaks: **A** the goal you peak and taper for, **B** a short taper, **C** a training race you train through. Blank counts as C in a generated plan |
 | `sport` | `run`, `bike`, `swim`, `other`, or `multi` for triathlon and adventure racing |
-| `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. Numbers with a point for decimals (`42.2`); a comma only between thousands (`1,200`), so a spreadsheet's `42,2` is a problem to fix, not 422 km. `status`: `finished`, `dnf` or `dns` |
+| `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. Numbers with a point for decimals and no commas (`42.195`, `1200`): a spreadsheet's `42,195` is a problem to fix, not a 42,195 km race. `status`: `finished`, `dnf` or `dns` |
 | `discipline`, `duration_h` | Races, for a generated plan: `crit`, `road_race`, `time_trial`, `hill_climb`, `gran_fondo`, `gravel`, `mtb_xc`, `ultra_bike`, `5k`, `10k`, `half`, `marathon`, `trail` or `ultra_run`, and how long you expect it to take. Left blank, the discipline is worked out from the sport and duration |
 | `limits` | Travel, holiday, camp and block rows: what you can do while away, e.g. `only:run` (rides become shorter runs) or `max_h:1`. Illness, injury and medical rows: what your clinician allows, e.g. `no:run cap:z2 max_h:1.5 cleared:2027-01-04` (no running, nothing above zone 2, at most 1.5 h a day, cleared from that date; until then a generated plan stays in zones 1-2). For strength: `strength:bodyweight` (no weights), `no:strength`, and on a trip `equipment:bodyweight` or `equipment:dumbbells` (what's there) |
+| `timezone` | Travel, holiday, camp and block rows in another time zone: where you are, e.g. `America/Los_Angeles` (ADR 0065). On those days "today" is that place's date, so at 17:00 in Los Angeles `tl plan skip today` is still that day, though it is past midnight at home; a GPX, TCX or FIT file, a Strava export and an Apple Health export date their activities and nights by where you were. Leave it blank for a trip in your own zone. `tl status` warns when your computer's clock is in another zone than the one `tl` dates days in |
 
 You don't type the race's numbers: the analysis finds the sessions recorded on its dates and fills in the time,
 distance, TSS, and your fitness and form going in. Races appear as flags on the fitness chart (so a 600-TSS ultra day
@@ -359,6 +361,10 @@ app (strava.com/settings/api, callback domain `127.0.0.1`), asks for its client 
 approve access. The credentials go into your keychain, never a file. From then on `tl refresh` (or `tl pull strava`)
 fetches new Strava activities with their per-second data (power, heart rate, cadence, speed, altitude and more). GPS maps, tracks and descriptions are left out.
 `tl connect strava --disconnect` removes the credentials.
+
+**Know Strava's terms first:** its API policy (June 2026) allows keeping API data for 7 days only, and bars using it for
+analytics or with AI assistants. The toolkit keeps what it pulls, analyses it, and `tl mcp` shows it to assistants. A
+Strava export (below) isn't API data.
 
 ### Your Strava history
 

@@ -251,6 +251,8 @@ def your_time_before(paths, revs):
     """{date: as it was, or None} for the days of your time that putting back the oldest of revs (newest first: the
     revision restored, after every later one, which are undone with it) changes. Each holds the days its change
     touched as they were, so the oldest one's value of a day wins."""
+    if not any(os.path.exists(os.path.join(r, f)) for r in revs for f in (YOUR_TIME, YOUR_TIME_COPY)):
+        return {}   # no change of these touched your time: nothing to read, so a problem in it doesn't stop an undo
     now = your_time.read_checked(paths)
     state = dict(now)
     for rev in revs:
@@ -261,7 +263,7 @@ def your_time_before(paths, revs):
                 else:
                     state[d] = v
         elif os.path.exists(os.path.join(rev, YOUR_TIME_COPY)):
-            state = your_time.from_text(files.read_text(os.path.join(rev, YOUR_TIME_COPY)))
+            state = your_time.from_text(files.read_user_text(os.path.join(rev, YOUR_TIME_COPY)))
     return {d: state.get(d) for d in sorted(set(now) | set(state)) if now.get(d) != state.get(d)}
 
 

@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.48'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.49'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -254,6 +254,8 @@ def build(paths, run_dir, current=True):
     cal = read_events(run_dir, cfg)
     data = dict(
         as_of=m['as_of'], caps=capabilities(m, s), model=load.MODEL,
+        # where the athlete is, so the page's "today" is the server's (clock.today): home's zone, and each trip's
+        zone=dict(home=clock.zone_name(paths), trips=[dict(first=str(a), last=str(b), zone=z.key) for a, b, z in clock.trips(paths)]),
         generated=clock.now().isoformat(timespec='minutes'), run=meta['run_folder'],
         analysis_version=meta['analysis_version'], dashboard_version=DASHBOARD_VERSION, extracts=meta['extracts_in_master'],
         master_sha=meta['master_activities_sha256'][:12], code_sha=(meta.get('code_sha256') or meta.get('script_sha256') or '')[:12],   # script_sha256: runs before 3.4

@@ -2,7 +2,7 @@
 
 Pass a Paths built on another root (Paths('/tmp/x')) to run the toolkit against a different tree; tests do this.
 Only trainingload.store may use the raw-data attributes (raw, extracts, master, manifest), only
-trainingload.athlete.config may use config_file (and the clock, for the time zone), only trainingload.athlete.events may use events_file (and
+trainingload.athlete.config may use config_file (and the clock, for the time zone), only trainingload.athlete.events may use events_file (and the clock, for trips' zones; and
 event_links its event_links_file), only trainingload.athlete.activity_corrections may use activity_corrections_file, and
 only trainingload.athlete.data_reviews may use data_reviews_file, and only trainingload.athlete.availability may use
 availability_file:

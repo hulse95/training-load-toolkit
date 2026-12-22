@@ -81,8 +81,8 @@ def cut(f, start, end):
     for i in items:
         if isinstance(i, Message):
             t = i.timestamp
-            if i.num in (P.RECORD, P.LENGTH, P.EVENT) and t is not None and last_before[0] < t < first_after[0]:
-                continue
+            if i.num in (P.RECORD, P.LENGTH, P.EVENT, *MOMENTS) and t is not None and last_before[0] < t < first_after[0]:
+                continue   # splits, climbs, GPS metadata of the stretch go with its records
             if i.num == P.LAP and i.get('start_time') is not None and t is not None and \
                     i.get('start_time') > last_before[0] and t < first_after[0]:
                 continue   # a lap wholly inside the cut

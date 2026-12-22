@@ -40,7 +40,7 @@ BitLocker) and lock your screen. Backups (`tl data backup`) and exports (`tl exp
 - What an assistant reads (summaries, never raw samples or GPS) goes to the company that runs it.
 - `"assistant": {"read_documents": true}` lets it list and open every file in `documents/`, and nothing outside it. Photos
   go without their metadata. It is off by default ([ADR 0049](docs/adr/0049-documents-for-an-assistant.md)).
-- By default `tl mcp` offers no way to write. Approve a proposal under *Change, Waiting for your yes* in `tl serve`, or
+- By default `tl mcp` offers no way to write. Approve a proposal under *Tools, Waiting for your yes* in `tl serve`, or
   with `tl changes apply <id>`.
 - `"assistant": {"may_apply": true}` in `config.json` lets an assistant write after asking you. Then only its
   instructions hold it to asking.

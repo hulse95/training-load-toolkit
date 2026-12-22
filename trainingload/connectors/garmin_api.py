@@ -535,6 +535,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
     since = window.get('since')
     acts = p.activities(since, today)   # required: nothing to save without it
     older, daily, profile, stopped, wait_s = [], {k: [] for k in DATASETS}, None, '', None
+    history = ''   # history's list failed: the pull is whole (not partial), but history is looked through again
     try:   # the day's data first: a few calls, and today's readiness needs them; files can stop on a rate limit
         if not backfill:
             for name in DATASETS:
@@ -546,7 +547,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
             if older is None:   # the list failed: new activities still get theirs, and history is not done
                 older = []
                 p.samples(acts, tranche)
-                stopped = "Garmin's list of older activities failed; history is looked through again next time"
+                history = "Garmin's list of older activities failed; history is looked through again next time"
             elif not p.samples(acts + older, tranche) and not p.refused:
                 state['samples_complete'] = True
         else:
@@ -561,7 +562,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
         state['samples_complete'] = False
     carried = [a for a in older if str(a['activityId']) in p.streams]
     acts += carried   # their current summaries ride along (meta.backfilled: not a since-window mistake)
-    more = p.left > 0 or (not state.get('samples_complete') and bool(stopped))
+    more = p.left > 0 or (not state.get('samples_complete') and bool(stopped or history))
     meta = dict(source=SOURCE, pulled_at=clock.now().isoformat(timespec='seconds'),
                 mode='incremental' if since else 'full', since=since, n_activities=len(acts),
                 failed_windows=p.failed, unavailable=p.unavailable, partial=bool(stopped), error=stopped or None,
@@ -584,6 +585,8 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
         files.write_json(path, raw, indent=None)
     missing = [u for u in p.unavailable if not u.startswith('profile.ftp')]   # FTP is often not set: not news
     notes = [f'Garmin does not offer {", ".join(missing)} to a personal API key; the rest was pulled'] if missing else []
+    if history:
+        notes.append(history)
     if stopped:
         notes.append(f'stopped early ({stopped}); the {len(p.streams)} activities fetched are kept'
                      + (f'; try again in {_dur(wait_s)}' if wait_s else ''))

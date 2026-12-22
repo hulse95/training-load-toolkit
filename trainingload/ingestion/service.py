@@ -63,7 +63,7 @@ def with_timezone(paths, src, options):
     """options with "tz" set to config.json -> timezone, for a file or export whose times are local without a zone
     (FIT, TCX, GPX, a Strava export), unless the caller gave one. Recorded in the manifest, so a rebuild reads the file
     the same way wherever it runs. Without the setting, the adapter uses this computer's zone, as before."""
-    tz = clock.zone_name(paths)
+    tz = clock.zone_text(paths)   # with the trips' zones: a ride on a trip is dated where it was
     if not tz or 'tz' in (options or {}):
         return options
     if not (os.path.isdir(src) or src.lower().endswith(tuple(e for m in sources.FILE_ADAPTERS.values() for e in m.EXTENSIONS))):

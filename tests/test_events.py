@@ -33,8 +33,8 @@ def write(root, text, bom=False):
 class Reading(unittest.TestCase):
     def test_a_good_file_is_normalised(self):
         with TempRoot() as r:
-            write(r, HEAD + 'Mountain 100,2026-08-28,2026-08-29,Race,a,Run,"1,171",10000,sub 40 h,,,\n'
-                  'Camp,2026-06-01,2026-06-08,camp,,,,,,,,\n', bom=True)   # Excel's BOM, mixed case, a thousands comma
+            write(r, HEAD + 'Mountain 100,2026-08-28,2026-08-29,Race,a,Run,1171,10000,sub 40 h,,,\n'
+                  'Camp,2026-06-01,2026-06-08,camp,,,,,,,,\n', bom=True)   # Excel's BOM, mixed case (no commas: 1,171 could be 1.171)
             evs, problems = events.read(r.paths)
             self.assertEqual(problems, [])
             race = evs[0]
@@ -115,7 +115,7 @@ class ConfigIntegration(unittest.TestCase):
         with TempRoot() as r:
             self.assertEqual(events.import_legacy(r.paths, config.load_config(r.paths)), [])
             with open(r.paths.events_file, encoding='utf-8-sig') as f:
-                self.assertEqual(f.read().strip(), 'id,' + HEAD.strip() + ',discipline,duration_h,limits')
+                self.assertEqual(f.read().strip(), 'id,' + HEAD.strip() + ',discipline,duration_h,limits,timezone')
 
 
 def ev(**kw):

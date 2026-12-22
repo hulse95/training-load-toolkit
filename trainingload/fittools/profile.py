@@ -63,7 +63,8 @@ FIELDS = {
           17: ('avg_cadence', 1, 0, 'rpm'), 18: ('max_cadence', 1, 0, 'rpm'), 19: ('avg_power', 1, 0, 'W'), 20: ('max_power', 1, 0, 'W'),
           21: ('total_ascent', 1, 0, 'm'), 22: ('total_descent', 1, 0, 'm'), 24: ('lap_trigger', 1, 0, ''),
           25: ('sport', 1, 0, ''), 33: ('normalized_power', 1, 0, 'W'), 39: ('sub_sport', 1, 0, ''),
-          41: ('total_work', 1, 0, 'J')},
+          41: ('total_work', 1, 0, 'J'), 110: ('enhanced_avg_speed', 1000, 0, 'm/s'),
+          111: ('enhanced_max_speed', 1000, 0, 'm/s')},
     RECORD: {253: ('timestamp', 1, 0, 's'), 0: ('position_lat', 1, 0, 'semicircles'),
              1: ('position_long', 1, 0, 'semicircles'), 2: ('altitude', 5, 500, 'm'), 3: ('heart_rate', 1, 0, 'bpm'),
              4: ('cadence', 1, 0, 'rpm'), 5: ('distance', 100, 0, 'm'), 6: ('speed', 1000, 0, 'm/s'),
@@ -92,7 +93,7 @@ POSITION = {(RECORD, 0), (RECORD, 1), (SESSION, 3), (SESSION, 4), (SESSION, 29),
 # other messages that hold a place (the FIT profile): segment laps and points, GPS metadata, ClimbPro climbs, MTB
 # jumps, course points, saved locations. A GPS strip clears them too: one left would still say where the ride was
 POSITION |= {(142, 3), (142, 4), (142, 5), (142, 6), (142, 25), (142, 26), (142, 27), (142, 28), (150, 1), (150, 2),
-             (160, 1), (160, 2), (317, 0), (317, 1), (285, 5), (285, 6), (32, 2), (32, 3), (29, 1), (29, 2)}
+             (160, 1), (160, 2), (317, 0), (317, 1), (312, 21), (312, 22), (312, 23), (312, 24), (285, 5), (285, 6), (32, 2), (32, 3), (29, 1), (29, 2)}
 SERIAL = {(FILE_ID, 3), (DEVICE_INFO, 3)}
 PRODUCT_NAME = {(FILE_ID, 8), (DEVICE_INFO, 27)}
 SPORT_MESSAGE, LENGTH = 12, 101

@@ -26,7 +26,7 @@ You can get data into this format in two ways:
 
 Adapter options (`--option key=value`, repeatable) are recorded in the manifest:
 
-- `tz=Europe/London` sets the time zone used for local time when a file holds UTC only (TCX, GPX, Strava's CSV). The default is this computer's zone. FIT files carry the device's own offset.
+- `tz=Europe/London` sets the time zone used for local time when a file holds UTC only (TCX, GPX, Strava's CSV, a FIT file without the device's offset), and for an Apple Health export. The default is `config.json → timezone`, with each trip's `timezone` from `events.csv` on its days (`Europe/London;2026-12-26..2027-01-08=America/New_York`, ADR 0065); without either, this computer's zone (Apple Health: the export's own offset). It can't be changed once a file is stored: the same file is refused as already ingested.
 - `files=no` makes `strava_export` read summaries only.
 - `source=wahoo` names the source for `file`.
 

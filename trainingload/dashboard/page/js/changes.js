@@ -1,7 +1,19 @@
 // ---------------- tl serve (ADR 0028): forms and buttons that change events, thresholds and the plan. Only when the
 // page is served by tl serve (window.TL holds its token); the dashboard.html file stays read-only.
 const LIVE = !!(window.TL && window.TL.token);
-const TODAY_MS = (() => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); })();
+// the athlete's date where they are, as the server works it out (clock.today): a trip's zone on its days, else home's
+// (DATA.zone), else this browser's. A browser in Los Angeles on a London plan agrees with tl about which day it is.
+const dayIn = (zone) => {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  catch { return null; }   // a zone this browser doesn't know
+};
+const TODAY_MS = (() => {
+  const z = (DATA && DATA.zone) || {}, trip = (z.trips || []).find((tr) => { const d = dayIn(tr.zone); return d && tr.first <= d && d <= tr.last; });
+  const day = (trip && dayIn(trip.zone)) || (z.home && dayIn(z.home));
+  if (day) return Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10));
+  const d = new Date();
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+})();
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const EV_TYPES = ['race', 'test', 'travel', 'holiday', 'camp', 'block', 'illness', 'injury', 'medical', 'other'];
 async function tlCall(op, body) {

@@ -269,6 +269,10 @@ class _Targets:
                                                    'it off.')
         self.n_adapt = strength_mod.adapt_weeks(self.layout) if strength else 0   # counted from the plan's own start
         self.stage_weeks: dict[str, int] = {}
+        for j, w in enumerate(self.layout[:self.offset]):   # a rebuild: the load weeks before it counted, as they were
+            if strength and w['phase'] != 'Taper' and not w['recovery']:
+                stage = strength_mod.stage_for(w['phase'], w['recovery'], j, self.n_adapt)
+                self.stage_weeks[stage] = self.stage_weeks.get(stage, 0) + 1
         if strength:
             self.note(None, 'strength', 'info', f"Strength ({strength_mod.PROFILES[strength['profile']]['name']}): 2 sessions a "
                                                 'week in adaptation, Base and Build, 1 in Specific and the first taper week, none '
@@ -362,7 +366,7 @@ class _Targets:
         split.update({s: (SUPPORT_SHARE * hours, SUPPORT_DIST) for s in others})
         if not self.dose:
             return split, 0
-        runs = 0 if w is self.weeks[-1] else RUN_MINIMUM['recovery' if kind == 'recovery' else w['phase']]   # none in race week
+        runs = 0 if self._race_week(w) else RUN_MINIMUM['recovery' if kind == 'recovery' else w['phase']]   # none in race week
         if kind == 'load' and w['week'] != self.weeks[0]['week']:
             self.run_m = min(RUN_MINIMUM_MIN[1], math.floor(self.run_m * RUN_LONG_SPIKE))
         need = runs * self.run_m / 60
@@ -378,7 +382,7 @@ class _Targets:
         stage = strength_mod.stage_for(w['phase'], w['recovery'], i + self.offset, self.n_adapt)
         n = strength_mod.PER_WEEK[stage] if cfg['sessions'] == 'auto' else int(cfg['sessions'])
         if kind == 'taper':
-            n = 0 if w is self.weeks[-1] else min(n, 1)
+            n = 0 if self._race_week(w) else min(n, 1)
         if lim.get('strength') == 'none' and n:
             self.note(w['week'], 'limit', 'warn', f'{where}: no strength this week.')
             n = 0
@@ -441,6 +445,10 @@ class _Targets:
             self.last_long = lng
         self.longs.append(lng)
         return lng
+
+    def _race_week(self, w):
+        """The week holding the goal event's first day, and any after it that the event runs into."""
+        return w['start'] + timedelta(days=6) >= self.event_day
 
     def _long_after_cap(self, kind, sp):
         """The long session held to its share of the week's hours again after the ramp cap cut them: a 3 h ride in

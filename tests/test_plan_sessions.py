@@ -203,6 +203,34 @@ class AfterTheReview(unittest.TestCase):
                          ['2027-02-27', '2027-02-28', '2027-03-01', '2027-03-02'])
         self.assertEqual(t['weeks'][-1]['hours'], 0)   # its last days: the event and nothing else
 
+    def test_the_race_week_of_an_event_past_sunday_has_no_strength_or_minimum_runs(self):
+        from trainingload.plan import strength as sm
+        event = dict(id='goal', name='Tour', start='2027-02-27', end='2027-03-02', type='race', priority='A',
+                     sport='bike', discipline='road_race', duration_h=12)
+        st = dict(sessions='auto', equipment='gym', profile=sm.profile_for('road_race'), maxes={})
+        t = periodise.targets(date(2027, 1, 4), event, demand.profile(event), 'balanced', {'min': 6, 'max': 10},
+                              ['bike'], dict(ctl=50, atl=50, hours_4wk={'bike': 8}, longest_30d={'bike': 3.5, 'run': 0.5}),
+                              {}, 'Sat', [event], strength=st)
+        race = next(w for w in t['weeks'] if w['start'] == '2027-02-22')
+        self.assertNotIn('strength', race['sports'])
+        self.assertFalse(race['sports'].get('run', {}).get('sessions'))
+
+    def test_a_rebuild_carries_on_the_strength_stage(self):
+        from trainingload.plan import strength as sm
+        goal = dict(id='g', name='Fondo', start='2027-05-15', end='', type='race', priority='A', sport='bike',
+                    discipline='gran_fondo', duration_h=6)
+        st = dict(sessions='auto', equipment='gym', profile=sm.profile_for('gran_fondo'), maxes={})
+        state = dict(ctl=50, atl=50, hours_4wk={'bike': 8}, longest_30d={'bike': 3.5})
+        start, rf = date(2027, 1, 4), date(2027, 2, 15)
+
+        def stages(s0):
+            t = periodise.targets(s0, goal, demand.profile(goal), 'balanced', {'min': 6, 'max': 10}, ['bike'], state,
+                                  {}, 'Sat', [goal], strength=st, origin=start)
+            return {w['start']: (w['sports']['strength']['stage'], w['sports']['strength']['stage_week'])
+                    for w in t['weeks'] if 'strength' in w['sports']}
+        whole, rebuilt = stages(start), stages(rf)
+        self.assertEqual({k: v for k, v in whole.items() if k >= str(rf)}, rebuilt)
+
     def test_openers_and_a_test_fit_their_day(self):
         self.assertLessEqual(library.minutes(library.test_session('bike')['steps']), 60)
         self.assertLessEqual(library.minutes(library.test_session('run')['steps']), 60)

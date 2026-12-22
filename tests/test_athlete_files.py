@@ -1,6 +1,6 @@
 """The athlete's own files read as a spreadsheet leaves them, and the domain rules around them (the code review of
 2026-12-21): decimal commas, blank rows, other encodings, rows kept as written, time zones, lent power."""
-import unittest
+import os, unittest
 from datetime import date
 
 from tests.helpers import TempRoot, activity, bundle
@@ -18,7 +18,8 @@ class Events(unittest.TestCase):
     def test_a_decimal_comma_is_a_problem_not_ten_times_the_number(self):
         evs, problems = self.check(distance_km='42,2')
         self.assertIn('a point for decimals', problems[0])
-        self.assertEqual(self.check(distance_km='1,200')[0][0]['distance_km'], 1200)   # thousands still read
+        self.assertIn('no commas', self.check(distance_km='42,195')[1][0])              # a marathon, not 42,195 km
+        self.assertTrue(self.check(distance_km='1,200')[1])                               # and no guessing the other way
         self.assertTrue(self.check(distance_km='nan')[1])                                 # nor not-a-number
         self.assertTrue(self.check(type='travel', limits='max_h:1,5')[1])                 # a limit of 15 h a day, otherwise
         self.assertEqual(self.check(type='travel', limits='max_h:1.5')[0][0]['limits'], 'max_h:1.5')
@@ -45,6 +46,30 @@ class YourTime(unittest.TestCase):
     def test_it_is_written_for_a_spreadsheet(self):
         availability.write(self.t.paths, {'2027-01-14': dict(max_h=0, notes='café')})
         self.assertTrue(files.read_bytes(self.path).startswith(b'\xef\xbb\xbf'))   # the BOM tells Excel it's UTF-8
+
+
+class ExampleConfig(unittest.TestCase):
+    def test_copying_it_leaves_strava_in_a_refresh_once_connected(self):
+        import json
+        from trainingload import connectors
+        path = os.path.join(os.path.dirname(__file__), '..', 'examples', 'config.example.json')
+        chosen = json.loads(files.read_text(path))['connectors'].get('refresh') or connectors.DEFAULT_REFRESH
+        self.assertIn('strava', chosen)
+
+
+class YourTimeCopies(unittest.TestCase):
+    def test_a_kept_copy_comes_back_whole_whatever_this_computers_encoding(self):
+        from unittest import mock
+        import locale
+        with TempRoot() as t:
+            availability.write(t.paths, {'2027-01-14': dict(max_h=0, notes='café')})
+            with mock.patch.object(locale, 'getpreferredencoding', return_value='cp1252'), \
+                    mock.patch('locale.getencoding', return_value='cp1252', create=True):
+                text = availability.snapshot(t.paths)
+            self.assertTrue(text.startswith('date,'))
+            availability.put_back(t.paths, text)
+            self.assertEqual(availability.read(t.paths)[0]['2027-01-14']['notes'], 'café')
+            self.assertEqual(availability.from_text(text)['2027-01-14']['notes'], 'café')
 
 
 class Corrections(unittest.TestCase):
@@ -117,6 +142,8 @@ class Domain(unittest.TestCase):
     def test_two_history_entries_on_one_day_are_a_problem(self):
         cfg = {'thresholds': {'history': [{'from': '2026-01-01', 'ftp_w': 250}, {'from': '2026-01-01', 'lthr': 170}]}}
         self.assertTrue(any('put their values in one' in p for p in config_checks.validate(cfg)))
+        cfg = {'thresholds': {'history': [{'from': ['2026-12-19'], 'ftp_w': 254}]}}
+        self.assertTrue(config_checks.validate(cfg))   # a bad date, said: not a crash
 
 
 if __name__ == '__main__':

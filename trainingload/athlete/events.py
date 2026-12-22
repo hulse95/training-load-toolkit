@@ -20,11 +20,11 @@ Those are still read and merged in (an event already in events.csv by start date
 import csv, hashlib, math, os, re
 from datetime import datetime
 
-from trainingload.platform import files
+from trainingload.platform import clock, files
 from trainingload.platform.errors import ConfigError
 
 COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
-           'status', 'notes', 'discipline', 'duration_h', 'limits']
+           'status', 'notes', 'discipline', 'duration_h', 'limits', 'timezone']
 REQUIRED = ('name', 'start', 'type')
 TYPES = ('race', 'camp', 'block', 'travel', 'holiday', 'illness', 'injury', 'medical', 'test', 'other')
 SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'holiday': 'block', 'other': 'block',   # shaded on the charts
@@ -66,17 +66,13 @@ def _date(v):
         return None
 
 
-THOUSANDS = re.compile(r'\d{1,3}(,\d{3})+(\.\d+)?')
-
-
 def _number(v):
-    """A finite number. A comma only as a thousands separator (1,200): 42,2 or 1,5 is a decimal comma, which would
-    read ten times too big, so it is refused (the problem says so) rather than guessed."""
+    """A finite number, with a point for decimals. A comma is refused (the problem says so) rather than guessed: 42,2
+    and 42,195 are decimal commas as often as 1,200 is a thousands one, and a wrong guess is a race ten or a thousand
+    times too long."""
     s = str(v).strip()
     if ',' in s:
-        if not THOUSANDS.fullmatch(s):
-            return None
-        s = s.replace(',', '')
+        return None
     try:
         x = float(s)
     except ValueError:
@@ -130,11 +126,16 @@ def check(rows, where='events.csv', lines=None):
             bad(f'limits: {why}')
         elif e['limits'] and e['type'] not in LIMIT_TYPES:
             bad(f'limits: only on {", ".join(LIMIT_TYPES)} rows (this one is {e["type"]!r})')
+        if e['timezone'] and e['type'] not in LIMIT_TYPES:
+            bad(f'timezone: only on {", ".join(LIMIT_TYPES)} rows (this one is {e["type"]!r})')
+        elif e['timezone'] and not clock.zone_ok(e['timezone']):
+            bad(f'timezone: a zone name such as America/Los_Angeles (the one you are in on those days), '
+                f'got {e["timezone"]!r}')
         for k in NUMBERS:
             if e[k] in ('', None):
                 e[k] = None
             elif _number(e[k]) is None:
-                bad(f'{k}: expected a number or blank, got {e[k]!r}' + (' (a point for decimals: 42.2)' if ',' in e[k] else ''))
+                bad(f'{k}: expected a number or blank, got {e[k]!r}' + (' (a point for decimals and no commas: 42.195, 1200)' if ',' in e[k] else ''))
             else:
                 e[k] = _number(e[k])
         out.append(e)

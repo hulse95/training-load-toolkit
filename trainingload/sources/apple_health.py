@@ -32,6 +32,7 @@ from xml.sax.saxutils import quoteattr
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from trainingload.domain import schema
+from trainingload.sources import activity_files
 from trainingload.sources.strava_export import UNREADABLE, _FIXED_TIME, content_digest, stored_digest  # noqa: F401 - stored_digest is part of the trim interface (ADR 0016)
 
 KEY = 'apple_health_export'
@@ -243,14 +244,15 @@ def _scaled(value, unit, table):
     return v * k if v is not None and k is not None else None
 
 
-def _local(t, zone=None):
-    """A time in the workout's own zone if Health recorded one, else in the offset the export gives."""
+def _local(t, zone=None, home=None):
+    """A time in the workout's own zone if Health recorded one, else in the athlete's (home, the "tz" option), else in
+    the offset the export gives (the phone's when it was exported, which may be a trip's)."""
     if zone:
         try:
             return t.astimezone(ZoneInfo(zone))
         except (ZoneInfoNotFoundError, ValueError):
             pass
-    return t
+    return t.astimezone(home) if home else t
 
 
 def _primary(by_app):
@@ -333,8 +335,9 @@ def rhr_rows(values):
     return [out[d] for d in sorted(out)]
 
 
-def workout(a, stats, meta):
-    """One Workout element -> a canonical activity (without uid), or None if it has no usable times."""
+def workout(a, stats, meta, home=None):
+    """One Workout element -> a canonical activity (without uid), or None if it has no usable times. home: the zone
+    for a workout Health gives none."""
     start, end = _t(a.get('startDate')), _t(a.get('endDate'))
     if not start or not end or end <= start:
         return None
@@ -353,7 +356,7 @@ def workout(a, stats, meta):
     power = st.get('CyclingPower') or st.get('RunningPower') or {}
     energy = st.get('ActiveEnergyBurned') or {}
     elev = re.fullmatch(r'\s*([\d.]+)\s*(cm|m|ft)\s*', str(meta.get('HKElevationAscended') or ''))
-    local = _local(start, meta.get('HKTimeZone'))
+    local = _local(start, meta.get('HKTimeZone'), home)
     out = dict(
         start_local=local.strftime('%Y-%m-%d %H:%M:%S'),
         start_utc=start.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
@@ -396,9 +399,16 @@ def one_per_session(acts):
 
 def read(path, options, progress=None):
     weights, rhr, sleep, acts = [], {}, {}, []
+    # Health writes each time in the phone's offset at export: in the athlete's zone instead (the "tz" option, with
+    # trips), so a night at home exported on a trip is still dated at home
+    home = activity_files.resolve_tz(options) if (options or {}).get('tz') else None
+
+    def at(s):
+        t = _t(s)
+        return t.astimezone(home) if t and home else t
 
     def record(a):
-        typ, app, t = a.get('type'), a.get('sourceName') or '?', _t(a.get('startDate'))
+        typ, app, t = a.get('type'), a.get('sourceName') or '?', at(a.get('startDate'))
         if t is None:
             return
         if typ == WEIGHT:
@@ -413,12 +423,12 @@ def read(path, options, progress=None):
         elif typ == RHR and _f(a.get('value')):
             rhr.setdefault(app, {})[t.strftime('%Y-%m-%d')] = round(_f(a['value']))   # the day's last
         elif typ == SLEEP:
-            e = _t(a.get('endDate'))
+            e = at(a.get('endDate'))
             if e and e > t:
                 sleep.setdefault(app, []).append((t, e, a.get('value')))
 
     def on_workout(a, stats, meta):
-        w = workout(a, stats, meta)
+        w = workout(a, stats, meta, home)
         if w:
             acts.append(dict(w, _app=a.get('sourceName') or ''))
 

@@ -176,9 +176,10 @@ def _threshold_history(p, th):
     for i, e in p.items('thresholds.history', th.get('history') or [], '{"from": date, "ftp_w"/"lthr"/...: value}'):
         where = f'thresholds.history[{i}]'
         p.date(f'{where}.from', e.get('from'))
-        if e.get('from') in seen:   # the analysis would use one and tl thresholds set change the other
+        if isinstance(e.get('from'), str) and e['from'] in seen:   # the analysis would use one and tl thresholds set change the other
             p.append(f"{where}.from: {e['from']} is also thresholds.history[{seen[e['from']]}]'s; put their values in one")
-        seen.setdefault(e.get('from'), i)
+        if isinstance(e.get('from'), str):   # a list or object there is a bad date, said above, not a crash
+            seen.setdefault(e['from'], i)
         fields = [k for k in THRESHOLD_FIELDS if k in e]
         if not fields:
             p.append(f'{where}: needs at least one of {", ".join(THRESHOLD_FIELDS)}')

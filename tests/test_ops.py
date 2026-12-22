@@ -1,7 +1,7 @@
 """The operations layer (ADR 0028): events, thresholds and plan changes are proposed, then applied, and say what
 must run next."""
 import contextlib, io, json, os, shutil, unittest
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
@@ -507,6 +507,13 @@ class Plan(unittest.TestCase):
         r = op_plan.undo(self.t.paths, to=older, today=self.today, apply=True)
         self.assertEqual(your_time.read(self.t.paths)[0], {})
         self.assertIn(self.t.paths.availability_file, r['written'])
+
+    def test_undo_of_a_move_is_not_stopped_by_a_problem_in_your_time(self):
+        s = self.first('0')
+        day = date.fromisoformat(s['date'])
+        op_plan.move(self.t.paths, day, day + timedelta(days=1), today=self.today, apply=True)
+        write_text(self.t.paths.availability_file, 'date,max_h\n2026-13-40,0\n')
+        self.assertTrue(op_plan.undo(self.t.paths, today=self.today, apply=True)['applied'])
 
     def test_a_revision_kept_with_a_copy_of_the_whole_file_still_puts_it_back(self):
         from trainingload.athlete import availability as your_time

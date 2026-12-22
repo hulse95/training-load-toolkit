@@ -143,7 +143,8 @@ def put_dates(paths, values):
 
 def snapshot(paths):
     """The file as it is, to keep with a plan revision (its header only when there is none)."""
-    return files.read_text(paths.availability_file, ','.join(COLUMNS) + '\n')
+    path = paths.availability_file   # as UTF-8 whatever this computer's own encoding, without the BOM write() adds
+    return files.read_user_text(path) if os.path.exists(path) else ','.join(COLUMNS) + '\n'
 
 
 def put_back(paths, text):
@@ -152,4 +153,4 @@ def put_back(paths, text):
         if os.path.exists(paths.availability_file):
             os.remove(paths.availability_file)
         return
-    files.write_text(paths.availability_file, text)
+    files.write_text(paths.availability_file, text, encoding='utf-8-sig')

@@ -66,7 +66,7 @@ PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.fittools.profile', 'trainingload.fittools.model', 'trainingload.fittools.codec',
         'trainingload.fittools.validate', 'trainingload.fittools.info', 'trainingload.fittools.edit',
         'trainingload.fittools.summary', 'trainingload.fittools.edits', 'trainingload.fittools.tools',
-        'trainingload.fittools.structure', 'trainingload.fittools.formats',
+        'trainingload.fittools.structure', 'trainingload.fittools.compare', 'trainingload.fittools.formats',
         'trainingload.fittools.service')
 IO_MODULES = {'os', 'io', 'shutil', 'subprocess', 'socket', 'urllib', 'http', 'glob', 'pathlib', 'tempfile'}
 CLOCK_CALLS = {('datetime', 'now'), ('date', 'today'), ('time', 'time')}
@@ -85,10 +85,11 @@ RUN_NAME_ELSEWHERE = ('trainingload.platform.paths', 'trainingload.sources', 'tr
 # changing adapter code would also change its code_version and convert every extract again (ADR 0032)
 WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
-# the clock reads one setting, the time zone: every layer needs the date, so it can't depend on athlete.config
+# the clock reads one setting, the time zone, and the trips' zones: every layer needs the date, so it can't depend on
+# athlete.config or athlete.events
 OWNERS = {'raw': 'trainingload.store', 'config_file': ('trainingload.athlete.config', 'trainingload.platform.clock'),
           'config_file_before': 'trainingload.athlete.config',
-          'events_file': 'trainingload.athlete.events',
+          'events_file': ('trainingload.athlete.events', 'trainingload.platform.clock'),
           'event_links_file': 'trainingload.athlete.event_links',
           'activity_corrections_file': 'trainingload.athlete.activity_corrections',
           'data_reviews_file': 'trainingload.athlete.data_reviews',

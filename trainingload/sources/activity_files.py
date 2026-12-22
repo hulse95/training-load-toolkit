@@ -17,7 +17,7 @@ from xml.parsers import expat   # nosec B407
 from trainingload.domain import devices, recording, schema
 from trainingload.platform.errors import DataError
 from trainingload.platform.numbers import to_float as _num
-from trainingload.platform import fit, unpack
+from trainingload.platform import clock, fit, unpack
 
 KEY = 'file'
 METHOD = 'file'   # how the data was got; part of the extract folder's name
@@ -51,11 +51,14 @@ def local_tz_name():
 
 
 def resolve_tz(options):
-    """Fill options["tz"] (recorded in the manifest) and return a tzinfo."""
+    """Fill options["tz"] (recorded in the manifest) and return a tzinfo. A tz with trips (clock.zone_text: "home;
+    first..last=Zone;...") gives each moment the zone the athlete was in: a ride on a trip is dated where it was."""
     from zoneinfo import ZoneInfo
     options.setdefault('tz', local_tz_name() or 'UTC')
+    if options['tz'].startswith(';'):   # trips, and no home zone set: this computer's, written down
+        options['tz'] = (local_tz_name() or 'UTC') + options['tz']
     try:
-        return ZoneInfo(options['tz'])
+        return clock.from_text(options['tz']) if ';' in options['tz'] else ZoneInfo(options['tz'])
     except (KeyError, ValueError, OSError):   # no such zone, or a folder of them ("Europe")
         raise DataError(f"unknown time zone {options['tz']!r}: use a name such as Europe/London") from None
 

@@ -22,7 +22,7 @@ def report(p, any_data, latest, cfg=None, connectors=None):
     """Every finding. any_data: whether anything is stored yet. latest: the latest run's folder name, or None.
     connectors: {key: (level, message, fix) or None}, what each connector says about itself (a key about to expire)."""
     man = data_health.manifest(p)
-    out = data_health.data_format(p) + _computer(p, any_data)
+    out = data_health.data_format(p) + _computer(p, any_data) + _zone(p, any_data)
     for key, note in (connectors or {}).items():
         out += [item(note[0], key, note[1], note[2])] if note else []
         out += data_health.last_pull(p, key)
@@ -60,6 +60,25 @@ def _computer(p, any_data):
     if due:
         out.append(item('warn', 'backup', due, 'tl data backup <folder on another disk> (backup_warn_days in config.json: 0 turns this off)'))
     return out
+
+
+def _zone(p, any_data):
+    """When this computer's clock is in another zone than the one tl dates days in: on a trip with no timezone in
+    events.csv, "today" is home's, and a session is skipped or counted missed on the wrong day."""
+    here = clock.here(p)
+    if here is None:
+        return [item('info', 'timezone', "config.json has no timezone, so days and file times follow this computer's "
+                     'zone, which changes when you travel', 'set "timezone" in config.json, e.g. "Europe/London"')] if any_data else []
+    now = clock.utc_now()
+    mine = now.astimezone()
+    if now.astimezone(here).utcoffset() == mine.utcoffset():
+        return []
+    where = getattr(here, 'key', str(here))
+    return [item('warn', 'timezone', f'this computer is on {mine.tzname()} time, but tl dates days in {where}: it is '
+                 f'{mine.date()} here and {now.astimezone(here).date()} for tl, so a session can be moved, skipped or '
+                 'counted missed on the wrong day',
+                 "on a trip: give its event the zone you're in (tl events edit <trip id> --timezone America/Los_Angeles, "
+                 'or tl events add --type travel ... --timezone ...); if you have moved, change "timezone" in config.json')]
 
 
 def _events(p, cfg):

@@ -8300,5 +8300,9 @@
   "weigh_ins_28d": 3,
   "weigh_ins_7d": 1
  },
- "your_time": {}
+ "your_time": {},
+ "zone": {
+  "home": null,
+  "trips": []
+ }
 }

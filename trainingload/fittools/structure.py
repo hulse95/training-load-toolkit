@@ -83,7 +83,7 @@ def _timer(m):
     return t if t is not None else m.get('total_elapsed_time')
 
 
-SPEED = {P.SESSION: (14, 15, 124, 125), P.LAP: (13, 14)}   # avg, max (and their enhanced fields)
+SPEED = {P.SESSION: (14, 15, 124, 125), P.LAP: (13, 14, 110, 111)}   # avg, max (and their enhanced fields)
 
 
 def rebuild(f, msg, recs, start, end, scale_calories=None, pauses=None):

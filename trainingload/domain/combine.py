@@ -140,6 +140,11 @@ def _lend(best, other):
     return out
 
 
+# how far apart two sources' local times of one session can be: one in the zone it was recorded in, the other in the
+# athlete's home zone (offsets run from -12 h to +14 h), and an hour to spare
+LOCAL_SPREAD = timedelta(hours=27)
+
+
 def dedupe(acts, cfg=None, group=None):
     """acts: canonical activities from any sources. Returns (kept, merges).
     Activities overlapping across sources form a cluster (transitively). Each cluster is represented by one
@@ -163,9 +168,9 @@ def dedupe(acts, cfg=None, group=None):
             i = parent[i]
         return i
 
-    # candidates: anything starting within a day (local times can differ from UTC by up to ~14 h)
+    # candidates: anything starting within LOCAL_SPREAD (sources may give one ride's local time in different zones)
     for i, a in enumerate(acts):
-        lim = _t(a['start_local']) + timedelta(seconds=(a.get('duration_s') or 0)) + timedelta(hours=14)
+        lim = _t(a['start_local']) + timedelta(seconds=(a.get('duration_s') or 0)) + LOCAL_SPREAD
         for j in range(i + 1, len(acts)):
             if _t(acts[j]['start_local']) > lim:
                 break
@@ -311,7 +316,7 @@ def one_recording(acts, group=None, prefer=()):
     acts = sorted(acts, key=lambda a: (a['start_local'], a['uid']))
     near: dict[str, dict[str, float]] = {}
     for i, a in enumerate(acts):
-        lim = _t(a['start_local']) + timedelta(seconds=max(a.get('elapsed_s') or 0, a.get('duration_s') or 0)) + timedelta(hours=14)
+        lim = _t(a['start_local']) + timedelta(seconds=max(a.get('elapsed_s') or 0, a.get('duration_s') or 0)) + LOCAL_SPREAD
         for b in acts[i + 1:]:
             if _t(b['start_local']) > lim:
                 break

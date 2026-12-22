@@ -10,7 +10,7 @@ from trainingload.cli import tl
 from trainingload.ops import health
 from trainingload.cli import pull as pull_cli
 from trainingload.connectors import garmin, garmin_api, garmin_parse, net
-from trainingload.platform import secrets
+from trainingload.platform import files, secrets
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state, extracts, master
 from trainingload.ingestion import lifecycle, service
@@ -165,8 +165,13 @@ class ReviewFixes(unittest.TestCase):
     def test_a_failed_history_list_is_not_history_complete(self):
         with TempRoot(), keychain(), fake_garmin(FakeGarmin([act(1, D1)])), \
                 mock.patch.object(garmin_api.Pull, 'older_pending', lambda self, ids: None):
-            r = garmin_api.pull({'since': D2}, {})
+            state = {}
+            r = garmin_api.pull({'since': D2}, state)
+            meta = json.loads(files.read_text(r['path']))['meta']
         self.assertTrue(r['more'])
+        self.assertFalse(state.get('samples_complete'))
+        self.assertFalse(meta['partial'])   # the day's data and the new rides were read whole: weigh-ins still reconcile
+        self.assertIn('older activities failed', r['note'])
 
     def test_one_403_for_a_file_is_tried_again(self):
         fake = FakeGarmin([act(1, D1), act(2, D2)], fail_first={'/download-service/files/activity/2': [403]})
