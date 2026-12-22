@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-22 · v0.21 (pre-release)
+
+> **Upgrading:** run `tl data rebuild`, then `tl analyse` (Analysis 3.46): the first one also builds the store of second-by-second samples, a few minutes with a long history. Restart `tl serve` and any connected assistant (dashboard 1.59). `tl undo` covers changes made from this version on. No data-folder format change.
+
+### Analysis 3.46 · Dashboard 1.59 · Plan builder 1.25 · weekly volume in TSS, and fixes from a review
 - **Added** (Dashboard 1.59): *Weekly volume* shows hours or TSS by sport, planned weeks too, with a switch on the card; the browser remembers it.
 - **Fixed:** `tl activities --json` gives each session's minutes in zones, as it was documented to; only the assistant's tool did.
 - **Fixed:** the check for changes to your past no longer reports a session done later on the day of the earlier analysis, nor fitness moved by a session you added or corrected yourself.

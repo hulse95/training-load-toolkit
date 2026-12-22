@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "training-load-toolkit"
-version = "0.20.0"   # the latest release; bumped with the next one (RUNBOOK -> Change management)
+version = "0.21.0"   # the latest release; bumped with the next one (RUNBOOK -> Change management)
 description = "Fitness, fatigue and form from your own training data, on your own computer"
 readme = "README.md"
 license = "MIT"
