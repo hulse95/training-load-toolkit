@@ -6,7 +6,7 @@ from tests.helpers import activity, bundle, fit_file, strava_zip, T0, TempRoot
 from trainingload import sources
 from trainingload.domain import combine, metrics, schema
 from trainingload.platform import fit
-from trainingload.sources import activity_files, apple_health, garmin, strava_api, whoop_export
+from trainingload.sources import activity_files, apple_health, garmin, strava_api, strava_sports, whoop_export
 from trainingload.store import master
 from trainingload.platform.numbers import to_float
 
@@ -73,7 +73,7 @@ class Files(unittest.TestCase):
         self.assertEqual(strava_api.sport('Padel'), 'racket')
 
     def test_every_map_names_canonical_sports(self):
-        for m in (garmin.SPORT_MAP, strava_api.SPORT_MAP, fit.SPORT, fit.SUB_SPORT, activity_files.TEXT_SPORT,
+        for m in (garmin.SPORT_MAP, strava_sports.SPORT_MAP, fit.SPORT, fit.SUB_SPORT, activity_files.TEXT_SPORT,
                   apple_health.SPORTS, whoop_export.SPORTS):
             self.assertEqual(set(m.values()) - set(schema.SPORTS), set())
 
@@ -94,6 +94,12 @@ class Files(unittest.TestCase):
         self.assertEqual((a['sport'], a['distance_m'], a['avg_hr']), ('run', 400, 150))
         self.assertEqual(a['start_local'], '2026-01-05 06:00:00')   # London is UTC in January
         self.assertEqual(opts['tz'], 'Europe/London')               # recorded for rebuild
+
+    def test_a_tcx_lap_without_a_distance_takes_none_from_its_trackpoints(self):
+        tcx = self.TCX.replace('<DistanceMeters>400</DistanceMeters>', '').replace(
+            '<Time>2026-01-05T06:00:00Z</Time>', '<Time>2026-01-05T06:00:00Z</Time><DistanceMeters>3</DistanceMeters>')
+        a = self.load('run.tcx', tcx, tz='UTC')[0]['activities'][0]
+        self.assertIsNone(a.get('distance_m'))   # not the first trackpoint's 3 m
 
     def test_gpx_distance_without_storing_positions(self):
         gpx = '''<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Loop</name><type>cycling</type><trkseg>

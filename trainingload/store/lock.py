@@ -24,7 +24,7 @@ def held(paths, wait=WAIT_S, create=True):
         if not create:
             yield
             return
-        os.makedirs(paths.raw, exist_ok=True)
+        os.makedirs(paths.raw, mode=0o700, exist_ok=True)
     with os_lock.held(os.path.join(paths.raw, '.lock'), wait, BUSY):
         layout.check(paths, writing=create)
         yield

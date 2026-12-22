@@ -113,13 +113,17 @@ def store(paths, src, when, name=''):
     name = re.sub(r'[^a-z0-9_-]+', '-', name.lower()).strip('-_')
     eid = free_id(paths, when + (f'_{name}' if name else ''))
     dest_dir = os.path.join(paths.extracts, eid)
-    os.makedirs(dest_dir)
+    os.makedirs(dest_dir, mode=0o700)
     low = src.lower()
     ext = next((e for e in COMPOUND_EXT if low.endswith(e)), os.path.splitext(low)[1])
     dest = os.path.join(dest_dir, 'bundle.json' if ext == '.json' else f'source{ext}')
     try:
-        shutil.copy2(src, dest)   # the raw file as received; rebuild re-runs the adapter on it
-        os.chmod(dest, READ_ONLY)   # extracts are immutable, and hold health data: read-only, for their owner only
+        fd, tmp = tempfile.mkstemp(dir=dest_dir, prefix='.copy-')   # 0o600 from the start: health data
+        os.close(fd)
+        shutil.copyfile(src, tmp)   # the raw file as received; rebuild re-runs the adapter on it
+        shutil.copystat(src, tmp)
+        os.chmod(tmp, READ_ONLY)
+        os.replace(tmp, dest)   # extracts are immutable, and hold health data: read-only, for their owner only
     except BaseException:   # a full disk: no half-copied folder stays behind
         discard(paths, eid)
         raise
@@ -139,8 +143,38 @@ def rename(paths, entry, new_id):
 
 def scratch(paths, prefix):
     """A new hidden temporary folder in the raw-data folder (same disk as extracts/); the caller removes it."""
-    os.makedirs(paths.raw, exist_ok=True)
+    os.makedirs(paths.raw, mode=0o700, exist_ok=True)
     return tempfile.mkdtemp(prefix=prefix, dir=paths.raw)
+
+
+TRIM_FOR = 'extract.txt'   # in a .trim- folder: the extract being swapped (its path in the manifest)
+
+
+def recover_trims(paths):
+    """Put back an extract a trim was swapping when tl was killed (ADR 0016): its original is in raw/.trim-*/untrimmed.
+    If the manifest still has the original's hash it goes back in place; if it has the trimmed one's, the trim had
+    finished and the folder is only removed. Returns the extract paths put back."""
+    back = []
+    if not os.path.isdir(paths.raw):
+        return back
+    man = None
+    for name in os.listdir(paths.raw):
+        work = os.path.join(paths.raw, name)
+        orig, note = os.path.join(work, 'untrimmed'), os.path.join(work, TRIM_FOR)
+        if not (name.startswith('.trim-') and os.path.isfile(orig) and os.path.isfile(note)):
+            continue
+        man = man or load_manifest(paths)
+        rel = files.read_text(note).strip()
+        e = next((x for x in man.get('extracts', []) if x.get('path') == rel), None)
+        if e and files.sha256(orig) == e.get('sha256'):
+            p = os.path.join(paths.raw, rel)
+            if os.path.exists(p):
+                os.chmod(p, WRITABLE)
+            os.replace(orig, p)
+            os.chmod(p, READ_ONLY)
+            back.append(p)
+        shutil.rmtree(work, ignore_errors=True)
+    return back
 
 
 def discard(paths, extract_id):

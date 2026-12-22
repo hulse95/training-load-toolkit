@@ -43,6 +43,8 @@ def parse(values):
             out[ex], how[ex] = est, f'estimated from {reps} x {kg:g} kg'
             continue
         try:
+            if isinstance(v, bool):   # float(True) is 1.0: not a weight
+                raise TypeError
             kg = float(v)
         except (TypeError, ValueError):
             problems.append(f'{ex}: kg (100) or a set, reps x kg (8x80), got {v!r}')

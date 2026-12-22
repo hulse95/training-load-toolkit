@@ -123,9 +123,10 @@ def working(plan):
     return out, problems
 
 
-def local_day(ts):
+def local_day(ts, tz=None):
     """The local calendar date of an ISO time. A time with an offset (Garmin's pulled_at ends in Z) is converted to
-    local time first, so an evening pull west of UTC counts for the day it happened; a naive time is already local."""
+    local time first, so an evening pull west of UTC counts for the day it happened; a naive time is already local.
+    tz: the athlete's time zone (config timezone); None: this computer's."""
     s = str(ts).strip().replace('Z', '+00:00')
     if len(s) <= 10:
         return _d(s)
@@ -133,7 +134,7 @@ def local_day(ts):
         t = datetime.fromisoformat(s)
     except ValueError:
         return _d(s)
-    return (t.astimezone() if t.tzinfo else t).date()
+    return (t.astimezone(tz) if t.tzinfo else t).date()
 
 
 @dataclass(frozen=True)
@@ -436,7 +437,7 @@ def high_text(field, h):
 
 
 # ---------------------------------------------------------------- building the series
-def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=(), rank=None):
+def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=(), rank=None, tz=None):
     """{field: Series} from master threshold snapshots (observed on/before as_of), config.json -> thresholds, and
     the data the estimates need (used only for fields named in thresholds.estimate). rides, runs: [(date, power
     curve or best 20-minute power[, seconds, closing 10-minute HR])]; breaks: [{start, end, name}] (ADR 0027). rank: source -> its place in source_priority;
@@ -451,7 +452,7 @@ def build(snapshots, th_cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=(), 
                 hist[f].append(Entry(_d(e['from']), value(f, e[f]), 'config', 'config.json'))
     src: dict[str, list[Any]] = {f: [] for f in FIELDS}
     # the local calendar day it was pulled (observed_at is UTC, which can be a day off from the user's as_of)
-    seen_on = lambda p: local_day(p.get('pulled_at') or p.get('observed_at') or as_of)
+    seen_on = lambda p: local_day(p.get('pulled_at') or p.get('observed_at') or as_of, tz)   # in the athlete's zone
     # snapshots observed after as_of aren't known yet on that day, unless nothing earlier is (then use them all)
     usable = [p for p in snapshots if seen_on(p) <= as_of] or list(snapshots)
     for p in sorted(usable, key=lambda p: p.get('observed_at') or p.get('pulled_at') or ''):

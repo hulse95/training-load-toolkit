@@ -71,8 +71,12 @@ def _held_by_process(path, deadline, busy):
     try:
         while not _try(f):
             if time.monotonic() >= deadline:
-                f.seek(0)
-                raise DataError(busy.format(who=f.read().strip() or 'another process'), code='busy')
+                try:
+                    f.seek(0)
+                    who = f.read().strip()
+                except OSError:   # Windows: the locked byte can't be read by another process
+                    who = ''
+                raise DataError(busy.format(who=who or 'another process'), code='busy')
             time.sleep(0.2)
         f.seek(0); f.truncate(); f.write(f'pid {os.getpid()}'); f.flush()
         _depth[path] = 1

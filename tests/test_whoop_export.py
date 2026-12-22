@@ -74,6 +74,17 @@ class WhoopExport(unittest.TestCase):
             self.assertEqual((ride['uid'], ride['sport'], ride['start_local'], ride['start_utc'], ride['duration_s']),
                              ('whoop:20260102T170000', 'ride', '2026-01-02 18:00:00', '2026-01-02 17:00:00', 5400.0))
 
+    def test_a_workouts_distance_and_climb_are_read(self):
+        head = WORKOUT_HEAD + ['Distance (meters)', 'Altitude gain (meters)']
+        row = workout('2026-01-02 18:00:00', '2026-01-02 19:30:00', 'UTC+01:00', 'Cycling', 142, 170) + ['42000', '350']
+        with TempRoot() as t:
+            z = os.path.join(t.dir, 'my_whoop_data_2026_01_05.zip')
+            with zipfile.ZipFile(z, 'w') as f:
+                f.writestr('physiological_cycles.csv', table(CYCLE_HEAD, []))
+                f.writestr('workouts.csv', table(head, [row]))
+            a = sources.load(z)[0]['activities'][0]
+        self.assertEqual((a['distance_m'], a['elev_gain_m']), (42000.0, 350.0))
+
     def test_only_cycles_and_workouts_are_stored_and_a_repeat_is_recognised(self):
         with TempRoot() as t:
             z = export(os.path.join(t.dir, 'my_whoop_data_2026_01_05.zip'))

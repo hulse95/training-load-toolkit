@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard import actions as actions_mod, review as review_mod, page
-from trainingload.dashboard.plan_files import DAYS, overview as plans_overview, plan_sessions  # noqa: F401  (DAYS re-exported)
+from trainingload.dashboard.plan_files import DAYS, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr
 from trainingload.athlete import availability as your_time, config, events as events_mod
@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.47'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.48'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -98,7 +98,7 @@ def read_plan(plan_dir, as_of, goal_ctl):
         return [], None
     # working thresholds: plan.json "working" / "working_ftp" (plan builder format), else a FTP0 = ... line in a
     # hand-written plan.py. Unreadable values are left out here; the plan builder reports them.
-    pj = files.read_json(os.path.join(plan_dir, 'plan.json')) or {}
+    pj = plan_json(plan_dir)
     working, _ = thr.working(pj) if isinstance(pj, dict) else ({}, [])
     ftp0 = re.search(r'FTP0\s*=\s*(\d+)', files.read_text(os.path.join(plan_dir, 'plan.py'), ''))
     if ftp0 and 'ftp_w' not in working:
@@ -127,7 +127,7 @@ def later_plans(paths, as_of, current, goal_ctl):
         if info:
             name = os.path.basename(folder)
             out.append(dict(info, rows=rows, **{'from': f'{name[:4]}-{name[5:7]}-{name[8:10]}'},
-                            name=(files.read_json(os.path.join(folder, 'plan.json')) or {}).get('name')))
+                            name=plan_json(folder).get('name')))
     return out
 
 

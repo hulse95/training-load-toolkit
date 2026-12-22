@@ -9,7 +9,7 @@ and sport: hours, long session, minutes in each zone), sessions.csv (each sessio
 structure in your units, planned TSS computed from it, and why it is there; pinned=1 rows are kept when you build
 again), then plan_schedule.csv, plan_meta.json and projected_ctl.png as for a manual plan, and plan_decisions.json
 (the event's profile, your zones, phases and every guardrail decision)."""
-import os
+import math, os
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -21,7 +21,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.18'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.19'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -42,7 +42,7 @@ def build(paths, folder, extra_events=(), dates=None):
     if meta['mode'] == 'generate' and not meta.get('ended'):   # an ended plan keeps its sessions (ADR 0063)
         return generate(paths, folder, meta, start, run_dir, hist, last, gap_days, ctl0, atl0, goal, extra_events, dates)
     rows, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
-    return rows, dict(meta_out, mode=meta['mode'], start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
+    return rows, dict(meta_out, mode=meta['mode'], ended=meta.get('ended'), start_ctl=ctl0, goal=goal, goal_date=projection.goal_date(rows, goal),
                       out=os.path.join(folder, 'plan_schedule.csv'))
 
 
@@ -66,8 +66,12 @@ def starting_state(paths, meta, start):
     return run_dir, hist, goal, last, gap_days, ctl0, atl0
 
 
-def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal):
-    """sessions.csv -> plan_schedule.csv, plan_meta.json and projected_ctl.png. Returns (rows, plan_meta)."""
+def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal, built_on=None):
+    """sessions.csv -> plan_schedule.csv, plan_meta.json and projected_ctl.png. Returns (rows, plan_meta). built_on:
+    the run a generated plan's sessions were made from (generate names it; any other projection keeps the one
+    plan_meta.json has), which a rebuild for a setting or a day starts from (ADR 0064)."""
+    if built_on is None and meta.get('mode') == 'generate':
+        built_on = (files.read_json(os.path.join(folder, 'plan_meta.json'), {}) or {}).get('built_on')
     _, records, lines = files.read_user_csv(os.path.join(folder, 'sessions.csv'))
     sessions = projection.parse_sessions(records, meta.get('sport'), lines, start)
     rows = projection.project(sessions, start, ctl0, atl0)
@@ -77,7 +81,8 @@ def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal):
     meta_out = dict(plan_version=PLAN_VERSION, **({'mode': 'generate'} if meta['mode'] == 'generate' else {}),
                     run=os.path.basename(run_dir), start=str(start), end=str(rows[-1][2]),
                     gap_days=gap_days, start_ctl=round(ctl0, 1), start_atl=round(atl0, 1), goal_ctl=goal,
-                    goal_date=str(goal_date) if goal_date else None, weeks=projection.weeks(rows))
+                    goal_date=str(goal_date) if goal_date else None, weeks=projection.weeks(rows),
+                    **({'built_on': built_on} if built_on else {}))
     files.write_json(os.path.join(folder, 'plan_meta.json'), meta_out)
     chart(folder, start, hist, [(r[2], r[7]) for r in rows], goal)
     return rows, meta_out
@@ -112,8 +117,9 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         st = dict(meta['strength'], profile=strength_mod.profile_for(prof['discipline']),
                   maxes=config.strength_history(paths))
     plan = periodise.targets(rf or start, event, prof, meta['approach'], meta['weekly_hours'], sports, state, avail,
-                             meta['long_day'], evs, run_minimum=meta['run_minimum'], strength=st)
+                             meta['long_day'], evs, run_minimum=meta['run_minimum'], strength=st, origin=start)
     early_targets, early_sessions = _before(folder, start, rf, plan) if rf else ([], [])
+    levels = _levels(early_targets, early_sessions, place.START_LEVEL.get(meta['approach'], 3))
     rows = early_targets + [[w['week'], w['start'], w['phase'], int(w['recovery']), s, sp['hours'], sp['long_h']]
             + [sp['zones'].get(z, 0) for z in demand.ZONES] + [sp['tss'], w['ctl_end'], '; '.join(w['limits'])]
             for w in plan['weeks'] for s, sp in w['sports'].items()]
@@ -137,7 +143,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     # sessions: placed on days, checked, then projected as any plan is
     pinned = read_pinned(folder, rf or start)
     sessions, placing = place.plan_weeks(plan, prof, event, evs, avail, th, meta['approach'], meta['max_key_sessions'],
-                                         meta['long_day'], pinned, state, strength=st)
+                                         meta['long_day'], pinned, state, strength=st, levels=levels)
     if st:
         placing += strength_notes(sessions, st['maxes'])
     sessions, guarding = guard.check(sessions, plan, state, meta['weekly_hours'], evs, th)
@@ -145,7 +151,8 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
               s['hours'], s['planned_tss'], int(bool(s.get('key'))), s.get('template', ''), s.get('structure', ''),
               workout.encode(s.get('steps')), int(bool(s.get('pinned'))), s.get('why', '')] for s in sessions]
     files.write_csv(os.path.join(folder, 'sessions.csv'), SESSION_COLUMNS, early_sessions + srows)
-    sched, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
+    sched, meta_out = schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal,
+                               built_on=os.path.basename(run_dir))
     weeks_out = meta_out['weeks']
     checks: list[Any] = []
     guard.ramp(weeks_out, periodise.APPROACHES[meta['approach']][0], ctl0, checks,
@@ -172,10 +179,25 @@ def _before(folder, start, rf, plan):
     shift = (rf - start).days // 7
     for w in plan['weeks']:
         w['week'] += shift
+    for w in plan.get('layout') or []:   # its own dicts, numbered as the weeks were
+        w['week'] += shift
     for d in plan['decisions']:
         d['weeks'] = [x + shift for x in d.get('weeks') or []]
     return ([[r.get(c, '') for c in TARGET_COLUMNS] for r in targets],
             [[r.get(c, '') for c in SESSION_COLUMNS] for r in sessions])
+
+
+def _levels(target_rows, session_rows, start_level):
+    """{key family: level} the key sessions of the weeks kept before a rebuild reached: one up for each in a load
+    week, as place.py raised them when it placed them."""
+    recovery = {r[0] for r in target_rows if str(r[3]) == '1'}
+    out: dict[str, int] = {}
+    at = {c: SESSION_COLUMNS.index(c) for c in ('week', 'key', 'template')}
+    for r in session_rows:
+        fam = library.KEYS.get(r[at['template']], {}).get('family')
+        if fam and str(r[at['key']]) == '1' and r[at['week']] not in recovery:
+            out[fam] = min(10, out.get(fam, start_level) + 1)
+    return out
 
 
 def _weeks_of(target_rows):
@@ -384,7 +406,7 @@ def check_generate_keys(meta):
     if not isinstance(sports, list) or any(x not in schema.GROUPS for x in sports):
         problems.append(f"sports: a list of {', '.join(schema.GROUPS)}, got {meta.get('sports')!r}")
     wh = meta.get('weekly_hours')
-    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
     if meta['mode'] == 'generate':
         if not isinstance(wh, dict) or not num(wh.get('max')) or not wh.get('max'):
             problems.append('weekly_hours: required for "generate", e.g. {"min": 6, "max": 10} (hours a week; max is the '

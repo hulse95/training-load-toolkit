@@ -94,18 +94,21 @@ class _Plan:
 
 
 def plan_weeks(targets, prof, event, events, availability, th, approach, max_key, long_day, pinned=(), state=None,
-               strength=None):
+               strength=None, levels=None):
     """All weeks: (sessions [dict(date, slot, week, phase, sport, ...session)], decisions). strength: dict(profile,
-    equipment, maxes) for the targets' strength sessions (ADR 0035)."""
-    plan = _Plan(prof, th, max_key, long_day, START_LEVEL.get(approach, 3), date.fromisoformat(event['start']))
-    xs = extras(targets['weeks'], prof['discipline'], plan.main)
+    equipment, maxes) for the targets' strength sessions (ADR 0035). levels: {family: level} the key sessions reached
+    in the weeks before (a rebuild); the one-off sessions are those of the plan's whole layout, so a test already
+    behind a rebuild isn't set again."""
+    plan = _Plan(prof, th, max_key, long_day, START_LEVEL.get(approach, 3), date.fromisoformat(event['start']),
+                 levels=dict(levels or {}))
+    xs = extras(targets.get('layout') or targets['weeks'], prof['discipline'], plan.main)
     event_end = date.fromisoformat(event.get('end') or event['start'])
     out, prev_hard = [], False
     fixed_all = fixed_sessions(event, prof, events, pinned, th, targets['weeks'][0]['start'], event_end)
     for w in targets['weeks']:
         monday = date.fromisoformat(w['start'])
         lim, _ = periodise.limits_in(monday, events)
-        days = week_days(monday, availability, lim, event_end)
+        days = week_days(monday, availability, lim, event_end, events)
         fixed = [f for f in fixed_all if monday <= f['date'] <= monday + timedelta(days=6)]
         placed, prev_hard = Week(w, days, fixed, plan, lim, xs.get(w['week'], []), prev_hard).place()
         if strength and w['sports'].get('strength'):
@@ -160,23 +163,28 @@ def _is_strength(p):
         p['sport'] == 'other' and p['name'].lower().startswith('strength'))
 
 
-def week_days(monday, availability, lim, event_end):
-    """[dict(date, i, cap, sport, slots)] for the week; cap 0 = no training (a day off, or after the goal event)."""
+def week_days(monday, availability, lim, event_end, events=()):
+    """[dict(date, i, cap, sport, slots, no)] for the week; cap 0 = no training (a day off, or after the goal event);
+    no: the sports that day's events rule out. A trip over only some of the week's days doesn't limit the week
+    (periodise.limits_in) but does limit its own days: no long ride on the day the athlete flies out."""
     out = []
     for i in range(7):
         d = monday + timedelta(days=i)
         a = availability.get(str(d)) or availability.get(periodise.DAYS[i]) or {}
         cap = a.get('max_h')
-        if lim.get('max_h') is not None:
-            cap = lim['max_h'] if cap is None else min(cap, lim['max_h'])
+        day_lim = periodise.limits_on(d, events)[0] if events else {}
+        for h in (lim.get('max_h'), day_lim.get('max_h')):
+            if h is not None:
+                cap = h if cap is None else min(cap, h)
         if d > event_end:
             cap = 0.0
-        out.append(dict(date=d, i=i, cap=cap, sport=a.get('sport', 'any'), slots=a.get('slots', 2)))
+        out.append(dict(date=d, i=i, cap=cap, sport=a.get('sport', 'any'), slots=a.get('slots', 2),
+                        no=set(lim.get('no', ())) | set(day_lim.get('no', ()))))
     return out
 
 
 def allows(day, sport):
-    return day['cap'] != 0 and day['sport'] in ('any', sport)
+    return day['cap'] != 0 and day['sport'] in ('any', sport) and sport not in day.get('no', ())
 
 
 class Week:
@@ -246,9 +254,9 @@ class Week:
                     _take(self.zones, f['zones'])
         races = sorted(self.index(p) for p in self.placed if p['template'] == 'race')
         before = self.days[races[0] - 1] if races and races[0] > 0 else None
-        if before and allows(before, self.main) and before['i'] not in self.used and self.allowed('z5'):
-            s = self.put(before, library.finish(self.main, library.opener(self.main), self.th),
-                         'The day before a race: short, with openers.')
+        op = library.opener(self.main, None if before is None or before['cap'] is None else before['cap'] * 60)
+        if before and op and allows(before, self.main) and before['i'] not in self.used and self.allowed('z5'):
+            s = self.put(before, library.finish(self.main, op, self.th), 'The day before a race: short, with openers.')
             self.hours_left -= s['hours']
 
     # ---------------------------------------------------------------- 2. the long session
@@ -358,6 +366,9 @@ class Week:
                 continue
             t, level, cap = library.KEYS[tid], self._level(library.KEYS[tid]['family']), self.days[i]['cap']
             s = library.key_session(tid, take, level)
+            while _work(s) > take * 1.25 and level > 1:   # a high level's one long rep, in a week with less to do
+                level -= 1
+                s = library.key_session(tid, take, level)
             while cap is not None and library.minutes(s['steps']) > cap * 60 and take > t['work_min']:
                 take = max(t['work_min'], take * 0.8)   # less work to fit the day
                 s = library.key_session(tid, take, level)
@@ -365,6 +376,7 @@ class Week:
                 self.note('key_dropped', 'info', f"{s['name']} doesn't fit the {cap:g} h on {periodise.DAYS[i]}: left out.")
                 continue
             why = f"{round(take)} min of {z.upper()} ({demand.ZONE_NAMES[z]}) this week; level {max(1, min(10, level))}."
+            s['_level'] = level
             out.append((i, s, why, t['family']))
         self.hard.update(i for i, *_ in out)
         self.hours_left -= sum(library.minutes(s['steps']) / 60 for _, s, _, _ in out)
@@ -380,7 +392,9 @@ class Week:
                 cap = self.days[i]['cap'] if self.days[i]['cap'] is not None else most
                 to = min(cap, now + self.hours_left / share, most)
                 if to * 60 >= library.minutes(s['steps']) + 10:
-                    s = library.key_session(s['template'], _work(s), max(1, min(10, self._level(family))), pad_to_h=to)
+                    s = library.key_session(s['template'], _work(s), max(1, min(10, s.get('_level', self._level(family)))),
+                                            pad_to_h=to)
+            s = {k: v for k, v in s.items() if k != '_level'}
             f = self.put(self.days[i], library.finish(self.main, s, self.th), why)
             self.hours_left -= f['hours'] - now
             if family != 'test' and not self.w['recovery']:

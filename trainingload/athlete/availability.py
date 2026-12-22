@@ -3,11 +3,11 @@
 Every generated plan reads them over its own availability.csv (its usual week, and dates of its own, which give way to
 these). Only this module reads or writes the file (tools/check_architecture.py).
 """
-import os
+import csv, io, os
 from datetime import date
 
 from trainingload.platform import files
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import ConfigError, DataError
 
 COLUMNS = ['date', 'max_h', 'sport', 'slots', 'notes']
 SPORTS = ('bike', 'run', 'swim', 'low', 'other')   # domain.schema.GROUPS (athlete can't import domain; a test checks)
@@ -23,8 +23,10 @@ def check(r):
     (None, what is wrong)."""
     d = str(r.get('date') or '').strip()
     try:
+        d = str(date.fromisoformat(d)) if len(d) == 10 else ''   # YYYY-MM-DD only (fromisoformat takes 20270114 too)
         date.fromisoformat(d)
     except ValueError:
+        d = str(r.get('date') or '').strip()
         return None, f'date is YYYY-MM-DD, got {d!r}'
     try:
         h = float(r.get('max_h'))
@@ -46,9 +48,25 @@ def read(paths):
     path = paths.availability_file
     if not os.path.exists(path):
         return {}, []
-    _, rows, lines = files.read_user_csv(path)
+    try:
+        _, rows, lines = files.read_user_csv(path)
+    except ConfigError as e:   # saved in another encoding: a problem to fix, as with any other
+        return {}, [str(e)]
+    return _days(rows, lines)
+
+
+def from_text(text):
+    """The days of a copy of the file kept as text (a revision made before ADR 0064's dates-only ones)."""
+    rows = list(csv.DictReader(io.StringIO(text.lstrip('\ufeff'))))
+    return _days(rows, range(2, len(rows) + 2))[0]
+
+
+def _days(rows, lines):
     out, problems = {}, []
     for n, r in zip(lines, rows):
+        r = {str(k).strip().lower(): (v or '').strip() if isinstance(v, str) else v for k, v in r.items() if k}
+        if not any(r.values()) or str(r.get('date') or '').startswith('#'):
+            continue   # blank lines (a spreadsheet leaves ,,,, rows) and commented-out rows
         v, bad = check(r)
         if bad:
             problems.append(f'availability.csv line {n}: {bad}')
@@ -103,9 +121,24 @@ def write(paths, days):
     rows = [[d, f"{v['max_h']:g}", '' if v.get('sport') in (None, '', 'any') else v['sport'],
              '' if int(v.get('slots') or 2) == 2 else str(v['slots']), v.get('notes') or ''] for d, v in sorted(days.items())]
     if rows:
-        files.write_csv(paths.availability_file, COLUMNS, rows)
+        files.write_csv(paths.availability_file, COLUMNS, rows, encoding='utf-8-sig')   # the BOM tells Excel it's UTF-8
     elif os.path.exists(paths.availability_file):
         os.remove(paths.availability_file)
+
+
+def put_dates(paths, values):
+    """Set some dates ({YYYY-MM-DD: dict(max_h, ...) or None for as usual}) and leave the others; returns what those
+    dates were, in the same form, to put back with this again. A plan revision keeps only the dates its change
+    touched, so undoing it never takes away days marked since, or another plan's (ADR 0064)."""
+    days = read_checked(paths)
+    was = {d: days.get(d) for d in values}
+    for d, v in values.items():
+        if v is None:
+            days.pop(d, None)
+        else:
+            days[d] = v
+    write(paths, days)
+    return was
 
 
 def snapshot(paths):

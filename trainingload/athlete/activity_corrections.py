@@ -9,7 +9,7 @@ value stands:
 then a note (why) and when it was written. Corrections never touch the extracts or the master: the analysis overlays
 them (analysis/compute.corrected). A row with nothing left to correct is dropped.
 """
-import os, re
+import csv, io, os, re
 
 from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
@@ -113,12 +113,51 @@ def corrected_fields(c):
     return [f for f in FIELDS if has[f] is not None]
 
 
+def _cells(c):
+    """{column: text} of one correction as the file holds it."""
+    return dict(uid=c['uid'], sport=c.get('sport') or '', tss=tss_text(c),
+                race='' if c.get('race') is None else ('yes' if c['race'] else 'no'), name=c.get('name') or '',
+                note=c.get('note') or '', at=c.get('at') or '')
+
+
 def write(paths, corrections):
     rows = sorted((c for c in corrections if corrected_fields(c)), key=lambda c: c['uid'])
-    files.write_csv(paths.activity_corrections_file, COLUMNS,
-                    [[c['uid'], c.get('sport') or '', tss_text(c),
-                      '' if c.get('race') is None else ('yes' if c['race'] else 'no'), c.get('name') or '',
-                      c.get('note') or '', c.get('at') or ''] for c in rows], encoding='utf-8-sig')
+    files.write_csv(paths.activity_corrections_file, COLUMNS, [[_cells(c)[k] for k in COLUMNS] for c in rows],
+                    encoding='utf-8-sig')
+
+
+def _rewrite(paths, uid, correction):
+    """Put one activity's row (correction None: take it out) and leave every other line as the athlete wrote it:
+    order, commented-out rows, blank lines and their own columns (as events.csv is edited)."""
+    path = paths.activity_corrections_file
+    if not os.path.exists(path):
+        return write(paths, [correction] if correction else [])
+    raw = list(csv.reader(io.StringIO(files.read_user_text(path), newline='')))
+    head = raw[0] if raw else list(COLUMNS)
+    norm = [h.strip().lower() for h in head]
+    for c in COLUMNS:   # a column the file lacks: added
+        if c not in norm:
+            norm.append(c)
+            head.append(c)
+    at = {c: norm.index(c) for c in COLUMNS}
+    new = _cells(correction) if correction and corrected_fields(correction) else None
+    out, placed = [head], False
+    for row in raw[1:]:
+        ours = len(row) > at['uid'] and row[at['uid']].strip() == uid
+        if not ours:
+            out.append(row)
+        elif new and not placed:   # its row, in its place, with the athlete's own columns kept
+            row = row + [''] * (len(head) - len(row))
+            for c, i in at.items():
+                row[i] = new[c]
+            out.append(row)
+            placed = True
+    if new and not placed:
+        row = [''] * len(head)
+        for c, i in at.items():
+            row[i] = new[c]
+        out.append(row)
+    files.write_csv(path, out[0], out[1:], encoding='utf-8-sig')
 
 
 def require(paths):
@@ -132,14 +171,14 @@ def require(paths):
 def put(paths, correction):
     """Write one activity's correction in place of any it had (its other rows untouched). A correction with nothing
     to correct removes the row."""
-    have = [c for c in require(paths) if c['uid'] != correction['uid']]
-    write(paths, have + [correction])
+    require(paths)   # a file with problems is refused, so nothing in it is lost
+    _rewrite(paths, correction['uid'], correction)
 
 
 def remove(paths, uid):
     """Remove an activity's row; returns whether it had one."""
     have = require(paths)
-    keep = [c for c in have if c['uid'] != uid]
-    if len(keep) != len(have):
-        write(paths, keep)
-    return len(keep) != len(have)
+    if any(c['uid'] == uid for c in have):
+        _rewrite(paths, uid, None)
+        return True
+    return False

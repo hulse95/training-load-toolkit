@@ -151,7 +151,7 @@ def calibrate(acts, cal):
         return acts, 0
     out, n = [], 0
     for a in acts:
-        entries = by.get((a.get('device') or '').lower()) or []
+        entries = by.get((a.get('_power_device') or a.get('device') or '').lower()) or []   # power lent: its device's
         e = next((e for e in reversed(entries) if e['from'] <= a['start_local'][:10]), None)
         if not e or e['scale'] == 1 or not (a.get('avg_power_w') or a.get('np_w') or a.get('mean_max_power')):
             out.append(a)

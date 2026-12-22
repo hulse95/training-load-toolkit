@@ -166,6 +166,11 @@ def _find(e, name):
     return next((c for c in e.iter() if _tag(c) == name), None)
 
 
+def _child(e, name):
+    """A direct child only: a lap's own totals, never a trackpoint's inside it."""
+    return next((c for c in e if _tag(c) == name), None)
+
+
 def _utc(s):
     dt = datetime.fromisoformat(s.strip().replace('Z', '+00:00'))
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
@@ -221,7 +226,7 @@ def parse_tcx(data, tz):
         t0 = _utc(idn.text) if idn is not None else (points[0][0] if points else None)
         if t0 is None:
             continue
-        lap_num = lambda name: sum(_num(_find(l, name).text) or 0 for l in laps if _find(l, name) is not None) or None  # noqa: B023 - used in this pass only
+        lap_num = lambda name: sum(_num(_child(l, name).text) or 0 for l in laps if _child(l, name) is not None) or None  # noqa: B023 - used in this pass only
         sp = a.get('Sport') or ''
         acts.append(dict(
             start_utc=_fmt(t0), start_local=_fmt(t0.astimezone(tz)),

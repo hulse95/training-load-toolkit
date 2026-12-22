@@ -2,56 +2,24 @@
 import os
 
 from trainingload.analysis import runs
-from trainingload.cli.change import cmd_event_change
+from trainingload.cli.change import cmd_event_change, run_change
 from trainingload.cli.term import emit_json
 from trainingload.athlete import config, event_links, events
-from trainingload.platform import changelog, clock
+from trainingload.ops import events as op_events
+from trainingload.platform import clock
 from trainingload.platform.errors import DataError
-from trainingload.store import master
 
 
 def cmd_event_links(p, a, host):
-    """tl events link|unlink <event id> [uid ...]: set which activities an event was (event_activities.csv)."""
+    """tl events link|unlink <event id> [uid ...]: set which activities an event was (event_activities.csv). Shown
+    first, like every change; --apply (or a yes at a terminal) writes it and runs the analysis again."""
     if not a.args:
         raise DataError(f'Which event? tl events {a.action} <event id> {"<uid> ..." if a.action == "link" else "[uid ...]"} '
                         '(tl events lists the ids; an activity id looks like garmin:123)')
-    _, problems = events.read(p)
-    if problems:
-        raise DataError(f'events.csv has {len(problems)} problem(s); fix them first (tl events lists them).')
-    events.assign_ids(p)
-    ev = next((e for e in events.read(p)[0] if e['id'].lower() == a.args[0].lower()), None)
-    if not ev:
-        raise DataError(f'No event has the id {a.args[0]!r}: tl events lists them.', code='not_found')
-    uids = a.args[1:]
+    eid, uids = a.args[0], a.args[1:]
     if a.action == 'unlink':
-        gone = event_links.unlink(p, ev['id'], uids or None)
-        if gone:
-            changelog.record(p, 'events.unlink', f"Unlinked {', '.join(gone)} from {ev['name']} ({ev['id']}).",
-                             [event_links.links_path(p)])
-        host.say(f"Unlinked {len(gone)} activit{'y' if len(gone) == 1 else 'ies'} from {ev['name']}"
-                 + ('' if gone else ' (none were linked)') + '.'
-                 + (' With no links left, the analysis matches its sessions itself again.' if gone and not uids else ''))
-        if a.json:
-            emit_json(dict(ok=True, event_id=ev['id'], unlinked=list(gone)))
-        return
-    if not uids:
-        raise DataError('Which activities? tl events link <event id> <uid> ... (an activity id looks like garmin:123)')
-    known = set()
-    for act in master.load(p).activities.values():
-        known.update([act['uid']] + list(act.get('merged_from', [])))
-    missing = [u for u in uids if u not in known]
-    if missing:
-        raise DataError(f"Not in your data: {', '.join(missing)}. Activity ids look like garmin:123 (the Garmin "
-                        'activity number); tl data deleted lists forgotten ones.')
-    new = event_links.link(p, ev['id'], uids, note=a.note or '')
-    if new:
-        changelog.record(p, 'events.link', f"Linked {', '.join(new)} to {ev['name']} ({ev['id']}).",
-                         [event_links.links_path(p)])
-    host.say(f"Linked {len(new)} activit{'y' if len(new) == 1 else 'ies'} to {ev['name']} ({ev['id']})"
-             + (f'; {len(uids) - len(new)} already were' if len(new) < len(uids) else '')
-             + '. Its sessions are now exactly the linked ones; run tl analyse to see it.')
-    if a.json:
-        emit_json(dict(ok=True, event_id=ev['id'], linked=list(new)))
+        return run_change(p, a, host, lambda apply: op_events.unlink(p, eid, uids or None, apply=apply))
+    return run_change(p, a, host, lambda apply: op_events.link(p, eid, uids, note=a.note or '', apply=apply))
 
 
 def cmd_events(p, a, host):

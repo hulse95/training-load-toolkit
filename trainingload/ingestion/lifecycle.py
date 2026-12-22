@@ -112,6 +112,7 @@ def _trim(paths, extract_id):
     Returns {extract, bytes_before, bytes_after, files_left_out}."""
     with lock.held(paths):
         man = extracts.load_manifest(paths)
+        extracts.recover_trims(paths)   # a trim killed part-way: its original goes back first
         e = extracts.find(man, extract_id)
         if e is None:
             raise DataError(f'No extract {extract_id!r}. `tl data status` lists them.', code='not_found')
@@ -151,6 +152,7 @@ def _trim(paths, extract_id):
             cache.put(paths, cache.key(new_sha, key, opts, sources.code_version(key)), (after, key, warns, opts))
             old, before_entry = dict(sha256=e['sha256'], bytes=e.get('bytes')), dict(e)
             orig = os.path.join(work, 'untrimmed')
+            files.write_text(os.path.join(work, extracts.TRIM_FOR), e['path'])   # for recover_trims after a kill
             os.chmod(p, extracts.WRITABLE)
             os.replace(p, orig)   # same disk: renames, so the original is kept until the manifest says otherwise
             try:

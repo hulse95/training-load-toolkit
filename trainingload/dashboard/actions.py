@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from trainingload.athlete import events as events_mod
 from trainingload.domain import actions as rules
 from trainingload.platform import files
-from trainingload.dashboard.plan_files import plan_sessions
+from trainingload.dashboard.plan_files import plan_json, plan_sessions
 from trainingload.platform.plan_folders import ahead
 
 IN_PLAY_DAYS, AFTER_DAYS, IN_PLAY_SESSIONS = 56, 15, 2   # 2 sessions of a sport 15 to 56 days ahead: in play
@@ -21,8 +21,7 @@ def is_test(name):
 
 def _plan(folder, until):
     """(weeks, sessions {date: [..]}, goal event id) of one plan folder, for days before `until` (None: all)."""
-    pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
-    pj = pj if isinstance(pj, dict) else {}
+    pj = plan_json(folder)   # one cut short by a crash or an edit: the dashboard still builds
     sched = files.read_csv(os.path.join(folder, 'plan_schedule.csv'))
     if not sched:
         return [], {}, None

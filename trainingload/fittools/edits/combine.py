@@ -13,7 +13,7 @@ MAX_GAP_S = validate.JUMP_S   # files further apart than this are two activities
 MATCH_S = 5   # a record of the second device within this many seconds is the same moment
 # channel -> [(record field, size, base type)] it is in
 TAKE = {'heart_rate': [(3, 1, 0x02)], 'power': [(7, 2, 0x84)], 'cadence': [(4, 1, 0x02)],
-        'gps': [(0, 4, 0x85), (1, 4, 0x85)], 'altitude': [(2, 2, 0x84)], 'temperature': [(13, 1, 0x01)]}
+        'gps': [(0, 4, 0x85), (1, 4, 0x85)], 'altitude': [(2, 2, 0x84), (78, 4, 0x86)], 'temperature': [(13, 1, 0x01)]}
 
 
 def join(files):
@@ -98,7 +98,7 @@ def merge(base, other, take):
     if not take or any(t not in TAKE for t in take):
         raise DataError(f"Say what to take from the second file: {', '.join(TAKE)}.")
     S.items(base)
-    theirs = sorted((t, m.raw()) for t, _, m in S.records(other))
+    theirs = sorted(((t, m.raw()) for t, _, m in S.records(other)), key=lambda x: x[0])   # two in one second: file order
     if not theirs:
         raise DataError('The second file has no records with a time.')
     times = [t for t, _ in theirs]
@@ -117,7 +117,11 @@ def merge(base, other, take):
             return m   # no reading of the second device then: the record keeps its own
         matched += 1
         raw = theirs[near][1]
-        return edit.with_values(m, {num: raw.get(num) for ch in take for num, _, _ in TAKE[ch]})
+        values = {num: raw.get(num) for ch in take for num, _, _ in TAKE[ch]}
+        if 'altitude' in take:   # many devices write only enhanced_altitude (78): one height, in both fields
+            a = raw.get(78) if raw.get(78) is not None else raw.get(2)   # the same scale and offset; 78 is wider
+            values.update({78: a, 2: a if a is not None and a < 0xFFFF else None})
+        return edit.with_values(m, values)
     out = edit.update(out, one)
     if not matched:
         raise DataError(f'No record of the second file is within {MATCH_S} s of one of this file: are they the same '

@@ -26,7 +26,7 @@ def page(result):
     """The HTML of the report for a compare result."""
     with open(JS, encoding='utf-8') as fh:
         js = fh.read()
-    data = json.dumps(result, ensure_ascii=False).replace('</', '<\\/')
+    data = json.dumps(result, ensure_ascii=False).replace('<', '\\u003c')   # every <: no name can end or bend the script
     title = 'Devices compared: ' + ', '.join(f['device'] for f in result['files'])
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

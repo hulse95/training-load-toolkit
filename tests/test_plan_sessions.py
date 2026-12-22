@@ -161,6 +161,55 @@ class Placement(unittest.TestCase):
             self.assertLessEqual(len(keys), 1, wk)
 
 
+class AfterTheReview(unittest.TestCase):
+    """The code review of 2026-12-21: a trip's own days, the long session after the ramp cap, key sessions that fit
+    the week, every day of a goal event, and openers and tests that fit their day."""
+
+    def test_a_trip_over_part_of_a_week_limits_its_own_days(self):
+        trip = dict(id='t', name='Trip', start='2027-01-16', end='2027-01-24', type='travel', sport='',
+                    _limits=events.parse_limits('only:run')[0])   # Sat to the next Sun: 2 days of its first week
+        _, ss, _ = generate('gran_fondo', 'bike', start=date(2027, 1, 4), event_day='2027-04-17', evs=[trip],
+                            sports=['bike', 'run'])
+        away = [s for s in ss if date(2027, 1, 16) <= s['date'] <= date(2027, 1, 24)]
+        self.assertFalse([s for s in away if s['sport'] == 'bike'])
+
+    def test_the_long_session_is_held_to_its_share_of_a_week_the_ramp_cap_cut(self):
+        state = dict(ctl=0, atl=0, hours_4wk={'bike': 6.0}, longest_30d={'bike': 3.0})
+        t, _, _ = generate('ultra_bike', 'bike', state=state, hours={'min': 6, 'max': 12})
+        for w in t['weeks']:
+            sp = w['sports']['bike']
+            self.assertLessEqual(sp['long_h'], 0.65 * sp['hours'] + 0.01, w['week'])
+
+    def test_a_key_session_at_a_high_level_still_fits_the_minutes_of_the_week(self):
+        plan = place._Plan(demand.profile(dict(id='g', name='G', start='2027-05-15', end='', type='race', priority='A',
+                                               sport='bike', discipline='gran_fondo', duration_h=None)),
+                           TH, 3, 'Sat', 3, date(2027, 5, 15), levels={'sweet_spot': 10})
+        w = dict(week=10, phase='Build', recovery=False, start='2027-02-15',
+                 sports={'bike': dict(hours=6, long_h=2, zones={'z3': 20})})
+        days = place.week_days(date(2027, 2, 15), {}, {}, date(2027, 5, 15))
+        week = place.Week(w, days, [], plan, {}, [], False)
+        keys = week.build_keys([('z3', 'bike_sweet_spot', 20)], [1])
+        self.assertLessEqual(place._work(keys[0][1]), 25)   # not 1x40 for 20 minutes asked
+
+    def test_every_day_of_a_goal_event_that_runs_past_sunday_is_planned(self):
+        event = dict(id='goal', name='Tour', start='2027-02-27', end='2027-03-02', type='race', priority='A',
+                     sport='bike', discipline='road_race', duration_h=12)
+        prof = demand.profile(event)
+        state = dict(ctl=50, atl=50, hours_4wk={'bike': 8}, longest_30d={'bike': 3.5})
+        t = periodise.targets(date(2027, 1, 4), event, prof, 'balanced', {'min': 6, 'max': 10}, ['bike'], state, {},
+                              'Sat', [event])
+        ss, _ = place.plan_weeks(t, prof, event, [event], {}, TH, 'balanced', 3, 'Sat', (), state)
+        self.assertEqual([str(s['date']) for s in ss if s['template'] == 'race'],
+                         ['2027-02-27', '2027-02-28', '2027-03-01', '2027-03-02'])
+        self.assertEqual(t['weeks'][-1]['hours'], 0)   # its last days: the event and nothing else
+
+    def test_openers_and_a_test_fit_their_day(self):
+        self.assertLessEqual(library.minutes(library.test_session('bike')['steps']), 60)
+        self.assertLessEqual(library.minutes(library.test_session('run')['steps']), 60)
+        self.assertEqual(library.minutes(library.opener('bike', 30)['steps']), 30)
+        self.assertIsNone(library.opener('bike', 15))
+
+
 class SessionsCsv(unittest.TestCase):
     def test_two_sessions_a_day_with_slots(self):
         rows = [dict(week='1', day='Tue', slot='1', session='Ride', hours='1', planned_tss='50', sport='bike'),

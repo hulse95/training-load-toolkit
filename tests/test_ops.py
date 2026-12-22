@@ -1,6 +1,6 @@
 """The operations layer (ADR 0028): events, thresholds and plan changes are proposed, then applied, and say what
 must run next."""
-import contextlib, io, json, os, unittest
+import contextlib, io, json, os, shutil, unittest
 from datetime import date
 from unittest import mock
 
@@ -12,7 +12,7 @@ from trainingload.ops import commands, dates, events as op_events, plan as op_pl
 from trainingload.athlete import config, event_links, events as events_mod
 from trainingload.platform import files
 from trainingload.platform.errors import ConfigError, DataError
-from trainingload.plan import build, library
+from trainingload.plan import build, library, revise
 
 
 def write_text(path, text):
@@ -150,6 +150,12 @@ class Thresholds(unittest.TestCase):
                'connectors': {'refresh': ['garmin']}}
         self.assertEqual(json.loads(config._dump(cfg)), cfg)
         self.assertIn('{"from": "2026-12-19", "ftp_w": 262}', config._dump(cfg))
+
+
+def your_time_check(day):
+    """What is wrong with a your-time row on this date, or None."""
+    from trainingload.athlete import availability
+    return availability.check(dict(date=day, max_h=0))[1]
 
 
 class Plan(unittest.TestCase):
@@ -489,6 +495,70 @@ class Plan(unittest.TestCase):
         with self.assertRaisesRegex(DataError, 'written by hand'):
             op_plan.rebuild(self.t.paths, folder=hand, today=self.today)
 
+    def test_undo_to_an_older_version_puts_back_the_days_of_every_change_after_it(self):
+        from trainingload.athlete import availability as your_time
+        from trainingload.ops import availability as op_av
+        op_av.set_days(self.t.paths, {'2026-12-16': dict(max_h=0)}, today=self.today, apply=True)
+        op_av.set_days(self.t.paths, {'2026-12-17': dict(max_h=0)}, today=self.today, apply=True)
+        older = op_plan.revisions(self.t.paths, today=self.today)[1][1]['name']   # before the first
+        r = op_plan.undo(self.t.paths, to=older, today=self.today)
+        self.assertEqual(sorted(r['your_time']), ['2026-12-16', '2026-12-17'])   # the preview says so
+        self.assertIn('2 day(s) of your time', r['summary'])
+        r = op_plan.undo(self.t.paths, to=older, today=self.today, apply=True)
+        self.assertEqual(your_time.read(self.t.paths)[0], {})
+        self.assertIn(self.t.paths.availability_file, r['written'])
+
+    def test_a_revision_kept_with_a_copy_of_the_whole_file_still_puts_it_back(self):
+        from trainingload.athlete import availability as your_time
+        from trainingload.ops import availability as op_av
+        op_av.set_days(self.t.paths, {'2026-12-16': dict(max_h=0)}, today=self.today, apply=True)
+        rev = op_plan.revisions(self.t.paths, today=self.today)[1][0]
+        path = os.path.join(self.folder, 'revisions', rev['name'])
+        os.remove(os.path.join(path, 'your_time.json'))   # as 0.19's first Your time kept it: the file before
+        files.write_text(os.path.join(path, 'your_time.csv'), 'date,max_h,sport,slots,notes\n')
+        op_plan.undo(self.t.paths, today=self.today, apply=True)
+        self.assertEqual(your_time.read(self.t.paths)[0], {})
+
+    def test_a_rebuild_that_fails_while_writing_leaves_the_plan_as_it_was(self):
+        names = ('sessions.csv', 'plan.json', 'plan_targets.csv')
+        before = {f: files.read_text(os.path.join(self.folder, f)) for f in names}
+        copy, n = shutil.copy2, [0]
+
+        def full(src, dst, **k):
+            if 'tl-plan-' in str(src) and os.path.dirname(str(dst)) == self.folder:   # the second file in: a full disk
+                n[0] += 1
+                if n[0] == 2:
+                    raise OSError(28, 'No space left on device')
+            return copy(src, dst, **k)
+        with mock.patch('shutil.copy2', full), self.assertRaises(OSError):
+            op_plan.set_settings(self.t.paths, {'weekly_hours': {'max': 6}}, today=self.today, apply=True)
+        self.assertEqual({f: files.read_text(os.path.join(self.folder, f)) for f in names}, before)
+        self.assertEqual(op_plan.revisions(self.t.paths, today=self.today)[1], [])   # no revision of a change not made
+
+    def test_an_apply_writes_only_a_preview_that_warned_the_same(self):
+        from trainingload.ops import pending
+        r = dict(summary='s', changes=[1], warnings=['a'])
+        self.assertNotEqual(pending.fingerprint(r), pending.fingerprint(dict(r, warnings=['b'])))
+        self.assertNotEqual(pending.fingerprint(r), pending.fingerprint(dict(r, ends='2026_11_30 plan')))
+        self.assertEqual(pending.fingerprint(r), pending.fingerprint(dict(r, folder='x')))
+
+    def test_a_rebuild_carries_on_the_plans_progression(self):
+        targets = lambda: {r['week']: (r['phase'], r['recovery'])
+                           for r in files.read_csv(os.path.join(self.folder, 'plan_targets.csv'))}
+        level = lambda r: int(r['why'].rsplit('level ', 1)[1].rstrip('.'))
+        before, weeks = self.rows(), targets()
+        op_plan.rebuild(self.t.paths, today=date(2027, 1, 14), apply=True)   # week 7, after the test in week 5
+        after = self.rows()
+        self.assertEqual(targets(), weeks)   # the recovery weeks stay where they were: no six load weeks in a row
+        self.assertEqual(sum(r['template'] == 'bike_ftp_test' for r in after),
+                         sum(r['template'] == 'bike_ftp_test' for r in before))   # no second test
+        reached = {}
+        for r in before:
+            if r['key'] == '1' and r['date'] < '2027-01-11' and 'level ' in r['why']:
+                reached[r['template']] = level(r)
+        new = next(r for r in after if r['date'] >= '2027-01-14' and r['template'] == 'bike_sweet_spot')
+        self.assertGreater(level(new), reached['bike_sweet_spot'] - 2)   # carried on, not back to the start
+
     def test_your_time_marks_days_and_rebuilds_the_plan_that_holds_them(self):
         from trainingload.athlete import availability as your_time
         from trainingload.ops import availability as op_av
@@ -534,6 +604,81 @@ class Plan(unittest.TestCase):
         rows = files.read_csv(os.path.join(self.t.paths.plans, '2026_12_14 plan', 'sessions.csv'))
         self.assertFalse([x for x in rows if x['date'] == '2026-12-16' and float(x['hours'] or 0)])
 
+    def test_undo_puts_back_only_the_days_its_change_marked(self):
+        from trainingload.athlete import availability as your_time
+        from trainingload.ops import availability as op_av
+        op_av.set_days(self.t.paths, {'2026-12-16': dict(max_h=0)}, today=self.today, apply=True)
+        op_av.set_days(self.t.paths, {'2028-06-01': dict(max_h=0, notes='later')}, today=self.today, apply=True)   # no plan
+        op_plan.undo(self.t.paths, today=self.today, apply=True)
+        self.assertEqual(sorted(your_time.read(self.t.paths)[0]), ['2028-06-01'])   # the later mark stays
+        op_plan.undo(self.t.paths, today=self.today, apply=True)                     # the undo undone: the day again
+        self.assertEqual(sorted(your_time.read(self.t.paths)[0]), ['2026-12-16', '2028-06-01'])
+
+    def test_marking_days_in_two_plans_writes_all_or_nothing(self):
+        from trainingload.ops import availability as op_av
+        before, revs = self.rows(), revise.revisions(self.folder)
+        real, calls = op_plan._regenerate, []
+
+        def flaky(*a, **k):
+            calls.append(a[6])
+            if a[6] and calls.count(True) == 2:
+                raise DataError('the second plan fails')
+            return real(*a, **k)
+        with mock.patch.object(op_av, '_holders', lambda *a: [(self.folder, ['2026-12-16']), (self.folder, ['2026-12-17'])]), \
+                mock.patch.object(op_plan, '_regenerate', flaky), self.assertRaisesRegex(DataError, 'second plan'):
+            op_av.set_days(self.t.paths, {'2026-12-16': dict(max_h=0), '2026-12-17': dict(max_h=0)}, today=self.today, apply=True)
+        self.assertEqual(self.rows(), before)          # the first plan, already rebuilt, is put back
+        self.assertEqual(revise.revisions(self.folder), revs)
+        self.assertFalse(os.path.exists(self.t.paths.availability_file))
+
+    def test_a_marked_day_keeps_the_plans_fitness_after_a_session_is_changed(self):
+        from trainingload.ops import availability as op_av
+        mark = lambda: op_av.set_days(self.t.paths, {'2027-02-03': dict(max_h=0)}, today=self.today)['sessions']
+        was = mark()
+        service.ingest(self.t.paths, self.t.write('b.json', bundle([activity('garmin:99', '2026-11-28 08:00:00', hours=5,
+                                                                             np_w=230, avg_hr=150)])))
+        analyse.run_analysis(self.t.paths, date(2026, 12, 9))
+        s = self.first('0')
+        op_plan.skip(self.t.paths, date.fromisoformat(s['date']), today=self.today, apply=True)   # projected on the newer run
+        days = lambda diff: sorted({(c['before'] or c['after'])['date'] for c in diff} - {s['date']})   # bar the day skipped
+        self.assertEqual(days(mark()), days(was))
+
+    def test_a_session_put_on_a_day_marked_is_warned_about(self):
+        from trainingload.ops import availability as op_av
+        s = self.first('0')
+        op_av.set_days(self.t.paths, {'2026-12-18': dict(max_h=0)}, today=self.today, apply=True)
+        r = op_plan.move(self.t.paths, date.fromisoformat(s['date']), date(2026, 12, 18), today=self.today)
+        self.assertIn('day off in your availability', ' '.join(r['warnings']))
+
+    def test_a_new_plan_leaves_out_days_marked_in_the_builder_that_have_passed(self):
+        r = op_plan.new(self.t.paths, 8, start=date(2026, 12, 14), today=self.today,
+                        dates={'2026-12-01': dict(max_h=0), '2026-12-16': dict(max_h=0)})
+        self.assertFalse([x for x in r['sessions'] if x['date'] == '2026-12-16' and x['hours']])
+
+    def test_settings_are_for_the_next_plan_before_any_has_started(self):
+        name, st, _ = op_plan.settings(self.t.paths, today=date(2026, 11, 20))
+        self.assertEqual((name, st['weekly_hours']), ('2026_11_30 plan', {'min': 6, 'max': 10}))
+
+    def test_a_broken_plan_json_in_an_old_plan_does_not_stop_the_dashboard(self):
+        from trainingload.dashboard import plan_files
+        old = os.path.join(self.t.paths.plans, '2026_01_05 old')
+        shutil.copytree(self.folder, old)
+        write_text(os.path.join(old, 'plan.json'), '{"mode": "generate",}')   # a stray comma from a hand edit
+        listed = plan_files.overview(self.t.paths.plans, self.today, self.folder, [])
+        self.assertEqual([p['folder'] for p in listed], ['2026_11_30 plan', '2026_01_05 old'])
+
+    def test_a_broken_plan_json_in_the_plan_in_force_does_not_stop_the_actions(self):
+        from trainingload.dashboard import actions
+        write_text(os.path.join(self.folder, 'plan.json'), '{"mode": "gener')   # cut short by a crash
+        actions.calendar(self.t.paths, [], self.today)   # what tl status, tl actions and the dashboard ask
+
+    def test_end_leaves_plans_in_the_past_alone(self):
+        old = os.path.join(self.t.paths.plans, '2026_11_02 old')
+        shutil.copytree(self.folder, old)   # an older plan that ran into this one (before plans ran one at a time)
+        r = op_plan.end(self.t.paths, on=date(2026, 12, 31), today=self.today)
+        self.assertEqual(r['folder'], self.folder)
+        self.assertRaisesRegex(DataError, '--on', op_plan.end, self.t.paths, today=self.today)
+
     def test_a_hand_written_plans_sessions_on_marked_days_are_flagged(self):
         from trainingload.ops import availability as op_av
         s = [dict(date=date(2026, 12, 16), session='Long ride', hours=3.0, sport='bike'),
@@ -542,6 +687,10 @@ class Plan(unittest.TestCase):
         after = {'2026-12-16': dict(max_h=2, sport='any'), '2026-12-17': dict(max_h=2, sport='run'), '2026-12-18': dict(max_h=0)}
         got = op_av.clashes(s, after, ['2026-12-16', '2026-12-17', '2026-12-18'])
         self.assertEqual(len(got), 3)
+        two = [dict(date=date(2026, 12, 20), session=n, hours=1.0, sport='run') for n in ('Run', 'Run again')]
+        self.assertIn("it's 2 h and you have 1.5", op_av.clashes(two, {'2026-12-20': dict(max_h=1.5)}, ['2026-12-20'])[0])
+        self.assertIn('one session', op_av.clashes(two, {'2026-12-20': dict(max_h=3, slots=1)}, ['2026-12-20'])[0])
+        self.assertIsNotNone(your_time_check('20270114'))
         self.assertIn("it's 3 h and you have 2", got[0])
         self.assertIn('run only', got[1])
         self.assertIn("can't train", got[2])

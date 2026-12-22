@@ -246,6 +246,7 @@ def as_pulled(bundle, entry):
 
 
 def rebuild_held(paths, progress=None):
+    extracts.recover_trims(paths)   # a trim killed part-way: its original goes back first
     man = extracts.load_manifest(paths)
     m, used = master.Master(), set()
     active = extracts.active(man)

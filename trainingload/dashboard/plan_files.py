@@ -38,6 +38,15 @@ def plan_sessions(plan_dir, pj, first_day):
     return out
 
 
+def plan_json(folder):
+    """plan.json as a dict, or {} when it is missing or can't be read (tl plan says what is wrong with it)."""
+    try:
+        pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
+    except (ValueError, OSError):
+        return {}
+    return pj if isinstance(pj, dict) else {}
+
+
 def usual_week(folder):
     """A generated plan's usual week from its availability.csv: {Mon..Sun: most hours} for the days it limits."""
     path = os.path.join(folder, 'availability.csv')
@@ -71,8 +80,7 @@ def overview(plans_root, as_of, current, events=()):
         rows = files.read_csv(sched)
         if not rows:
             continue
-        pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
-        pj = pj if isinstance(pj, dict) else {}
+        pj = plan_json(folder)
         phases = []
         for r in rows:
             ph = r.get('phase') or ''

@@ -6,6 +6,7 @@ tl plan availability does; on apply the plans' current files are kept as revisio
 tl plan undo puts the days back too. A hand-written plan isn't rebuilt: its sessions on those days are warned about.
 """
 import os
+import shutil
 from datetime import date
 
 from trainingload.athlete import availability as your_time, events as events_mod
@@ -41,17 +42,21 @@ def _holders(paths, changed, today):
 
 
 def clashes(sessions, after, held):
-    """A hand-written plan's sessions on the days held that the marks rule out: too long, the wrong sport, or a day off."""
-    out = []
+    """A hand-written plan's sessions on the days held that the marks rule out: a day off, more hours than the day has,
+    a sport the day isn't for, or two sessions on a day for one."""
+    out: list = []
+    by: dict = {}
     for s in sessions:
-        v = after.get(str(s['date']))
-        if str(s['date']) not in held or v is None or not s['hours']:
-            continue
-        why = ("it's a day you can't train" if not v['max_h'] else f"it's {s['hours']:g} h and you have {v['max_h']:g}"
-               if s['hours'] > v['max_h'] else f"it's {s['sport']} and the day is {v['sport']} only"
-               if v.get('sport') not in (None, '', 'any') and s['sport'] != v['sport'] else None)
+        if str(s['date']) in held and after.get(str(s['date'])) and s['hours']:
+            by.setdefault(s['date'], []).append(s)
+    for day, ss in sorted(by.items()):
+        v, names, hours = after[str(day)], ' and '.join(s['session'] for s in ss), sum(s['hours'] for s in ss)
+        wrong = [s for s in ss if v.get('sport') not in (None, '', 'any') and s['sport'] != v['sport']]
+        why = ("it's a day you can't train" if not v['max_h'] else f"it's {hours:g} h and you have {v['max_h']:g}"
+               if hours > v['max_h'] + 1e-9 else f"it's {wrong[0]['sport']} and the day is {v['sport']} only" if wrong
+               else 'the day is for one session' if int(v.get('slots') or 2) == 1 and len(ss) > 1 else None)
         if why:
-            out.append(f"{s['session']} on {s['date']:{DAY}}: {why}. Move or skip it (tl plan move / skip).")
+            out.append(f"{names} on {day:{DAY}}: {why}. Move or skip it (tl plan move / skip).")
     return out
 
 
@@ -62,13 +67,15 @@ def describe(now, after, changed):
 @changes
 def set_days(paths, days, apply=False, today=None):
     """Mark days: {YYYY-MM-DD: dict(max_h, sport, slots, notes), or None for as usual}. Previews, and with apply
-    writes, availability.csv in the data folder and the generated plans that hold the days, rebuilt from today."""
+    writes, availability.csv in the data folder and the generated plans that hold the days, rebuilt from today. Every
+    plan is previewed before any is written, and one that fails on apply puts back those already written."""
     today = today or clock.today(paths)
     now, after, changed = your_time.merged(paths, days, today)
     if not changed:
-        return result('availability.set', 'Nothing changes: those days are marked that way already.', dates=after)
+        return result('availability.set', 'Nothing changes: those days are marked that way already.', dates=after,
+                      changes=[], plans=[], weeks=[], sessions=[])
     what = describe(now, after, changed)
-    warnings, weeks, diff, plans, revs = [], [], [], [], []
+    warnings, weeks, diff, plans, todo = [], [], [], [], []
     for folder, held in _holders(paths, changed, today):
         name = os.path.basename(folder)
         if not op_plan._rebuildable(folder):
@@ -76,27 +83,45 @@ def set_days(paths, days, apply=False, today=None):
             warnings += [f'{name} (not rebuilt: ' + ('written by hand' if build.read_plan_json(folder)['mode'] != 'generate'
                                                       else 'it has ended') + f'): {c}' for c in clashes(sessions, after, held)]
             continue
-        r = op_plan._regenerate(paths, folder, today, lambda work: None, 'availability.set', what, apply, dates=after)
+        r = op_plan._regenerate(paths, folder, today, lambda work: None, 'availability.set', what, False, dates=after)
         warnings += [f'{name}: {w}' for w in r['warnings']]
         weeks += [dict(w, plan=name) for w in r['weeks']]
         diff += [dict(c, plan=name) for c in r['changes']]
         plans.append(dict(folder=name, summary=r['summary'], sessions=len(r['changes']), fitness=r.get('fitness')))
-        if r.get('revision'):
-            revs.append(r['revision'])
-    before = your_time.snapshot(paths)
-    if apply:
-        for rev in revs:   # the file as it was goes with each plan's revision: tl plan undo puts the days back too
-            files.write_text(os.path.join(rev, revise.YOUR_TIME), before)
-        your_time.write(paths, after)
+        if r['changes']:
+            todo.append((folder, held))
+    revs = _apply(paths, todo, now, after, what, today) if apply else []
     n = sum(p['sessions'] for p in plans)
     summary = (f"{'Saved' if apply else 'Save'} your time: {what}. "
-               + (f"{n} session(s) change in {', '.join(p['folder'] for p in plans)}, rebuilt from {today:{DAY}}."
-                  if n else 'No session in a generated plan changes.' if plans else 'No generated plan holds those days.'))
+               + (f"{n} session(s) change in {', '.join(p['folder'] for p in plans if p['sessions'])}, rebuilt from "
+                  f"{today:{DAY}}." if n else 'No session in a generated plan changes.' if plans
+                  else 'No generated plan holds those days.'))
     return result('availability.set', summary,
                   changes=[dict(date=d, before=now.get(d), after=after.get(d)) for d in changed],
                   warnings=warnings, applied=apply, written=[your_time.file_path(paths), *revs] if apply else [],
                   follow_up=['dashboard'], dates=after, plans=plans, weeks=weeks, sessions=diff,
                   fitness=next((p['fitness'] for p in plans if p.get('fitness')), None))
+
+
+def _apply(paths, todo, now, after, what, today):
+    """Rebuild each plan (each keeps a revision with the dates it holds as they were, so tl plan undo puts back those
+    days only), then write your time. On a failure the plans already rebuilt are put back and nothing is kept."""
+    done = []
+    try:
+        for folder, held in todo:
+            r = op_plan._regenerate(paths, folder, today, lambda work: None, 'availability.set', what, True, dates=after)
+            if r.get('revision'):
+                done.append((folder, r['revision']))
+                files.write_json(os.path.join(r['revision'], revise.YOUR_TIME), {d: now.get(d) for d in held})
+        your_time.write(paths, after)
+    except Exception:
+        for folder, rev in done:
+            for f in os.listdir(rev):
+                if f not in ('changes.json', revise.YOUR_TIME):
+                    shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+            shutil.rmtree(rev, ignore_errors=True)
+        raise
+    return [rev for _, rev in done]
 
 
 def listing(paths, today):

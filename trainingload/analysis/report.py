@@ -13,7 +13,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.41'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.42'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -258,7 +258,8 @@ def write_summary(res, cfg, out):
              *([f"- **Two power meters:** {x['text']} Last {x['last']}, {x['sessions']} session(s) recorded on both."
                 for x in (m.get('power_meters') or {}).get('summary', [])]),
              *([f"- **Source TSS not used:** {aside['sessions']} session(s), {aside['first']} – {aside['last']}: the source's FTP was "
-                "more than a third from yours, so they are scored from NP and your FTP."] if aside else []),
+                "off from yours (by over 3% from one you set, or a third from one estimated), so they are scored from NP "
+                "and your FTP."] if aside else []),
              f"- **Overnight HRV and baseline band:** {len(hrv)} nights, {hrv[0][0] if hrv else '-'} – {hrv[-1][0] if hrv else '-'}.",
              f"- **Daily resting HR:** {len(rhr)} days, {rhr[0][0] if rhr else '-'} – {rhr[-1][0] if rhr else '-'}.",
              f"- **Nightly sleep (summary: score, duration, stages, timing):** {len(sleep)} nights, "

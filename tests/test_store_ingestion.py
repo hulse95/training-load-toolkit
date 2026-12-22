@@ -151,7 +151,7 @@ class FailedStore(unittest.TestCase):
             raise OSError(28, 'No space left on device')
         with TempRoot() as t:
             src = t.write('a.json', bundle([activity()]))
-            with mock.patch('shutil.copy2', full), self.assertRaises(OSError):
+            with mock.patch('shutil.copyfile', full), self.assertRaises(OSError):
                 service.ingest(t.paths, src)
             self.assertEqual(os.listdir(t.paths.extracts), [])
             self.assertEqual(service.ingest(t.paths, src)['after'], 1)

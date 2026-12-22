@@ -145,19 +145,23 @@ def test_session(sport, protocol='20min'):
                     name='CSS test: 400 m and 200 m all-out (record it as a test in events.csv)')
     if sport == 'bike':
         steps = [(15, 'z2', 'warm up'), ('repeat', 3, [(1, 'z5', ''), (1, 'z1', '')]), (5, 'z1', ''),
-                 (20, (1.0, 1.1), 'all-out, even pacing'), (15, 'z1', 'cool down')]
+                 (20, (1.0, 1.1), 'all-out, even pacing'), (14, 'z1', 'cool down')]   # an hour: it fits a 1 h day
         return dict(template='bike_ftp_test', family='test', key=True, steps=steps,
                     name='FTP test: 20 min all-out (record it as a test in events.csv)')
     steps = [(15, 'z2', 'warm up'), ('repeat', 4, [(0.33, 'z5', 'stride'), (1, 'z1', '')]), (30, (0.97, 1.03), 'all-out solo 30 min'),
-             (10, 'z1', 'cool down')]
+             (9, 'z1', 'cool down')]
     return dict(template='run_threshold_test', family='test', key=True, steps=steps,
                 name='Threshold test: 30 min all-out run (record it as a test in events.csv)')
 
 
-def opener(sport):
-    """The day before a race: short, with a few hard efforts."""
+def opener(sport, most_min=None):
+    """The day before a race: short, with a few hard efforts. most_min: the day's time, which a shorter warm-up fits
+    (None if not even 5 minutes of it would)."""
     steps = [(25 if sport == 'bike' else 15, 'z2', ''), ('repeat', 3, [(1, 'z5', ''), (2, 'z1', '')]), (10, 'z1', '')]
-    return dict(template=f'{sport}_opener', family='opener', key=False, steps=_fit(steps, minutes(steps)),
+    total = minutes(steps) if most_min is None else min(minutes(steps), most_min)
+    if total - minutes(steps[1:]) < 5:
+        return None
+    return dict(template=f'{sport}_opener', family='opener', key=False, steps=_fit(steps, total),
                 name=f"Openers: easy {NOUN.get(sport, 'session')} with 3x1 min hard")
 
 

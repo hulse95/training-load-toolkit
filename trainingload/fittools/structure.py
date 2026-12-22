@@ -67,7 +67,23 @@ def totals(m, recs, start, end, pauses=None):
     n = m.num
     out = {2: start, P.TIMESTAMP: end, 7: edit.to_raw(n, 7, elapsed), 8: edit.to_raw(n, 8, timer)}
     out[9] = edit.to_raw(n, 9, d[-1] - d[0]) if len(d) > 1 else None
+    # speed from what is left: a drive home cut off takes its 90 km/h with it
+    speeds = [x for x in ((r[2].get('enhanced_speed') if r[2].get('enhanced_speed') is not None else r[2].get('speed'))
+                          for r in recs) if x is not None]
+    avg = (d[-1] - d[0]) / timer if len(d) > 1 and timer > 0 else None
+    top = max(speeds) if speeds else None
+    for field, v in zip(SPEED.get(n, ()), (avg, top, avg, top)):
+        if v is not None:   # records without speed: the device's own maximum stays
+            out[field] = edit.to_raw(n, field, v)
     return out
+
+
+def _timer(m):
+    t = m.get('total_timer_time')
+    return t if t is not None else m.get('total_elapsed_time')
+
+
+SPEED = {P.SESSION: (14, 15, 124, 125), P.LAP: (13, 14)}   # avg, max (and their enhanced fields)
 
 
 def rebuild(f, msg, recs, start, end, scale_calories=None, pauses=None):
@@ -78,17 +94,19 @@ def rebuild(f, msg, recs, start, end, scale_calories=None, pauses=None):
 def rebuild_many(f, jobs):
     """rebuild for several laps and sessions at once: [(msg, recs, start, end, scale_calories, pauses)]. One pass
     over the file for their totals and one for their summaries, however many laps there are."""
-    new = {}
+    new, timer = {}, {}
     for msg, recs, start, end, scale_calories, pauses in jobs:
         values = totals(msg, recs, start, end, pauses)
         if scale_calories is not None and msg.get('total_calories') is not None:
             values[11] = int(round(msg.get('total_calories') * scale_calories))
         new[id(msg)] = edit.with_values(msg, values)
+        timer[id(new[id(msg)])] = _timer(msg)   # before: TSS follows the time too
     if not new:
         return f
     out = edit.update(f, lambda m: new.get(id(m), m))
     mine = {id(m) for m in new.values()}
-    out, _ = summary.recompute(out, list(summary.RECORD_FIELD), only=lambda m: id(m) in mine)
+    out, _ = summary.recompute(out, list(summary.RECORD_FIELD), only=lambda m: id(m) in mine,
+                               timer_before=lambda m: timer.get(id(m)))
     return out
 
 

@@ -67,6 +67,9 @@ def require_in_step(paths):
     """The master must reflect exactly the extracts the manifest lists."""
     man = extracts.load_manifest(paths)
     meta = files.read_json(os.path.join(paths.master, 'master_meta.json'))
+    if (meta or {}).get('writing'):
+        raise DataError('master/ was being written when tl stopped (a crash or a kill part-way through), so it may '
+                        'mix old and new data. Run: tl data rebuild  (re-derives it from your extracts; nothing is lost)')
     have = (meta or {}).get('built_from') or built_from({'extracts': []})
     want = built_from(man)
     if have != want:
@@ -93,7 +96,10 @@ def _read(paths):
 
 def save(paths, m, built):
     """built: built_from(manifest) for the manifest as it will stand once this master is current."""
-    os.makedirs(paths.master, exist_ok=True)
+    os.makedirs(paths.master, mode=0o700, exist_ok=True)
+    meta = os.path.join(paths.master, 'master_meta.json')
+    # first a marker that matches no manifest: until the last write below, a crash leaves a master load() refuses
+    files.write_json(meta, dict(files.read_json(meta, {}) or {}, schema=schema.MASTER_SCHEMA, writing=True))
     files.write_json(os.path.join(paths.master, 'activities.json'),
                      sorted(m.activities.values(), key=lambda a: (a['start_local'], a['uid'])))
     for k, cols in COLS.items():   # always written: a dataset emptied by retire/forget must not keep its old rows

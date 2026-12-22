@@ -458,3 +458,4 @@ button.tool { cursor: pointer; } button.tool:hover { background: var(--wash); }
 .ok { color: var(--ink2); }
 @media print { .tabs { display: none; } }
 .review .err, #review-corrections .err { color: var(--neg); font-weight: 600; }
+.yt-grid.live { touch-action: none; }   /* a finger drags across days instead of scrolling the page */

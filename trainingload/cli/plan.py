@@ -32,7 +32,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('folder', help='plan folder holding plan.json and sessions.csv')
     _rows, s = build.build(paths_mod.default(), ap.parse_args(argv).folder)
-    if s['mode'] == 'generate':
+    if s['mode'] == 'generate' and not s.get('ended'):   # an ended plan is only projected (ADR 0063)
         return print_targets(s)
     for w in s['weeks']:
         print(f"Wk{w['week']:>2} {w['start']} {w['phase']:<24} {w['hours']:>5.1f} h {w['tss']:>5} TSS  CTL -> {w['ctl_end']}")

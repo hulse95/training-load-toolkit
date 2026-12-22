@@ -22,7 +22,10 @@ MAX_ACTIVITIES = 300
 
 def _range(start, end, default_days, today):
     end = end or today
-    start = start or end - timedelta(days=default_days - 1)
+    try:
+        start = start or end - timedelta(days=default_days - 1)
+    except OverflowError:   # an end in year 1: nothing before it
+        raise DataError(f'{end} is too early: the calendar starts on 0001-01-01.') from None
     if end < start:
         raise DataError(f'The range ends ({end}) before it starts ({start}).')
     if (end - start).days + 1 > MAX_DAYS:
@@ -183,7 +186,7 @@ def your_time(paths, today=None):
 def plan_settings(paths, today=None):
     """The plan in force: its folder, whether it was generated (only then does it have settings), its settings as
     plan.json has them and its availability.csv rows."""
-    folder = revise.find_plan(paths, today or clock.today(paths))
+    folder = op_plan._in_force_or_next(paths, today or clock.today(paths))
     if not folder:
         return dict(folder=None, generated=False, settings={}, availability=[])
     try:

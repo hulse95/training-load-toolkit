@@ -81,7 +81,7 @@ def show_change(host, r, brief=False):
                     host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
                              + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
         if r['op'] in ('plan.settings', 'plan.availability', 'plan.rebuild', 'availability.set'):
-            for w in r['weeks']:
+            for w in r.get('weeks') or []:
                 if (w['hours'], w['tss']) != (w['hours_before'], w['tss_before']):
                     host.say(f"  wk {w['week']:>2} {w['start']}  {w['hours_before']:>5.1f} h {w['tss_before']:>4} TSS"
                              f"  ->  {w['hours']:>5.1f} h {w['tss']:>4} TSS")
@@ -408,8 +408,12 @@ def cmd_availability(p, a, host):
         first, _, last = k.strip().partition('..')
         d0 = op_dates.parse(first, today)
         d1 = op_dates.parse(last, today) if last else d0
-        if d1 < d0 or (d1 - d0).days > 366:
-            raise DataError(f'{k!r}: a date, or a range first..last of at most a year')
+        while last and d1 < d0 and not any(c.isdigit() for c in last):   # fri..mon: to the Monday after that Friday
+            d1 += timedelta(days=7)
+        if d1 < d0:
+            raise DataError(f'{k!r}: the range ends ({d1}) before it starts ({d0})')
+        if (d1 - d0).days > 366:
+            raise DataError(f'{k!r}: a range of at most a year ({d0} to {d1} is {(d1 - d0).days + 1} days)')
         for i in range((d1 - d0).days + 1):
             days[str(d0 + timedelta(days=i))] = None if v is None else dict(
                 max_h=v['max_h'], sport=v['sport'] or 'any', slots=v['slots'] or '2', notes=a.note or '')

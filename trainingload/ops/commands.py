@@ -154,7 +154,10 @@ def plan_new(paths, q, apply, today):
                                       _num(q.get('weekend_h'), 'hours on a weekend day'), rest,
                                       {k: _num(v, k) for k, v in days.items()})
     max_key = q.get('max_key')
-    max_key = None if max_key in (None, '') else int(_num(max_key, 'hard sessions a week'))
+    max_key = None if max_key in (None, '') else _num(max_key, 'hard sessions a week')
+    if max_key is not None and max_key != int(max_key):   # 2.5 is not 2
+        raise DataError(f'hard sessions a week: a whole number 0 to 4, got {q.get("max_key")!r}')
+    max_key = None if max_key is None else int(max_key)
     return op_plan.new(paths, _num(q.get('hours_max'), 'hours a week, most'),
                        event_id=(q.get('event_id') or None) if kind in (None, 'event') else None, goal=goal,
                        start=dates.parse(q['start'], today) if q.get('start') else None,

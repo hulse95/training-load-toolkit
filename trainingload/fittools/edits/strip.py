@@ -24,7 +24,11 @@ def strip(f, what):
             recompute += [channel] if channel and n else []
         elif w == 'gps':
             out, n = _clear(out, P.POSITION)
-            changes.append(f'GPS: taken out of {n:,} message(s) (records, laps, session); distance and speed stay')
+            changes.append(f'GPS: taken out of {n:,} message(s) (records, laps, session, segments, climbs, jumps); '
+                           'distance and speed stay')
+            if 'developer' not in what and edit.has_developer_fields(out):
+                changes.append('developer (Connect IQ) fields are kept and can hold a position: add --what developer '
+                               'to take them out too')
         elif w == 'serial':
             out, n = _clear(out, P.SERIAL)
             changes.append(f'serial numbers: taken out of {n} message(s)')

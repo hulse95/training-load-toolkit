@@ -1,7 +1,7 @@
 """tl check: data that imported cleanly but looks wrong (ADR 0044), and marking a finding as fine."""
 from trainingload.cli import term
 from trainingload.cli.term import emit_json
-from trainingload.ops import checks
+from trainingload.ops import checks, pending
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError
 
@@ -35,7 +35,10 @@ def cmd_check(p, a, host):
         host.say(r['summary'])
         if not term.confirm('Apply?'):
             return host.say('Nothing written.')
-        r = op(True)
+        seen = pending.fingerprint(r)   # only what was shown: not a finding changed while the question was up
+        r = pending.write_if(p, op, lambda now: pending.fingerprint(now) == seen)
+        if not r['applied']:
+            host.say(r['note'])
     host.say(r['summary'])
     if not r['applied']:
         host.say('Nothing written. To apply, run it again with --apply.')

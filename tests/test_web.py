@@ -84,6 +84,10 @@ class Serve(Served):
         code, body = self.req('POST', '/api/rm-rf', {})
         self.assertFalse(json.loads(body)['ok'])
 
+    def test_nan_is_not_json(self):
+        code, body = self.req('POST', '/api/thresholds.set', dict(start='2027-01-01', values=dict(ftp_w=float('nan'))))
+        self.assertEqual((code, json.loads(body)['error']), (400, 'Not valid JSON.'))
+
     def test_propose_then_apply_runs_the_follow_up(self):
         ev = dict(name='Spring race', start='2027-04-17', type='race', priority='A')
         _, body = self.req('POST', '/api/events.add', ev)
@@ -91,7 +95,9 @@ class Serve(Served):
         self.assertTrue(d['ok'] and not d['result']['applied'])
         self.assertFalse(os.path.exists(self.t.paths.events_file))
         self.assertEqual(self.changes, [])
-        _, body = self.req('POST', '/api/events.add', dict(ev, apply=True))
+        _, body = self.req('POST', '/api/events.add', dict(ev, apply=True))   # without the preview it was shown
+        self.assertEqual(json.loads(body)['code'], 'needs_approval')
+        _, body = self.req('POST', '/api/events.add', dict(ev, apply=True, expect=d['result']['preview']))
         d = json.loads(body)
         self.assertTrue(d['result']['applied'])
         self.assertEqual([r['follow_up'] for r in self.changes], [['analyse']])
@@ -152,8 +158,9 @@ class ServePlan(unittest.TestCase):
     def test_edit_from_a_form_and_settings_for_the_form(self):
         rows = self.files.read_csv(os.path.join(self.folder, 'sessions.csv'))
         s = next(r for r in rows if r['date'] > '2026-12-10' and sum(x['date'] == r['date'] for x in rows) == 1)
-        code, d = self.app.run('plan.edit', dict(date=s['date'], slot=None, session='', sport='', hours='0.5',
-                                                 planned_tss='', note='', apply=True))
+        body = dict(date=s['date'], slot=None, session='', sport='', hours='0.5', planned_tss='', note='')
+        key = self.app.run('plan.edit', body)[1]['result']['preview']
+        code, d = self.app.run('plan.edit', dict(body, apply=True, expect=key))
         self.assertTrue(d['ok'] and d['result']['applied'], d)
         after = [x for x in self.files.read_csv(os.path.join(self.folder, 'sessions.csv')) if x['date'] == s['date']]
         self.assertEqual((after[0]['session'], after[0]['hours']), (s['session'], '0.5'))
@@ -176,21 +183,25 @@ class Changes(Served):
         code, text = self.req('POST', '/api/' + op, body)
         return code, json.loads(text)
 
+    def apply(self, op, **body):
+        """Previewed, then applied with that preview's key, as the page does."""
+        return self.post(op, **body, apply=True, expect=self.post(op, **body)[1]['result']['preview'])
+
     def names(self):
         return [e['name'] for e in events_mod.read(self.t.paths)[0]]
 
     def test_a_change_whose_follow_up_fails_is_reported_as_saved(self):
         for error in (DataError('no'), ValueError('bug')):
             self.app.on_change = mock.Mock(side_effect=error)
-            code, r = self.post('events.add', **dict(CAMP, name=type(error).__name__), apply=True)
+            code, r = self.apply('events.add', **dict(CAMP, name=type(error).__name__))
             self.assertEqual((code, r['ok'], r['result']['applied']), (200, True, True))
             self.assertIn("don't make it again", r['result']['warnings'][0])
         self.assertEqual(self.names(), ['DataError', 'ValueError'])
 
     def test_only_what_was_previewed_is_written(self):
-        eid = self.post('events.add', **CAMP, apply=True)[1]['result']['event']['id']
+        eid = self.apply('events.add', **CAMP)[1]['result']['event']['id']
         key = self.post('events.edit', id=eid, name='Block')[1]['result']['preview']
-        self.post('events.edit', id=eid, name='Trip', apply=True)
+        self.apply('events.edit', id=eid, name='Trip')
         r = self.post('events.edit', id=eid, name='Block', apply=True, expect=key)[1]['result']
         self.assertFalse(r['applied'])
         self.assertIn('new preview', r['note'])

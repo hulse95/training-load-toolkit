@@ -105,6 +105,11 @@ class Protocol(unittest.TestCase):
         self.srv.serve(io.StringIO('\n'.join(m if isinstance(m, str) else json.dumps(m) for m in msgs) + '\n'), out)
         return [json.loads(x) for x in out.getvalue().splitlines()]
 
+    def test_nan_and_infinity_are_not_json(self):
+        rs = self.session('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_status","arguments":{"x":NaN}}}',
+                          '{"jsonrpc":"2.0","id":2,"method":"ping","params":{"x":-Infinity}}')
+        self.assertEqual([r.get('error', {}).get('code') for r in rs], [mcp.PARSE, mcp.PARSE])
+
     def test_handshake_list_and_call(self):
         rs = self.session(
             {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05', 'capabilities': {}}},

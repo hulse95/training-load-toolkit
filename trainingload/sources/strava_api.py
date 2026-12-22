@@ -9,32 +9,59 @@ Raw file (what an agent saves from a Strava connector, unmodified apart from the
 A bare list of activities is accepted too. Streams may also be in Strava's list form [{"type": "watts", "data": [...]}].
 Only training fields are read: names of people, maps, GPS points and gear never reach the bundle.
 """
-import re
 
 from trainingload.domain import recording, schema
+from trainingload.sources import locations
+from trainingload.sources.strava_sports import sport
 
 KEY = 'strava'
 METHOD = 'api'   # how the data was got; part of the extract folder's name
 
-# Strava sport_type / type (letters only, lowercased, so "Virtual Ride" and "VirtualRide" match) -> canonical sport
-SPORT_MAP = {
-    'ride': 'ride', 'virtualride': 'virtual_ride', 'mountainbikeride': 'mtb_ride', 'gravelride': 'gravel_ride',
-    'ebikeride': 'ebike_ride', 'emountainbikeride': 'ebike_ride', 'velomobile': 'ride', 'handcycle': 'ride',
-    'run': 'run', 'trailrun': 'trail_run', 'virtualrun': 'virtual_run',
-    'walk': 'walk', 'hike': 'hike', 'yoga': 'yoga', 'pilates': 'pilates', 'workout': 'other',
-    'swim': 'swim', 'rowing': 'row', 'virtualrow': 'row', 'weighttraining': 'strength', 'crossfit': 'strength',
-    'highintensityintervaltraining': 'strength', 'elliptical': 'elliptical', 'stairstepper': 'elliptical',
-    'alpineski': 'alpine_ski', 'backcountryski': 'alpine_ski', 'snowboard': 'alpine_ski', 'nordicski': 'nordic_ski',
-    'rollerski': 'nordic_ski', 'snowshoe': 'snowshoe', 'rockclimbing': 'climb', 'tennis': 'racket',
-    'pickleball': 'racket', 'badminton': 'racket', 'squash': 'racket', 'racquetball': 'racket', 'tabletennis': 'racket',
-    'padel': 'racket',
-}
+# stored without GPS, identity or free text (ADR 0030), as the Strava connector stores its pulls: an agent saves
+# Strava's JSON whole into the inbox, and its activities hold start and end points, a map and the athlete's id
+DROP = ('map', 'athlete', 'start_latlng', 'end_latlng', 'location_city', 'location_state', 'location_country',
+        'photos', 'segment_efforts', 'splits_metric', 'splits_standard', 'laps', 'best_efforts', 'gear', 'description',
+        'private_note', 'embed_token', 'similar_activities')   # connectors.strava.DROP (a test keeps them equal)
+ATHLETE = ('ftp', 'weight')   # all that is read of the athlete
+TRIM_NOTE = 'Strava JSON without GPS, maps, the athlete\'s identity or free text (ADR 0030)'
+TRIM_CHECKS_BUNDLE = True   # a trimmed copy must convert to the very same bundle
 
 
-def sport(name, trainer=False):
-    s = SPORT_MAP.get(re.sub(r'[^a-z]', '', (name or '').lower()), 'unknown')
-    return {'ride': 'indoor_ride', 'run': 'treadmill_run'}.get(s, s) if trainer else s
+def _clean(raw, gone):
+    """Take out of Strava's JSON what is never read and says who or where: per activity DROP and location keys,
+    latlng streams, and all of the athlete but FTP and weight."""
+    for a in locations.activities(raw):
+        for k in [k for k in DROP if isinstance(a, dict) and k in a]:
+            del a[k]
+            gone.add(k)
+    locations._drop(locations.activities(raw), gone)
+    if not isinstance(raw, dict):
+        return
+    for st in (raw.get('streams') or {}).values() if isinstance(raw.get('streams'), dict) else ():
+        if isinstance(st, dict) and 'latlng' in st:
+            del st['latlng']
+            gone.add('latlng')
+        elif isinstance(st, list):
+            keep = [x for x in st if not (isinstance(x, dict) and x.get('type') == 'latlng')]
+            if len(keep) < len(st):
+                st[:] = keep
+                gone.add('latlng')
+    ath = raw.get('athlete')
+    if isinstance(ath, dict):
+        for k in [k for k in ath if k not in ATHLETE]:
+            del ath[k]
+            gone.add('athlete.' + k)
 
+
+def trim(src, dest):
+    return locations.trim(src, dest, _clean)
+
+
+def has_locations(path):
+    return locations.has_locations(path, _clean)
+
+
+stored_digest, stored_name = locations.stored_digest, locations.stored_name
 
 def detect(raw):
     if raw.get('format') == 'strava_api':

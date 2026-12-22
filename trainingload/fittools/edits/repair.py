@@ -7,6 +7,7 @@ from dataclasses import replace
 from trainingload.fittools import edit, profile as P, structure as S, validate
 from trainingload.fittools.edits import laps, shift
 from trainingload.fittools.model import Message
+from trainingload.platform import fit as fit_mod
 from trainingload.platform.errors import DataError
 
 JUMP_S = validate.JUMP_S   # a step between records longer than this, or backwards, is the clock and not the ride
@@ -45,22 +46,32 @@ def repair(f):
 
 # ---------------------------------------------------------------- the clock
 def _clock(f):
-    """Each run of messages after a jump moved back in step: to carry on one record interval after the last time
-    before it. Every date and time field in them moves, not only the timestamp."""
+    """The runs of records between clock jumps put back in step with one of them: the first on a real date (a
+    device's own count from power-on, before it had the time, never wins over the date the ride happened). The
+    runs after it carry on one record interval after the one before; the runs before it end one interval before
+    the one after. Every date and time field moves with its run, not only the timestamp."""
     items = S.items(f)
     step = _step(f)
-    by, last, jumps, out = 0, None, 0, []
+    runs, which, last = [], [], None   # runs: [first, last, records]; which: each item's run
     for i in items:
         if isinstance(i, Message) and i.num == P.RECORD and i.timestamp is not None:
-            t = i.timestamp + by
-            if last is not None and not 0 <= t - last <= JUMP_S:
-                by += last + step - t
-                jumps += 1
-            last = i.timestamp + by
-        out.append(_moved(i, by) if by and isinstance(i, Message) else i)
-    if not jumps:
+            t = i.timestamp
+            if last is None or not 0 <= t - last <= JUMP_S:
+                runs.append([t, t, 0])
+            runs[-1][1:] = [t, runs[-1][2] + 1]
+            last = t
+        which.append(max(len(runs) - 1, 0))
+    if len(runs) < 2:
         return f, None
-    return S.with_items(f, out), f'the clock jumped {jumps} time(s): what came after was moved back in step'
+    anchor = next((k for k, r in enumerate(runs) if fit_mod.is_absolute(r[0])), 0)
+    by = [0] * len(runs)
+    for k in range(anchor + 1, len(runs)):
+        by[k] = runs[k - 1][1] + by[k - 1] + step - runs[k][0]
+    for k in range(anchor - 1, -1, -1):
+        by[k] = runs[k + 1][0] + by[k + 1] - step - runs[k][1]
+    out = [_moved(i, by[k]) if by[k] and isinstance(i, Message) else i for i, k in zip(items, which)]
+    return S.with_items(f, out), (f'the clock jumped {len(runs) - 1} time(s): the records were put back in step '
+                                  'with the first stretch on a real date')
 
 
 def _step(f):

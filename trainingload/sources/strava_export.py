@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from trainingload.domain import schema
 from trainingload.platform import parallel, unpack
 from trainingload.platform.numbers import to_float
-from trainingload.sources import activity_files, strava_api
+from trainingload.sources import activity_files, strava_sports
 
 KEY = 'strava_export'
 METHOD = 'export'   # how the data was got; part of the extract folder's name
@@ -227,7 +227,7 @@ def _read(z, path, options, progress):
             avg_w = None
         sp_raw = col(r, 'Activity Type')
         a = dict(start_utc=utc.strftime('%Y-%m-%d %H:%M:%S'), start_local=utc.astimezone(tz).strftime('%Y-%m-%d %H:%M:%S'),
-                 sport=strava_api.sport(sp_raw), sport_raw=sp_raw, name=col(r, 'Activity Name', last=False),
+                 sport=strava_sports.sport(sp_raw), sport_raw=sp_raw, name=col(r, 'Activity Name', last=False),
                  duration_s=_num(col(r, 'Elapsed Time', last=False)), moving_s=_num(col(r, 'Moving Time')),
                  distance_m=(dist * 1000 if km_only else dist) if dist is not None else None,
                  elev_gain_m=_num(col(r, 'Elevation Gain')), avg_hr=_num(col(r, 'Average Heart Rate')),

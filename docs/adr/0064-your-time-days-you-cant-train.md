@@ -17,12 +17,14 @@ life, not one plan's: it should hold for the plan in force, the next one, and on
 - **`availability.set`** (`tl availability set 2027-01-14=off 2027-01-16..2027-01-17=1.5:run/1 --note …`, the Plan
   page's calendar, and the assistant's `propose_key_dates`) previews the file with the days changed and each
   generated plan holding a changed date rebuilt from today with them (each date goes to the plan that holds it, ADR
-  0062). A hand-written plan isn't rebuilt: its sessions those days that the marks rule out are warned about. On
-  apply, each plan's revision keeps the file as it was (`your_time.csv`), so `tl plan undo` puts the days back with
-  the plan.
-- **A rebuild for a setting or a day starts from the run the plan was last built on** (`plan_meta.json → run`, named
-  in the scratch copy only), so it changes what was changed and not the starting fitness; `tl plan rebuild` alone
+  0062). A hand-written plan isn't rebuilt: its sessions those days that the marks rule out are warned about. Every
+  plan is previewed before any is written, and on a failure the plans already rebuilt are put back. On apply, each
+  plan's revision keeps the dates it holds as they were (`your_time.json`), so `tl plan undo` puts back those days
+  with the plan, and never days marked since or another plan's.
+- **A rebuild for a setting or a day starts from the run the plan was last built on** (`plan_meta.json → built_on`,
+  which moves, skips and edits keep; named in the scratch copy only), so it changes what was changed and not the starting fitness; `tl plan rebuild` alone
   starts from the latest analysis.
+- A session moved, added or edited onto a day marked is warned about, as one over the plan's own availability is.
 - **The Plan page's *Your time*** is a month calendar: each day shows its mark (and note), the plan's usual hours for
   it, the events that limit it as bands (travel, holidays, camps, illness, injury, races and tests), and a warning
   where a saved mark rules out a planned session. Under `tl serve`, drag across days (or shift-click; Enter on a day

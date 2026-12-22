@@ -32,10 +32,12 @@ class TerminalHost:
             self.say(f'Open {url}')
             return False
         try:
-            return webbrowser.open(url)
+            if webbrowser.open(url):
+                return True
         except webbrowser.Error:
-            self.say(f'Open {url}')
-            return False
+            pass
+        self.say(f'Open {url}')   # no browser to open it: the address, once
+        return False
 
     def wait_for_file(self, folder, pattern, after, timeout):
         """Poll until a matching file newer than `after` exists and its size has stopped changing (the browser has
@@ -44,11 +46,13 @@ class TerminalHost:
         wait = self.reporter.waiting(f'waiting for {pattern} in {folder}', timeout=timeout)
         try:
             while time.monotonic() < deadline:
-                for p in sorted(glob.glob(os.path.join(folder, pattern)), key=os.path.getmtime, reverse=True):
-                    try:
-                        st = os.stat(p)
+                found = []
+                for p in glob.glob(os.path.join(folder, pattern)):
+                    try:   # stat once each: a download renamed or removed meanwhile is skipped, not a crash
+                        found.append((p, os.stat(p)))
                     except FileNotFoundError:
                         continue
+                for p, st in sorted(found, key=lambda x: x[1].st_mtime, reverse=True):
                     if st.st_mtime < after:
                         continue
                     if seen.get(p) == st.st_size and st.st_size > 0:

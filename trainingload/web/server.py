@@ -37,6 +37,11 @@ CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
+
+def _no_constant(name):
+    """NaN, Infinity and -Infinity are not JSON: Python reads them, and a number check passes them through."""
+    raise ValueError(f'{name} is not a JSON number')
+
 def _same(given, token):
     """Compare in constant time; as bytes, because compare_digest refuses text that isn't ASCII."""
     return secrets.compare_digest(given.encode('utf-8', 'surrogateescape'), token.encode())
@@ -74,7 +79,10 @@ class App:
 
     def _change(self, name, q):
         expect, q = q.get('expect'), {k: v for k, v in q.items() if k != 'expect'}
-        if q.get('apply') is True and expect:
+        if q.get('apply') is True and not expect:   # only what the page showed is written: a preview's key, or nothing
+            raise ToolkitError('Preview the change first: apply writes the preview shown, sent back as "expect".',
+                               code='needs_approval')
+        if q.get('apply') is True:
             r = pending.apply_previewed(self.paths, name, q, lambda now: pending.preview_key(now) == expect, self.today)
         else:
             r = commands.call(self.paths, name, q, self.today)
@@ -202,7 +210,7 @@ def handler(app, port):
             if n > (fit.MAX_BODY if self.path[len('/api/'):] in fit.OPS else MAX_BODY):
                 return self._send(413, dict(ok=False, error='Too large.'))
             try:
-                q = json.loads(self.rfile.read(n) or b'{}')
+                q = json.loads(self.rfile.read(n) or b'{}', parse_constant=_no_constant)
             except (ValueError, RecursionError):   # RecursionError: nested thousands deep
                 return self._send(400, dict(ok=False, error='Not valid JSON.'))
             code, body = app.run(self.path[len('/api/'):], q)

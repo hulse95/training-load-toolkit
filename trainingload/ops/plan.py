@@ -36,6 +36,11 @@ def _plan_on(paths, folder, days, today):
     return held.pop() if held else None
 
 
+def _in_force_or_next(paths, today):
+    """The plan in force, else the next one to start (a plan made but not begun has settings to change too)."""
+    return revise.find_plan(paths, today) or next(iter(plan_folders.ahead(paths, today)), None)
+
+
 def _plan(paths, folder, today):
     folder = os.path.abspath(folder) if folder else revise.find_plan(paths, today)
     if not folder:
@@ -79,7 +84,7 @@ def _apply(paths, folder, meta, start, records, sessions, change, today, summary
                         prog.get('steps') or [], proposal, label='Changed')
 
 
-def _warnings(sessions, s, day, events, folder):
+def _warnings(sessions, s, day, events, folder, paths):
     """What to know before a session lands on `day`: the day's limits and availability, two hard days together, a
     long day."""
     out = []
@@ -103,15 +108,13 @@ def _warnings(sessions, s, day, events, folder):
     total = s['hours'] + sum(x['hours'] for x in others if x['date'] == day)
     if lim.get('max_h') and total > lim['max_h']:
         out.append(f"{day:%a %d %b} would have {total:.1f} h; {', '.join(names)} allows {lim['max_h']:g} h a day.")
-    return out + _availability_warnings(s, day, total, folder)
+    return out + _availability_warnings(s, day, total, folder, paths)
 
 
-def _availability_warnings(s, day, total, folder):
-    path = os.path.join(folder, 'availability.csv')
-    if not os.path.exists(path):
-        return []
+def _availability_warnings(s, day, total, folder, paths):
+    """The plan's usual week and dates, with your time's dates over them (ADR 0064), as a generated plan reads them."""
     try:
-        avail = periodise.parse_availability(files.read_csv(path))
+        avail = build.read_availability(folder, your_time.read_checked(paths))
     except DataError as e:
         return [str(e)]
     a = avail.get(str(day)) or avail.get(periodise.DAYS[day.weekday()])
@@ -150,7 +153,7 @@ def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today
     change = dict(action='move', rule='you', date=day, slot=s['slot'], to_date=to_day, before=s, after=after,
                   reason=reason)
     evs, _ = events_mod.read(paths)
-    warnings = _warnings(sessions, s, to_day, evs, folder)
+    warnings = _warnings(sessions, s, to_day, evs, folder, paths)
     last = max(x['date'] for x in sessions)
     if to_day > last:
         warnings.append(f'{to_day:%a %d %b} is after the plan ends ({last:%d %b}).')
@@ -254,7 +257,7 @@ def add(paths, day, sport, session, hours, planned_tss=None, key=False, structur
     reason = 'added by you' + (f': {note}' if note else '')
     change = dict(action='add', rule='you', date=day, slot=slot, to_date=None, before=None, after=after, reason=reason)
     evs, _ = events_mod.read(paths)
-    warnings = _warnings(sessions, after, day, evs, folder)
+    warnings = _warnings(sessions, after, day, evs, folder, paths)
     if estimated:
         warnings.append(f'Planned load estimated as an easy (Z2) {library.NOUN.get(sport, "session")}: {tss} TSS. '
                         'Give the TSS if it is harder.')
@@ -330,7 +333,7 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
         batch.append(dict(action='replace', rule='you', date=d, slot=s['slot'], to_date=None, before=s, after=after,
                           reason=reason))
         out.append(dict(before=_brief(s), after=_brief(after), reason=reason))
-        warnings += [w for w in _warnings([x for x in sessions if x is not s], after, d, evs, folder) if w not in warnings]
+        warnings += [w for w in _warnings([x for x in sessions if x is not s], after, d, evs, folder, paths) if w not in warnings]
     if not batch:
         raise DataError('Nothing changes: the session' + ('s already are' if len(days) > 1 else ' already is') + ' that.')
     what = batch[0]['before']['session'] if len(batch) == 1 else f'{len(batch)} sessions'
@@ -420,7 +423,8 @@ def _new_dates(paths, dates, today):
     """Your time with the builder's marked days over it (ADR 0064), or None when it marked none."""
     if not dates:
         return None
-    return your_time.merged(paths, dates, today)[1]
+    ahead = {d: v for d, v in dates.items() if str(d) >= str(today)}   # a day kept in the builder that has passed
+    return your_time.merged(paths, ahead, today)[1] if ahead else None
 
 
 def _new_goal(paths, event_id, goal, start):
@@ -673,13 +677,19 @@ def undo(paths, to=None, folder=None, apply=False, today=None):
     past = [d for d in diff if (d['before'] or d['after'])['date'] < str(today)]
     if past:
         warnings.append(f'{len(past)} of these sessions are before today: the plan for those days changes too.')
-    if not diff and not inputs:
+    days = revise.your_time_before(paths, [r['path'] for r in later] + [rev['path']])
+    if not diff and not inputs and not days:
         return result('plan.undo', f"Nothing to undo: {os.path.basename(folder)} is the same as {rev['name']}.",
                       folder=folder, revision=rev['name'], revisions=revs[:10])
     summary = f"{'Restored' if apply else 'Restore'} the plan from {rev['name']}, {what}: {len(diff)} session(s) change." + (' Its settings change too.' if inputs else '')
-    kept = revise.restore(paths, folder, meta, start, rev['path'], today, summary) if apply else None
+    if days:   # the days marked in your time that go back with it (ADR 0064)
+        summary += f" {len(days)} day(s) of your time go back as they were: {', '.join(sorted(days)[:5])}" \
+                   + (' and more.' if len(days) > 5 else '.')
+    kept = revise.restore(paths, folder, meta, start, rev['path'], today, summary,
+                          later=[r['path'] for r in later]) if apply else None
+    written = [os.path.join(folder, 'sessions.csv'), kept] + ([paths.availability_file] if days else [])
     return result('plan.undo', summary, changes=diff + inputs, warnings=warnings, applied=apply,
-                  written=[os.path.join(folder, 'sessions.csv'), kept] if kept else [], follow_up=['dashboard'],
+                  written=written if kept else [], follow_up=['dashboard'], your_time=days,
                   folder=folder, revision=rev['name'], revisions=revs[:10])
 
 
@@ -708,7 +718,7 @@ def _inputs_diff(old, new):
 
 
 def _generated(paths, folder, today):
-    folder, meta, start, records, sessions = _plan(paths, folder, today)
+    folder, meta, start, records, sessions = _plan(paths, folder or _in_force_or_next(paths, today), today)
     raw = files.read_json(os.path.join(folder, 'plan.json')) or {}
     if raw.get('mode') != 'generate':
         raise DataError(f'{os.path.basename(folder)} was written by hand: its settings and availability are for a '
@@ -776,11 +786,16 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply, dates=None
         rev = None
         if apply and (diff or inputs):
             rev = revise.keep_version(folder, today, summary)
-            for f in os.listdir(work):
-                shutil.copy2(os.path.join(work, f), os.path.join(folder, f))
-            for f in INPUT_FILES:
-                if os.path.exists(os.path.join(folder, f)) and not os.path.exists(os.path.join(work, f)):
-                    os.remove(os.path.join(folder, f))
+            try:
+                for f in os.listdir(work):
+                    shutil.copy2(os.path.join(work, f), os.path.join(folder, f))
+                for f in INPUT_FILES:
+                    if os.path.exists(os.path.join(folder, f)) and not os.path.exists(os.path.join(work, f)):
+                        os.remove(os.path.join(folder, f))
+            except BaseException:   # a disk full half-way: the plan as it was, not half of each
+                _put_back(folder, rev, os.listdir(work))
+                rev = None
+                raise
         settings = {k: v for k, v in (files.read_json(os.path.join(work, 'plan.json')) or {}).items() if k in SETTING_KEYS}
         avail = files.read_csv(os.path.join(work, 'availability.csv')) if os.path.exists(os.path.join(work, 'availability.csv')) else []
     finally:
@@ -792,11 +807,23 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply, dates=None
                   weeks=weeks, settings=settings, availability=avail, fitness=fitness)
 
 
+def _put_back(folder, rev, written):
+    """The plan folder's files as revision rev kept them; files written that it didn't have go; then rev goes."""
+    for f in os.listdir(rev):
+        if f != 'changes.json':
+            shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+    for f in written:
+        if not os.path.exists(os.path.join(rev, f)) and os.path.exists(os.path.join(folder, f)):
+            os.remove(os.path.join(folder, f))
+    shutil.rmtree(rev, ignore_errors=True)
+
+
 def _built_on(paths, folder, work):
     """Name the run the plan was last built on in the scratch copy's plan.json, when the plan names none and the run is
     still there. Returns its name, or None."""
     pj = files.read_json(os.path.join(work, 'plan.json')) or {}
-    run = (files.read_json(os.path.join(folder, 'plan_meta.json')) or {}).get('run')
+    was = files.read_json(os.path.join(folder, 'plan_meta.json')) or {}
+    run = was.get('built_on') or was.get('run')   # built_on: kept through moves, skips and edits
     if pj.get('analysis_run') or not run or not os.path.isdir(os.path.join(paths.runs, run)):
         return None
     pj['analysis_run'] = run
@@ -866,17 +893,18 @@ def end(paths, on=None, folder=None, apply=False, today=None):
     plans = plan_folders.dated(paths)
     if folder:
         folder = os.path.abspath(folder)
-    else:
-        folder = next((f for (_, f), (on2, _) in zip(plans, plans[1:]) if _last_day(paths, f, today) >= on2),
-                      revise.find_plan(paths, today))
+    else:   # the plan in force (or the next) when it runs into the plan after it; plans in the past stay as they are
+        chain = [(d, f) for d, f in plans if f in plan_folders.ahead(paths, today)]
+        folder = next((f for (_, f), (on2, _) in zip(chain, chain[1:]) if _last_day(paths, f, today) >= on2),
+                      _in_force_or_next(paths, today))
     if not folder:
         raise DataError('No plan to end.', code='not_found')
-    later = next(((d, f) for d, f in plans if f > folder), None)
+    folder, _meta, start, _records, sessions = _plan(paths, folder, today)
+    later = next(((d, f) for d, f in plans if d > start), None)   # by date: paths may be spelled differently
     if on is None:
         if not later:
             raise DataError(f'Say the day {os.path.basename(folder)} ends: --on YYYY-MM-DD.')
         on = later[0] - timedelta(days=1)
-    folder, _meta, start, _records, sessions = _plan(paths, folder, today)
     if on < start:
         raise DataError(f"{os.path.basename(folder)} starts on {start:%a %d %b %Y}: it can't end before that.")
     gone = [s for s in sessions if s['date'] > on]
@@ -1126,7 +1154,7 @@ def tests(paths, folder=None, apply=False, today=None):
                                   after=after, reason=reason))
                 out.append(dict(before=None, after=_brief(after), reason=reason))
             warnings += [w for w in _warnings([x for x in sessions if x['date'] != day or x['slot'] != batch[-1]['slot']],
-                                              batch[-1]['after'], day, evs, folder) if w not in warnings]
+                                              batch[-1]['after'], day, evs, folder, paths) if w not in warnings]
         kept = [d for _, d, _ in chain]
         for x, _ in rules.surplus(sport, kept, cal, today, goal_day):
             for s in (s for s in sessions if s['date'] == x and s['sport'] == sport and 'test' in s['session'].lower()

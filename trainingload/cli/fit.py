@@ -219,7 +219,7 @@ def _compare(a, host):
     _show_compare(r, host)
     if page:
         host.say(f'Report: {page}')
-        if not a.no_open:
+        if not getattr(a, 'no_open', False):   # fittools on its own has no --no-open: it always opens
             host_mod.open_file(page)
     else:
         host.say('With --report, a page with the charts as well.')

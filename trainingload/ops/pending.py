@@ -115,8 +115,13 @@ def preview_key(r):
 
 
 def fingerprint(r):
-    """What makes two previews the same change."""
-    return json.dumps(dict(summary=r['summary'], changes=r['changes']), sort_keys=True, default=str)
+    """What makes two previews the same change: what it says and changes, what it warns of, and what else it does
+    (a plan that a new one ends; the sessions and plans your time rebuilds; the days an undo puts back)."""
+    return json.dumps(dict(summary=r['summary'], changes=r['changes'], warnings=r.get('warnings') or [],
+                           **{k: r[k] for k in SIDE_EFFECTS if r.get(k)}), sort_keys=True, default=str)
+
+
+SIDE_EFFECTS = ('ends', 'plans', 'sessions', 'your_time')
 
 
 def _when(ts):

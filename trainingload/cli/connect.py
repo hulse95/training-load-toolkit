@@ -48,8 +48,7 @@ def cmd_connect(p, a, host):
     with Catcher('/' + con.KEY) as c:
         url = con.connect_url(client_id, c.redirect_uri, state)
         ui.say('3. Approve access in the browser tab that opens (leave "private activities" ticked).')
-        if not host.open_url(url):
-            ui.say(f'   Open: {url}')
+        host.open_url(url)   # it says the address when it can't open it
         with ui.waiting('waiting for your approval', timeout=300):
             got = c.wait(300)
     if not got:

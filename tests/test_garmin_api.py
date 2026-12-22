@@ -150,6 +150,37 @@ def extract_text(t):
         return e, f.read()
 
 
+class ReviewFixes(unittest.TestCase):
+    def test_a_rate_limited_file_still_leaves_the_days_data(self):
+        fake = FakeGarmin([act(1, D1), act(2, D2)], fail_first={'/download-service/': [429] * 50})
+        start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)
+        for i in ('1', '2'):
+            fake.fits[i] = zipped(fit_file(start, [250] * 300, [150] * 300))
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            m = master.load(t.paths)
+            self.assertIn(D1, [d for d, _ in m.daily['hrv']])   # last night's HRV, though a file was throttled
+            self.assertIn('rate limiting', connector_state.runs(t.paths, 'garmin')[-1]['stopped'])
+
+    def test_a_failed_history_list_is_not_history_complete(self):
+        with TempRoot(), keychain(), fake_garmin(FakeGarmin([act(1, D1)])), \
+                mock.patch.object(garmin_api.Pull, 'older_pending', lambda self, ids: None):
+            r = garmin_api.pull({'since': D2}, {})
+        self.assertTrue(r['more'])
+
+    def test_one_403_for_a_file_is_tried_again(self):
+        fake = FakeGarmin([act(1, D1), act(2, D2)], fail_first={'/download-service/files/activity/2': [403]})
+        start = datetime(2026, 1, 1, 7, tzinfo=timezone.utc)
+        for i in ('1', '2'):
+            fake.fits[i] = zipped(fit_file(start, [250] * 300, [150] * 300))
+        with TempRoot() as t, keychain(), fake_garmin(fake):
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            state = connector_state.load(t.paths, 'garmin')
+            self.assertEqual((state['samples_done'], state['samples_failed']), (['1'], {'2': 1}))
+            run_tl(t, ['pull', 'garmin', '--no-open'])
+            self.assertEqual(sorted(connector_state.load(t.paths, 'garmin')['samples_done']), ['1', '2'])
+
+
 class Http(unittest.TestCase):
     def test_an_error_status_is_returned_and_its_connection_closed(self):
         body = io.BytesIO(b'{"error": "throttled"}')
@@ -513,8 +544,11 @@ class Tranches(unittest.TestCase):
         fake = FlakyGarmin([run(i, ago(i)) for i in (1, 2, 3, 4)])
         fake.fit_status = {'*': 403}
         self.assertFalse(self.pull(fake).get('samples_complete'))
-        fake.fit_status = {'2': 403}   # now only one file is refused: the rest come, and it isn't asked for for ever
-        state = self.pull(fake)
+        fake.fit_status = {'2': 403}   # now only one file is refused: the rest come, it is asked for again a few times,
+        state = self.pull(fake)       # as any other failure is, and then not for ever
+        self.assertEqual((sorted(state['samples_done']), state['samples_complete']), (['1', '3', '4'], False))
+        for _ in range(garmin_api.GIVE_UP):
+            state = self.pull(fake)
         self.assertEqual((sorted(state['samples_done']), state['samples_complete']), (['1', '2', '3', '4'], True))
 
     def test_a_file_that_always_fails_is_given_up_after_a_few_pulls(self):

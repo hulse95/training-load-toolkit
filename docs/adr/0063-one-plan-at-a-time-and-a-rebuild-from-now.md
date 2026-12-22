@@ -25,7 +25,9 @@ better or worse than planned.
 - **`tl plan rebuild`** builds a generated plan again from the Monday of this week (`plan.json → rebuilt_from`). Its
   targets start from the fitness (CTL, ATL) the latest analysis has for the day before that Monday and its last four
   weeks' hours and longest session, and are laid out to the goal's date with the plan's settings, availability, events
-  and pinned sessions. The phases are anchored to the goal, so a late rebuild shortens Base first. The weeks before
+  and pinned sessions. The plan is laid out from its own start as before, so its phases, recovery weeks, strength
+  stages and one-off sessions (a test already done isn't set again) stay where they were, and its key sessions carry
+  on from the levels the weeks kept reached. The weeks before
   keep their targets and sessions, and the days before today their sessions as planned. A plan that hasn't started is
   built afresh from the latest analysis. The preview shows each week's hours and TSS before and after, and the fitness
   on the goal's day, carried on from today's by each version (`fitness`). Apply keeps a revision (now with

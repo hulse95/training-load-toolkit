@@ -11,7 +11,7 @@ after writing, and made readable only by you: it holds health data.
 import hashlib, os, zipfile
 
 from trainingload.athlete import activity_corrections, availability as your_time, config, data_reviews, event_links, events
-from trainingload.platform import clock
+from trainingload.platform import clock, lock as os_lock
 from trainingload.platform.paths import REPO_ROOT
 from trainingload.platform.errors import DataError
 from trainingload.store import extracts, lock
@@ -88,7 +88,9 @@ def backup(paths, dest_dir, with_runs=False, now=None):
     now = now or clock.now()
     target = os.path.join(dest_dir, f"training-load-backup_{now.strftime('%Y-%m-%d_%H%M%S')}.zip")
     tmp = target + '.part'
-    with lock.held(paths, create=False):
+    # the changes lock first, as every change takes it: a plan or event change can't land half-way into the backup
+    with os_lock.held(paths.changes_lock, wait=os_lock.WAIT_S, busy='A change is being written ({who}); try again in a '
+                      'moment.'), lock.held(paths, create=False):
         man = extracts.load_manifest(paths)
         items = members(paths, with_runs)
         if not items:

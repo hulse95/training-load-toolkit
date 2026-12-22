@@ -108,7 +108,7 @@ dashboard shows the change. Or edit the file yourself: start from `cp examples/e
 | `end` | For events over several days, such as a 100-mile race through the night or a training camp |
 | `priority` | Races, as in TrainingPeaks: **A** the goal you peak and taper for, **B** a short taper, **C** a training race you train through. Blank counts as C in a generated plan |
 | `sport` | `run`, `bike`, `swim`, `other`, or `multi` for triathlon and adventure racing |
-| `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. `status`: `finished`, `dnf` or `dns` |
+| `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. Numbers with a point for decimals (`42.2`); a comma only between thousands (`1,200`), so a spreadsheet's `42,2` is a problem to fix, not 422 km. `status`: `finished`, `dnf` or `dns` |
 | `discipline`, `duration_h` | Races, for a generated plan: `crit`, `road_race`, `time_trial`, `hill_climb`, `gran_fondo`, `gravel`, `mtb_xc`, `ultra_bike`, `5k`, `10k`, `half`, `marathon`, `trail` or `ultra_run`, and how long you expect it to take. Left blank, the discipline is worked out from the sport and duration |
 | `limits` | Travel, holiday, camp and block rows: what you can do while away, e.g. `only:run` (rides become shorter runs) or `max_h:1`. Illness, injury and medical rows: what your clinician allows, e.g. `no:run cap:z2 max_h:1.5 cleared:2027-01-04` (no running, nothing above zone 2, at most 1.5 h a day, cleared from that date; until then a generated plan stays in zones 1-2). For strength: `strength:bodyweight` (no weights), `no:strength`, and on a trip `equipment:bodyweight` or `equipment:dumbbells` (what's there) |
 
@@ -126,6 +126,9 @@ checkpoint segments), say which ones it was, by event id and activity id (the nu
 tl events link tcr11 garmin:19408187409 garmin:19408187783   # these are the race (event_activities.csv)
 tl events unlink tcr11                                        # back to matching it automatically
 ```
+
+Each shows the change first, like every other; `--apply` (or a yes at the terminal) writes it and runs the analysis
+again.
 
 **Benchmarks.** A `test` event with a `sport` (say an all-out parkrun at the start of every training block) is found
 the way a race is, and measured the same way each time in a Benchmarks table on the dashboard and in `summary.md`:

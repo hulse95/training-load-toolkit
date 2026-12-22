@@ -312,10 +312,11 @@ def compare(files, offsets=None, begin=None, end=None, laps_from=None):
         x['first'], x['last'] = min(span), max(span)
     t0 = ref['first']
     lo, hi = max(x['first'] for x in out), min(x['last'] for x in out)
-    if begin is not None:
-        lo = t0 + int(begin)
+    shared_lo, shared_hi = lo, hi
+    if begin is not None:   # within the time the files share: a From/To far past them can't make a list of years
+        lo = max(shared_lo, min(shared_hi, t0 + int(begin)))
     if end is not None:
-        hi = t0 + int(end)
+        hi = min(shared_hi, max(shared_lo, t0 + int(end)))
     if hi - lo < MIN_OVERLAP_S:
         raise DataError(f'The files share less than {MIN_OVERLAP_S // 60} minutes'
                         + (' in that range.' if begin is not None or end is not None else ': are they of one session?'))

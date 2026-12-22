@@ -260,12 +260,21 @@ class Page(unittest.TestCase):
         v = dict(max_h=1.5, sport='any', slots=2, notes='work dinner')
         self.assertEqual(got['sent'], dict(days={got['days'][0]: v, got['days'][1]: v}, apply=False))
         self.assertIn("Thu 1 Jan can't train (far away)", got['list'])   # 1 Jan 2099
+        cancel = self.run_js("""$('#tab-plan').click(); const a=$$('#yt-cal [data-day]')[0];
+            a.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); dispatchEvent(new PointerEvent('pointercancel'));
+            dispatchEvent(new PointerEvent('pointerup')); await wait(20);
+            return [$$('#yt-cal .yt-day.sel').length, !$('#yt-cal .yt-panel').hidden]""", live=True)
+        self.assertEqual(cancel, [0, False])   # a cancelled touch: nothing chosen, no panel
         ro = self.run_js("$('#tab-plan').click(); return [$$('#yt-cal [data-day]').length, txt('#yt-desc')]")
         self.assertEqual(ro[0], 0)                       # a saved copy only shows
         self.assertIn('tl availability set', ro[1])
         evs = self.run_js("""$('#tab-plan').click(); return $$('#yt-cal .yt-ev').length""",
                           lambda d: d['calendar'].append(dict(name='Away', type='travel', start=d['as_of'], end='2100-01-01', limits='only:run')))
         self.assertGreater(evs, 20)                      # a trip over every day shown
+
+    def test_a_day_of_the_month_opens_its_week_from_the_keyboard(self):
+        got = self.run_js("localStorage.clear(); $('#tab-plan').click(); Array.from($$('button')).find(b => b.textContent === 'Month').click(); await wait(20); const days = $$('#cal [role=button]'), day = days[10]; day.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await wait(20); return [days.length > 27, day.tabIndex, Array.from($$('button[aria-pressed=true]')).map(b => b.textContent).includes('Week')]")
+        self.assertEqual(got, [True, 0, True])
 
     def test_a_withdrawn_race_is_not_offered_or_aimed_at(self):
         def dns(d):

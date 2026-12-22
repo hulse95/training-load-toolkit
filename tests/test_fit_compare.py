@@ -155,7 +155,9 @@ class Report(unittest.TestCase):
         page = compare_report.page(r)
         self.assertNotIn('</script><b>', page)
         data = re.search(r'const FC_RESULT = (.*?);</script>', page, re.S).group(1)
-        self.assertEqual(json.loads(data.replace('<\\/', '</'))['files'][0]['name'], '</script><b>x.fit')
+        self.assertEqual(json.loads(data)['files'][0]['name'], '</script><b>x.fit')
+        r['files'][0]['name'] = '<!--<script>x.fit'   # the parser's escaped-script state: the next </script> wouldn't end it
+        self.assertNotIn('<!--', compare_report.page(r).split('const FC_RESULT', 1)[1].split('</script>', 1)[0])
         self.assertIn('<title>Devices compared: Zwift, Edge 840</title>', page)
 
     @unittest.skipUnless(shutil.which('google-chrome') or os.path.exists('/Applications/Google Chrome.app'), 'needs Chrome')

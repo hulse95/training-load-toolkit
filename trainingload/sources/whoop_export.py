@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 
 from trainingload.domain import schema
 from trainingload.platform import unpack
-from trainingload.sources import strava_api
+from trainingload.sources import strava_sports
 from trainingload.sources.strava_export import UNREADABLE, _FIXED_TIME, content_digest, stored_digest  # noqa: F401 - stored_digest is part of the trim interface (ADR 0016)
 
 KEY = 'whoop_export'
@@ -181,9 +181,10 @@ def _read(z, path, progress):
         a = dict(start_local=start.strftime('%Y-%m-%d %H:%M:%S'), duration_s=float((end - start).total_seconds()),
                  sport_raw=r.get('Activity name') or '', name=r.get('Activity name') or 'WHOOP workout',
                  avg_hr=_f(r.get('Average HR (bpm)')), max_hr=_f(r.get('Max HR (bpm)')),
-                 calories=_f(r.get('Energy burned (cal)')))
+                 calories=_f(r.get('Energy burned (cal)')), distance_m=_f(r.get('Distance (meters)')),
+                 elev_gain_m=_f(r.get('Altitude gain (meters)')))
         raw = (r.get('Activity name') or '').strip().lower()
-        a['sport'] = SPORTS.get(raw) or strava_api.sport(raw)
+        a['sport'] = SPORTS.get(raw) or strava_sports.sport(raw)
         if off is None:
             no_tz += 1
             sid = start.strftime('%Y%m%dT%H%M%SL')   # local time: still unique, marked as such

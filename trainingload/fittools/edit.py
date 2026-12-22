@@ -149,6 +149,11 @@ def widen(f, num, specs):
     return out
 
 
+def has_developer_fields(f):
+    """Whether any message carries developer (Connect IQ) data."""
+    return any(isinstance(i, Definition) and i.dev_fields for s in f.segments for i in s.items)
+
+
 def drop_developer_fields(f):
     """Every layout loses its developer fields, every message their bytes, and the developer data id and field
     description messages go. -> (new file, how many messages lost developer data)."""

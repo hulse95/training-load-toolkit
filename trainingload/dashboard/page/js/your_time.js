@@ -6,6 +6,9 @@ const YT = DATA.your_time || {};
 const YT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const YT_LIMITING = ['travel', 'holiday', 'camp', 'block', 'illness', 'injury', 'medical', 'other', 'race', 'test'];
 const YT_PENDING = new Map();   // date -> a mark, or null for as usual: what Preview sends
+let YT_DROP = null, YT_CANCEL = null;   // the calendar being dragged across: one listener each for every calendar drawn
+addEventListener('pointerup', () => { const f = YT_DROP; YT_DROP = YT_CANCEL = null; if (f) f(); });
+addEventListener('pointercancel', () => { const f = YT_CANCEL; YT_DROP = YT_CANCEL = null; if (f) f(); });   // a system gesture: no panel
 const ytH = (x) => String(+(+x).toFixed(2));
 const ytDow = (ms) => YT_DAYS[(new Date(ms).getUTCDay() + 6) % 7];
 const ytWord = (v) => !v ? 'as usual' : (v.max_h ? `up to ${ytH(v.max_h)} h` : "can't train")
@@ -29,7 +32,7 @@ function ytClash(v, ms) {   // a planned session a saved mark rules out (a gener
 function timeCalendar({ live, pending, onChange, first, usual = ytUsual, clashes = true }) {
   const month = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
   let anchor = month(Math.max(TODAY_MS, first || 0)), sel = null, drag = false, lastPick = null;
-  const title = h('b', { className: 'yt-month' }), grid = h('div', { className: 'yt-grid' }), panel = h('div', { className: 'yt-panel', hidden: true });
+  const title = h('b', { className: 'yt-month' }), grid = h('div', { className: 'yt-grid' + (live ? ' live' : '') }), panel = h('div', { className: 'yt-panel', hidden: true });
   const go = (n) => { const d = new Date(anchor); anchor = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1); draw(); };
   const head = h('div', { className: 'yt-head' }, h('button', { type: 'button', className: 'btn', textContent: '‹', title: 'Previous month', onclick: () => go(-1) }), title,
     h('button', { type: 'button', className: 'btn', textContent: '›', title: 'Next month', onclick: () => go(1) }),
@@ -66,7 +69,7 @@ function timeCalendar({ live, pending, onChange, first, usual = ytUsual, clashes
     const st = { kind: !markOf(isoDay(a)) ? 'off' : cur.max_h ? 'lim' : 'off', h: cur.max_h || 1, sport: cur.sport || 'any', one: +cur.slots === 1, note: cur.notes || '' };
     const from = h('input', { type: 'date', value: isoDay(a), min: isoDay(TODAY_MS) }), to = h('input', { type: 'date', value: isoDay(b), min: isoDay(TODAY_MS) });
     const hours = h('input', { type: 'number', min: '0.25', max: '16', step: '0.25', value: st.h });
-    const sport = h('select', {}, ...[['any', 'any sport'], ['bike', 'cycling only'], ['run', 'running only'], ['swim', 'swimming only'], ['other', 'other only']].map(([v, l]) => h('option', { value: v, textContent: l, selected: v === st.sport })));
+    const sport = h('select', {}, ...[['any', 'any sport'], ['bike', 'cycling only'], ['run', 'running only'], ['swim', 'swimming only'], ['low', 'low intensity only'], ['other', 'other only']].map(([v, l]) => h('option', { value: v, textContent: l, selected: v === st.sport })));
     const one = h('input', { type: 'checkbox', checked: st.one }), note = h('input', { type: 'text', value: st.note, placeholder: 'e.g. work dinner', maxLength: 80 });
     const kinds = [['off', "Can't train"], ['lim', 'Limited'], ['usual', 'As usual']].map(([v, l]) => {
       const r = h('input', { type: 'radio', name: 'yt-kind', value: v, checked: v === st.kind });
@@ -97,13 +100,15 @@ function timeCalendar({ live, pending, onChange, first, usual = ytUsual, clashes
     grid.addEventListener('pointerdown', (ev) => {
       const c = ev.target.closest('[data-day]'); if (!c || ev.button) return;
       ev.preventDefault(); const ms = t(c.dataset.day);
+      if (c.hasPointerCapture && c.hasPointerCapture(ev.pointerId)) c.releasePointerCapture(ev.pointerId);   // touch: let the finger reach other days
       sel = ev.shiftKey && lastPick != null ? { a: lastPick, b: ms } : { a: ms, b: ms }; drag = true; draw();
+      YT_DROP = () => { drag = false; lastPick = sel.a; openPanel(); };
+      YT_CANCEL = () => { drag = false; sel = null; draw(); };
     });
     grid.addEventListener('pointerover', (ev) => {
       if (!drag) return; const c = ev.target.closest('[data-day]'); if (!c) return;
       const ms = t(c.dataset.day); if (ms !== sel.b) { sel.b = ms; draw(); }
     });
-    addEventListener('pointerup', () => { if (!drag) return; drag = false; lastPick = sel.a; openPanel(); });
     grid.addEventListener('click', (ev) => {   // the keyboard: Enter or Space on a day
       const c = ev.target.closest('[data-day]'); if (!c || ev.detail !== 0) return;
       const ms = t(c.dataset.day); sel = { a: ms, b: ms }; lastPick = ms; draw(); openPanel();

@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 
 from trainingload.domain import checks, combine, load, metrics, power_meters, schema, thresholds as thr
 from trainingload.athlete import events as events_mod
+from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
 
 DUR = [5, 60, 300, 1200, 3600]                                       # power-curve durations reported
@@ -89,10 +90,19 @@ class Result:
 
 
 # ---------------------------------------------------------------- inputs
+def _zone(cfg):
+    """config timezone as a tzinfo, or None (this computer's): the day a threshold was seen is the athlete's."""
+    name = cfg.get('timezone')
+    if not clock.zone_ok(name):
+        return None
+    from zoneinfo import ZoneInfo
+    return ZoneInfo(name)
+
+
 def thresholds(snapshots, cfg, as_of, rides=(), daily_rhr=(), runs=(), breaks=()):
     """Dated threshold series (domain.thresholds), and the values in force on as_of."""
     series = thr.build(snapshots, cfg['thresholds'], as_of, rides, daily_rhr, runs, breaks,
-                       rank=combine.priority(cfg, 'thresholds'))
+                       rank=combine.priority(cfg, 'thresholds'), tz=_zone(cfg))
     now = {f: series[f].on(as_of) for f in thr.FIELDS}
     missing = [thr.CONFIG_FIXED[f] for f in thr.REQUIRED if not now[f][0]]
     if missing:

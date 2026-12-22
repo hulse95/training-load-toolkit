@@ -264,6 +264,8 @@ def _activity_issues(a, meta):
             issues.append('streams: every stream must be a list, all the same length')
         elif not all(_SAMPLE_TYPES.issuperset(map(type, v)) for v in st.values()):
             issues.append('streams: samples must be numbers or null')
+        elif isinstance(st.get('time'), list) and any(t is None for t in st['time']):
+            issues.append('streams: time must be a number at every sample (other streams may have nulls)')
     for k in ('start_local', 'start_utc'):
         v = a.get(k)
         if isinstance(v, str) and not (_is_date(v[:10]) and (len(v) == 10 or (len(v) == 19 and v[10] == ' ' and _is_time(v[11:])))):

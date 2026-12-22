@@ -85,7 +85,7 @@ class Server:
             if not line:
                 continue
             try:
-                msg = json.loads(line)
+                msg = json.loads(line, parse_constant=_no_constant)
             except (ValueError, RecursionError):   # RecursionError: nested thousands deep
                 self._send(stdout, _error(None, PARSE, 'Parse error'))
                 continue
@@ -109,6 +109,11 @@ class Server:
 def _ok(mid, result):
     return {'jsonrpc': '2.0', 'id': mid, 'result': result}
 
+
+
+def _no_constant(name):
+    """NaN, Infinity and -Infinity are not JSON: Python reads them, and a number check passes them through."""
+    raise ValueError(f'{name} is not a JSON number')
 
 def _error(mid, code, message):
     return {'jsonrpc': '2.0', 'id': mid, 'error': {'code': code, 'message': message}}

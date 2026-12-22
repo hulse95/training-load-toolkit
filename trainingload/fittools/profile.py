@@ -24,8 +24,8 @@ MESSAGES = {
     15: 'goal', 18: 'session', 19: 'lap', 20: 'record', 21: 'event', 22: 'source', 23: 'device_info',
     26: 'workout', 27: 'workout_step', 31: 'course', 32: 'course_point', 34: 'activity', 35: 'software',
     49: 'file_creator', 55: 'monitoring', 72: 'training_file', 78: 'hrv', 79: 'user_metrics', 101: 'length',
-    104: 'device_aux_battery_info', 113: 'segment_lap', 140: 'activity_metrics', 141: 'epo_status',
-    142: 'segment_id', 206: 'field_description', 207: 'developer_data_id', 216: 'time_in_zone', 285: 'jump',
+    104: 'device_aux_battery_info', 140: 'activity_metrics', 141: 'epo_status', 142: 'segment_lap',
+    148: 'segment_id', 150: 'segment_point', 160: 'gps_metadata', 29: 'location', 317: 'climb_pro', 206: 'field_description', 207: 'developer_data_id', 216: 'time_in_zone', 285: 'jump',
     312: 'split', 313: 'split_summary',
 }
 
@@ -89,6 +89,10 @@ FIELDS = {
 # where a file says where someone was, or which device is theirs: read so as to keep it, never shown (ADR 0051)
 POSITION = {(RECORD, 0), (RECORD, 1), (SESSION, 3), (SESSION, 4), (SESSION, 29), (SESSION, 30), (SESSION, 31),
             (SESSION, 32), (SESSION, 38), (SESSION, 39), (LAP, 3), (LAP, 4), (LAP, 5), (LAP, 6)}
+# other messages that hold a place (the FIT profile): segment laps and points, GPS metadata, ClimbPro climbs, MTB
+# jumps, course points, saved locations. A GPS strip clears them too: one left would still say where the ride was
+POSITION |= {(142, 3), (142, 4), (142, 5), (142, 6), (142, 25), (142, 26), (142, 27), (142, 28), (150, 1), (150, 2),
+             (160, 1), (160, 2), (317, 0), (317, 1), (285, 5), (285, 6), (32, 2), (32, 3), (29, 1), (29, 2)}
 SERIAL = {(FILE_ID, 3), (DEVICE_INFO, 3)}
 PRODUCT_NAME = {(FILE_ID, 8), (DEVICE_INFO, 27)}
 SPORT_MESSAGE, LENGTH = 12, 101

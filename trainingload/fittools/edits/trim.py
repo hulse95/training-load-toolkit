@@ -5,6 +5,10 @@ from trainingload.fittools import edit, profile as P, structure as S
 from trainingload.fittools.model import Message
 from trainingload.platform.errors import DataError
 
+# messages about a moment of the ride (a split, a ClimbPro climb, an MTB jump, a segment, GPS metadata): one outside
+# what is kept goes with the records it was about
+MOMENTS = {312, 317, 285, 142, 160}
+
 
 def trim(f, start, end):
     """Keep what is from start to end (timestamps, inclusive)."""
@@ -14,12 +18,16 @@ def trim(f, start, end):
     if not kept:
         raise DataError('Nothing would be left: no records fall between those two places.')
     first, last = kept[0][0], kept[-1][0]
-    out = []
+    out, started = [], False
     for i in items:
         if isinstance(i, Message):
             i = _keep(i, first, last)
             if i is None:
                 continue
+            if _timer_start_at(i, first):   # several starts moved onto the new first moment: one is enough
+                if started:
+                    continue
+                started = True
         out.append(i)
     f2 = S.with_items(f, out)
     f2 = _rebuild_all(f, f2, first, last, pauses_from_cut=None)
@@ -28,9 +36,18 @@ def trim(f, start, end):
                                       'laps and session built again from what is left'])
 
 
+def _timer_start_at(m, t):
+    if m.num != P.EVENT or m.timestamp != t:
+        return False
+    v = m.values()
+    return v.get('event') == S.EVENT_TIMER and v.get('event_type') == S.START
+
+
 def _keep(m, first, last):
     """m inside [first, last] as it should be after a trim: None to drop it."""
     t = m.timestamp
+    if m.num in MOMENTS and t is not None and not first <= t <= last:
+        return None
     if m.num in (P.RECORD, P.LENGTH):
         return m if t is not None and first <= t <= last else (m if t is None else None)
     if m.num == P.EVENT and t is not None:
@@ -92,8 +109,8 @@ def _start_after(items, f, t):
 
 def _timer_event(f, t, kind):
     """A timer event (start, or stop all) at t, in the file's own event layout if it has one with those fields."""
-    d = next((m.definition for m in f.messages(P.EVENT)
-              if {P.TIMESTAMP, 0, 1} <= {x[0] for x in m.definition.fields}), None)
+    d = next((m.definition for m in f.messages(P.EVENT)   # not one with developer fields: they'd need bytes too
+              if {P.TIMESTAMP, 0, 1} <= {x[0] for x in m.definition.fields} and not m.definition.dev_fields), None)
     d = d or S.layout(P.EVENT, [(P.TIMESTAMP, 4, 0x86), (0, 1, 0x00), (1, 1, 0x00), (4, 1, 0x02)])
     return S.message(d, {P.TIMESTAMP: t, 0: S.EVENT_TIMER, 1: kind, 4: 0})
 

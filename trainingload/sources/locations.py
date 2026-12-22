@@ -42,19 +42,24 @@ def activities(raw):
     return acts if isinstance(acts, list) else []
 
 
-def has_locations(path):
-    gone = set()
-    _drop(activities(json.loads(_read(path))), gone)
+def _activity_locations(raw, gone):
+    _drop(activities(raw), gone)
+
+
+def has_locations(path, clean=_activity_locations):
+    gone: set = set()
+    clean(json.loads(_read(path)), gone)
     return bool(gone)
 
 
-def trim(src, dest):
+def trim(src, dest, clean=_activity_locations):
     """Write src without location keys in its activities to dest (gzipped if dest ends .gz). An input with none is
-    copied byte for byte. Returns dict(content_sha256, removed: key names, unreadable: [], left_out: [])."""
+    copied byte for byte. clean(raw, gone): what to take out (another adapter's own keys), naming them in gone.
+    Returns dict(content_sha256, removed: key names, unreadable: [], left_out: [])."""
     text = _read(src)
     raw = json.loads(text)
-    gone = set()
-    _drop(activities(raw), gone)
+    gone: set = set()
+    clean(raw, gone)
     if not gone:
         shutil.copyfile(src, dest)
         return dict(content_sha256=hashlib.sha256(text).hexdigest(), removed=[], unreadable=[], left_out=[])

@@ -129,6 +129,8 @@ def _lend(best, other):
         if best.get(k) in (None, '', {}) or (k == 'race' and v and not best[k] and 'race' not in (best.get('_corrected') or ())):
             best[k] = v
             out.append(k)
+    if not powered and {'avg_power_w', 'np_w'} & set(out) and other.get('device'):
+        best['_power_device'] = other['device']   # whose power it is: a calibration of that device applies (ADR 0054)
     if not powered and {'avg_power_w', 'np_w'} & set(out) and not best.get('power_meter'):
         meter = other.get('power_meter') or other.get('device')   # another device's power: say whose (ADR 0056)
         if meter:

@@ -33,7 +33,8 @@ def cmd_mcp(p, a, host):
     """An MCP server on stdin/stdout (ADR 0029). stdout carries only protocol messages."""
     py, args = tl_command()
     if a.print_config:
-        env = {'TRAININGLOAD_ROOT': os.environ['TRAININGLOAD_ROOT']} if os.environ.get('TRAININGLOAD_ROOT') else {}
+        root = os.environ.get('TRAININGLOAD_ROOT')   # absolute: the client starts tl mcp from a folder of its own
+        env = {'TRAININGLOAD_ROOT': os.path.abspath(os.path.expanduser(root))} if root else {}
         entry = dict(command=py, args=args + ['mcp'], **({'env': env} if env else {}))
         print('Claude Desktop, Cursor, Windsurf and most MCP clients (claude_desktop_config.json, .cursor/mcp.json):')
         print(json.dumps({'mcpServers': {'training-load': entry}}, indent=2))
@@ -67,6 +68,8 @@ def cmd_tools(p, a, host):
         args = json.loads(a.call_args or '{}')
     except ValueError as e:
         raise DataError(f'--args: not valid JSON ({e})')
+    if not isinstance(args, dict):
+        raise DataError(f'--args: a JSON object of the tool\'s arguments, such as \'{{"days": 7}}\', got {a.call_args}')
     err = TerminalHost(out=sys.stderr, open_browser=False, clipboard=False)
     ai = _assistant(p, err)
     result, is_error = ai.call(name, args)

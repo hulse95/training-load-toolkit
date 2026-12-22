@@ -52,10 +52,10 @@ Activities
 Thresholds
   tl thresholds              the dated thresholds you've recorded (config.json -> thresholds.history)
   tl thresholds set [--from D] --ftp-w 280 [--lthr 172 --run-threshold-pace 4:20 ...]
+                             record a new value from a date (a test, a race); sessions from then are rescored
   tl power                   rides recorded on two power meters: do they agree? (ADR 0054)
   tl power calibrate [Zwift] [--against "Edge 840"] [--from D]   put one meter on the other's scale
   tl power uncalibrate <device> [--from D]   take a calibration out
-                             record a new value from a date (a test, a race); sessions from then are rescored
   tl strength                the exercise library and your strength maxes (config.json -> strength.history)
   tl availability [set 2027-01-14=off 2027-01-16..2027-01-17=1.5 --note "away"]
                              your time: days you can't train or have less time; the plans that hold them are rebuilt
@@ -258,6 +258,18 @@ def parser():
     return parsers()[0]
 
 
+class _Parser(argparse.ArgumentParser):
+    """argparse's parser, whose usage errors under --json are a DataError: one JSON object on stdout, as for any
+    other failure, not only usage on stderr. Its subcommands' parsers are of this class too."""
+    json_errors = False
+
+    def error(self, message):
+        if _Parser.json_errors:
+            self.print_usage(sys.stderr)
+            raise DataError(f'{self.prog}: {message}', code='invalid_data')
+        super().error(message)
+
+
 def _shared(*flags, **kw):
     """An option several commands take, for add_parser(parents=)."""
     p = argparse.ArgumentParser(add_help=False)
@@ -272,7 +284,7 @@ APPLY = _shared('--apply', help='write the change (without it, a change is shown
 
 def parsers():
     """(the parser, {command: its own parser}). The help lists the commands in this order."""
-    ap = argparse.ArgumentParser(prog='tl', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = _Parser(prog='tl', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest='cmd', required=True, metavar='command')
     r = sp.add_parser('refresh', parents=[NO_OPEN, JSON], help='pull, ingest, analyse, open the dashboard')
     r.add_argument('--source', action='append', metavar='CONNECTOR', help='only this connector (repeatable)')
@@ -511,7 +523,15 @@ def _plan_command(sp):
 
 def main(argv=None, host=None):
     ap, commands = parsers()
-    a = ap.parse_args(argv)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    _Parser.json_errors = '--json' in argv
+    try:
+        a = ap.parse_args(argv)
+    except DataError as e:
+        term.emit_failure(e)
+        raise
+    finally:
+        _Parser.json_errors = False
     quiet = getattr(a, 'no_open', False)
     host = host or TerminalHost(out=sys.stderr if getattr(a, 'json', False) else sys.stdout,
                                 open_browser=not quiet, clipboard=not quiet)

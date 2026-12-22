@@ -196,7 +196,8 @@ def _brief_change(c):
 
 REVISION_FILES = ('sessions.csv', 'plan_schedule.csv', 'plan_meta.json', 'progression.json', 'plan.json',
                   'availability.csv', 'plan_targets.csv', 'plan_decisions.json')
-YOUR_TIME = 'your_time.csv'   # in a revision: availability.csv of the data folder before the change (ADR 0064)
+YOUR_TIME = 'your_time.json'   # in a revision: the dates of your time the change touched, as they were (ADR 0064)
+YOUR_TIME_COPY = 'your_time.csv'   # the same in a revision kept by 0.19's first Your time: the whole file, as it was
 REV_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})_(\d+)$')
 
 
@@ -246,16 +247,33 @@ def keep_version(folder, today, summary, undo_of=None):
     return keep
 
 
-def restore(paths, folder, meta, start, rev, today, summary):
+def your_time_before(paths, revs):
+    """{date: as it was, or None} for the days of your time that putting back the oldest of revs (newest first: the
+    revision restored, after every later one, which are undone with it) changes. Each holds the days its change
+    touched as they were, so the oldest one's value of a day wins."""
+    now = your_time.read_checked(paths)
+    state = dict(now)
+    for rev in revs:
+        if os.path.exists(os.path.join(rev, YOUR_TIME)):
+            for d, v in (files.read_json(os.path.join(rev, YOUR_TIME)) or {}).items():
+                if v is None:
+                    state.pop(d, None)
+                else:
+                    state[d] = v
+        elif os.path.exists(os.path.join(rev, YOUR_TIME_COPY)):
+            state = your_time.from_text(files.read_text(os.path.join(rev, YOUR_TIME_COPY)))
+    return {d: state.get(d) for d in sorted(set(now) | set(state)) if now.get(d) != state.get(d)}
+
+
+def restore(paths, folder, meta, start, rev, today, summary, later=()):
     """Put a kept version back: the current one is kept first as a new revision (so this can be undone too), then the
-    version's files are copied in and the schedule projected again. Returns the new revision folder."""
+    version's files are copied in and the schedule projected again. later: the revisions after it, newest first,
+    undone with it. Returns the new revision folder."""
     keep = keep_version(folder, today, summary, undo_of=os.path.basename(rev))
-    mine = os.path.join(rev, YOUR_TIME)   # the change marked days too (ADR 0064): they go back with it
-    if os.path.exists(mine):
-        files.write_text(os.path.join(keep, YOUR_TIME), your_time.snapshot(paths))
+    days = your_time_before(paths, [*later, rev])   # the changes marked days too (ADR 0064): they go back with them
     try:
-        if os.path.exists(mine):
-            your_time.put_back(paths, files.read_text(mine))
+        if days:
+            files.write_json(os.path.join(keep, YOUR_TIME), your_time.put_dates(paths, days))
         for f in REVISION_FILES:
             if os.path.exists(os.path.join(rev, f)):
                 shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
@@ -268,7 +286,7 @@ def restore(paths, folder, meta, start, rev, today, summary):
     except Exception:   # put the current version back, keep nothing of this attempt
         for f in os.listdir(keep):
             if f == YOUR_TIME:
-                your_time.put_back(paths, files.read_text(os.path.join(keep, f)))
+                your_time.put_dates(paths, files.read_json(os.path.join(keep, f)))
             elif f != 'changes.json':
                 shutil.copy2(os.path.join(keep, f), os.path.join(folder, f))
         shutil.rmtree(keep, ignore_errors=True)

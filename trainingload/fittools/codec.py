@@ -21,7 +21,7 @@ def decode(data):
         raise FitError('not a FIT file')
     f, pos = FitFile(), 0
     while pos < len(data):
-        if not is_fit(data[pos:pos + 12]):
+        if not is_fit(data[pos:pos + 12]) or pos + data[pos] > len(data):   # a header cut short is not a file
             f.trailer = bytes(data[pos:])
             f.problems.append(('trailing_bytes', f'{len(data) - pos} bytes after the end of the file that are not FIT'))
             break

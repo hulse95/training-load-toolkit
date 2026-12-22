@@ -452,10 +452,12 @@ class Pull:
                 self.devices[aid] = device
             done.append(aid)
             self.left -= 1
-        if answered:   # the key can have files, just not these: not asked for again
-            for aid in failing:
+        # the key can have files, just not these: not asked for again once they failed GIVE_UP times. Files that
+        # failed before while others came count on when they are all that is left to fetch
+        if answered or (failing + refused and all(aid in failures for aid in failing + refused)):
+            for aid in failing + refused:   # a 403 for one file can pass (a proxy, throttling): counted like a failure
                 failures[aid] = failures.get(aid, 0) + 1
-            over = refused + [aid for aid in failing if failures[aid] >= GIVE_UP]
+            over = [aid for aid in failing + refused if failures[aid] >= GIVE_UP]
             done += over
             self.left -= len(over)
         elif refused:   # no downloads for this key, now at least: another key, or another day, may get them
@@ -533,23 +535,24 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
     since = window.get('since')
     acts = p.activities(since, today)   # required: nothing to save without it
     older, daily, profile, stopped, wait_s = [], {k: [] for k in DATASETS}, None, '', None
-    try:
+    try:   # the day's data first: a few calls, and today's readiness needs them; files can stop on a rate limit
+        if not backfill:
+            for name in DATASETS:
+                start = window.get(f'{name}_since')
+                daily[name] = p.dataset(name, datetime.strptime(start, '%Y-%m-%d').date() if start else today, today)
+            profile = p.profile(daily['weight'])
         if not state.get('samples_complete'):
             older = p.older_pending({str(a['activityId']) for a in acts}) if since else []
-            if older is None:   # the list failed: new activities still get theirs
+            if older is None:   # the list failed: new activities still get theirs, and history is not done
                 older = []
                 p.samples(acts, tranche)
+                stopped = "Garmin's list of older activities failed; history is looked through again next time"
             elif not p.samples(acts + older, tranche) and not p.refused:
                 state['samples_complete'] = True
         else:
             p.samples(acts, tranche)   # only new activities can lack samples now
         if p.refused and backfill:
             stopped = 'Garmin refused the activity files (403)'
-        if not backfill:
-            for name in DATASETS:
-                start = window.get(f'{name}_since')
-                daily[name] = p.dataset(name, datetime.strptime(start, '%Y-%m-%d').date() if start else today, today)
-            profile = p.profile(daily['weight'])
     except RateLimited as e:
         stopped, wait_s = 'Garmin is rate limiting', e.args[0]
     except DataError as e:   # e.g. the key was refused mid-pull: keep what was fetched, say why it stopped

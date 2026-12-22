@@ -17,7 +17,7 @@ Before events.csv, config.json held "events" (shaded spans, kind block|medical) 
 Those are still read and merged in (an event already in events.csv by start date and name is not repeated);
 `tl events import` copies them into events.csv.
 """
-import csv, hashlib, os, re
+import csv, hashlib, math, os, re
 from datetime import datetime
 
 from trainingload.platform import files
@@ -66,11 +66,22 @@ def _date(v):
         return None
 
 
+THOUSANDS = re.compile(r'\d{1,3}(,\d{3})+(\.\d+)?')
+
+
 def _number(v):
+    """A finite number. A comma only as a thousands separator (1,200): 42,2 or 1,5 is a decimal comma, which would
+    read ten times too big, so it is refused (the problem says so) rather than guessed."""
+    s = str(v).strip()
+    if ',' in s:
+        if not THOUSANDS.fullmatch(s):
+            return None
+        s = s.replace(',', '')
     try:
-        return float(str(v).replace(',', ''))
+        x = float(s)
     except ValueError:
         return None
+    return x if math.isfinite(x) else None
 
 
 def check(rows, where='events.csv', lines=None):
@@ -123,7 +134,7 @@ def check(rows, where='events.csv', lines=None):
             if e[k] in ('', None):
                 e[k] = None
             elif _number(e[k]) is None:
-                bad(f'{k}: expected a number or blank, got {e[k]!r}')
+                bad(f'{k}: expected a number or blank, got {e[k]!r}' + (' (a point for decimals: 42.2)' if ',' in e[k] else ''))
             else:
                 e[k] = _number(e[k])
         out.append(e)
@@ -171,7 +182,7 @@ def parse_limits(text):
             out['cleared'] = str(_date(val))
         else:
             return {}, (f'{tok!r} is not a limit; use no:<sport>, only:<bike|run|swim>, cap:z1..z6, '
-                        'max_h:<hours per day>, cleared:<YYYY-MM-DD>, no:strength, strength:bodyweight or '
+                        'max_h:<hours per day, e.g. 1.5>, cleared:<YYYY-MM-DD>, no:strength, strength:bodyweight or '
                         'equipment:bodyweight|dumbbells|gym, separated by ; or spaces')
     return out, None
 

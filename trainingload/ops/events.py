@@ -4,6 +4,7 @@ import glob, os
 
 from trainingload.ops import changes, result
 from trainingload.athlete import event_links, events as events_mod
+from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
@@ -96,3 +97,63 @@ def remove(paths, event_id, apply=False):
     return result('events.remove', f"{'Removed' if apply else 'Remove'} {e['type']} {e['name']!r}, {span} (id {e['id']}).",
                   changes=[dict(before=_clean(e), after=None)], warnings=warnings, applied=apply, written=written,
                   follow_up=['analyse'], event=_clean(e))
+
+
+def _event(paths, event_id):
+    _, problems = events_mod.read(paths)
+    if problems:
+        raise DataError(f'events.csv has {len(problems)} problem(s); fix them first (tl events lists them).')
+    events_mod.assign_ids(paths)
+    ev = next((e for e in events_mod.read(paths)[0] if e['id'].lower() == str(event_id).lower()), None)
+    if not ev:
+        raise DataError(f'No event has the id {event_id!r}: tl events lists them.', code='not_found')
+    return ev
+
+
+@changes
+def link(paths, event_id, uids, note='', apply=False):
+    """Say which activities an event was (event_activities.csv): its sessions are then exactly the linked ones."""
+    ev = _event(paths, event_id)
+    if not uids:
+        raise DataError('Which activities? tl events link <event id> <uid> ... (an activity id looks like garmin:123)')
+    known = set()
+    for act in service.activities(paths)[0].values():
+        known.update([act['uid']] + list(act.get('merged_from', [])))
+    missing = [u for u in uids if u not in known]
+    if missing:
+        raise DataError(f"Not in your data: {', '.join(missing)}. Activity ids look like garmin:123 (the Garmin "
+                        'activity number); tl data deleted lists forgotten ones.', code='not_found')
+    links, problems = event_links.read_links(paths)
+    if problems:
+        raise DataError(f'event_activities.csv has {len(problems)} problem(s); fix them first:', problems)
+    have = {ln['uid'] for ln in links if ln['event_id'].lower() == ev['id'].lower()}
+    new = [u for u in dict.fromkeys(uids) if u not in have]
+    if apply and new:
+        event_links.link(paths, ev['id'], new, note=note or '')
+    done = 'Linked' if apply else 'Link'
+    summary = (f"{done} {', '.join(new)} to {ev['name']} ({ev['id']})"
+               + (f'; {len(uids) - len(new)} already were' if len(new) < len(uids) else '')
+               + '. Its sessions are then exactly the linked ones.') if new else \
+        f"Nothing to change: {', '.join(uids)} {'is' if len(uids) == 1 else 'are'} linked to {ev['name']} already."
+    return result('events.link', summary, changes=[dict(event_id=ev['id'], uid=u, before=None, after='linked') for u in new],
+                  applied=bool(apply and new), written=[event_links.links_path(paths)] if apply and new else [],
+                  follow_up=['analyse'], event_id=ev['id'], linked=new)
+
+
+@changes
+def unlink(paths, event_id, uids=None, apply=False):
+    """Take links of an event away (those activities, or all); with none left, the analysis matches it itself again."""
+    ev = _event(paths, event_id)
+    links, problems = event_links.read_links(paths)
+    if problems:
+        raise DataError(f'event_activities.csv has {len(problems)} problem(s); fix them first:', problems)
+    gone = [ln['uid'] for ln in links if ln['event_id'].lower() == ev['id'].lower() and (not uids or ln['uid'] in uids)]
+    if apply and gone:
+        event_links.unlink(paths, ev['id'], uids or None)
+    left = sum(1 for ln in links if ln['event_id'].lower() == ev['id'].lower()) - len(gone)
+    summary = (f"{'Unlinked' if apply else 'Unlink'} {', '.join(gone)} from {ev['name']} ({ev['id']})."
+               + (' With no links left, the analysis matches its sessions itself again.' if not left else '')) if gone else \
+        f"Nothing to change: {ev['name']} has {'none of those' if uids else 'no'} linked activities."
+    return result('events.unlink', summary, changes=[dict(event_id=ev['id'], uid=u, before='linked', after=None) for u in gone],
+                  applied=bool(apply and gone), written=[event_links.links_path(paths)] if apply and gone else [],
+                  follow_up=['analyse'], event_id=ev['id'], unlinked=gone)

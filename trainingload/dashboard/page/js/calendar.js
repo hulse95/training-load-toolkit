@@ -76,7 +76,13 @@ function calCell(ms, full, inMonth) {
   if (full) for (const a of ds.matched) cell.append(calAct(a, true, false));
   for (const a of ds.extras) cell.append(calAct(a, full, true));
   if (!ds.items.length && !ds.extras.length && !ds.matched.length && (p || full)) cell.append(h('div', { className: 'cal-it', style: 'opacity:.6' }, h('div', { className: 'meta', textContent: 'Rest' })));
-  if (!full) cell.addEventListener('click', () => { calView = 'week'; calAnchor = ms; saveCalView(); renderCal(); });
+  if (!full) {   // a month's day opens its week, by mouse or keyboard
+    const open = () => { calView = 'week'; calAnchor = ms; saveCalView(); renderCal(); };
+    cell.tabIndex = 0; cell.setAttribute('role', 'button');
+    cell.setAttribute('aria-label', `Week of ${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}`);
+    cell.addEventListener('click', open);
+    cell.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
+  }
   return cell;
 }
 function weekTotals(mon) {

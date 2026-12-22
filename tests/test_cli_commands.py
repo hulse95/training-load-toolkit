@@ -215,6 +215,89 @@ class YourTime(Base):
         out = self.tl('availability', 'set', '2026-12-17=clear', '--json', '--no-open')[0]
         self.assertEqual(json.loads(out)['changes'][0]['after'], None)
         self.assertIn("can't train", self.tl('availability', '--no-open')[1])
+        self.tl('availability', 'set', '2026-12-16..2026-12-18=1:run/1', '--note', 'away', '--no-open', '--apply')
+        self.assertIn('Nothing changes', self.tl('availability', 'set', '2026-12-16..2026-12-18=1:run/1', '--note', 'away',
+                                                 '--no-open')[1])   # said again: nothing to change, no crash
+
+    def test_tl_plan_on_an_ended_plan_shows_its_schedule(self):
+        from trainingload.cli import plan as cli_plan
+        folder = os.path.join(self.t.paths.plans, '2026_11_30 plan')
+        op_plan.end(self.t.paths, on=date(2026, 12, 31), today=TODAY, apply=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli_plan.main([folder])
+        self.assertIn('Start CTL', out.getvalue())
+
+
+class AfterTheReview(Base):
+    """The command line after the code review of 2026-12-21."""
+
+    def test_a_usage_error_under_json_is_one_json_object(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(DataError):
+            tl.main(['activities', 'correct', 'garmin:1', '--rpe', 'hard', '--json'], host=FakeHost())
+        r = json.loads(out.getvalue())
+        self.assertEqual((r['ok'], r['code']), (False, 'invalid_data'))
+        self.assertIn('--rpe', r['error'])
+
+    def test_tools_call_wants_an_object(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaisesRegex(DataError, 'a JSON object'):
+            tl.main(['tools', 'call', 'get_today', '--args', '[1]'], host=FakeHost())
+
+    def test_mcp_config_has_the_data_folder_in_full(self):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': 'data2'}), contextlib.redirect_stdout(out):
+            tl.main(['mcp', '--print-config'], host=FakeHost())
+        self.assertIn(json.dumps(os.path.abspath('data2')), out.getvalue())
+
+    def test_a_weekday_range_runs_over_the_weekend(self):
+        r = self.json('availability', 'set', 'sun..fri=off')   # Thu 10 Dec: Sun 13 to the Friday after, not Fri 11
+        self.assertEqual([c['date'] for c in r['changes']], [f'2026-12-{d}' for d in range(13, 19)])
+        self.assertIn('before it starts', self.failed('availability', 'set', '2026-12-14..2026-12-11=off')['error'])
+
+    def test_no_browser_says_the_address_once_and_a_vanished_download_is_skipped(self):
+        import glob, tempfile, webbrowser
+        from trainingload.cli.host import TerminalHost
+        out = io.StringIO()
+        with mock.patch.object(webbrowser, 'open', return_value=False):
+            self.assertFalse(TerminalHost(out=out).open_url('https://example.invalid/'))
+        self.assertEqual(out.getvalue().count('example.invalid'), 1)
+        with tempfile.TemporaryDirectory() as d:
+            real = os.path.join(d, 'garmin_bundle_1.json')
+            with open(real, 'w') as f:
+                f.write('{}')
+            gone = os.path.join(d, 'garmin_bundle_0.json')   # renamed by the browser between the glob and the stat
+            with mock.patch.object(glob, 'glob', return_value=[gone, real]):
+                got = TerminalHost(out=io.StringIO(), poll=0.01).wait_for_file(d, 'garmin_bundle_*.json', 0, 5)
+            self.assertEqual(got, real)
+
+    def test_tl_check_ok_writes_only_what_was_asked_about(self):
+        from trainingload.cli import check as cli_check
+        calls = []
+
+        def review(p, ids, note='', apply=False, today=None):   # the finding changed while the question was up
+            calls.append(apply)
+            return dict(op='check.ok', summary=f'Mark {len(calls)}', changes=[1], warnings=[], applied=apply, written=[],
+                        follow_up=[])
+        with mock.patch.object(cli_check.checks, 'review', review), mock.patch.object(term, 'interactive', return_value=True), \
+                mock.patch.object(term, 'confirm', return_value=True):
+            self.tl('check', 'ok', 'x1', '--no-open')
+        self.assertNotIn(True, calls)
+
+    def test_fittools_on_its_own_writes_a_report_and_opens_it(self):
+        import tempfile
+        from tests.test_fit_compare import EDGE, T, ZWIFT, device
+        from trainingload.cli import fit as fit_cli
+        from trainingload.fittools import codec
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, 'zwift.fit'), os.path.join(d, 'edge.fit')
+            for path, dev in ((a, device(*ZWIFT)), (b, device(*EDGE, start=T + 7))):
+                with open(path, 'wb') as f:
+                    f.write(codec.encode(dev))
+            with mock.patch.object(fit_cli.host_mod, 'open_file') as opened, contextlib.redirect_stdout(io.StringIO()):
+                fit_cli.main(['compare', a, '--with', b, '--report'])
+            opened.assert_called_once()
 
 
 class OpenByRunName(unittest.TestCase):

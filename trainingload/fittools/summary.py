@@ -27,8 +27,9 @@ def end_of(m):
     return m.timestamp
 
 
-def recompute(f, channels, only=None):
-    """-> (new file, the number of laps and sessions changed). only(m): just those laps and sessions."""
+def recompute(f, channels, only=None, timer_before=None):
+    """-> (new file, the number of laps and sessions changed). only(m): just those laps and sessions.
+    timer_before(m): its timer time before an edit changed it (trim, cut, join), which TSS is scaled by."""
     samples = _samples(f, channels)
     times = {ch: [t for t, _ in s] for ch, s in samples.items()}
     changed = 0
@@ -45,7 +46,8 @@ def recompute(f, channels, only=None):
         for ch in channels:
             if ch in wanted:
                 at = bisect.bisect_left(times[ch], start), bisect.bisect_right(times[ch], end)
-                values.update(_channel(m, ch, wanted[ch], samples[ch][at[0]:at[1]]))
+                values.update(_channel(m, ch, wanted[ch], samples[ch][at[0]:at[1]],
+                                       timer_before(m) if timer_before else None))
         new = edit.with_values(m, values)
         changed += new.payload != m.payload
         return new
@@ -67,7 +69,7 @@ def _samples(f, channels):
     return {ch: sorted(s, key=lambda x: x[0]) for ch, s in out.items()}   # in time order, for bisect
 
 
-def _channel(m, ch, nums, samples):
+def _channel(m, ch, nums, samples, timer_was=None):
     """{field number: raw value} for one channel of one lap or session."""
     xs = [x for _, x in samples]
     if ch == 'altitude':
@@ -75,21 +77,24 @@ def _channel(m, ch, nums, samples):
         return {nums['ascent']: _r(up), nums['descent']: _r(down)}
     out = {nums['avg']: _r(sum(xs) / len(xs)) if xs else None, nums['max']: _r(max(xs)) if xs else None}
     if ch == 'power':
-        out.update(_power(m, nums, samples))
+        out.update(_power(m, nums, samples, timer_was))
     return out
 
 
-def _power(m, nums, samples):
+def _power(m, nums, samples, timer_was=None):
     t0 = samples[0][0] if samples else 0
     w = metrics.resample_1hz([x for _, x in samples], [t - t0 for t, _ in samples]) if samples else []
     np_new = metrics.normalized_power(w) if w else None
     out = {nums['np']: _r(np_new), nums['work']: _r(sum(w)) if w else None}
     np_old = m.get('normalized_power')
+    timer_now = m.get('total_timer_time') if m.get('total_timer_time') is not None else m.get('total_elapsed_time')
+    hours = timer_now / timer_was if timer_was and timer_now is not None else 1.0
     for what, name, power in (('tss', 'training_stress_score', 2), ('intensity', 'intensity_factor', 1)):
         if what in nums:
             old = m.get(name)
-            # the same threshold: IF moves with NP, TSS with its square (TSS = hours x IF^2 x 100)
-            new = old * (np_new / np_old) ** power if old is not None and np_old and np_new else None
+            # the same threshold: IF moves with NP; TSS with its square and with the time (TSS = hours x IF^2 x 100)
+            new = old * (np_new / np_old) ** power * (hours if what == 'tss' else 1.0) \
+                if old is not None and np_old and np_new else None
             out[nums[what]] = edit.to_raw(m.num, nums[what], new)
     return out
 

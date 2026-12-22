@@ -291,6 +291,37 @@ class Failures(unittest.TestCase):
         with self.assertRaises(ToolkitError):   # tl refresh reports it and goes on to the next connector
             self.run_tl(http, 'pull', 'strava')
 
+    def test_new_activities_get_streams_when_the_history_list_fails(self):
+        fake = FakeStrava(self.rides(1, 30, 60, 90))
+        with mock.patch.object(strava, 'TRANCHE', 1):
+            self.run_tl(fake, 'pull', 'strava')   # history is left to look through
+        fake.acts = [act(9, ago(0) + 'T07:00:00')] + fake.acts
+        older = mock.Mock(side_effect=DataError('Strava answered 502'))
+        with mock.patch.object(strava, 'TRANCHE', 5), mock.patch.object(strava, '_older', older):
+            state = self.run_tl(fake, 'pull', 'strava')
+        self.assertTrue(older.called)
+        self.assertIn('9', state['streams_done'])
+
+    def test_strava_json_left_in_the_inbox_is_stored_without_gps_or_identity(self):
+        from trainingload.ingestion import service
+        from trainingload.sources import strava_api
+        from trainingload.store import extracts
+        self.assertEqual(strava_api.DROP, strava.DROP)
+        a = dict(id=5, name='Ride', sport_type='Ride', start_date='2026-12-01T07:00:00Z',
+                 start_date_local='2026-12-01T08:00:00Z', elapsed_time=3600, moving_time=3500, distance=30000.0,
+                 start_latlng=[51.12, -0.65], end_latlng=[51.13, -0.66], map=dict(summary_polyline='abc'),
+                 athlete=dict(id=777), average_heartrate=140)
+        raw = dict(format='strava_api', activities=[a], athlete=dict(id=777, firstname='Some', ftp=250, weight=70),
+                   streams={'5': {'time': {'data': [0, 1]}, 'latlng': {'data': [[51.1, -0.6], [51.1, -0.6]]}}})
+        before = strava_api.to_canonical(json.loads(json.dumps(raw)))
+        service.ingest(self.t.paths, self.t.write('strava.json', raw))
+        e = extracts.load_manifest(self.t.paths)['extracts'][-1]
+        with open(extracts.path_of(self.t.paths, e)) as f:
+            text = f.read()
+        for gone in ('51.1', '777', 'Some', 'abc', 'latlng'):
+            self.assertNotIn(gone, text)
+        self.assertEqual(strava_api.to_canonical(json.loads(text))['activities'], before['activities'])
+
     def test_backfill_waits_out_a_rate_limit_while_listing(self):
         fake, limited, waits = FakeStrava(self.rides(1)), [True], []
         http = lambda method, url, data=None, token=None: self.failing(

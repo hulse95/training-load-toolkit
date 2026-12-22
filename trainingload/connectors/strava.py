@@ -272,11 +272,11 @@ def pull(ctx):
         try:
             older, hit = _older(token, st_, {str(a['id']) for a in acts}, cap - len(todo))
             limit = hit if not older else ''
-        except DataError as e:   # the new activities still count
+        except DataError as e:   # the new activities still get their streams; history waits for the next pull
             stopped = str(e)
     wanted = sorted((todo + older)[:cap], key=lambda a: failures.get(str(a['id']), 0))   # one that keeps failing goes last
     streams, failed, in_a_row = {}, [], 0
-    for a in wanted if not (limit or stopped) else []:
+    for a in wanted if not limit else []:
         aid = str(a['id'])
         try:
             st, headers = _get(token, f'/activities/{aid}/streams', dict(keys=STREAM_KEYS, key_by_type='true'))

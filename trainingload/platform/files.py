@@ -42,7 +42,21 @@ def write_new(path, data):
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.link(tmp, path)
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            raise
+        except OSError:   # no hard links here (a watch or USB stick as a drive): create it exclusively instead
+            out = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, PRIVATE_FILE)
+            try:
+                with os.fdopen(out, 'wb') as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+                raise
     except FileExistsError:
         raise DataError(f'{path} already exists: give another name with -o.') from None
     finally:
