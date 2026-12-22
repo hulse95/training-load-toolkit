@@ -53,7 +53,11 @@ class Zones(unittest.TestCase):
         stop = zones.spread(dict(time_s=list(range(100)), speed_mps=[3.0] * 60 + [0.0] * 40, hr_bpm=[150] * 100))
         self.assertEqual(stop['hr'], {'150': 60})
         trainer = zones.spread(dict(time_s=list(range(100)), speed_mps=[3.0] * 10 + [0.0] * 90, hr_bpm=[150] * 100))
-        self.assertEqual(trainer['hr'], {'150': 100})                   # a speed that is hardly there says nothing
+        self.assertEqual((trainer['hr'], trainer['still']['hr']), ({'150': 10}, {'150': 90}))   # is it the speed that is wrong?
+        self.assertEqual(zones.of(trainer, 'hr', 100), {'150': 100})    # yes: the session was that long
+        self.assertEqual(zones.of(trainer, 'hr', 20), {'150': 10})      # no: the watch was left running
+        self.assertEqual(zones.of(stop, 'hr', 100), {'150': 60})
+        self.assertIsNone(zones.of(None, 'hr', 100))
         self.assertEqual(zones.spread(dict(time_s=[0, 1], power_w=[0, 0])), {})
 
 
@@ -70,6 +74,12 @@ class Rows(unittest.TestCase):
         flat, hilly = self.zones_of([run(1), run(2, elev_gain_m=400)], {'garmin:1': s, 'garmin:2': s})
         self.assertEqual((flat['basis'], flat['minutes']['z4']), ('speed', 30))
         self.assertEqual((hilly['basis'], hilly['minutes']['z4']), ('hr', 30))
+
+    def test_a_stop_longer_than_the_ride_is_not_training(self):
+        s = {'garmin:1': {'hr': {'140': 1800}, 'still': {'hr': {'80': 7200}}}}
+        total = lambda **kw: sum(self.zones_of([activity('garmin:1', **kw)], s)[0]['minutes'].values())
+        self.assertEqual(total(hours=2.5, moving_s=1800), 30)
+        self.assertEqual(total(hours=2.5), 150)
 
     def test_a_calibrated_meter_is_judged_on_the_trusted_scale(self):
         a = activity('garmin:1', hours=0.5, device='Kickr', avg_power_w=220, np_w=220)

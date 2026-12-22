@@ -732,11 +732,12 @@ def zone_rows(rows, th, samples):
 
 def _samples_of(a, channel, samples):
     """The session's spread for a channel: its own recording's, or another record's of it that covers the session."""
-    own = (samples.get(a['uid']) or {}).get(channel)
+    moving = load.moving_seconds(a)
+    own = zones.of(samples.get(a['uid']), channel, moving)
     if own:
         return own
-    least = ZONE_SHARE * load.moving_seconds(a)
-    return next((c for u in a.get('merged_from', []) for c in [(samples.get(u) or {}).get(channel)]
+    least = ZONE_SHARE * moving
+    return next((c for u in a.get('merged_from', []) for c in [zones.of(samples.get(u), channel, moving)]
                  if c and sum(c.values()) >= least), None)
 
 

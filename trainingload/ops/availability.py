@@ -114,7 +114,7 @@ def _apply(paths, todo, now, after, what, today):
                 done.append((folder, r['revision']))
                 files.write_json(os.path.join(r['revision'], revise.YOUR_TIME), {d: now.get(d) for d in held})
         your_time.write(paths, after)
-    except Exception:
+    except BaseException:   # Ctrl-C too
         for folder, rev in done:
             for f in os.listdir(rev):
                 if f not in ('changes.json', revise.YOUR_TIME):

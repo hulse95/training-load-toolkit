@@ -12,13 +12,12 @@ session on its day or on an easy day, never the day before a key or long session
 in the last days before the goal event. A key session with no day of its own goes inside the long ride, and a session
 the athlete took out stays out (ADR 0066).
 """
-import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import combinations
 from typing import Any
 
-from trainingload.domain.actions import TEST_GAP_DAYS
+from trainingload.domain.actions import TEST_GAP_DAYS, names_test
 from trainingload.plan import demand, library, periodise, strength as strength_mod
 
 TYPICAL_EASY_H = {'bike': 1.25, 'run': 0.75}                # easy hours are split into sessions of about this
@@ -169,14 +168,20 @@ def _slot(placed, day, want=1):
     return want if want not in taken else next(n for n in range(1, len(taken) + 2) if n not in taken)
 
 
+def is_long(template, name):
+    """Whether a session is a long one: by its template, or its name if the athlete wrote it (template '', or 'pinned' once
+    the plan has been built around it)."""
+    return '_long' in template or (template in ('', 'pinned') and (name or '').lower().startswith('long'))
+
+
 def _is_long(p):
-    """Whether a pinned row is the week's long session (by its template, or its name if written by hand)."""
-    return '_long' in p['template'] or (p['template'] == 'pinned' and p['name'].lower().startswith('long'))
+    """Whether a pinned row is the week's long session."""
+    return is_long(p['template'], p['name'])
 
 
 def _is_test(p, sport):
     return bool(p.get('pinned')) and p['sport'] == sport and p['template'] != 'race' and (
-        p['template'].endswith('_test') or bool(re.search(r'\btest\b', p['name'].lower())))
+        p['template'].endswith('_test') or names_test(p['name']))
 
 
 def _is_strength(p):

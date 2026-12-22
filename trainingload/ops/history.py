@@ -37,8 +37,9 @@ def keep(paths, before, r):
     touched = sorted(n for n in {**before, **after} if before.get(n) != after.get(n))
     if not touched or r['op'] in NOT_KEPT:
         return None
-    base = f'{clock.now():%Y-%m-%d_%H%M%S}'
-    same = [int(i[18:] or 1) for i in _ids(paths) if i.startswith(base)]   # never one freed by dropping an old one
+    ids = _ids(paths)
+    base = max([f'{clock.now():%Y-%m-%d_%H%M%S}', *(i[:17] for i in ids[-1:])])   # in order, even if the clock went back
+    same = [int(i[18:] or 1) for i in ids if i.startswith(base)]   # never one freed by dropping an old one
     cid = f'{base}_{max(same) + 1}' if same else base
     folder = os.path.join(paths.history, cid)
     try:
@@ -77,12 +78,10 @@ def entries(paths):
             continue
         if isinstance(e, dict) and isinstance(e.get('files'), dict):
             out[cid] = dict(e, id=cid, undone=False)
-    for e in out.values():
+    for e in reversed(out.values()):   # newest first: an undo that was undone itself no longer counts
         target = out.get(e.get('undo_of'))
-        if target:
+        if target and not e['undone']:
             target['undone'] = True
-            if target.get('undo_of') in out:   # an undo undone: the change it had undone holds again
-                out[target['undo_of']]['undone'] = False
     return list(out.values())
 
 

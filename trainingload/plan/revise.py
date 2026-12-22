@@ -12,6 +12,7 @@ from datetime import date, timedelta
 
 from trainingload.analysis import runs
 from trainingload.domain import readiness as readiness_mod, zones
+from trainingload.domain.actions import names_test
 from trainingload.athlete import availability as your_time, events as events_mod
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
@@ -41,7 +42,7 @@ def propose(paths, folder=None, apply=False):
     was = {x['uid']: types[x['event_id']] for x in run.rows('event_links') if x['event_id'] in types}
     acts = [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'], hours=_num(a['hours']) or 0.0,
                  tss=_num(a['tss']), name=a.get('name') or '',
-                 event=was.get(a['uid']) or ('test' if matching.TEST.search(a.get('name') or '') else None))
+                 event=was.get(a['uid']) or ('test' if names_test(a.get('name')) else None))
             for a in run.rows('activities')]
     overrides = read_matches(folder)
     evs, problems = events_mod.read(paths)
@@ -77,7 +78,7 @@ def normalise(r, start, meta):
     template = r.get('template') or ''
     key = (r.get('key') or '') in ('1', 'yes', 'true') if 'key' in r else _key_by_load(dict(hours=hours, planned_tss=tss))
     family = ('race' if template == 'race' else library.KEYS[template]['family'] if template in library.KEYS
-              else 'long' if '_long' in template or (not template and r.get('session', '').lower().startswith('long'))
+              else 'long' if place.is_long(template, r.get('session'))
               else 'easy')
     steps = workout.decode(r.get('steps'))
     sport = r.get('sport') or meta.get('sport') or 'bike'
@@ -155,15 +156,15 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
                     r[col] = int(bool(s['key'])) if col == 'key' else workout.encode(s.get('steps')) if col == 'steps' \
                         else s.get(col, '') or ''
         rows.append([r.get(c, '') for c in header])
-    files.write_csv(os.path.join(folder, 'sessions.csv'), header, rows)
     try:
+        files.write_csv(os.path.join(folder, 'sessions.csv'), header, rows)
         if settings:
             pj = files.read_json(os.path.join(folder, 'plan.json')) or {}
             files.write_json(os.path.join(folder, 'plan.json'),
                              {k: v for k, v in {**pj, **settings}.items() if v is not None}, indent=2)
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
-    except Exception:   # the new version doesn't build: put the previous one back, keep nothing of this attempt
+    except BaseException:   # Ctrl-C too; the new version doesn't build: put the previous one back, keep nothing of this attempt
         for f in os.listdir(rev):
             if f != 'changes.json':
                 shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
@@ -302,7 +303,7 @@ def restore(paths, folder, meta, start, rev, today, summary, later=()):
         meta = build.read_plan_json(folder)
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
-    except Exception:   # put the current version back, keep nothing of this attempt
+    except BaseException:   # Ctrl-C too: put the current version back, keep nothing of this attempt
         for f in os.listdir(keep):
             if f == YOUR_TIME:
                 your_time.put_dates(paths, files.read_json(os.path.join(keep, f)))

@@ -57,6 +57,44 @@ class Base(unittest.TestCase):
         return out
 
 
+class Rebuilt(Base):
+    """What a later rebuild makes of the athlete's own sessions, and changes stopped part-way."""
+    def test_a_long_session_of_your_own_skipped_after_a_rebuild_stays_out(self):
+        day = next(r for r in self.rows(self.old) if '_long' in r['template'] and r['date'] > '2026-12-21')['date']
+        self.call('plan.edit', date=day, slot=1, session='Long ride, my own', hours=3.0, apply=True)
+        self.call('plan.settings', weekly_hours={'max': 9}, apply=True)
+        self.call('plan.skip', date=day, slot=1, apply=True)
+        self.assertEqual([g['long'] for g in files.read_json(os.path.join(self.old, 'plan.json'))['skipped']], [True])
+        week = next(r['week'] for r in self.rows(self.old) if r['date'] >= day)
+        self.call('plan.rebuild', apply=True)
+        self.assertEqual([r['session'] for r in self.rows(self.old) if r['week'] == week and '_long' in r['template']], [])
+
+    def test_a_session_after_the_test_is_not_a_test(self):
+        r = next(r for r in self.rows(self.old) if r['date'] > '2026-12-15' and r['sport'] == 'bike' and r['key'] == '0')
+        was = self.call('plan.tests')['tests']
+        self.call('plan.edit', date=r['date'], slot=int(r['slot']), session='Z2 45 min straight after the FTP test', apply=True)
+        self.assertEqual(self.call('plan.tests')['tests'], was)
+
+    def test_ctrl_c_leaves_the_plans_as_they_were(self):
+        before = self.tree()
+        at_schedule, at_build = mock.patch.object(build, 'schedule', side_effect=KeyboardInterrupt), \
+            mock.patch.object(build, 'build', side_effect=KeyboardInterrupt)
+        with at_schedule, self.assertRaises(KeyboardInterrupt):
+            self.call('plan.add', date='2026-12-20', sport='run', session='Run', hours=0.6, apply=True)
+        self.assertEqual(self.tree(), before)
+        with at_schedule, self.assertRaises(KeyboardInterrupt):
+            self.call('plan.end', on='2027-01-10', apply=True)
+        self.assertEqual(self.tree(), before)
+        with at_build, self.assertRaises(KeyboardInterrupt):
+            op_plan.new(self.p, hours_max=8, start=date(2026, 11, 30), replace=True, name='New', apply=True, today=TODAY)
+        self.assertEqual(self.tree(), before)
+        self.call('plan.add', date='2026-12-20', sport='run', session='Run', hours=0.6, apply=True)
+        with_run = self.tree()
+        with at_schedule, self.assertRaises(KeyboardInterrupt):
+            self.call('plan.undo', apply=True)
+        self.assertEqual(self.tree(), with_run)
+
+
 class Folders(Base):
     def test_archive_and_back(self):
         before = self.tree()

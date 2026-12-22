@@ -13,7 +13,9 @@ extracts, reduced to averages at ingest. ADR 0011 designed a store for them, to 
 - **The sample store** (`store/streams.py`): `raw/master/streams/<source>/<id>.json.gz`, one activity's time, power, heart
   rate, speed, cadence, distance, altitude and temperature; never position, nor power a source only estimated. Derived, so
   deleting it loses nothing.
-- **Its index holds each activity's spread**: the seconds at each watt, speed and heart rate. That depends on no threshold,
+- **Its index holds each activity's spread**: the seconds at each watt, speed and heart rate. Seconds standing still are left
+  out; when that is most of the recording they are kept apart (`still`) and count only if the session's moving time has room
+  for them (a trainer that sends no speed, not a watch left running). That depends on no threshold,
   so every analysis zones all of history without opening a sample file, and a new FTP needs nothing read again.
 - **The analysis brings the store up to date first** (`ingestion/samples.py`), reading only new imports; ingest and rebuild
   don't touch it. A retired import or a forgotten activity's return makes the store again from the start. If it can't be

@@ -18,7 +18,7 @@ from trainingload.domain import actions as rules
 from trainingload.platform import clock, files, plan_folders
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.domain import load, thresholds as thr
-from trainingload.plan import adapt as adapt_mod, build, demand, library, periodise, realism, revise, strength as strength_mod, workout as workout_mod
+from trainingload.plan import adapt as adapt_mod, build, demand, library, periodise, place, realism, revise, strength as strength_mod, workout as workout_mod
 
 APPROACHES = tuple(periodise.APPROACHES)
 
@@ -92,7 +92,7 @@ def _taken_out(meta, *changes):
     if meta.get('mode') != 'generate':
         return None
     was = now = list(meta.get('skipped') or [])
-    long = lambda x: '_long' in x['template'] or not x['template'] and x['session'].lower().startswith('long')
+    long = lambda x: place.is_long(x['template'], x['session'])
     strong = lambda x: strength_mod.is_strength(x) or x['template'].startswith('strength')
     for x, y in changes:
         s = x or y
@@ -752,7 +752,7 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
             your_time.write(paths, marks)
         if apply and cut:
             _end_plan(paths, cut, start - timedelta(days=1), today, os.path.basename(folder))
-    except Exception:
+    except BaseException:   # Ctrl-C too
         if apply:
             if made:
                 shutil.rmtree(folder, ignore_errors=True)   # a failed build leaves no half-made plan behind
@@ -1088,7 +1088,7 @@ def _end_plan(paths, folder, on, today, replaced_by=None):
         meta = build.read_plan_json(folder)
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
-    except Exception:   # put the plan back as it was, keep nothing of this attempt
+    except BaseException:   # Ctrl-C too: put the plan back as it was, keep nothing of this attempt
         for f in os.listdir(rev):
             if f != 'changes.json':
                 shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
@@ -1434,7 +1434,7 @@ def tests(paths, folder=None, apply=False, today=None):
                                               batch[-1]['after'], day, evs, folder, paths) if w not in warnings]
         kept = [d for _, d, _ in chain]
         for x, _ in rules.surplus(sport, kept, cal, today, goal_day):
-            for s in (s for s in sessions if s['date'] == x and s['sport'] == sport and 'test' in s['session'].lower()
+            for s in (s for s in sessions if s['date'] == x and s['sport'] == sport and rules.names_test(s['session'])
                       and s['template'] != 'race'):
                 near = min(kept, key=lambda k: abs((k - x).days), default=None)
                 reason = (f"another {sport} test on {near:%d %b}, {abs((near - x).days)} days away: this one measures "

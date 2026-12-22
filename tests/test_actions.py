@@ -163,5 +163,16 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(op_plan.tests(f.paths, today=today)['changes'], [])   # nothing left to do
 
 
+
+class Names(unittest.TestCase):
+    def test_a_test_is_named_one_not_only_mentioned(self):
+        for name in ('FTP test: 20 min all-out after warm-up', 'TEST: April goal', 'Zwift - FTP Ramp Test',
+                     'After work: FTP test', 'FTP ramp test (record it as a test in events.csv)'):
+            self.assertTrue(A.names_test(name), name)
+        for name in ('Z2 45 min straight after the FTP test', 'Easy spin, day before the test', 'Openers for the FTP test',
+                     'Latest route', '', None):
+            self.assertFalse(A.names_test(name), name)
+
+
 if __name__ == '__main__':
     unittest.main()

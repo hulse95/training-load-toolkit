@@ -15,8 +15,7 @@ RECENT_SHARE = 0.1       # without a plan: a sport with this share of the last 9
 
 
 def is_test(name):
-    n = (name or '').lower()
-    return 'test' in n and 'durability' not in n
+    return rules.names_test(name) and 'durability' not in name.lower()
 
 
 def _plan(folder, until):

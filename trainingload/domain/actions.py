@@ -17,7 +17,18 @@ A weight goal (goal.weight_kg) adds a weigh-in: a few mornings a week, read as t
 WEIGH_DAYS have none. Only with a goal that needs it: frequent weighing without a reason is no help.
 Pure: no I/O.
 """
+import re
 from datetime import date, timedelta
+
+TEST = re.compile(r'\btests?\b', re.IGNORECASE)
+NEAR_TEST = re.compile(r'\b(after|before|for|from|until|since|following|ahead of|pre|post)\b[^:;,(]*$', re.IGNORECASE)
+
+
+def names_test(name):
+    """Whether a session or activity of this name is a test: 'FTP test: 20 min all-out after warm-up', not one that only
+    mentions it ('Z2 45 min straight after the FTP test')."""
+    return any(not NEAR_TEST.search(name[:m.start()]) for m in TEST.finditer(name or ''))
+
 
 SPORT = {'ftp_w': 'bike', 'lthr': 'bike', 'run_ftp_w': 'run', 'run_threshold_pace': 'run', 'run_lthr': 'run',
          'swim_css': 'swim'}

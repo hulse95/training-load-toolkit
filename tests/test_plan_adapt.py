@@ -91,6 +91,12 @@ class Matching(unittest.TestCase):
         m, _ = matching.match([race], [dict(act('r', sat, 0.5, 45), event='race'), act('home', sat, 2.9, 100)], sat)
         self.assertEqual((m[0]['activity']['uid'], m[0]['status']), ('r', 'partial'))
 
+    def test_a_ride_that_covers_the_session_beats_a_scrap(self):
+        sat = MON + timedelta(days=5)
+        got = lambda planned, *hours: run([session(sat, 'easy', planned)], [act(str(h), sat, h, 30) for h in hours], sat)[0][0]['activity']['uid']
+        self.assertEqual(got(0.75, 0.34, 2.54), '2.54')
+        self.assertEqual(got(1.0, 0.8, 4.0), '0.8')       # nearly all of it: not the long ride beside it
+
     def test_one_session_does_not_take_the_ride_another_needs(self):
         d = lambda i: MON + timedelta(days=i)
         plan = [session(d(1), 'easy', 1.25), session(d(3), 'easy', 1.5), session(d(5), 'easy', 2.0)]

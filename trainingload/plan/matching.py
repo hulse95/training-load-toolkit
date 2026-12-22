@@ -1,19 +1,19 @@
 """Pure: which activity was which planned session (ADR 0026, 0046): same sport, on the day or a day either side.
 plan_matches.csv corrects a match. A planned test or race is first looked for among the activities that were one."""
-import math, re
+import math
 from datetime import timedelta
 from typing import Any
 
+from trainingload.domain.actions import names_test
+
+SHORT = 2                    # an activity shorter than the session is this much further from it than one as much longer
 SCRAP = 1 / 3                # of the planned hours: a shorter activity is the session only if nothing better is there
 DONE = 0.85                  # of planned hours and TSS: done as planned
 
 
-TEST = re.compile(r'\btest\b', re.IGNORECASE)
-
-
 def is_test(s):
     """Whether a planned session is a test: a key one called that ('Z2 45 min after the FTP test' isn't)."""
-    return bool(s.get('key')) and bool(TEST.search(s['session']))
+    return bool(s.get('key')) and names_test(s['session'])
 
 
 def match(sessions, activities, today, overrides=()):
@@ -76,7 +76,7 @@ def _fits(today, spread, least):
 
 
 def _pair(sessions, activities, fits):
-    """[(session, activity)]: as many sessions as can have one of their own, and of those ways the closest durations.
+    """[(session, activity)]: as many sessions as can have one of their own, and of those ways the closest durations (_off).
     Taking the closest pair first could leave a session without one while another ride was free. sessions: by date."""
     ways: dict[Any, Any] = {frozenset(): (0, 0.0, ())}   # activities used, of those still in reach -> the best way
     for s in sessions:
@@ -86,7 +86,7 @@ def _pair(sessions, activities, fits):
         after: dict[Any, Any] = {}
         for used, (n, off, pairs) in ways.items():
             for a in [None] + [x for x in near if x['uid'] not in {u for _, u in used}]:
-                way = (n, off, pairs) if a is None else (n + 1, off - math.log(_ratio(a['hours'], s['hours'])), pairs + ((s, a),))
+                way = (n, off, pairs) if a is None else (n + 1, off - _off(a['hours'], s['hours']), pairs + ((s, a),))
                 key = frozenset(x for x in (used if a is None else used | {(a['date'], a['uid'])})
                                 if (s['date'] - x[0]).days <= 1)   # later sessions can't reach further back
                 if key not in after or way[:2] > after[key][:2]:
@@ -95,6 +95,8 @@ def _pair(sessions, activities, fits):
     return max(ways.values(), key=lambda w: w[:2])[2]
 
 
-def _ratio(a, b):
-    """How far apart two durations are, as a ratio (1 = the same)."""
-    return max(a, b, 1e-6) / max(min(a, b), 1e-6)
+def _off(did, planned):
+    """How far an activity's hours are from the session's (0: the same). Too short counts more: of a scrap and a longer
+    ride that covered all of it, the longer one was the session."""
+    far = math.log(max(did, 1e-6) / max(planned, 1e-6))
+    return abs(far) * (SHORT if did < DONE * planned else 1)

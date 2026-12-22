@@ -1,6 +1,6 @@
 """Any change to the athlete's own files can be undone (ADR 0071)."""
 import json, os, shutil, tempfile, unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
@@ -96,6 +96,22 @@ class Undo(unittest.TestCase):
         self.assertEqual([e['undone'] for e in history.entries(self.p)], [False, True, False])
         self.call('changes.undo', apply=True)   # and the change itself once more
         self.assertEqual(history.snapshot(self.p), self.start)
+
+    def test_undoing_the_redo_leaves_the_change_undone(self):
+        self.event('E1')
+        for _ in range(3):   # undone, redone, undone
+            last = history.entries(self.p)[-1]
+            self.call('changes.undo', change=last['id'], apply=True)
+        self.assertEqual([e['undone'] for e in history.entries(self.p)], [True, False, True, False])
+        with self.assertRaisesRegex(DataError, 'Nothing to undo'):
+            self.call('changes.undo')
+
+    def test_the_last_change_is_the_last_made_whatever_the_clock_says(self):
+        for name, at in (('E1', datetime(2026, 12, 10, 14)), ('E2', datetime(2026, 12, 10, 13)), ('E3', datetime(2026, 12, 10, 13, 5))):
+            with mock.patch('trainingload.platform.clock.now', lambda at=at: at):
+                self.event(name)
+        self.assertEqual([e['summary'].split("'")[1] for e in history.entries(self.p)], ['E1', 'E2', 'E3'])
+        self.assertIn("'E3'", self.call('changes.undo')['summary'])
 
     def test_an_older_change_to_other_files_is_undone_alone(self):
         self.event()

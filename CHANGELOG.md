@@ -23,6 +23,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Fixed:** `tl activities --json` gives each session's minutes in zones, as it was documented to; only the assistant's tool did.
 - **Fixed:** the check for changes to your past no longer reports a session done later on the day of the earlier analysis, nor fitness moved by a session you added or corrected yourself.
 - **Fixed:** a planned test or race is matched to the activity that was one, by your events or its name, not to the ride nearest its length; and a test that is done is done, however soon it ended.
+- **Fixed** (Plan builder 1.25): a long session you added or edited still counts as the week's long one after a rebuild, so skipping it no longer brings another; a session that only mentions a test ("Z2 45 min after the FTP test") is not taken for one; of a scrap of a ride and a longer one that covers the session, the longer one is matched to it.
+- **Fixed:** Ctrl-C while a plan is written puts it back as it was, as an error does.
+- **Fixed:** undoing a redo shows the change as undone again, and `tl undo` takes the change made last even if the computer's clock went back in between.
+- **Fixed** (Analysis 3.46): time in zones leaves out a long stop with the recording running, going by the session's moving time. The sample store is made again at the next analysis.
 
 ### Pipeline · Analysis 3.45 · Dashboard 1.58 · Plan builder 1.24 · assistant tools 1.17.0 · lighter test weeks and smaller fixes
 - **Fixed:** the week of a goal has the hours of the days before it. A test on a Friday had those of a week with a race on Sunday, squeezed into four days. That week's sessions are at most 1.5 h, its one hard session is half as long and at least 3 days before the goal, and a goal from Monday to Wednesday starts its taper the week before.

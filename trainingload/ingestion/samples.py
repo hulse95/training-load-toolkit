@@ -13,7 +13,7 @@ from trainingload.platform import parallel, unpack
 from trainingload.sources import activity_files, strava_export
 from trainingload.store import extracts, lock, master, streams
 
-VERSION = 1            # of what is stored and of the spread: another one makes the store again
+VERSION = 2            # of what is stored and of the spread: another one makes the store again
 KEEP = ('time_s', 'power_w', 'hr_bpm', 'speed_mps', 'cadence_rpm', 'distance_m', 'altitude_m', 'temp_c')
 DECIMALS = {'speed_mps': 3, 'distance_m': 1, 'altitude_m': 1}
 PARALLEL_MIN = 8       # fewer imports than this are read here: starting worker processes would cost more

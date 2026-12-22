@@ -98,6 +98,7 @@ def at_least(minutes, zone):
 HOLD_S = 10        # a gap between samples up to this is a device saving space (the value holds); longer, a pause
 SMOOTH_S = 5       # power and speed are averaged over this: one pedal stroke or GPS jump is not a change of zone
 STILL_MPS = 0.5    # slower than this, without power, is standing still: not training time
+MOVING_SLACK = 1.1 # a recording this much longer than the session's moving time has its stops in it
 MAX_SPEED = 8.0    # m/s: only running is zoned by speed, and nobody runs in more than its top zone here
 SPEED_STEP = 0.02  # m/s: how finely speeds are kept
 
@@ -127,24 +128,27 @@ def _smooth(values, seconds):
 def spread(ch):
     """{'power': {watts: seconds}, 'speed': {m/s: seconds}, 'hr': {bpm: seconds}} (keys as text, for JSON) of one
     recording's channels: time_s, power_w, speed_mps, hr_bpm, equal lengths, any missing. Time standing still is left
-    out. A channel with nothing but zeros is a sensor that sent nothing."""
+    out; when the speed says that of most of the recording it may be the speed that is wrong (a trainer), so those seconds
+    are kept apart, under 'still' as {channel: ...}, for of() to judge. A channel with nothing but zeros is a sensor that
+    sent nothing."""
     time = ch.get('time_s')
     have = {k: _per_second(ch[k], time) for k in ('power_w', 'speed_mps', 'hr_bpm') if any(ch.get(k) or ())}
     power, speed, hr = (have.get(k) for k in ('power_w', 'speed_mps', 'hr_bpm'))
     n = max(map(len, have.values()), default=0)
-    still = [False] * n
-    # a trainer ride can carry a speed that is hardly ever there: then it says nothing about standing still
-    if speed and sum((v or 0) > STILL_MPS for v in speed) >= n / 2:
-        still = [(v or 0) <= STILL_MPS and not (power and power[i]) for i, v in enumerate(speed)]
-    out: dict[str, dict[str, int]] = {}
+    still = [bool(speed) and (v or 0) <= STILL_MPS and not (power and power[i]) for i, v in enumerate(speed or [0] * n)]
+    unsure = bool(speed) and sum((v or 0) > STILL_MPS for v in speed or ()) < n / 2
+    out: dict[str, Any] = {}
 
     def count(name, values, key):
         c: dict[str, int] = {}
+        stood: dict[str, int] = {}
         for v, s in zip(values, still):
-            if not s and v is not None:
-                k = key(v)
-                c[k] = c.get(k, 0) + 1
+            if v is not None:
+                k, to = key(v), stood if s else c
+                to[k] = to.get(k, 0) + 1
         out[name] = c
+        if unsure and stood:
+            out.setdefault('still', {})[name] = stood
     if power:
         count('power', _smooth(power, SMOOTH_S), lambda v: str(round(v)))
     if speed:
@@ -152,6 +156,15 @@ def spread(ch):
     if hr:
         count('hr', [v or None for v in hr], lambda v: str(round(v)))
     return out
+
+
+def of(spread, channel, moving_s):
+    """One channel's {value: seconds} of a recording (spread()), or None. The seconds it seemed to stand still count when
+    the session's own moving time has room for them: a trainer without a speed, not a watch left running at a cafe."""
+    base, still = (spread or {}).get(channel), ((spread or {}).get('still') or {}).get(channel)
+    if not still or sum((base or {}).values()) + sum(still.values()) > MOVING_SLACK * moving_s:
+        return base
+    return {v: (base or {}).get(v, 0) + still.get(v, 0) for v in {**(base or {}), **still}}
 
 
 def minutes_done(counts, anchor, kind):
