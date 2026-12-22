@@ -19,16 +19,28 @@ Problems that stop an operation raise DataError or ConfigError with every proble
 
 An operation that writes (@changes, apply=True) holds a lock on the project folder from reading the files to writing
 them, so changes from tl, tl serve and tl mcp at the same moment take turns instead of overwriting each other. Once
-written, it is recorded in change_log.jsonl (platform/changelog.py; tl changes shows it).
+written, it is recorded in change_log.jsonl (platform/changelog.py; tl changes shows it), and the files it changed are kept
+as they were (history.py), so tl undo can put them back (undo.py).
 """
+import contextvars
 import functools
 import inspect
 from typing import Any, TypedDict, cast
 
+from trainingload.ops import history
 from trainingload.platform import changelog, lock
 from trainingload.platform.errors import ToolkitError
 
 BUSY = 'Another change is being written ({who}); try again when it has finished.'
+
+
+_writing = contextvars.ContextVar('trainingload_writing', default=False)
+
+
+def _logged(paths, r, cid=None):
+    if isinstance(r, dict) and r.get('applied'):
+        changelog.record(paths, r['op'], r['summary'], r.get('written') or (), history=cid)
+    return r
 
 
 def changes(fn):
@@ -40,10 +52,20 @@ def changes(fn):
         if not sig.bind(paths, *args, **kwargs).arguments.get('apply'):
             return fn(paths, *args, **kwargs)
         with lock.held(paths.changes_lock, wait=lock.WAIT_S, busy=BUSY):
-            r = fn(paths, *args, **kwargs)
+            if _writing.get():   # one operation calling another: the outer one keeps what both change
+                return _logged(paths, fn(paths, *args, **kwargs))
+            before, token = history.snapshot(paths), _writing.set(True)
+            try:
+                r = fn(paths, *args, **kwargs)
+            finally:
+                _writing.reset(token)
+            cid = None
             if isinstance(r, dict) and r.get('applied'):
-                changelog.record(paths, r['op'], r['summary'], r.get('written') or ())
-            return r
+                try:
+                    cid = history.keep(paths, before, r)
+                except OSError as e:   # the change itself is written: say so rather than fail it
+                    r['warnings'].append(f"The change is saved, but the version before it couldn't be kept, so tl undo can't undo it ({e}).")
+            return _logged(paths, r, cid)
     return run
 
 

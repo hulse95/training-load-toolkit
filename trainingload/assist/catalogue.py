@@ -224,6 +224,12 @@ TOOLS = [
          'current version is kept, so an undo can be undone. Writes nothing: returns a change_id.',
          'propose', {'revision': {'type': 'string', 'description': 'e.g. 2026-12-14_3; default the last change'}},
          (), run=_propose('plan.undo')),
+    Tool('propose_undo_change', 'Propose undoing a change',
+         "Preview putting the athlete's files back as they were before a change to an event, a threshold, a correction, "
+         'their time or a plan: the last change, or the one with this id. Refused when something was written to the same '
+         'files since; the error lists what to undo first, with ids. Writes nothing: returns a change_id.',
+         'propose', {'change': {'type': 'string', 'description': 'e.g. 2026-12-22_140301; default the last change'}},
+         (), run=_propose('changes.undo')),
     Tool('propose_plan_tests', 'Propose putting the tests due into the plan',
          'Preview putting the threshold tests get_actions calls for into the newest plan: on each test day an easy '
          'session of the sport becomes the test (the protocol in test_protocol, the same each time), and a test too '

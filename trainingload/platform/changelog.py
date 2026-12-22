@@ -27,10 +27,12 @@ def front_end():
     return _via.get()
 
 
-def record(paths, op, summary, written=()):
-    """Append one change. written: the files it wrote (shown relative to the project root)."""
+def record(paths, op, summary, written=(), history=None):
+    """Append one change. written: the files it wrote (shown relative to the project root); history: its id for tl undo."""
     entry = dict(at=clock.now().isoformat(timespec='seconds'), op=op, via=_via.get(), summary=summary,
                  written=[os.path.relpath(w, paths.root) if os.path.isabs(w) else w for w in written])
+    if history:
+        entry['history'] = history
     files.append_line(paths.change_log, json.dumps(entry, ensure_ascii=False))
     return entry
 

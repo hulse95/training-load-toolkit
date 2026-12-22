@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from trainingload import ops
 from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, plan as op_plan, \
-    plans as op_plans, power as op_power, strength as op_strength, thresholds as op_thresholds
+    plans as op_plans, power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo
 from trainingload.athlete import config_checks, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
@@ -348,7 +348,15 @@ def power_uncalibrate(paths, q, apply, today):
     return op_power.uncalibrate(paths, q.get('device') or '', start, apply=apply)
 
 
-OPS = {'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
+def changes_undo(paths, q, apply, today):
+    """{"change"?}: a change to your own files undone (ADR 0071): the last one, or the one with this id."""
+    cid = q.get('change')
+    if cid not in (None, '') and not isinstance(cid, str):
+        raise DataError(f'change: an id such as 2026-12-22_140301, got {cid!r}')
+    return op_undo.undo(paths, cid or None, apply=apply)
+
+
+OPS = {'changes.undo': changes_undo, 'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'plan.week': plan_week, 'plan.archive': plan_archive, 'plan.restore': plan_restore, 'plan.delete': plan_delete,

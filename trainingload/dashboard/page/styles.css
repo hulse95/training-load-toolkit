@@ -263,6 +263,7 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .tl-out { margin-top: 14px; font-size: 13px; }
 .tl-out .sum { font-weight: 600; }
 .tl-out ul { margin: 6px 0 0; padding-left: 18px; }
+.tl-diff { font: 11px/1.5 var(--mono, ui-monospace, monospace); overflow-wrap: anywhere; }
 .tl-out .warn { color: var(--neg); }
 .tl-out .err { color: var(--neg); font-weight: 600; }
 .tl-out table { margin-top: 6px; font-size: 12px; }

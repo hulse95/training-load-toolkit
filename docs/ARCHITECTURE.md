@@ -203,7 +203,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the d
  STORED                        store/ (the only package that uses paths.raw; §4 rule 6)
  ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
  │ raw/extracts/<id>/        bundle.json or source.zip/.fit/…   immutable, hashed: the record of what arrived │
- │ raw/manifest.json         one entry per extract; retired flags; tombstones (forgotten uids)                │
+ │ raw/manifest.json         one entry per extract; retired flags; tombstones. Each entry also in its extract  │
  │ raw/master/               activities.json (one record per activity per source), hrv/rhr/sleep/weight.csv   │
  │                           (one row per date per source), thresholds.json, master_meta.json   ◀ derived     │
  │ raw/cache/                converted bundles                                                   ◀ derived    │

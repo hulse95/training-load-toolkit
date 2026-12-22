@@ -7,11 +7,15 @@ Lifecycle (ADR 0008): an extract is never edited or deleted, but it can be *reti
 "retired": {at, reason}), which leaves it out of the master until restored. An activity can be *forgotten*
 (manifest "tombstones": {uid: {at, reason}}), which leaves it out of the master whichever extracts hold it, until
 unforgotten. Both are recorded in the manifest, so rebuild applies them and both can be undone.
+
+The manifest is the only list of what is held, so each entry is kept twice (ADR 0070): there and as extract.json in the
+extract's folder. recovered() puts a lost or damaged manifest back together.
 """
-import os, re, shutil, tempfile
+import json, os, re, shutil, tempfile
 from datetime import datetime
 
 from trainingload.platform import clock, files
+from trainingload.platform.errors import DataError
 
 COMPOUND_EXT = ('.fit.gz', '.tcx.gz', '.gpx.gz', '.json.gz')   # .json.gz: a JSON bundle with per-second samples
 
@@ -23,13 +27,159 @@ def holds(paths, path):
     return os.path.realpath(os.path.abspath(path)).startswith(raw + os.sep)
 
 
+ABOUT = 'extract.json'            # in each extract's folder: its manifest entry again (ADR 0070)
+PREVIOUS = 'manifest.prev.json'   # the manifest before its last change
+FORGOTTEN = 'forgotten.json'      # the manifest's tombstones again: no extract's own entry has them
+NEW_MANIFEST = {'schema': 1, 'description': 'Fitness data extracts. Extracts are immutable; master/ is derived.'}
+RECOVER = 'Run: tl data recover  (shows what it can put back from the extracts themselves; --apply writes it)'
+
+
+def _manifest_at(path):
+    """The manifest in this file, or None if there is none. Raises ValueError if the file is damaged."""
+    man = files.read_json(path)
+    if man is None and not os.path.exists(path):
+        return None
+    if not isinstance(man, dict) or not isinstance(man.get('extracts'), list) \
+            or not all(isinstance(e, dict) and e.get('id') and e.get('path') and e.get('sha256') for e in man['extracts']):
+        raise ValueError('not a manifest')
+    return man
+
+
+def folders(paths):
+    """The names of the folders in extracts/ that hold something."""
+    top = paths.extracts
+    return sorted(n for n in (os.listdir(top) if os.path.isdir(top) else [])
+                  if not n.startswith('.') and os.path.isdir(os.path.join(top, n)) and os.listdir(os.path.join(top, n)))
+
+
 def load_manifest(paths):
-    return files.read_json(paths.manifest) or {
-        'schema': 1, 'description': 'Fitness data extracts. Extracts are immutable; master/ is derived.', 'extracts': []}
+    """The manifest; a new one for a folder with no extracts. One that is damaged, or gone while extracts are there, is
+    refused: read as empty, a rebuild would leave the athlete with no activities and call it done (ADR 0070)."""
+    try:
+        man = _manifest_at(paths.manifest)
+    except ValueError:
+        raise DataError(f"{os.path.basename(paths.manifest)}, the list of your extracts, is damaged. Your data is still in "
+                        f"extracts/. {RECOVER}") from None
+    if man is None:
+        n = len(folders(paths))
+        if n:
+            raise DataError(f"{os.path.basename(paths.manifest)}, the list of your extracts, is missing, though extracts/ "
+                            f"holds {n}. {RECOVER}")
+        return dict(NEW_MANIFEST, extracts=[])
+    return man
 
 
 def save_manifest(paths, man):
+    """Write the manifest, after each extract's own copy of its entry, and keep the one before. The copies go first: a
+    stop in between leaves an extract that recover() can add, not one nothing describes."""
+    describe(paths, man)
+    try:
+        old = _manifest_at(paths.manifest)
+    except ValueError:
+        old = None   # damaged: the previous good one stays
+    if old is not None and old != json.loads(json.dumps(man, default=str)):
+        files.write_json(os.path.join(paths.raw, PREVIOUS), old)
     files.write_json(paths.manifest, man)
+
+
+def _about(folder):
+    """An extract folder's own copy of its entry, or None (none yet, or unreadable)."""
+    try:
+        e = files.read_json(os.path.join(folder, ABOUT))
+    except (OSError, ValueError):
+        return None
+    return e if isinstance(e, dict) and e.get('id') and e.get('sha256') and e.get('path') else None
+
+
+def _forgotten(paths):
+    """The tombstones kept beside the manifest, or None (none kept yet, or unreadable)."""
+    try:
+        t = files.read_json(os.path.join(paths.raw, FORGOTTEN))
+    except (OSError, ValueError):
+        return None
+    return t if isinstance(t, dict) else None
+
+
+def describe(paths, man):
+    """Keep each extract's entry in its own folder too, and the tombstones in a file of their own, where they differ from
+    what is there."""
+    if _forgotten(paths) != tombstones(man) and (man['extracts'] or tombstones(man)):
+        files.write_json(os.path.join(paths.raw, FORGOTTEN), tombstones(man))
+    for e in man['extracts']:
+        folder = os.path.dirname(path_of(paths, e))
+        if os.path.isdir(folder) and _about(folder) != json.loads(json.dumps(e, default=str)):
+            files.write_json(os.path.join(folder, ABOUT), e)
+
+
+def unlisted(paths, man):
+    """The entries of extracts that say what they are but aren't in the manifest: it has lost them."""
+    known = {i for e in man['extracts'] for i in [e['id'], *former_ids(e)]}
+    found = (_about(os.path.join(paths.extracts, n)) for n in folders(paths))
+    return [e for e in found if e and e['id'] not in known]
+
+
+def recovered(paths):
+    """The manifest put back together, writing nothing: (manifest, report). From the manifest if it can be read, else the
+    one before it, else from nothing; then each extract's own copy of its entry, if its file still has the hash it
+    gives. The report: base ('manifest', 'previous' or None), added (ids), damaged (folders whose file doesn't match),
+    unknown (folders that say nothing about themselves and that no manifest lists), missing (ids listed without a
+    file), forgotten_known (whether what was forgotten could be read)."""
+    man, base = None, None
+    for name, path in (('manifest', paths.manifest), ('previous', os.path.join(paths.raw, PREVIOUS))):
+        try:
+            man = _manifest_at(path)
+        except ValueError:
+            man = None
+        if man is not None:
+            base = name
+            break
+    man = man or dict(NEW_MANIFEST, extracts=[])
+    entries, added, damaged, unknown = list(man['extracts']), [], [], []
+    for name in folders(paths):
+        e = _about(os.path.join(paths.extracts, name))
+        at = next((i for i, x in enumerate(entries) if e and x['id'] in [e['id'], *former_ids(e)]
+                   or os.path.dirname(x['path']) == relpath(paths, os.path.join(paths.extracts, name))), None)
+        if at is not None and (base == 'manifest' or e is None):
+            continue
+        if e is None:
+            unknown.append(name)
+            continue
+        e = dict(e, path=relpath(paths, os.path.join(paths.extracts, name, os.path.basename(e['path']))))
+        p = path_of(paths, e)
+        if not os.path.isfile(p) or files.sha256(p) != e['sha256']:
+            if at is None:
+                damaged.append(name)
+        elif at is None:
+            entries.append(e)
+            added.append(e['id'])
+        else:
+            entries[at] = e   # its own copy is at least as new as the previous manifest's
+    entries.sort(key=lambda e: str(e.get('ingested_at') or ''))
+    gone = _forgotten(paths)
+    if base != 'manifest' and gone is not None:   # as of the last change, which the previous manifest isn't
+        man = dict(man, tombstones=gone)
+    return dict(man, extracts=entries), dict(
+        base=base, forgotten_known=base is not None or gone is not None, added=added, damaged=damaged, unknown=unknown,
+        missing=[e['id'] for e in entries if not os.path.isfile(path_of(paths, e))])
+
+
+def disown(paths, names):
+    """Extract folders whose file isn't what was stored: their entry is kept under another name, so they no longer count
+    as extracts the manifest has lost. The file stays."""
+    for n in names:
+        os.replace(os.path.join(paths.extracts, n, ABOUT), os.path.join(paths.extracts, n, 'extract.damaged.json'))
+
+
+def set_aside(paths):
+    """Keep a damaged manifest beside the new one, in case it is wanted. Returns its name, or None if it isn't damaged."""
+    try:
+        _manifest_at(paths.manifest)
+        return None
+    except ValueError:
+        name = f'manifest.damaged-{clock.now():%Y-%m-%d_%H%M%S}.json'
+        with files.atomic_write(os.path.join(paths.raw, name), 'wb') as f:
+            f.write(files.read_bytes(paths.manifest))
+        return name
 
 
 def active(man):
@@ -193,7 +343,7 @@ def verify(paths):
 
 
 BACKUP_DIRS = ('extracts', 'connectors', 'inbox')   # under the raw folder; master/ and cache/ are derived
-BACKUP_FILES = ('manifest.json', 'layout.json')
+BACKUP_FILES = ('manifest.json', PREVIOUS, FORGOTTEN, 'layout.json')
 
 
 def backup_members(paths):

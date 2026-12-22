@@ -75,3 +75,5 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0067](0067-replace-archive-and-fill-a-trip.md) | A plan replaced, archived or built around what you kept; trips filled with the sport they allow | Accepted |
 | [0068](0068-workouts-written-by-hand.md) | Workouts written as text | Accepted |
 | [0069](0069-is-the-goal-likely.md) | Saying whether a goal is likely | Accepted |
+| [0070](0070-a-manifest-that-can-be-put-back.md) | A manifest that can be put back together | Accepted |
+| [0071](0071-undo-any-change.md) | Undo any change to your own files | Accepted |

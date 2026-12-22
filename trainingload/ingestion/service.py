@@ -248,6 +248,11 @@ def as_pulled(bundle, entry):
 def rebuild_held(paths, progress=None):
     extracts.recover_trims(paths)   # a trim killed part-way: its original goes back first
     man = extracts.load_manifest(paths)
+    lost = extracts.unlisted(paths, man)
+    if lost:
+        raise DataError(f"{len(lost)} extract(s) in extracts/ are not in the manifest (e.g. {lost[0]['id']}), so a rebuild would "
+                        f"leave out what they hold; nothing changed. {extracts.RECOVER}")
+    extracts.describe(paths, man)   # extracts from before each kept its own entry
     m, used = master.Master(), set()
     active = extracts.active(man)
     # 1. check every extract and find its cached conversion

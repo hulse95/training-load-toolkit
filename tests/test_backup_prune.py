@@ -47,7 +47,7 @@ class Backup(unittest.TestCase):
             for must in ('BACKUP.txt', raw + 'manifest.json', raw + 'connectors/garmin.json', raw + 'inbox/waiting.fit',
                          'config.json', 'events.csv', 'notes.md', 'plans/2026_01_05 plan/plan.json'):
                 self.assertIn(must, names)
-            self.assertEqual(sum(1 for n in names if n.startswith(raw + 'extracts/')), 2)
+            self.assertEqual(sorted(n.split('/')[-1] for n in names if n.startswith(raw + 'extracts/')), ['bundle.json'] * 2 + ['extract.json'] * 2)
             self.assertFalse([n for n in names if '/master/' in n or '/cache/' in n or n.startswith('analysis/')
                               or n.endswith('.lock') or n == 'dashboard.html'])
             self.assertEqual(stat.S_IMODE(os.stat(r['path']).st_mode), 0o600)   # health data: owner only

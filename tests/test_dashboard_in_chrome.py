@@ -154,6 +154,16 @@ class Page(unittest.TestCase):
         self.assertEqual(got, [self.data['plans'][0]['folder'], '2026_01_05 Old', '2026_01_05 Old'])
         self.assertEqual(self.run_js("return $$('#plans-list button, #plans-archived button').length", kept), 0)
 
+    def test_any_change_can_be_undone_from_tools(self):
+        got = self.run_js("""const f=window.fetch; window.fetch=(u,o)=>String(u).endsWith('info/undo')?Promise.resolve({json:async()=>({ok:true,result:{changes:[
+                {id:'c2',at:'2026-12-22T10:00:00',summary:'Added race Y',undone:true,undo_of:null},{id:'c1',at:'2026-12-22T09:00:00',summary:'Added race X',undone:false,undo_of:null}]}})}):f(u,o);
+            $('#tab-tools').click(); $$('button').find(b=>b.textContent.includes('Undo a change')).click(); await wait(150);
+            const sel=$('#tl-dlg [name=change]'), out={opts:[...sel.options].map(o=>o.value), auto:__sent.at(-1)};
+            sel.value='c1'; button('Preview').click(); await wait(50); out.sent=__sent.at(-1); return out""", live=True)
+        self.assertEqual(got['opts'], ['', 'c1'])
+        self.assertFalse(got['auto'].get('apply'))
+        self.assertEqual(got['sent']['change'], 'c1')
+
     def test_a_form_shows_on_every_page_it_opens_from(self):
         got = self.run_js("""const out=[]; for(const b of $$('#tabs button')){b.click(); menu('Add an event'); await wait(50);
             const d=$('#tl-dlg'), r=d.getBoundingClientRect(); out.push([b.dataset.tab,d.open&&r.width>200&&r.height>100]); d.close()} return out""", live=True)

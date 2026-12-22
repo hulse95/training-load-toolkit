@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · Dashboard 1.56 · assistant tools 1.15.0 · a manifest that can be put back, and undo for every change (ADR 0070, 0071)
+- **Fixed:** with `manifest.json` missing, `tl data rebuild` emptied the master and reported success; damaged, it stopped every command with a Python error. Both are now refused, and a rebuild won't leave out an extract the manifest has lost.
+- **Added:** `tl data recover` puts a lost or damaged manifest back together. Each extract keeps its own entry (`extract.json`) the forgotten activities are also in `forgotten.json`, and the manifest before the last change is kept (`manifest.prev.json`).
+- **Added:** `tl undo` puts your files back exactly as they were before any change to events, thresholds, strength maxes, corrections, your time or plans: the last one, or one from `tl undo --list`. Also *Tools → Undo a change* and `propose_undo_change`. It refuses when something was written to the same files since. Changes are kept from this version on, in `history/`.
+
 ### Plan builder 1.22 · Dashboard 1.55 · assistant tools 1.14.0 · runs on trips, plans archived and replaced, your own workouts, a fuller review (ADR 0067, 0068, 0069)
 - **Added:** when a trip allows only running (`only:run`), a cyclist's plan fills it with easy runs in place of the riding, as many and as long as their recent running allows; for a runner on an `only:bike` trip, easy rides. Not for illness or injury.
 - **Added:** `tl plan list`, `archive`, `restore` and `delete`, and *Archive*, *Bring back* and *Delete* under *All plans*. Archiving keeps a plan whole in `plans/archive/`; only an archived plan can be deleted.

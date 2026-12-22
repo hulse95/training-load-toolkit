@@ -95,6 +95,9 @@ function tlResult(r) {
     const c = r.changes[0];
     box.push(h('ul', {}, ...(c.edits || []).map((e) => h('li', { textContent: e })),
       h('li', { className: 'muted', textContent: `Reads ${c.read.map((x) => x.file).join(', ')} in the fit folder; writes ${c.wrote} beside it. The original is kept.` })));
+  } else if (r.op === 'changes.undo') {
+    box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: c.file + (c.before == null ? ' comes back' : c.after == null ? ' goes away' : '') },
+      c.before && c.after ? h('div', { className: 'muted tl-diff' }, ...c.before.map((x) => h('div', { textContent: '− ' + x })), ...c.after.map((x) => h('div', { textContent: '+ ' + x }))) : null))));
   } else if (r.op === 'events.edit' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
   }
@@ -362,6 +365,13 @@ async function openPending() {
 }
 function openUndo() {
   tlDialog({ title: 'Undo the last plan change', intro: 'Puts back the plan as it was before its last change. The current version is kept, so this can be undone too.', op: 'plan.undo', auto: true });
+}
+// Any change to your own files, not only the plan's (ADR 0071): the last one, or one picked from the list.
+async function openUndoChange() {
+  const res = await tlCall('info/undo', {}), can = (res.ok ? res.result.changes : []).filter((c) => !c.undone);
+  const cut = (s) => (s.length > 90 ? s.slice(0, 89) + '…' : s);
+  tlDialog({ title: 'Undo a change', intro: can.length ? 'Puts your files back exactly as they were before it. Undoing is a change too, so it can be undone.' : 'Nothing to undo yet: changes are kept from this version on.', op: 'changes.undo', auto: can.length > 0, fields: can.length ? [
+    { name: 'change', label: 'Which', type: 'select', wide: true, value: '', options: [['', 'The last change'], ...can.map((c) => [c.id, `${c.at.slice(0, 16).replace('T', ' ')}  ${c.undo_of ? 'Undo: ' : ''}${cut(c.summary)}`])] }] : [] });
 }
 function openMove(ms, slot, to) {
   tlDialog({ title: 'Move a session', intro: `From ${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}.`, op: 'plan.move', extra: { date: isoDay(ms), slot }, auto: to != null, fields: [

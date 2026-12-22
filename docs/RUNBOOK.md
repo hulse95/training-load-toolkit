@@ -69,7 +69,9 @@ names (ADR 0048). Data kept straight in `<repo>`, as before, is still found ther
 │   ├── extracts/<YYYY-MM-DD-HH-MM>_<source>_<method>[_n]/   one folder per pull, read-only, never edited: bundle.json, or source.zip / .fit … for file exports.
 │   │                           the time is when the data was pulled (else ingested), local; method: browser, api, export, file or bundle;
 │   │                           pulls add _full or _incremental (e.g. 2026-12-07-22-27_garmin_api_incremental). tl data relabel renames older names.
-│   ├── manifest.json           register of every extract: hash, counts, coverage, merge result
+│   ├── manifest.json           register of every extract: hash, counts, coverage, merge result (manifest.prev.json: before its
+│   │                           last change; each extract's folder has its own entry too, extract.json,
+│   │                           and forgotten.json lists the activities left out)
 │   ├── inbox/                  drop files here (exports, FIT/TCX/GPX, JSON); tl refresh ingests and removes them
 │   ├── connectors/<key>.json   each connector's state between pulls (e.g. a sync cursor) and a log of its recent runs
 │   ├── .lock                   held while a tl command ingests or rebuilds, so two never interleave
@@ -400,6 +402,8 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 | `401` partway through a long pull | The web app rotated its session token. The script now re-reads the token on every retry. If it persists, reload the Garmin tab and re-run. |
 | Garmin API shape changes | `ingest` validates required fields, and a clear error means the pull script or `trainingload/sources/garmin.py` needs updating. Old extracts stay valid. |
 | `master/ is schema N` | The toolkit's data model was upgraded. Run `tl data rebuild`; it re-derives the master from your extracts. |
+| `manifest.json ... is missing` or `is damaged`, or `extract(s) in extracts/ are not in the manifest` | The list of your extracts was deleted, cut short or replaced by an older one. Your data is still in `extracts/`. `tl data recover` shows what it can put back, and `--apply` writes it and rebuilds the master (ADR 0070). |
+| A change you didn't mean (an event, a threshold, a correction, a plan) | `tl undo` shows what putting your files back would do; `tl undo --list` and `tl undo <id>` for an earlier one (ADR 0071). The versions are in `history/`, the last 200 changes. |
 | `master/ is out of step with the manifest` | An ingest was interrupted between writing the master and the manifest (e.g. the machine slept or the process was killed). Run `tl data rebuild`; nothing is lost. |
 | `The data folder is busy` | Another `tl` command (perhaps an agent's background refresh) is ingesting or rebuilding. Wait for it to finish; `tl` waits a minute before giving up. A crashed process never leaves the lock held. |
 | `unrecognised file` on ingest | The file isn't a canonical bundle and no adapter recognised it. Check `SCHEMA.md`, or pass `--source <key>`. |

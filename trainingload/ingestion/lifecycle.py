@@ -79,6 +79,24 @@ def restore(paths, extract_id):
     return r
 
 
+def recover(paths, apply=False):
+    """Put a lost or damaged manifest back together (store/extracts.recovered, ADR 0070) and rebuild the master.
+    Returns its report, with extracts (how many it lists), forgotten, needed (whether anything changes) and, once
+    applied, activities."""
+    with lock.held(paths):
+        man, r = extracts.recovered(paths)
+        r = dict(r, extracts=len(man['extracts']), forgotten=len(extracts.tombstones(man)),
+                 needed=r['base'] != 'manifest' or bool(r['added']), applied=False)
+        if not apply or not r['needed']:
+            return r
+        aside = extracts.set_aside(paths)
+        extracts.disown(paths, r['damaged'])   # or every rebuild would stop at them
+        extracts.save_manifest(paths, man)
+        m, _, _ = service.rebuild_held(paths)
+        _record(paths, 'data.recover', f"Put the list of extracts back together: {len(man['extracts'])} extract(s)")
+        return dict(r, applied=True, aside=aside, activities=len(m.activities))
+
+
 def superseded_exports(man):
     """Active Strava exports that a newer active one makes redundant: each export holds the account's whole
     history, so the newest has everything the older ones do, except activities since deleted on Strava (which

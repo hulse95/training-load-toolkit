@@ -84,7 +84,7 @@ Analysis and plans
                              plan uses or you added notes to
 
 Changes (events add/edit, thresholds set, plan new/move/skip) show what they'd do first: on a terminal they ask,
-elsewhere --apply writes. The previous plan is kept in its revisions/ folder, config.json as config.json.bak.
+elsewhere --apply writes. tl undo puts back the files as they were before the last change (--list shows them all).
 Most commands open the dashboard when they change it. --no-open touches nothing on screen: no dashboard, no browser
 tab, no clipboard (for agents and scripts). tl status --json and tl refresh --json print one JSON object on stdout,
 with progress messages on stderr.
@@ -97,7 +97,7 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli import fit as fit_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_availability, cmd_plan_change, cmd_power, \
-    cmd_strength, cmd_thresholds
+    cmd_strength, cmd_thresholds, cmd_undo
 from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.export import cmd_export
@@ -380,6 +380,12 @@ def _upkeep_commands(sp):
     ch.add_argument('id', nargs='?', help='the change id (ch-…), for apply and discard')
     ch.add_argument('--last', type=whole, default=20, help='how many, newest last (default 20; 0 for all)')
     ch.set_defaults(f=cmd_changes)
+    un = sp.add_parser('undo', parents=[NO_OPEN, JSON], help='put your files back as they were before a change (events, settings, corrections, plans)')
+    un.add_argument('id', nargs='?', help='which change (tl undo --list); default the last one')
+    un.add_argument('--list', action='store_true', help='the changes that can be undone, newest first')
+    un.add_argument('--last', type=whole, default=20, help='with --list: how many (default 20; 0 for all)')
+    un.add_argument('--apply', action='store_true', help='write it (default: show it; on a terminal, ask)')
+    un.set_defaults(f=cmd_undo)
     cn = sp.add_parser('connect', help='set up an API connector once (asks for its key or app credentials; e.g. garmin, strava)')
     cn.add_argument('connector')
     cn.add_argument('--disconnect', action='store_true', help='remove its credentials from the keychain')
@@ -392,7 +398,7 @@ def _upkeep_commands(sp):
     pr.add_argument('--delete', action='store_true', help='delete the runs listed as "could go" (default: only list them)')
     pr.add_argument('--yes', action='store_true', help='with --delete: don\'t ask (on a terminal it asks once)')
     pr.set_defaults(f=cmd_prune)
-    d = sp.add_parser('data', help='extract management: status, window, rebuild, verify, backup, retire, deleted, forget, private, migrate')
+    d = sp.add_parser('data', help='extract management: status, window, rebuild, verify, recover, backup, retire, deleted, forget, private, migrate')
     d.add_argument('args', nargs=argparse.REMAINDER)
     d.set_defaults(f=lambda p, a, host: ingest_cli.main([x for x in a.args if x != '--no-open'] or ['--help']))
 

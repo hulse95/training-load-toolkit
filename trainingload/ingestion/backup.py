@@ -1,7 +1,7 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
 Included: the raw-data folder's extracts, manifest, connector state and inbox; config.json; events.csv and event_activities.csv;
-activity_corrections.csv, data_reviews.csv and availability.csv (your time); the change log; your training plans; notes.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+activity_corrections.csv, data_reviews.csv and availability.csv (your time); the change log and the versions kept for tl undo; your training plans; notes.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents (documents/, or 00_*/ alongside) are never included.
 
@@ -44,6 +44,7 @@ def members(paths, with_runs=False):
     """[(absolute path, name in the zip)], names relative to the toolkit root."""
     raw = extracts.raw_folder_name(paths)
     out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)] + own_files(paths)
+    out += list(_tree(paths.root, paths.history))   # so a change can still be undone after a restore
     if with_runs:
         out += list(_tree(paths.root, paths.runs))
     return out

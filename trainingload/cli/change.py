@@ -10,7 +10,7 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import availability as op_availability, dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, plans as op_plans, \
-    power as op_power, strength as op_strength, thresholds as op_thresholds
+    power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo
 from trainingload.plan import strength as strength_mod
 from trainingload.athlete import config, config_checks
 from trainingload.platform import clock
@@ -71,6 +71,12 @@ def show_change(host, r, brief=False):
                 def one(x):
                     return f"{x['session']} ({x['sport']}, {x['hours']:g} h, {x['planned_tss']} TSS)" if x else '(none)'
                 host.say(f"  {(b or af)['date']} {one(b)}\n{'':>13}-> {one(af)}")
+            elif r['op'] == 'changes.undo':
+                host.say(f"  {c['file']}" + (' comes back' if b is None else ' goes away' if af is None else ''))
+                for mark, side in (('-', b), ('+', af)):
+                    if b is not None and af is not None:
+                        for x in side:
+                            host.say(f'    {mark} {x[:110]}')
             elif r['op'].startswith('plan.') and r['op'] != 'plan.new':
                 if r['op'] == 'plan.edit':
                     host.say(f"  {b['date']} {b['session']} ({b['sport']}, {b['hours']:g} h, {b['planned_tss']} TSS)"
@@ -415,6 +421,19 @@ def _list_revisions(p, a, host, today):
         what = r['summary'] or '{} change(s)'.format(r['n_changes'])
         host.say(f"  {r['name']:<14} {what}")
     host.say('Put one back with tl plan undo --to <name>; tl plan undo alone undoes the last change.')
+
+
+def cmd_undo(p, a, host):
+    """tl undo: put your files back as they were before the last change, or before the one named (ADR 0071)."""
+    if a.list:
+        rows = op_undo.recent(p, a.last)
+        if a.json:
+            return emit_json(dict(ok=True, changes=rows))
+        for r in rows:
+            host.say(f"{r['id']:<19} {r['via']:<9} {r['summary']}" + ('  (undone)' if r['undone'] else ''))
+        return host.say('Undo one with tl undo <id>; tl undo alone undoes the last. An undo is undone by its own id.'
+                        if rows else 'No changes kept yet.')
+    run_change(p, a, host, lambda apply: op_undo.undo(p, a.id, apply=apply))
 
 
 def cmd_strength(p, a, host):

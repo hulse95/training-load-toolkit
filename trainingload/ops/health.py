@@ -22,7 +22,7 @@ def report(p, any_data, latest, cfg=None, connectors=None):
     """Every finding. any_data: whether anything is stored yet. latest: the latest run's folder name, or None.
     connectors: {key: (level, message, fix) or None}, what each connector says about itself (a key about to expire)."""
     man = data_health.manifest(p)
-    out = data_health.data_format(p) + _computer(p, any_data) + _zone(p, any_data)
+    out = data_health.data_format(p) + data_health.lost_extracts(p, man) + _computer(p, any_data) + _zone(p, any_data)
     for key, note in (connectors or {}).items():
         out += [item(note[0], key, note[1], note[2])] if note else []
         out += data_health.last_pull(p, key)

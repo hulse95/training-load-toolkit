@@ -18,6 +18,13 @@ def data_format(p):
                  'tl data backup <folder>, then tl data migrate')] if todo else []
 
 
+def lost_extracts(p, man):
+    """Extracts the manifest has lost (ADR 0070)."""
+    n = len(extracts.unlisted(p, man))
+    return [item('warn', 'data', f'{n} extract(s) in extracts/ are missing from the manifest, so what they hold may not be counted',
+                 'tl data recover')] if n else []
+
+
 def last_pull(p, key):
     """How the connector's last pull went."""
     log = connector_state.runs(p, key)

@@ -92,7 +92,34 @@ def cmd_verify(p, a):
     res = extracts.verify(p)
     ui = term.Reporter(sys.stdout)
     ui.checklist([dict(name=eid, level='ok' if good else 'fail', detail='OK' if good else 'HASH MISMATCH') for eid, good in res])
-    raise SystemExit(0 if all(g for _, g in res) else 1)
+    lost = extracts.unlisted(p, extracts.load_manifest(p))
+    if lost:
+        ui.warn(f'{len(lost)} extract(s) are not in the manifest: {extracts.RECOVER}')
+    raise SystemExit(0 if all(g for _, g in res) and not lost else 1)
+
+
+def cmd_recover(p, a):
+    r = lifecycle.recover(p, apply=a.apply)
+    ui = term.Reporter(sys.stdout)
+    if not r['needed']:
+        ui.ok(f"The manifest is whole: it lists {r['extracts']} extracts. Nothing to recover.")
+    else:
+        source = {'manifest': 'the manifest, which has lost some', 'previous': 'the manifest before its last change',
+                  None: 'the extracts alone'}[r['base']]
+        ui.info(f"From {source}: {r['extracts']} extracts" + (f", {len(r['added'])} of them put back" if r['added'] else '') + '.')
+        if not r['forgotten_known']:
+            ui.warn('Nothing says what you had forgotten, so activities you had forgotten (tl data forget) count again.')
+    for name in r['damaged']:
+        ui.warn(f"{name}: its file isn't what was stored (the hash differs), so it is left out.")
+    for name in r['unknown']:
+        ui.warn(f'{name}: nothing says what it is. To read it again: tl data ingest "<the file in extracts/{name}>" --keep')
+    for i in r['missing']:
+        ui.warn(f'{i}: listed, but its file is gone. A backup may have it.')
+    if r['applied']:
+        ui.ok(f"Recovered: {r['extracts']} extracts, {r['activities']} activities."
+              + (f" The damaged file is kept as {r['aside']}." if r['aside'] else ''))
+    elif r['needed']:
+        print('Nothing written. To write it and rebuild the master: tl data recover --apply')
 
 
 def cmd_retire(p, a):
@@ -236,6 +263,9 @@ def main(argv=None):
     w = sp.add_parser('window'); w.add_argument('--source', default='garmin'); w.set_defaults(f=cmd_window)
     sp.add_parser('rebuild').set_defaults(f=cmd_rebuild)
     sp.add_parser('verify').set_defaults(f=cmd_verify)
+    rc = sp.add_parser('recover', help='put a lost or damaged manifest back together from the extracts (ADR 0070)')
+    rc.add_argument('--apply', action='store_true', help='write it and rebuild the master (default: only show it)')
+    rc.set_defaults(f=cmd_recover)
     r = sp.add_parser('retire', help='leave an extract out of the master'); r.add_argument('extract')
     r.add_argument('--reason'); r.set_defaults(f=cmd_retire)
     r = sp.add_parser('restore', help='undo retire'); r.add_argument('extract'); r.set_defaults(f=cmd_restore)

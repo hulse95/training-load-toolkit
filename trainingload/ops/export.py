@@ -45,6 +45,7 @@ PLACES = {
     'notes': 'your-files/',
     'documents': 'left out: files you put there yourself; copy the folder',
     'fit_files': 'left out: FIT files you put there to edit, and what the FIT tools wrote; copy the folder',
+    'history': 'left out: earlier versions of what is in your-files/; a backup has them',
     'change_log': 'your-files/', 'changes_lock': 'left out: empty',
 }
 KEYS = {   # table -> (its column, the table it points to, that table's column)

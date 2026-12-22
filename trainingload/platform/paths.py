@@ -103,6 +103,10 @@ class Paths:
     @property
     def change_log(self): return os.path.join(self.root, 'change_log.jsonl')
 
+    # ---- those files as they were before each change (ADR 0071): owned by trainingload.ops.history
+    @property
+    def history(self): return os.path.join(self.root, 'history')
+
     # ---- held while a change is written to the files above or a plan (ops, platform/lock.py)
     @property
     def changes_lock(self): return os.path.join(self.root, '.tl-changes.lock')
