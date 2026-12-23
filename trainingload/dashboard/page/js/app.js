@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderPlanPage(); renderCal(); renderYourTime(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderPlanPage(); renderToday(); renderCal(); renderYourTime(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 const THEMES = [['light', 'Light', 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5'],
   ['dark', 'Dark', 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'], ['system', 'Same as the system', 'M3 5h18v11H3zM8 20h8M12 16v4']];
@@ -97,6 +97,8 @@ const tabButtons = TABS.filter(([k]) => onTab(k).length).map(([k, label]) => {
   return b;
 });
 $('#tabs').replaceChildren(...tabButtons);
+buildPhoneBar(TABS.filter(([k]) => onTab(k).length), ICONS, (DATA.review || {}).findings?.length || 0, (k) => showTab(k));
+PHONE.addEventListener('change', () => showTab(curTab, false));   // a window made narrower or wider, a phone turned
 function showTab(name, top = true) {
   if (!tabButtons.some((b) => b.dataset.tab === name)) name = tabButtons[0].dataset.tab;
   curTab = name;
@@ -113,10 +115,15 @@ function showTab(name, top = true) {
   }));
   if (top) { history.replaceState(null, '', '#' + name); scrollTo(0, 0); }
   renderAll();   // a chart on a page that was hidden had no width to draw at
+  syncPhone(name, TABS.find(([k]) => k === name)[1], sections.length);
   onScroll();
 }
 $('#nav-note').textContent = `As of ${fmtD(AS_OF)}`;
-const setActive = (id) => document.querySelectorAll('#nav-list a').forEach((a) => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + id)));
+const setActive = (id) => {
+  const was = $('#nav-list a[aria-current="true"]');
+  document.querySelectorAll('#nav-list a').forEach((a) => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + id)));
+  if (was !== $('#nav-list a[aria-current="true"]')) showChip();
+};
 // active section = last one whose top has passed just below the sticky header
 const onScroll = () => {
   $('#top').classList.toggle('scrolled', scrollY > 4);

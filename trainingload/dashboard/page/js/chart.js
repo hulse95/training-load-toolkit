@@ -25,6 +25,18 @@ function showTip(ev, title, rows, focusKey) {
 }
 const hideTip = () => { tip.style.display = 'none'; };
 
+// a chart under a finger: a touch shows its values and a drag along it moves them; they stay until a tap elsewhere or a scroll
+let touchedChart = null;
+function untouch(ev) { if (touchedChart && !(ev && ev.target === touchedChart.hit)) { touchedChart.leave(); touchedChart = null; } }
+function chartPointer(hit, move, leave) {
+  hit.classList.add('chart-hit');
+  hit.addEventListener('pointermove', move);
+  hit.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'touch') { untouch(ev); touchedChart = { hit, leave }; move(ev); } });
+  hit.addEventListener('pointerleave', (ev) => { if (ev.pointerType !== 'touch') leave(); });
+}
+document.addEventListener('pointerdown', untouch, true);
+addEventListener('scroll', () => untouch(), { passive: true });
+
 // ---------------- scales & ticks
 const lin = (d0, d1, r0, r1) => { const k = (r1 - r0) / ((d1 - d0) || 1); const f = (v) => r0 + (v - d0) * k; f.inv = (p) => d0 + (p - r0) / k; return f; };
 function niceTicks(a, b, n = 4) {
@@ -35,7 +47,7 @@ function niceTicks(a, b, n = 4) {
 function timeTicks(a, b, width) {
   const days = (b - a) / DAY, out = [];
   const d = new Date(a);
-  if (days > 1100) { for (let y = d.getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= b; y++) out.push([Date.UTC(y, 0, 1), String(y)]); return out; }
+  if (days > 1100) { const every = days / 365 > width / 48 ? 2 : 1; for (let y = d.getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= b; y += every) out.push([Date.UTC(y, 0, 1), String(y)]); return out; }
   const step = days > 500 ? 3 : days > 200 ? (width < 600 ? 2 : 1) : 1;
   if (days > 70) {
     for (let y = d.getUTCFullYear(), m = d.getUTCMonth() + 1; Date.UTC(y, m, 1) <= b; m++) {
@@ -52,7 +64,7 @@ function timeTicks(a, b, width) {
 // ---------------- generic time chart: stacked panels sharing one x axis and one crosshair
 function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset, pick }) {
   host.replaceChildren();
-  const W = Math.max(320, host.clientWidth), ML = 40, MR = 12, gap = 10;
+  const W = Math.max(240, host.clientWidth), ML = 40, MR = 12, gap = 10;
   const H = panels.reduce((s, p) => s + p.height + gap, 0) + 18;
   const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img' }, host);
   const x = lin(x0, x1, ML, W - MR);
@@ -90,8 +102,7 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset,
     const cx = x(res.x ?? ms); cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('opacity', 0.6);
     showTip(ev, res.title, res.rows, focus[host.id]);
   };
-  hit.addEventListener('pointermove', move);
-  hit.addEventListener('pointerleave', () => { if (!drag) { hideTip(); cross.setAttribute('opacity', 0); } });
+  chartPointer(hit, move, () => { if (!drag) { hideTip(); cross.setAttribute('opacity', 0); } });
   if (pick) {   // click a date (e.g. a week's bar) to select it
     hit.style.cursor = 'pointer';
     hit.addEventListener('click', (ev) => {
@@ -114,7 +125,7 @@ function timeChart(host, { x0, x1, panels, tooltip, events = true, brush, reset,
       if (commit && d.on) brush(day(Math.min(d.s, d.c)), day(Math.max(d.s, d.c)));
     };
     hit.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0) return;
+      if (ev.button !== 0 || (PHONE.matches && ev.pointerType === 'touch')) return;   // on a phone a finger reads values; the strip below zooms
       drag = { s: px(ev), c: px(ev), on: false };
       hit.setPointerCapture(ev.pointerId); addEventListener('keydown', esc, true);
     });

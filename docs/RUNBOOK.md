@@ -102,7 +102,7 @@ names (ADR 0048). Data kept straight in `<repo>`, as before, is still found ther
 │   ├── connectors/             fetch data: garmin (Personal API, garmin_api.py; else browser-assisted, garmin_pull.js), strava, inbox
 │   ├── ingestion/              ingest, rebuild, window, status, backup, and the health of the stored data
 │   ├── analysis/               compute (the numbers) → report (files) + charts (PNG)
-│   ├── dashboard/              page builder; page/: index.html, styles.css, js/
+│   ├── dashboard/              page builder; page/: index.html, styles.css, phone.css, js/
 │   ├── ops/                    every change to your files, proposed then applied, and read-only queries, for any front-end
 │   ├── web/, assist/           tl serve and the assistant tools: front-ends on ops
 │   ├── plan/                   generated plans, adapting them, projection and plan files
@@ -372,6 +372,8 @@ Open `dashboard.html` (double-click it, or drag it into Chrome). All data is emb
 | **Activities** | Any training log | Every session, 25 a page, with filters of its own (search, sport or type, races and tests, dates), distance, pace (runs, swims) or speed (rides) from time in motion, elevation and the TSS method; each source links to the activity on Garmin Connect or Strava. Click a header to sort; pick a week in Weekly volume and follow its link to list that week |
 
 The header (title, range buttons, theme) stays locked at the top while you scroll. The left sidebar jumps to each section and highlights where you are. ☰ collapses it to an icon rail, and the choice is remembered. On narrow screens it slides in as a drawer. Section links are shareable anchors, e.g. `dashboard.html#sec-recovery`.
+
+**On a phone** (or any window under 700 px wide) the same page is laid out for a finger: Today, Plan, Health, Log and More at the bottom, the page's sections as chips under the header, and the date range and theme behind the button at the top right. The calendar shows one day under a strip of the week: tap a day or swipe. Tap a chart for its values, and a card's description to read all of it. Move or skip a session from its ⋯ menu (`tl serve`). This is only the layout: `tl serve` still answers the computer it runs on, and nothing else (ADR 0075).
 
 The range buttons (6W … All) scope every chart, and reset the performance chart's zoom. Hover any chart for exact values. The sun, moon and screen buttons choose the light or dark theme, or the system's; it is dark until you choose, and the choice is kept in the browser. Each chart has its legend, and the weekly and power tables sit under "View data table".
 

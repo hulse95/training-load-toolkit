@@ -52,7 +52,7 @@ __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',su
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
 menu=t=>$$('#tool-list button').find(x=>x.textContent.startsWith(t)).click();let r;try{r=await(async()=>{PROBE})()}catch(e){r='probe: '+e.stack}
-const o=document.createElement('pre');o.id='OUT';o.textContent=JSON.stringify({r,err:__err});document.body.append(o)})()</script></body>"""
+const o=document.createElement('pre');o.id='OUT';o.textContent=JSON.stringify({r,err:__err});document.body.append(o);if(parent!==window)parent.postMessage(o.textContent,'*')})()</script></body>"""
 
 
 @unittest.skipUnless(CHROME, 'needs Chrome')
@@ -65,8 +65,9 @@ class Page(unittest.TestCase):
             cls.no_plan = f.page()
         cls.data = payload(cls.page)
 
-    def run_js(self, js, change=None, live=False, page=None):
-        """What `js` returns on the page, after change(data) on its data."""
+    def run_js(self, js, change=None, live=False, page=None, width=None):
+        """What `js` returns on the page, after change(data) on its data. width: in a frame that wide (a window can't be a
+        phone's width)."""
         page = page or self.page
         d = copy.deepcopy(payload(page))
         if change:
@@ -79,6 +80,10 @@ class Page(unittest.TestCase):
         try:
             path = os.path.join(tmp, 'p.html')
             files.write_text(path, page)
+            if width:
+                path = os.path.join(tmp, 'frame.html')
+                files.write_text(path, f'<iframe src="p.html" style="width:{width}px;height:844px;border:0"></iframe><script>onmessage=e=>'
+                                 "{const o=document.createElement('pre');o.id='OUT';o.textContent=e.data;document.body.append(o)}</script>")
             out = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox', '--disable-dev-shm-usage',
                                   f'--user-data-dir={tmp}/profile', '--window-size=1300,900', '--virtual-time-budget=6000',
                                   '--dump-dom', 'file://' + path], capture_output=True, text=True, timeout=120, check=False).stdout
@@ -92,6 +97,47 @@ class Page(unittest.TestCase):
 
     def flu(self):
         return next(e['id'] for e in self.data['calendar'] if e['name'] == 'Flu')
+
+    # ---- on a phone (ADR 0075)
+    def test_every_page_fits_a_phone(self):
+        got = self.run_js("""const out={}, seen=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
+            for(const b of $$('#tabs button')){b.click(); await wait(60);
+              out[b.id.slice(4)]=[document.documentElement.scrollWidth<=innerWidth, $$('.main *').filter(e=>seen(e)&&!e.closest('.scroll,svg')&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.id||e.className),
+                $$('.main input, .main select').filter(e=>seen(e)&&!['range','checkbox','radio'].includes(e.type)&&parseFloat(getComputedStyle(e).fontSize)<16).length, $('#phone-bar [aria-current]').dataset.page, $('#page-name').textContent]}
+            return out""", live=True, page=self.with_tools(), width=390)
+        want = dict(training=['training', 'Today'], plan=['plan', 'Plan'], health=['health', 'Health'], activities=['activities', 'Log'],
+                    tools=['more', 'Tools'], review=['more', 'Data review'])
+        self.assertEqual(got, {k: [True, [], 0, *v] for k, v in want.items()})
+
+    def test_a_phone_calendar_shows_the_day_picked(self):
+        got = self.run_js("""$('#phone-bar [data-page=plan]').click(); const day=()=>$$('#cal .cal-grid.week > .day'), on=()=>$$('#cal .ws button').findIndex(b=>b.getAttribute('aria-pressed')==='true');
+            const swipe=(dx,x=200)=>{for(const [n,at] of [['touchstart',x],['touchend',x+dx]]){const p=new Touch({identifier:1,target:$('#cal'),clientX:at,clientY:300}); $('#cal').dispatchEvent(new TouchEvent(n,{bubbles:true,touches:n==='touchstart'?[p]:[],changedTouches:[p]}))}};
+            const out={days:$$('#cal .ws button').length,shown:day().length}; $$('#cal .ws button')[2].click(); out.third=[on(),day()[0].textContent.trim().length>0];
+            swipe(-100); out.on=on(); swipe(100); out.back=on(); swipe(30); out.short=on(); swipe(100,10); out.edge=on();
+            $$('#cal-view button')[1].click(); out.month=[$$('#cal .ws').length, $$('#cal .cal-grid.month > .day').length>27]; return out""", width=390)
+        self.assertEqual(got, dict(days=7, shown=1, third=[2, True], on=3, back=2, short=2, edge=2, month=[0, True]))
+
+    def test_a_phone_has_todays_card_menus_and_cards_for_rows(self):
+        got = self.run_js("""const shown=e=>e.getBoundingClientRect().height>0, out={today:shown($('#today')),next:$('#today .today-next').textContent.startsWith('Tomorrow')};
+            const d=$('#disp-btn'); d.click(); out.disp=[shown($('#range')),d.getAttribute('aria-expanded')]; $$('#range button')[0].click(); await wait(50); out.picked=[shown($('#range')),d.textContent===$$('#range button')[0].textContent+' ▾'];
+            const more=$('#phone-bar [data-page=more]'); more.click(); const s=$('.sess-menu').getBoundingClientRect(); out.sheet=[Math.round(s.left),Math.round(s.width),Math.round(s.bottom)===innerHeight]; more.click(); out.closed=$$('.sess-menu').length;
+            more.click(); $$('.sess-menu button')[0].click(); await wait(50); out.page=$('#page-name').textContent;
+            $('#phone-bar [data-page=activities]').click(); await wait(50); const tr=$('#recent tbody tr'); out.title=tr.querySelector('.ttl').dataset.label; out.head=shown($('#recent thead'));
+            out.labels=[...tr.children].filter(shown).every(c=>c.dataset.label!=null); return out""", width=390)
+        self.assertEqual(got, dict(today=True, next=True, disp=[True, 'true'], picked=[False, True], sheet=[0, 390, True], closed=0, page='Tools',
+                                   title='Activity', head=False, labels=True))
+
+    def test_a_tap_on_a_chart_keeps_its_values_until_the_next_elsewhere(self):
+        got = self.run_js("""const hit=$('#pc .chart-hit'), r=hit.getBoundingClientRect(), tip=()=>$('.tip').style.display;
+            const ev=(t,n,type)=>t.dispatchEvent(new PointerEvent(n,{bubbles:true,pointerType:type,clientX:r.left+r.width/2,clientY:r.top+50}));
+            ev(hit,'pointerdown','touch'); ev(hit,'pointerup','touch'); ev(hit,'pointerleave','touch'); const kept=tip(); ev(document.body,'pointerdown','touch'); const gone=tip();
+            ev(hit,'pointermove','mouse'); const over=tip(); ev(hit,'pointerleave','mouse'); return [kept,gone,over,tip()]""")
+        self.assertEqual(got, ['block', 'none', 'block', 'none'])
+
+    def test_a_wide_window_has_none_of_the_phones_parts(self):
+        got = self.run_js("""const shown=e=>e.getBoundingClientRect().height>0; $('#tab-plan').click(); await wait(50); const strip=$$('.ws').length, days=$$('#cal .cal-grid.week > .day').length;
+            $('#tab-training').click(); return [['#phone-bar','#today','#page-name','#disp-btn'].filter(s=>shown($(s))),strip,days,shown($('#range')),shown($('#tabs'))]""", width=701)
+        self.assertEqual(got, [[], 0, 7, True, True])
 
     # ---- forms (tl serve)
     def test_editing_an_event_sends_only_what_changed(self):

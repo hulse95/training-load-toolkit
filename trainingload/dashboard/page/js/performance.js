@@ -42,7 +42,7 @@ function renderPC() {
     if (same) same.name += ' = ' + s.name; else { series.push({ name: s.name, values: s.values }); cols.push(palette[i % palette.length]); }
   });
   legend($('#pc-legend'), series.map((s, i) => [s.name, cols[i] ?? css('--ink2'), '', 's' + i]), $('#pc'));
-  const W = Math.max(320, host.clientWidth), H = 220, ML = 40, MR = 16, MT = 10, MB = 22;
+  const W = Math.max(240, host.clientWidth), H = 220, ML = 40, MR = 16, MT = 10, MB = 22;
   const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}` }, host);
   const vals = series.flatMap((s) => s.values).filter(Boolean);
   const y0 = Math.log(Math.min(...vals) * 0.85), y1 = Math.log(Math.max(...vals) * 1.1);
@@ -62,12 +62,11 @@ function renderPC() {
   applyFocus(host);
   const cross = el('line', { y1: MT, y2: H - MB, stroke: css('--ink2'), opacity: 0 }, svg);
   const hit = el('rect', { x: ML, y: 0, width: W - ML - MR, height: H, fill: 'transparent' }, svg);
-  hit.addEventListener('pointermove', (ev) => {
+  chartPointer(hit, (ev) => {
     const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
     let i = 0; labs.forEach((_, k) => { if (Math.abs(x(k) - px) < Math.abs(x(i) - px)) i = k; });
     cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 0.6);
     showTip(ev, 'Best ' + labs[i] + ' power', series.map((s, si) => ({ value: s.values[i] ? s.values[i] + ' W' : '–', label: s.name, color: cols[si], k: 's' + si })), focus[host.id]);
-  });
-  hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('opacity', 0); });
+  }, () => { hideTip(); cross.setAttribute('opacity', 0); });
   table($('#pc-table'), ['Window', ...labs], curves.map((s) => [s.name, ...s.values.map((v) => v ? String(v) : '–')]), [1, 2, 3, 4, 5]);
 }

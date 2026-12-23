@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.62 · on a phone
+- **Added:** below 700 px wide the dashboard is laid out for a phone (ADR 0075): pages in a bar at the bottom, sections as chips under a one-row header, the date range and theme behind one button, and *Today* opening with readiness and the day's sessions. A wider window looks as it did.
+- **Added:** there, the plan calendar's week is a strip of days with one day under it (swipe or tap), its month a bar for each session; the activity log, events, tests and plans are cards instead of wide tables; menus, pop-ups and forms come up from the bottom, with bigger buttons and fields.
+- **Added:** on any touchscreen, a tap on a chart shows its values, and they stay until you tap elsewhere or scroll.
+
 ### Dashboard 1.61 · time in zones as a share of the week
 - **Added:** *Time in zones* shows hours or each zone's share of the week (bars to 100%), with a switch on the card; the browser remembers it.
 

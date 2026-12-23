@@ -38,7 +38,7 @@ function renderPMCMain() {
         ...dayMark(tmin, tmax), post(false),
         { type: 'area', values: sel.map((d) => [d.t, d.tsb]), pos: css('--s1-light'), neg: css('--neg'), alpha: 0.7, key: 'form' },
         ...planSegs(planIn, 'projected_tsb').map((values) => ({ type: 'line', values, color: css('--ink2'), width: 1.2, dash: true, key: 'plan' })) ] },
-      { height: 70, y: [0, tssCap], label: 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
+      { height: 70, y: [0, tssCap], label: PHONE.matches ? 'Daily TSS (tall bars are clipped)' : 'Daily TSS (bars above the scale are clipped; hover for value)', layers: [
         ...dayMark(0, tssCap), post(false),
         { type: 'bars', values: sel.map((d) => [d.t, d.tss]), color: css('--neutral'), alpha: 0.8, clip: tssCap, trim: true, key: 'tss' },
         { type: 'bars', values: planIn.map((p) => [p.t, p.planned_tss]), color: css('--neutral'), outline: true, clip: tssCap, trim: true, key: 'tss' } ] },
@@ -108,7 +108,7 @@ $('#pmc-reset').addEventListener('click', () => setPMCView(...pmcDefault()));
 function renderPMCNav() {
   const host = $('#pmc-nav'); host.replaceChildren();
   const [f0, f1] = pmcFull(), C = css('--s1');
-  const W = Math.max(320, host.clientWidth), ML = 40, MR = 12, TH = 40;   // same margins as the chart, so dates line up
+  const W = Math.max(240, host.clientWidth), ML = 40, MR = 12, TH = 40;   // same margins as the chart, so dates line up
   const svg = el('svg', { width: W, height: TH + 18, viewBox: `0 0 ${W} ${TH + 18}` }, host);
   const x = lin(f0, f1, ML, W - MR);
   el('rect', { x: ML, y: 0, width: W - ML - MR, height: TH, rx: 4, fill: css('--wash') }, svg);

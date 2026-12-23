@@ -80,3 +80,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0072](0072-time-in-zones-and-the-sample-store.md) | Time in zones, and the sample store it needs | Accepted |
 | [0073](0073-runs-share-what-is-the-same.md) | Runs share the files that are the same | Accepted |
 | [0074](0074-how-closely-a-session-was-kept-to.md) | How closely a session was kept to: one matching, a mark by TSS and a score | Accepted |
+| [0075](0075-the-dashboard-on-a-phone.md) | The dashboard on a phone: the same page, laid out again below 700 px | Accepted |

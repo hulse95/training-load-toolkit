@@ -134,7 +134,7 @@ function calItem(o, full, ms) {
   if (full && s.why) it.append(calWhy(s.why));
   if (LIVE && full && ms != null && ms >= TODAY_MS) {
     it.querySelector('.nm').append(sessTools(s, ms));
-    it.draggable = true;
+    it.draggable = !PHONE.matches;
     it.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/plain', JSON.stringify({ ms, slot: s.slot ?? null })); ev.dataTransfer.effectAllowed = 'move'; });
   }
   return it;
@@ -208,8 +208,11 @@ function renderCal() {
   let title, sub = '';
   if (calView === 'week') {
     const mon = weekOf(calAnchor), src = planAt(mon), p = src && (src.idx.get(mon) || src.rows.find((q) => q.t >= mon && q.t < mon + 7 * DAY));
-    head(DOW.map((n, i) => `${n} ${new Date(mon + i * DAY).getUTCDate()}`));
-    for (let i = 0; i < 7; i++) grid.append(calCell(mon + i * DAY, true));
+    if (PHONE.matches) grid.append(calCell(calAnchor, true));   // one day, under the week's strip
+    else {
+      head(DOW.map((n, i) => `${n} ${new Date(mon + i * DAY).getUTCDate()}`));
+      for (let i = 0; i < 7; i++) grid.append(calCell(mon + i * DAY, true));
+    }
     title = `Week of ${fmtD(mon, { day: 'numeric', month: 'long', year: 'numeric' })}`;
     sub = p ? `${src === PLAN_NOW ? '' : (planLabel(src) + ' · ').replace(/^./, (c) => c.toUpperCase())}Plan week ${p.week} of ${src.weeks} · ${p.phase}` : 'Outside the plan';
     const card = src && PLANS.find((q) => q.folder === src.folder), own = card && card.generated && ((card.settings || {}).weeks || {})[isoDay(mon)];
@@ -224,7 +227,7 @@ function renderCal() {
       const b = h('button', { type: 'button', className: 'btn sec-btn', id: 'cal-setweek', textContent: 'Set this week', title: 'Its hours, or an easy week' });
       b.addEventListener('click', () => openWeek(mon, { own, hours: w.ph })); sum.append(b);
     }
-    $('#cal').replaceChildren(grid, sum);
+    $('#cal').replaceChildren(...(PHONE.matches ? [weekStrip(mon, calAnchor)] : []), grid, sum);
   } else {
     const m0 = monthStart(calAnchor), d1 = new Date(m0), m1 = Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth() + 1, 1);
     grid.append(h('div', { className: 'hd lane-wk', textContent: 'Week' })); DOW.forEach((n, i) => grid.append(h('div', { className: `hd lane${i}`, textContent: n })));

@@ -424,6 +424,7 @@ td.n, th.n { text-align: right; }
 tr.today td { background: var(--wash); font-weight: 600; }
 .scroll { overflow-x: auto; }
 /* fitness chart zoom: brush on the chart, navigator below */
+.chart-hit { touch-action: pan-y; }
 .brushable { cursor: crosshair; touch-action: pan-y; }
 .pmc-nav { margin-top: 4px; user-select: none; -webkit-user-select: none; }
 .pmc-nav .nav-hit { touch-action: none; }

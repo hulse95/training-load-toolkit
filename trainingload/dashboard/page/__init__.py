@@ -1,4 +1,4 @@
-"""The dashboard page's source: index.html (the markup), styles.css and js/, put together into one page that works offline.
+"""The dashboard page's source: index.html (the markup), styles.css, phone.css and js/, put together into one page that works offline.
 
 The scripts share one scope and run in the order of SCRIPTS: each may use the functions of any other, but at load time
 only the constants of those before it. There is no build step and nothing to install.
@@ -39,6 +39,7 @@ SCRIPTS = (
     'plan_builder',  # making a plan step by step, under tl serve (ADR 0061)
     'fitcompare',    # devices' recordings of one ride, charted (ADR 0055); also tl fit compare --report
     'fitfile',       # the FIT tools on a file you pick, under tl serve (ADR 0051)
+    'phone',         # on a phone: the bottom bar, today's card, the calendar by day (ADR 0075); before app, which uses it
     'app',           # draws everything; theme, navigation, printing
 )
 
@@ -48,5 +49,5 @@ def template():
     """The page with /*__DATA__*/null where a run's data goes."""
     read = lambda *parts: files.read_text(os.path.join(HERE, *parts))
     scripts = ''.join(read('js', name + '.js') for name in SCRIPTS)
-    return (read('index.html').replace('/*__STYLES__*/\n', read('styles.css'))
+    return (read('index.html').replace('/*__STYLES__*/\n', read('styles.css') + read('phone.css'))
             .replace('/*__SCRIPTS__*/\n', scripts))

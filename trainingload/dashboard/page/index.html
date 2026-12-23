@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- nothing is loaded from or sent to anywhere else (ADR 0042); tl serve adds a stricter policy of its own -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Training dashboard</title>
@@ -21,26 +21,31 @@
   <div class="foot-note" id="nav-note"></div>
 </nav>
 <div class="nav-scrim" id="nav-scrim"></div>
+<nav class="phone-bar" id="phone-bar" aria-label="Pages"></nav>
 <div class="main">
 <div class="wrap">
   <header class="top" id="top">
     <div style="display:flex;align-items:center;gap:10px">
       <button class="nav-toggle" id="menu-mobile" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div>
-      <h1>Training dashboard</h1>
+      <h1><span class="wide">Training dashboard</span><span id="page-name"></span></h1>
       <div class="sub" id="sub"></div>
       </div>
     </div>
     <div class="controls">
       <button class="btn tl-pending" id="tl-pending" type="button" hidden></button>
-      <div class="seg" id="range" role="group" aria-label="Date range"></div>
-      <div class="seg" id="theme" role="group" aria-label="Theme"></div>
+      <button class="btn" id="disp-btn" type="button" aria-expanded="false" aria-controls="disp"></button>
+      <div class="disp" id="disp">
+        <div class="seg" id="range" role="group" aria-label="Date range"></div>
+        <div class="seg" id="theme" role="group" aria-label="Theme"></div>
+      </div>
     </div>
     <div class="tabs" id="tabs" role="tablist" aria-label="Dashboard pages"></div>
   </header>
 
   <section class="grid g-ready anchor" id="sec-readiness" data-tab="training" data-nav="Readiness">
     <div class="card verdict" id="verdict"></div>
+    <div class="card" id="today" hidden></div>
     <div class="card"><h2>Readiness signals</h2><p class="desc">Plan rules from <span class="muted">config.json → readiness_rules</span>, evaluated on the latest data.</p><div class="sigs" id="sigs"></div></div>
   </section>
 
@@ -131,7 +136,7 @@
   <section class="card section anchor" id="sec-plans" data-tab="plan" data-nav="All plans">
     <h2>All plans</h2>
     <p class="desc">Every plan in the plans folder, newest first. The one in force is the newest that has started; a later one takes over on its start date. Past plans are kept as they were.</p>
-    <div class="scroll" id="plans-list"></div>
+    <div class="scroll as-cards" id="plans-list"></div>
     <details id="plans-archived" hidden></details>
   </section>
 
@@ -165,7 +170,7 @@
       a race's time, distance and TSS come from the sessions recorded on its dates, and CTL / TSB is your form going in (planned, for races the plan covers).
       Priority as in TrainingPeaks: <b>A</b> the goal you peak for, <b>B</b> a short taper, <b>C</b> train through.</p>
     <div class="act-bar filters" id="ev-bar"></div>
-    <div id="events"></div>
+    <div class="as-cards" id="events" data-title="Event"></div>
     <div class="ev-sugg" id="ev-sugg"></div>
     <div id="bench" hidden>
       <h3>Benchmarks</h3>
@@ -173,14 +178,14 @@
         <b>Implied FTP</b> is 95% of the effort's best 20-minute equivalent (runs: any 15–60 minutes, scaled by Riegel's law, so a 5 km counts; rides: the best 20 minutes),
         beside the FTP in force that day. <b>Closing HR</b> is the average over the last 10 minutes: in a hard 15–30 minute effort it sits at or just above LTHR.
         Compare like with like: same course, warm-up and freshness.</p>
-      <div class="scroll" id="bench-table"></div>
+      <div class="scroll as-cards" id="bench-table" data-title="Test"></div>
     </div>
   </section>
 
   <section class="card section anchor" id="sec-activities" data-tab="activities" data-nav="Activities">
     <div class="sec-head"><h2>Activities</h2><div class="sec-acts" id="act-acts"></div></div><p class="desc">Every session, newest first, 25 a page; <b>Columns</b> chooses what the table shows, remembered in this browser. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
     <div class="act-bar filters" id="act-bar"></div>
-    <div id="recent"></div>
+    <div class="as-cards" id="recent" data-title="Activity"></div>
   </section>
 
   <section class="card section anchor" id="sec-review" data-tab="review" data-nav="To look at">
@@ -190,7 +195,7 @@
 
   <section class="card section anchor" id="sec-corrections" data-tab="review" data-nav="Your corrections">
     <h2>Your corrections</h2><p class="desc">What you changed about how activities count (activity_corrections.csv) and the sessions you added by hand. The source data is never changed: a correction is applied at each analysis, and taking it out puts the source’s value back.</p>
-    <div id="review-corrections"></div>
+    <div class="as-cards" id="review-corrections"></div>
   </section>
 
   <section class="card section anchor" id="sec-meters" data-tab="review" data-nav="Power meters" hidden>
@@ -199,7 +204,7 @@
 
   <section class="card section anchor" id="sec-guide" data-tab="review" data-nav="Changing the data">
     <h2>Changing the underlying data</h2><p class="desc">Where each kind of data lives and how to change it. Imports (raw/extracts) are never edited: every change is a small file of your own that the analysis applies, so it can be seen and undone.</p>
-    <div id="review-guide"></div>
+    <div class="as-cards" id="review-guide"></div>
   </section>
 
   <section class="card section foot anchor" id="foot" data-tab="review" data-nav="Data &amp; provenance"></section>
