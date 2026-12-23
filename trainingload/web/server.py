@@ -7,6 +7,8 @@
                         was previewed is written), {"ok": true, "result": ...} or
                         {"ok": false, "error": ..., "details": [...]} out
   POST /api/fit/...     the FIT tools on a file the page sends (web/fit.py): nothing is written, the browser saves
+  POST /api/refresh     starts fetching and analysing new data in the background (ADR 0078), or joins one that runs;
+       /api/refresh/state what it has said so far, and its result once it has finished
   POST /api/pending     the changes proposed elsewhere (an assistant, tl) and waiting for a yes (ADR 0034);
        /api/pending/apply {"id": ...} writes one if its preview still holds, /api/pending/discard {"id": ...} drops it
 
@@ -27,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 from trainingload.ops import activities, commands, follow_up, pending, personal_calendar, queries, undo as op_undo
-from trainingload.web import fit
+from trainingload.web import fit, refresh
 
 MAX_BODY = 64 * 1024
 IDLE_S = 20   # a connection that sends nothing for this long is closed
@@ -48,8 +50,9 @@ def _same(given, token):
 
 
 class App:
-    def __init__(self, paths, on_change, log=lambda msg: None, today=None):
+    def __init__(self, paths, on_change, log=lambda msg: None, today=None, on_refresh=None):
         self.paths, self.on_change, self.log, self.today = paths, on_change, log, today
+        self.job = refresh.Job(on_refresh, log) if on_refresh else None
         self.token = secrets.token_urlsafe(24)
         self.busy = threading.Lock()
         self.fit_busy = threading.Lock()   # the FIT tools change nothing here, but one file at a time keeps memory down
@@ -109,16 +112,33 @@ class App:
         finally:
             self.fit_busy.release()
 
+    def _refresh(self):
+        """Start a refresh, or join the one running. It holds `busy` until it has finished: no change is written meanwhile."""
+        if self.job is None:
+            raise ToolkitError('Refreshing is not available here: run tl refresh.', code='not_found')
+        if not self.job.state()['running']:
+            if not self.busy.acquire(blocking=False):
+                raise ToolkitError('A change is still being written; try again when it has finished.', code='busy')
+            self.job.start(self.busy.release)
+        return self.job.state()
+
     def _run(self, name, q):
+        if name == 'refresh' or (name == 'refresh/state' and self.job):
+            try:
+                return 200, dict(ok=True, result=self._refresh() if name == 'refresh' else self.job.state())
+            except ToolkitError as e:
+                return 200, dict(ok=False, **e.as_dict())
         if name in fit.OPS:
             return self._fit(name, q)
-        if name in READS:   # what a form or list needs to show; writes nothing
+        if name in READS or name in ASKS:   # what a form or list needs to show; writes nothing
             try:
-                return 200, dict(ok=True, result=READS[name](self.paths, self.today))
+                return 200, dict(ok=True, result=READS[name](self.paths, self.today) if name in READS
+                                 else ASKS[name](self.paths, q, self.today))
             except ToolkitError as e:
                 return 200, dict(ok=False, **e.as_dict())
         if not self.busy.acquire(blocking=False):
-            return 409, dict(ok=False, code='busy', error='Another change is still running; try again when it has finished.')
+            what = 'A refresh is' if self.job and self.job.state()['running'] else 'Another change is still'
+            return 409, dict(ok=False, code='busy', error=f'{what} running; try again when it has finished.')
         try:
             with changelog.via('web'):
                 r = self._pending(name, q) if name.startswith('pending/') else self._change(name, q)
@@ -140,6 +160,16 @@ READS = {'info/calendar': lambda paths, today: personal_calendar.listing(paths, 
          'info/events': lambda paths, today: queries.events(paths),
          'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings,
          'info/workouts': queries.workouts, 'info/undo': lambda paths, today: dict(changes=op_undo.recent(paths))}
+
+
+def _intervals(paths, q, today):
+    uid, day, slot = q.get('activity'), q.get('date'), q.get('slot') or 1
+    if not isinstance(uid, str) or not isinstance(day, str) or not isinstance(slot, int):
+        raise ToolkitError('activity: an id; date: YYYY-MM-DD; slot: a whole number', code='invalid_data')
+    return queries.intervals(paths, uid, day, slot, today)
+
+
+ASKS = {'info/intervals': _intervals}   # reads that need to know of what
 
 
 def handler(app, port):

@@ -62,14 +62,19 @@ function openDid(btn, o, ms, pinned) {
   el.addEventListener('click', (ev) => ev.stopPropagation());
   (btn.closest('.cal-sec') || document.body).append(el);
   if (el.showPopover) el.showPopover();
-  const r = btn.getBoundingClientRect(), w = el.offsetWidth, tall = el.offsetHeight;
-  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  el.style.top = `${r.bottom + 4 + tall > innerHeight - 8 ? Math.max(8, r.top - tall - 4) : r.bottom + 4}px`;
+  const place = () => {
+    if (!el.isConnected) return;
+    const r = btn.getBoundingClientRect(), w = el.offsetWidth, tall = el.offsetHeight;
+    el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+    el.style.top = `${r.bottom + 4 + tall > innerHeight - 8 ? Math.max(8, r.top - tall - 4) : r.bottom + 4}px`;
+  };
+  place();
+  if (LIVE && o.s.work) { const box = h('div', { className: 'iv' }); el.append(box); showIntervals(box, o.s, ms, o.did.uid, place); }
   didPop = { el, btn, pinned }; btn.setAttribute('aria-expanded', 'true');
 }
 document.addEventListener('pointerdown', (ev) => { if (didPop && !didPop.el.contains(ev.target) && !didPop.btn.contains(ev.target)) closeDid(); });
 addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && didPop) { ev.preventDefault(); ev.stopPropagation(); closeDid(true); } }, true);
-addEventListener('scroll', () => closeDid(), true);
+addEventListener('scroll', (ev) => { if (!didPop || !didPop.el.contains(ev.target)) closeDid(); }, true);   // not for the intervals' own list
 addEventListener('resize', () => closeDid());
 function didMark(o, ms, full) {   // ✓ 96%: a button when there is an activity to show
   const [icon, word] = ST[o.st], score = o.did.score, text = full && score != null ? `${icon} ${score}%` : icon;

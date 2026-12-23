@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.65 · refresh from the page, and each interval of a session
+- **Added:** *Refresh* in the dashboard's header (under `tl serve`; also on *Tools*): fetches new data and analyses it, showing what it is doing, what came in, a source that failed, today's readiness and anything to look at on *Data review* (ADR 0078). Garmin needs its API key connected for this; without one it says to run `tl refresh`.
+- **Added:** a planned session's pop-up shows each interval as it was done, under `tl serve`: power or pace, heart rate, the time at target, and whether it was on target, easier, harder, stopped early or not done.
+- **Fixed:** what an import changed is worded "1 new activity", not "1 new activities".
+
 ### Analysis 3.47 · Dashboard 1.64 · old data reviewed on the page
 - **Added:** *Data review* shows your whole history, not only the last 90 days: grouped by type (guesses by sport as well), what changes your numbers most first. *All N are fine* marks a group in one go; what you marked can be looked at again there (ADR 0077).
 - **Added:** each finding can be compared with the nearest sessions like it: power, heart rate, the FTP it was scored on, your FTP then, the source's TSS and what counts.

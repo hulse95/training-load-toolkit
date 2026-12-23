@@ -1,7 +1,7 @@
 # Architecture
 
 How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
-Version 1.17 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+Version 1.18 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
 
 **Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
 (`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
@@ -42,7 +42,7 @@ trainingload/
 ├── ops/          operations: every change to events, thresholds and the plan, proposed then applied,  front-end
 │                 for any front-end: commands (changes by name) and queries (reads) (ADR 0028);         facing
 │                 fit: the FIT tools on files in fit/, by name (ADR 0051)
-├── web/          tl serve: the dashboard with forms, on 127.0.0.1 (server → ops.commands; fit → fittools) front-end
+├── web/          tl serve: the dashboard with forms, on 127.0.0.1 (server → ops.commands; refresh; fit → fittools) front-end
 ├── assist/       tools for AI assistants: one catalogue (→ ops.queries, ops.commands) served as MCP     front-end
 │                 over stdio, or as Anthropic/OpenAI tool definitions (ADR 0029)
 │
@@ -60,7 +60,7 @@ trainingload/
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe),  pure core
-│                 thresholds, readiness, zones, matching (planned to done), measures (the daily ones)
+│                 thresholds, readiness, zones, intervals, matching (planned to done), measures (the daily ones)
 ├── fittools/     the athlete's own FIT files, losslessly: profile, model, codec, validate, info,       a toolkit
 │                 edit, summary, structure, compare, edits/, tools, formats/, service (pure, on bytes) + run      of its own
 │                 (reads the file, writes a new one).
@@ -349,6 +349,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.13 | 2026-12-16 | Export: `domain/dictionary.py` (pure), `ingestion/takeout.py`, `ops/export.py`; `files.private_zip`; ADR 0045 |
 | 1.14 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047. Health checks out of the CLI: `ops/health.py`, `ingestion/health.py`. Rule 15 (function size); the toolkit is an installable package |
 | 1.15 | 2026-12-22 | The clock reads trips' time zones from `events.csv` (ADR 0065); `athlete/availability.py` owns `availability.csv` (ADR 0064); `fittools/compare` is held to rule 4. The document checked against the code |
+| 1.18 | 2026-12-23 | Refresh and intervals on the page: `web/refresh.py` (one background job, its work handed in by `cli/serve.py`), `domain/intervals.py` (pure), `ops/queries.intervals`; ADR 0078 |
 | 1.17 | 2026-12-23 | Old data reviewed on the page: `domain/checks.source_ftp` and `domain/load.effect` (pure), `analysis/effect.py`, `ops/scoring.py`; ADR 0077 |
 | 1.16 | 2026-12-23 | The athlete's own calendar: `domain/calendar_events.py` (pure: keys, changes, marks), `connectors/google_calendar.py`, `athlete/personal_calendar.py` owns `calendar_events.json` and `calendar_choices.csv`, `ops/personal_calendar.py`; ADR 0076 |
 | 1.12 | 2026-12-16 | Data checks: `domain/checks.py` (pure), `ops/checks.py`; `athlete/data_reviews.py` owns `data_reviews.csv`; ADR 0044 |

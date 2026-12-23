@@ -4,7 +4,7 @@ from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload import connectors
-from trainingload.cli import tl
+from trainingload.cli import pull, tl
 from trainingload.cli.host import TerminalHost
 from trainingload.cli import ingest as ingest_cli
 from trainingload.connectors import garmin, inbox
@@ -12,6 +12,7 @@ from trainingload.ingestion import service
 from trainingload.athlete import config, config_checks
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import extracts
+from trainingload.web import refresh
 
 
 def files_json(path):
@@ -223,6 +224,26 @@ class Refresh(unittest.TestCase):
             self.run_tl(r, ['refresh', '--source', 'inbox', '--no-open'], host2)
             self.assertEqual(len(os.listdir(r.paths.runs)), 1)
             self.assertIn('today is already analysed', host2.text())
+
+    def test_from_the_dashboard_it_never_waits_for_a_browser(self):
+        with TempRoot(CFG) as r, mock.patch.object(garmin, 'method', return_value='browser'):
+            self.drop(r, 'a.json', bundle([activity('strava:1', '2026-02-01 07:00:00')], source='strava'))
+            lines = []
+            got = pull.from_dashboard(r.paths, refresh.Host(lines.append))
+            by = {x['name']: x for x in got['sources']}
+            self.assertEqual(sorted(by), ['Garmin Connect', 'Inbox folder'])      # one not set up isn't mentioned
+            self.assertIn('your own browser', by['Garmin Connect']['skipped'])
+            self.assertEqual(by['Inbox folder']['came'], ['1 new activity'])
+            self.assertTrue(got['analysed'] and got['readiness'] and lines)
+            self.assertFalse(pull.from_dashboard(r.paths, refresh.Host(lines.append))['analysed'])   # nothing new
+
+    def test_from_the_dashboard_one_failure_does_not_hide_the_rest(self):
+        with TempRoot(CFG) as r, mock.patch.object(pull, 'pull_and_ingest', side_effect=ToolkitError('No answer')), \
+                mock.patch.object(garmin, 'method', return_value='api'):
+            service.ingest(r.paths, r.write('b.json', bundle([activity('strava:1', '2026-02-01 07:00:00')], source='strava')))
+            got = pull.from_dashboard(r.paths, refresh.Host(lambda m: None))
+            self.assertEqual([(x['ok'], x['error']) for x in got['sources']], [(False, 'No answer')] * 2)
+            self.assertTrue(got['analysed'])
 
     def test_a_bad_inbox_file_stays_and_the_rest_are_ingested(self):
         with TempRoot(CFG) as r:

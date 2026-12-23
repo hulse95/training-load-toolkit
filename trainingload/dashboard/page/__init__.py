@@ -19,6 +19,8 @@ SCRIPTS = (
     'fitness',       # the fitness chart, its zoom and navigator
     'whatif',        # the CTL what-if
     'weekly',        # weekly volume
+    'refresh',       # the header's Refresh button (tl serve, ADR 0078)
+    'intervals',     # each interval of a planned session as done (tl serve, ADR 0078)
     'zones',         # time in zones by week, planned work against done (ADR 0072)
     'plan_week',     # this week of the plan
     'recovery',      # HRV, resting HR, weight, sleep

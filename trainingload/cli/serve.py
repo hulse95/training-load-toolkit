@@ -4,6 +4,7 @@ import contextlib, errno, html, json, os, shlex, signal, subprocess, sys, thread
 from trainingload.analysis.runs import latest_run
 from trainingload.cli.host import TerminalHost, open_file
 from trainingload.cli.change import follow_up
+from trainingload.cli.pull import from_dashboard
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.web import server as web_server
@@ -81,7 +82,7 @@ def cmd_tools(p, a, host):
 def cmd_serve(p, a, host):
     """The dashboard as a local web app (ADR 0028). Runs until Ctrl-C or its window is closed."""
     run = latest_run(p)
-    app = web_server.App(p, follow_up(p, host), log=host.say)
+    app = web_server.App(p, follow_up(p, host), log=host.say, on_refresh=lambda web: from_dashboard(p, web))
     try:
         srv, port = web_server.make_server(app, a.port)
     except (OSError, OverflowError) as e:

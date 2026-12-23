@@ -108,7 +108,7 @@ class DeletedWeighIns(unittest.TestCase):
             self.assertEqual(self.dates(t), [D2])
             e, raw = extract(t)
             self.assertEqual((raw['meta']['complete'], e['merge']['weight_rows_removed']), (['weight'], 1))
-            self.assertTrue(any('1 weigh-in days removed' in s for s in said), said)
+            self.assertTrue(any('1 weigh-in day removed' in s for s in said), said)
             service.rebuild(t.paths)   # the older extract still holds D1: the later complete check keeps it out
             self.assertEqual(self.dates(t), [D2])
 

@@ -103,7 +103,7 @@ MAX_SPEED = 8.0    # m/s: only running is zoned by speed, and nobody runs in mor
 SPEED_STEP = 0.02  # m/s: how finely speeds are kept
 
 
-def _per_second(values, time):
+def per_second(values, time):
     """Samples -> one a second: each held until the next, a gap over HOLD_S left out. Missing stays None."""
     if not time:
         return list(values)
@@ -114,7 +114,7 @@ def _per_second(values, time):
     return out
 
 
-def _smooth(values, seconds):
+def smooth(values, seconds):
     """Centred moving average of 1 Hz values; a missing one counts as 0."""
     pre, total = [0.0], 0.0
     for v in values:
@@ -132,7 +132,7 @@ def spread(ch):
     are kept apart, under 'still' as {channel: ...}, for of() to judge. A channel with nothing but zeros is a sensor that
     sent nothing."""
     time = ch.get('time_s')
-    have = {k: _per_second(ch[k], time) for k in ('power_w', 'speed_mps', 'hr_bpm') if any(ch.get(k) or ())}
+    have = {k: per_second(ch[k], time) for k in ('power_w', 'speed_mps', 'hr_bpm') if any(ch.get(k) or ())}
     power, speed, hr = (have.get(k) for k in ('power_w', 'speed_mps', 'hr_bpm'))
     n = max(map(len, have.values()), default=0)
     still = [bool(speed) and (v or 0) <= STILL_MPS and not (power and power[i]) for i, v in enumerate(speed or [0] * n)]
@@ -150,9 +150,9 @@ def spread(ch):
         if unsure and stood:
             out.setdefault('still', {})[name] = stood
     if power:
-        count('power', _smooth(power, SMOOTH_S), lambda v: str(round(v)))
+        count('power', smooth(power, SMOOTH_S), lambda v: str(round(v)))
     if speed:
-        count('speed', _smooth(speed, SMOOTH_S), lambda v: f'{min(MAX_SPEED, round(v / SPEED_STEP) * SPEED_STEP):.2f}')
+        count('speed', smooth(speed, SMOOTH_S), lambda v: f'{min(MAX_SPEED, round(v / SPEED_STEP) * SPEED_STEP):.2f}')
     if hr:
         count('hr', [v or None for v in hr], lambda v: str(round(v)))
     return out

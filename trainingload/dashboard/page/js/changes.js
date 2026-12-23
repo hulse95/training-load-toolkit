@@ -448,6 +448,7 @@ async function showPending() {   // a notice when an assistant has proposed some
   b.textContent = `${n} change${n === 1 ? '' : 's'} waiting for your yes`;
 }
 if (LIVE) {
+  showRefresh();
   $('#ev-acts').append(act('+ Add event', 'A race, test, trip or illness', openEventForm));
   $('#act-acts').append(act('+ Add a session you did', 'One no device recorded', openAddDone));
   $('#cal-acts').append(act('+ Add session', 'Put a session into the plan', openAddSession), act('Adapt', 'To what you did and readiness', openAdapt),

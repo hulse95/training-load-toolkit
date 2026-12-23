@@ -1,6 +1,8 @@
 // ---------------- the Tools page: everything that changes or works on your data, in one place. Under tl serve the
 // buttons open the same forms as those beside each section; otherwise each tool's command.
 const TOOLS = [
+  ['Data', [
+    ['Refresh my data', 'fetch what is new, then a new analysis', 'tl refresh', () => openRefresh()]]],
   ['Files', [
     ['Work on a FIT file', 'fix, trim, cut, add laps, join, merge, convert', 'tl fit <tool> <file>', () => openFit()],
     ['Compare devices on one ride', '2 to 4 recordings, lined up and charted', 'tl fit compare <file> --with <file> --report', () => openFit('compare')]]],

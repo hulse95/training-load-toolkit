@@ -12,6 +12,8 @@ from trainingload.cli.term import emit_json
 from trainingload.ingestion import service
 from trainingload.athlete import config, personal_calendar
 from trainingload.ops import health, personal_calendar as calendar_ops
+from trainingload.ops.checks import open_findings
+from trainingload.ops.queries import run_summary
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state
@@ -115,24 +117,33 @@ def headline(s):
 
 
 # ---------------------------------------------------------------- commands
-def cmd_refresh(p, a, host):
-    cfg = config.load_config(p)   # a problem in events.csv shouldn't stop a pull; the analysis reports it
-    chosen = a.source or (cfg.get('connectors') or {}).get('refresh')
-    keys = chosen or list(connectors.DEFAULT_REFRESH)
-    for k in keys:
-        connectors.get(k)   # unknown keys fail before anything runs
+def _skip(con, cfg, chosen, unattended):
+    """(why a refresh leaves this connector out, whether it is only not set up), or None. By default those not set up are; with nobody at the terminal
+    (unattended: the dashboard's button), so is one that needs the athlete's own browser."""
+    ready = getattr(con, 'ready', None)
+    if ready and not chosen:
+        ok, why = ready()
+        if not ok:
+            return why, True
+    settings = (cfg.get('connectors') or {}).get(con.KEY) or {}
+    if unattended and (con.kind(settings) if hasattr(con, 'kind') else con.KIND) not in connectors.UNATTENDED:
+        return (f'{con.NAME} is fetched through your own browser, so run tl refresh in a terminal; or connect a key once '
+                f'(tl connect {con.KEY}) and it works from here.', False)
+    return None
+
+
+def fetch(p, cfg, keys, chosen, host, unattended=False):
+    """Pull and ingest from each connector: (files ingested, connectors that failed, {key: report})."""
     ingested, failed, report = 0, [], {}
     ui = term.reporter_for(host)
     for k in keys:
         ui.section(connectors.get(k).NAME)
-        ready = getattr(connectors.get(k), 'ready', None)
-        if ready and not chosen:   # not set up, and only here by default: say so and go on
-            ok, why = ready()
-            if not ok:
-                ui.info(f'Skipped: {why}')
-                report[k] = dict(ok=True, skipped=why, ingested=[])
-                continue
         try:
+            skip = _skip(connectors.get(k), cfg, chosen, unattended)
+            if skip:
+                ui.info(f'Skipped: {skip[0]}')
+                report[k] = dict(ok=True, skipped=skip[0], ingested=[], **({'not_set_up': True} if skip[1] else {}))
+                continue
             results = pull_and_ingest(p, cfg, k, host)
             ingested += len(results)
             last = (connector_state.runs(p, k) or [{}])[-1]
@@ -149,15 +160,56 @@ def cmd_refresh(p, a, host):
             ui.fail(f'Failed: {e}')
             for d in e.details[:5]:
                 ui.detail(f'- {d}', indent=4)
-    today = str(clock.today(p))
-    analysed = bool(ingested or latest_as_of(p) != today or any(health.unreflected(p, latest_run(p))))
+    return ingested, failed, report
+
+
+def analyse_if_needed(p, ingested, host):
+    """(the run folder, whether it is new): a new analysis where something came in or today has none yet."""
+    ui = term.reporter_for(host)
+    ui.section('Analysis')
+    if ingested or latest_as_of(p) != str(clock.today(p)) or any(health.unreflected(p, latest_run(p))):
+        return analyse(p, clock.today(p), host), True
+    out = latest_run(p)
+    ui.info(f'No new data, and today is already analysed ({os.path.basename(out)}).')
+    return out, False
+
+
+def _keys(cfg, sources=None):
+    """(the connectors to refresh, whether someone chose them)."""
+    chosen = sources or (cfg.get('connectors') or {}).get('refresh')
+    keys = chosen or list(connectors.DEFAULT_REFRESH)
+    for k in keys:
+        connectors.get(k)   # unknown keys fail before anything runs
+    return keys, bool(chosen)
+
+
+def from_dashboard(p, host):
+    """A refresh asked for on the dashboard (tl serve, ADR 0078): what each connector brought, in words, and today's
+    numbers. A connector that fails is reported with the rest, as the others' data is in."""
+    cfg = config.load_config(p)
+    keys, chosen = _keys(cfg)
+    ingested, _, report = fetch(p, cfg, keys, chosen, host, unattended=True)
+    out, new = analyse_if_needed(p, ingested, host)
+    s = run_summary(out)
+    sources = []
+    for k, r in report.items():
+        if r.get('not_set_up'):   # nobody asked for it
+            continue
+        came = [merge_summary(x['merge']) for x in r.get('ingested') or []]
+        sources.append(dict(name=connectors.get(k).NAME, ok=r['ok'], skipped=r.get('skipped'), error=r.get('error'),
+                            came=[c for c in came if not c.startswith('nothing new')],
+                            notes=[*(r.get('notes') or []), *(f"{x['file']} was left in the inbox: {x['why']}" for x in r.get('left_in_place') or [])]))
+    return dict(sources=sources, analysed=new, readiness=s['readiness']['verdict'], advice=s['readiness']['advice'],
+                ctl=s['ctl'], tsb=s['tsb'], findings=len(open_findings(p, today=clock.today(p))['findings']))
+
+
+def cmd_refresh(p, a, host):
+    cfg = config.load_config(p)   # a problem in events.csv shouldn't stop a pull; the analysis reports it
+    keys, chosen = _keys(cfg, a.source)
+    ui = term.reporter_for(host)
+    ingested, failed, report = fetch(p, cfg, keys, chosen, host)
     try:
-        ui.section('Analysis')
-        if analysed:
-            out = analyse(p, clock.today(p), host)
-        else:
-            out = latest_run(p)
-            ui.info(f'No new data, and today is already analysed ({os.path.basename(out)}).')
+        out, analysed = analyse_if_needed(p, ingested, host)
         found = after_refresh(p, ui)
         summary = finish_with_dashboard(p, out, host, not a.no_open)
     except ToolkitError as e:

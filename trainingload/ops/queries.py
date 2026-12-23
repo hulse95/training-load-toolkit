@@ -10,7 +10,9 @@ from datetime import date, timedelta
 from trainingload.analysis import runs
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import plan as op_plan
+from trainingload.domain import intervals as intervals_mod
 from trainingload.domain.readiness import assess
+from trainingload.ingestion import samples
 from trainingload.athlete import config, config_checks, events as events_mod
 from trainingload.platform import clock, files, plan_folders
 from trainingload.platform.errors import DataError
@@ -203,6 +205,28 @@ def workouts(paths, today=None):
             if str(today) <= (r.get('date') or '') < until and (text := workout.text(workout.decode(r.get('steps')))):
                 out.setdefault(r['date'], {})[r.get('slot') or '1'] = text
     return dict(workouts=out)
+
+
+def intervals(paths, uid, day, slot=1, today=None):
+    """Each hard effort of a planned session, as the activity that was it has them (domain/intervals.py, ADR 0078):
+    {intervals: measure()'s, or None with why}. day, slot: the session in the plan in force."""
+    run = runs.latest(paths)
+    row = next((a for a in run.rows('activities') if a['uid'] == uid), None)
+    if row is None:
+        raise DataError(f'No activity {uid!r} in the latest analysis.', code='not_found')
+    folder = revise.find_plan(paths, today or clock.today(paths))
+    path = os.path.join(folder, 'sessions.csv') if folder else ''
+    s = next((r for r in (files.read_csv(path) if os.path.exists(path) else [])
+              if r.get('date') == str(day) and (r.get('slot') or '1') == str(slot)), None)
+    steps = workout.decode(s.get('steps')) if s else None
+    if not s or not steps:
+        return dict(intervals=None, why='The planned session has no steps to look for.')
+    zone = next((z for z in run.rows('zones') if z['uid'] == uid), None)
+    ch = samples.channels(paths, dict.fromkeys([uid, *(row.get('source_ids') or '').split()]))
+    if not zone or not ch:
+        return dict(intervals=None, why='The recording has no second-by-second data here.')
+    got = intervals_mod.measure(s['sport'] or zone['sport'], steps, ch, zone['basis'], float(zone['anchor']))
+    return dict(intervals=got, why=None if got else 'The recording is too short for its efforts, or it has none.')
 
 
 def plan_settings(paths, today=None):

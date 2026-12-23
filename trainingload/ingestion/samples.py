@@ -152,3 +152,8 @@ def _take(paths, ix, todo, gone, progress):
         ix['read'][e['sha256']] = sorted(set(ix['read'].get(e['sha256']) or []) | set(wanted))
         if progress:
             progress(i, len(todo))
+
+
+def channels(paths, uids):
+    """The second-by-second channels of the first of these recordings of one session that has any, or None."""
+    return next((ch for u in uids if (ch := streams.read(paths, u))), None)

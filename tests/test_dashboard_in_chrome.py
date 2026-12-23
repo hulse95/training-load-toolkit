@@ -47,7 +47,7 @@ window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:asyn
 phases:[{phase:'Base',start:'2027-01-04',weeks:[1,6]},{phase:'Build',start:'2027-02-15',weeks:[7,11]},{phase:'Taper',start:'2027-03-22',weeks:[12,12]}],
 weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i,set:(b.weeks||{})[new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10)]||null,before:i<2?{hours:4,tss:200}:null})),
 goal_check:{level:'very ambitious',text:'300 W is far.'},before:{plans:['2026_12_07 Winter'],hours:8,tss:400,ctl_at_event:null},own:{sessions:2,kept:b.keep_mine},
-sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/intervals'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__intervals})}}if(op.startsWith('refresh'))return{json:async()=>({ok:true,result:window.__refresh.shift()})};if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
@@ -340,6 +340,48 @@ class Page(unittest.TestCase):
         for part in ('Long way round', '232% of the planned TSS', '53 min', '30 min', 'Kept to the session50%'):
             self.assertIn(part, got['text'])
         self.assertEqual((got['left'], got['kept'], got['esc'], got['month']), (False, True, False, [True, 'true']))
+
+    def test_a_sessions_intervals_are_in_its_pop_up(self):
+        def done(d):
+            day = d['as_of']
+            a = next(a for a in d['recent'] if a['group'] == 'bike')
+            a['start'] = day + ' 07:00'
+            d['plan_info']['sessions'] = {day: [dict(sport='bike', session='Tempo', hours=1, planned_tss=60, structure='', why='', key=True, slot=2,
+                                                     work=['z3', 30], did=dict(result='done', score=95, uid=a['uid'], parts=dict(time=99)))]}
+            d['plan_info']['start'] = day
+        e = dict(at=900, seconds=600, lo=200, hi=225, avg=212, hr=150, in_s=590, result='on')
+        got = dict(why=None, intervals=dict(basis='power', anchor=250, clear=True, efforts=[
+            e, dict(e, avg=240, result='over'), dict(e, at=None, avg=None, hr=None, in_s=0, result='missed')]))
+        js = f"""window.__intervals={json.dumps(got)}; $('#cal button.st').click(); await wait(50); const box=$('.did-pop .iv');
+            if(!box) return null; const r=$('.did-pop').getBoundingClientRect();
+            return [box.children[0].textContent, box.children[1].textContent, [...box.querySelectorAll('tbody tr')].map(r=>[...r.children].map(x=>x.textContent)),
+              __sent.at(-1).slot, r.bottom<=innerHeight && r.right<=innerWidth]"""
+        summary, target, rows, slot, fits = self.run_js(js, done, live=True)
+        self.assertEqual(summary, 'Intervals: 1 on target, 1 harder, 1 not done')
+        self.assertEqual(target, 'Target 200–225 W')
+        self.assertEqual(rows, [['1', '10 min', '212 W', '150', '9.8 min', '✓'], ['2', '10 min', '240 W', '150', '9.8 min', '↑'],
+                                ['3', '10 min', '–', '–', '–', '✗']])
+        self.assertEqual((slot, fits), (2, True))
+        self.assertTrue(self.run_js(js, done, live=True, width=390)[-1])
+        self.assertIsNone(self.run_js(js, done))      # a saved copy can't read the recording
+
+    def test_refresh_shows_what_came_in(self):
+        run = dict(running=True, lines=['Garmin Connect', 'Pulling'], seconds=1, result=None, error=None)
+        end = dict(running=False, lines=[], seconds=None, error=None, result=dict(
+            sources=[dict(name='Garmin Connect', ok=True, skipped=None, error=None, came=['1 new activity'], notes=[]),
+                     dict(name='Strava', ok=False, skipped=None, error='No answer', came=[], notes=[])],
+            analysed=True, readiness='Train', advice='As planned.', ctl=50.2, tsb=-3.1, findings=2))
+        first, last, button, again = self.run_js(f"""window.__refresh={json.dumps([run, end, run, dict(end, result=None, error=dict(error='Broken')), run])};
+            $('#tl-refresh').click(); await wait(100); const first=txt('#tl-dlg'); button('Hide').click(); await wait(1200); const b=txt('#tl-refresh');
+            $('#tl-refresh').click(); await wait(50); const last=txt('#tl-dlg'); button('Close').click();
+            $('#tl-refresh').click(); await wait(1300); return [first, last, b, [txt('#tl-dlg'), txt('#tl-refresh')]]""", live=True)
+        self.assertIn('Pulling', first)
+        for part in ('New data came in', 'Garmin Connect: 1 new activity', 'Strava: failed. No answer', 'Readiness: Train', '2 to look at', 'Show the new numbers'):
+            self.assertIn(part, last)
+        self.assertIn('see what came in', button)     # it finished while hidden
+        self.assertIn('Broken', again[0])
+        self.assertEqual(again[1], '↻ Refresh')
+        self.assertTrue(self.run_js("return $('#tl-refresh').hidden"))
 
     def test_a_sessions_note_is_one_line_until_clicked(self):
         page = self.page.replace('function calItem(', 'window.__item = (o) => calItem(o, true);\nfunction calItem(', 1)

@@ -1,13 +1,13 @@
 """tl serve (ADR 0028): the local server's guards, and an operation proposed, then applied with its follow-up."""
-import http.client, json, os, threading, unittest
+import http.client, json, os, threading, time, unittest
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot
 from trainingload.ops import commands, pending
 from trainingload.athlete import events as events_mod
 from trainingload.platform import changelog
-from trainingload.web import server
-from trainingload.platform.errors import DataError
+from trainingload.web import refresh, server
+from trainingload.platform.errors import DataError, ToolkitError
 
 
 class Served(unittest.TestCase):
@@ -127,6 +127,76 @@ class Serve(Served):
         self.assertEqual(d['result'], dict(folder=None, generated=False, settings={}, availability=[]))
         self.assertEqual(os.listdir(self.t.paths.root), before)
         self.assertEqual(changelog.read(self.t.paths), [])
+
+
+class RefreshFromThePage(Served):
+    """The dashboard's Refresh button (ADR 0078)."""
+    def setUp(self):
+        super().setUp()
+        self.go, self.calls = threading.Event(), []
+        self.addCleanup(self.go.set)
+
+        def work(host):
+            self.calls.append(host)
+            host.say('Fetching')
+            self.go.wait(10)
+            return self.finish()
+        self.finish = lambda: dict(sources=[])
+        self.app.job = refresh.Job(work, lambda m: None)
+
+    def post(self, op, body=None):
+        code, text = self.req('POST', '/api/' + op, body or {})
+        return code, json.loads(text)
+
+    def finished(self):
+        self.go.set()
+        for _ in range(500):
+            s = self.post('refresh/state')[1]['result']
+            if not s['running']:
+                return s
+            time.sleep(0.01)
+        self.fail('the refresh never finished')
+
+    def test_it_runs_once_at_a_time_and_changes_wait_for_it(self):
+        self.assertTrue(self.post('refresh')[1]['result']['running'])
+        self.assertTrue(self.post('refresh')[1]['result']['running'])      # joins it
+        code, d = self.post('events.add', dict(name='x', start='2027-01-04', type='camp'))
+        self.assertEqual((code, d['code']), (409, 'busy'))
+        self.assertIn('A refresh is running', d['error'])
+        s = self.finished()
+        self.assertEqual((s['result'], s['error'], s['lines'], len(self.calls)), (dict(sources=[]), None, ['Fetching'], 1))
+        self.assertTrue(self.post('events.add', dict(name='x', start='2027-01-04', type='camp'))[1]['ok'])
+        self.post('refresh')
+        self.finished()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_change_being_written_is_not_interrupted(self):
+        with self.app.busy:
+            self.assertEqual(self.post('refresh')[1]['code'], 'busy')
+        self.assertEqual(self.calls, [])
+
+    def test_a_failure_is_told_and_leaves_the_page_working(self):
+        for e, code in ((ToolkitError('Garmin said no', code='needs_connect'), 'needs_connect'), (KeyError('x'), 'internal')):
+            def fail(e=e):
+                raise e
+            self.finish = fail
+            self.go.clear()
+            self.post('refresh')
+            s = self.finished()
+            self.assertEqual((s['result'], s['error']['code']), (None, code))
+        self.assertFalse(self.app.busy.locked())
+
+    def test_nobody_is_at_a_terminal(self):
+        host = refresh.Host(print)
+        self.assertFalse(host.copy('x') or host.open_url('https://example.com') or host.wait_for_file('.', '*', 0, 60))
+
+    def test_it_needs_the_token_and_something_to_run(self):
+        self.assertEqual(self.req('POST', '/api/refresh', {}, token=False)[0], 403)
+        self.app.job = None
+        self.assertEqual(self.post('refresh')[1]['code'], 'not_found')
+
+    def test_intervals_ask_for_an_activity_and_a_day(self):
+        self.assertEqual(self.post('info/intervals', dict(activity=3, date='2026-01-20'))[1]['code'], 'invalid_data')
 
 
 class ServePlan(unittest.TestCase):

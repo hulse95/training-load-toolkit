@@ -53,11 +53,11 @@ from trainingload.platform.errors import DataError
 
 def merge_summary(m):
     """What an ingest changed, in words: '2 new activities, 3 HRV nights' or 'nothing new (2 activities already held)'."""
-    parts = [f"{m[k]} {label}" for k, label in (('activities_new', 'new activities'), ('activities_updated', 'updated activities'),
-                                                  ('hrv_rows_written', 'HRV nights'), ('rhr_rows_written', 'resting HR days'),
-                                                  ('sleep_rows_written', 'sleep nights'),
-                                                  ('weight_rows_written', 'weigh-in days'),
-                                                  ('weight_rows_removed', 'weigh-in days removed (deleted at the source)')) if m.get(k)]
+    parts = [f"{m[k]} {one if m[k] == 1 else many}" for k, one, many in (
+        ('activities_new', 'new activity', 'new activities'), ('activities_updated', 'updated activity', 'updated activities'),
+        ('hrv_rows_written', 'HRV night', 'HRV nights'), ('rhr_rows_written', 'resting HR day', 'resting HR days'),
+        ('sleep_rows_written', 'sleep night', 'sleep nights'), ('weight_rows_written', 'weigh-in day', 'weigh-in days'),
+        ('weight_rows_removed', 'weigh-in day removed (deleted at the source)', 'weigh-in days removed (deleted at the source)')) if m.get(k)]
     same = m.get('activities_unchanged', 0)
     acts = f"{same} {'activity' if same == 1 else 'activities'}"
     if not parts:
