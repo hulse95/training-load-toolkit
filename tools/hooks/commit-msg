@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nothing of yours in a commit (tools/check_private.py). Installed with: python3 tools/check_private.py --install
+exec python3 "$(git rev-parse --show-toplevel)/tools/check_private.py" --message "$1"

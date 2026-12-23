@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Tools · nothing of yours in a commit
+- **Added:** `tools/check_private.py` compares what a commit or push would send with your own data folder, on your computer only, and stops it on a match: event dates, activity numbers, start times and power, weigh-ins, calendar titles, your email address. It names the file and line, never the value. Install it once per clone with `python3 tools/check_private.py --install`.
+- **Changed (docs, tests):** every example uses made-up values.
+
 ### Dashboard 1.67 · six pages, a question each
 - **Changed:** the pages are now *Today* (what to do now), *Plan* (what is ahead), *Progress* (is it working), *Health*, *Activity log* and *Data & tools*. Races and events and the what-if are on *Plan*; the charts of *Training* are on *Progress*; *Tools* and *Data review* are one page (ADR 0079). Old links and bookmarks still open the right page.
 - **Added:** *Today* shows the day's sessions and tomorrow's at any width, not only on a phone.

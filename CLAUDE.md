@@ -86,6 +86,11 @@ waiting out rate limits); it keeps every finished tranche if stopped.
 - **Personal data never leaves the machine and is never committed.** `.gitignore` is a whitelist (only the toolkit
   is tracked); don't widen it for data. Don't put the user's numbers in screenshots, issues, commits or public files.
   Test with scratch copies or the synthetic data in `tests/`.
+- **Invent every example.** A date, time, weight, power, pace, place, event or activity number in a test, document,
+  comment, changelog entry or commit message is made up, never copied from the user's data or from this conversation,
+  not even when a fix came from a real case. `tools/check_private.py` runs before each commit and push (`git config
+  core.hooksPath` should say `tools/hooks`; if not, run it with `--install`). It finds exact values only. On a match, change
+  the value; use `--no-verify` only if the user agrees it is a coincidence.
 - Everything the toolkit writes is readable by the user only. If `tl status` warns the project folder is open to
   other accounts, offer `tl data private`. A `--json` error has a `code` (`not_found`, `busy`, `needs_connect`,
   `rate_limited`, ...): act on it (a result with `follow_up_error` is saved, only the analysis after it failed: run `tl analyse`, never the

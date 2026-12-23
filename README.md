@@ -464,7 +464,7 @@ or two.
 | `examples/config.example.json`, `examples/events.example.csv` | Templates for your settings and events |
 | `examples/plan/` | A 4-week example plan to copy |
 | `examples/plan-generate/` | An example generated plan: goal, weekly hours and availability |
-| `tests/`, `tools/` | The automated tests and the architecture checker CI runs |
+| `tests/`, `tools/` | The automated tests, the architecture checker CI runs, and the check that keeps your data out of commits |
 | `.github/` | CI and Dependabot settings |
 
 Your data lives next to these in `data/` (`raw/`, `analysis/`, `plans/`), which git ignores; the RUNBOOK's *Folder layout* describes them.
@@ -499,6 +499,8 @@ The tests on the newest Python also measure coverage, shown on each run's summar
 - **Owner and profile fields** (name, display name, profile images, IDs) are stripped at pull time and again at ingest.
 - **Credentials:** no password, token or cookie is ever written to disk.
 - **Backups** (`tl data backup`) are readable only by you and refuse to be written inside the project folder or the toolkit's. They hold health data: keep them on your own drive, not a shared one.
+
+- **A check before every commit and push**, for anyone who commits from a clone with their data beside it: `python3 tools/check_private.py --install`, once. It compares the change and its message with your data folder, on your computer only, and stops a real date, start time, activity number or weigh-in from being typed into a test or a document. It can't know a fact in other words or a rounded number, so still use made-up values.
 
 Check `git status` before committing. If a data file ever shows up, add it to `.gitignore` instead of committing it.
 

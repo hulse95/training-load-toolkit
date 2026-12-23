@@ -29,7 +29,7 @@ keys or tokens in a public issue. This is a spare-time project: expect a reply i
 | **A hostile file** (GPX, TCX, FIT, zip) | XML that declares a document type or entities is refused, activity files and CSVs unpack up to 256 MB and JSON bundles up to 2 GB, and a bad file is rejected whole | A very large Apple Health export is streamed, so it takes time rather than memory |
 | **Another account on this computer** | Files are readable by you only, keys are never on a command line, and `tl serve` needs its key | An administrator can read everything |
 | **A key sent to the wrong place** | HTTPS, and a redirect to another host never carries the key | |
-| **Your data published by accident** | `.gitignore` lists what may be committed and ignores the rest; gitleaks scans every commit | |
+| **Your data published by accident** | `.gitignore` lists what may be committed and ignores the rest; gitleaks scans every commit; `tools/check_private.py`, once installed, compares each commit and push with your data folder | It finds exact values, not a fact in other words |
 | **A compromised dependency or CI action** | The only runtime dependencies are matplotlib, pypdf and Pillow, all optional; Actions are pinned to a commit, CI has a read-only token, and pip-audit, CodeQL and Dependabot look for known problems | Python packages are not pinned by hash |
 
 **Not protected against:** someone using your account, or malware running in it. Turn on disk encryption (FileVault,
