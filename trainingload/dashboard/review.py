@@ -1,4 +1,4 @@
-"""What the dashboard's Data review tab shows: the latest analysis's data checks not yet marked fine (ADR 0044, 0077), the
+"""What the dashboard's Data & tools tab shows: the latest analysis's data checks not yet marked fine (ADR 0044, 0077), the
 corrections in force (ADR 0036) and the sessions added by hand. Read when the page is built, from the run and the
 athlete's own files; the page explains how to change each."""
 from datetime import timedelta

@@ -105,8 +105,8 @@ class Page(unittest.TestCase):
               out[b.id.slice(4)]=[document.documentElement.scrollWidth<=innerWidth, $$('.main *').filter(e=>seen(e)&&!e.closest('.scroll,svg')&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.id||e.className),
                 $$('.main input, .main select').filter(e=>seen(e)&&!['range','checkbox','radio'].includes(e.type)&&parseFloat(getComputedStyle(e).fontSize)<16).length, $('#phone-bar [aria-current]').dataset.page, $('#page-name').textContent]}
             return out""", live=True, page=self.with_tools(), width=390)
-        want = dict(training=['training', 'Today'], plan=['plan', 'Plan'], health=['health', 'Health'], activities=['activities', 'Log'],
-                    tools=['more', 'Tools'], review=['more', 'Data review'])
+        want = dict(today=['today', 'Today'], plan=['plan', 'Plan'], progress=['progress', 'Progress'], health=['health', 'Health'],
+                    log=['log', 'Activity log'], data=['data', 'Data & tools'])
         self.assertEqual(got, {k: [True, [], 0, *v] for k, v in want.items()})
 
     def test_a_phone_calendar_shows_the_day_picked(self):
@@ -117,15 +117,29 @@ class Page(unittest.TestCase):
             $$('#cal-view button')[1].click(); out.month=[$$('#cal .ws').length, $$('#cal .cal-grid.month > .day').length>27]; return out""", width=390)
         self.assertEqual(got, dict(days=7, shown=1, third=[2, True], on=3, back=2, short=2, edge=2, month=[0, True]))
 
-    def test_a_phone_has_todays_card_menus_and_cards_for_rows(self):
-        got = self.run_js("""const shown=e=>e.getBoundingClientRect().height>0, out={today:shown($('#today')),next:$('#today .today-next').textContent.startsWith('Tomorrow')};
-            const d=$('#disp-btn'); d.click(); out.disp=[shown($('#range')),d.getAttribute('aria-expanded')]; $$('#range button')[0].click(); await wait(50); out.picked=[shown($('#range')),d.textContent===$$('#range button')[0].textContent+' ▾'];
-            const more=$('#phone-bar [data-page=more]'); more.click(); const s=$('.sess-menu').getBoundingClientRect(); out.sheet=[Math.round(s.left),Math.round(s.width)===document.documentElement.clientWidth,Math.round(s.bottom)===innerHeight]; more.click(); out.closed=$$('.sess-menu').length;
-            more.click(); $$('.sess-menu button')[0].click(); await wait(50); out.page=$('#page-name').textContent;
-            $('#phone-bar [data-page=activities]').click(); await wait(50); const tr=$('#recent tbody tr'); out.title=tr.querySelector('.ttl').dataset.label; out.head=shown($('#recent thead'));
-            out.labels=[...tr.children].filter(shown).every(c=>c.dataset.label!=null); return out""", width=390)
-        self.assertEqual(got, dict(today=True, next=True, disp=[True, 'true'], picked=[False, True], sheet=[0, True, True], closed=0, page='Tools',
-                                   title='Activity', head=False, labels=True))
+    def one_today(self, d):
+        d['plan_info']['sessions'] = {d['as_of']: [dict(sport='bike', session='Tempo', hours=1, planned_tss=60, structure='', why='', key=True, slot=1, work=None)]}
+        d['plan_info']['start'] = d['as_of']
+
+    def test_a_phone_has_its_bar_menus_and_cards_for_rows(self):
+        # the page's own idea of today is the browser's clock: make it the data's
+        page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
+        got = self.run_js("""const shown=e=>e.getBoundingClientRect().height>0, bar=k=>$(`#phone-bar [data-page=${k}]`), out={next:txt('#today-card .today-next').startsWith('Tomorrow')};
+            out.pages=$$('#phone-bar button').map(b=>b.dataset.page); out.fit=$$('#phone-bar button span').every(x=>x.scrollWidth<=x.parentElement.clientWidth);
+            const m=$('#today-card .sess-more'); m.click(); const q=$('.sess-menu').getBoundingClientRect(); out.sheet=[Math.round(q.left),Math.round(q.width)===document.documentElement.clientWidth,Math.round(q.bottom)===innerHeight]; m.click(); out.closed=$$('.sess-menu').length;
+            bar('progress').click(); const d=$('#disp-btn'); d.click(); out.disp=[shown($('#range')),d.getAttribute('aria-expanded')]; $$('#range button')[0].click(); await wait(50); out.picked=[shown($('#range')),d.textContent===$$('#range button')[0].textContent+' ▾'];
+            bar('log').click(); await wait(50); const tr=$('#recent tbody tr'); out.title=tr.querySelector('.ttl').dataset.label; out.head=shown($('#recent thead'));
+            out.labels=[...tr.children].filter(shown).every(c=>c.dataset.label!=null); return out""", self.one_today, live=True, page=page, width=390)
+        self.assertEqual(got, dict(next=True, pages=['today', 'plan', 'progress', 'health', 'log', 'data'], fit=True, sheet=[0, True, True], closed=0,
+                                   disp=[True, 'true'], picked=[False, True], title='Activity', head=False, labels=True))
+
+    def test_today_shows_the_days_sessions_at_any_width(self):
+        page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
+        for width in (None, 390):
+            text, under = self.run_js("""const c=$('#today-card').getBoundingClientRect(), v=$('#verdict').getBoundingClientRect();
+                return [txt('#today-card'), c.height>0 && c.top>=v.bottom && Math.abs(c.left-v.left)<2]""", self.one_today, page=page, width=width)
+            self.assertIn('Tempo', text)
+            self.assertTrue(under)
 
     def test_a_tap_on_a_chart_keeps_its_values_until_the_next_elsewhere(self):
         got = self.run_js("""const hit=$('#pc .chart-hit'), r=hit.getBoundingClientRect(), tip=()=>$('.tip').style.display;
@@ -136,7 +150,7 @@ class Page(unittest.TestCase):
 
     def test_a_wide_window_has_none_of_the_phones_parts(self):
         got = self.run_js("""const shown=e=>e.getBoundingClientRect().height>0; $('#tab-plan').click(); await wait(50); const strip=$$('.ws').length, days=$$('#cal .cal-grid.week > .day').length;
-            $('#tab-training').click(); return [['#phone-bar','#today','#page-name','#disp-btn'].filter(s=>shown($(s))),strip,days,shown($('#range')),shown($('#tabs'))]""", width=701)
+            $('#tab-progress').click(); return [['#phone-bar','#page-name','#disp-btn'].filter(s=>shown($(s))),strip,days,shown($('#range')),shown($('#tabs'))]""", width=701)
         self.assertEqual(got, [[], 0, 7, True, True])
 
     # ---- forms (tl serve)
@@ -203,7 +217,7 @@ class Page(unittest.TestCase):
     def test_any_change_can_be_undone_from_tools(self):
         got = self.run_js("""const f=window.fetch; window.fetch=(u,o)=>String(u).endsWith('info/undo')?Promise.resolve({json:async()=>({ok:true,result:{changes:[
                 {id:'c2',at:'2026-12-22T10:00:00',summary:'Added race Y',undone:true,undo_of:null},{id:'c1',at:'2026-12-22T09:00:00',summary:'Added race X',undone:false,undo_of:null}]}})}):f(u,o);
-            $('#tab-tools').click(); $$('button').find(b=>b.textContent.includes('Undo a change')).click(); await wait(150);
+            $('#tab-data').click(); $$('button').find(b=>b.textContent.includes('Undo a change')).click(); await wait(150);
             const sel=$('#tl-dlg [name=change]'), out={opts:[...sel.options].map(o=>o.value), auto:__sent.at(-1)};
             sel.value='c1'; button('Preview').click(); await wait(50); out.sent=__sent.at(-1); return out""", live=True)
         self.assertEqual(got['opts'], ['', 'c1'])
@@ -313,7 +327,7 @@ class Page(unittest.TestCase):
                                                          result='over', score=70, uid=a['uid'], parts=dict(time=60, tss=55, work=95)))]}
             d['plan_info']['start'] = day
         bars, keys, work, menu = self.run_js("""$('#cal button.st').click(); return [$$('#zones g[data-k=z4] rect').length, $$('#zn-legend button').length,
-            [...$('.did-pop').querySelectorAll('tbody tr:last-child > *')].map(x=>x.textContent), $('#nav').textContent.includes('Time in zones')]""", with_zones)
+            [...$('.did-pop').querySelectorAll('tbody tr:last-child > *')].map(x=>x.textContent), ($('#tab-progress').click(), $('#nav').textContent).includes('Time in zones')]""", with_zones)
         self.assertGreater(bars, 3)
         self.assertTrue(menu)
         self.assertEqual((keys, work), (6, ['Z4 Threshold or harder', '40 min', '38 min', '95%']))
@@ -422,31 +436,26 @@ class Page(unittest.TestCase):
         """The page with sessTools reachable: its scripts are inside one function."""
         return self.page.replace('function sessTools(', 'window.__add = (el, s, ms) => el.append(sessTools(s, ms));\nfunction sessTools(', 1)
 
-    def test_the_page_opens_on_training_and_every_section_has_an_icon(self):
+    def test_the_page_opens_on_today_and_every_section_has_an_icon(self):
         got = self.run_js("""const first=$('#tabs [aria-selected=true]').dataset.tab, bare=[];
             for(const b of $$('#tabs button')){b.click(); bare.push(...$$('#nav-list a').filter(a=>a.querySelector('path').getAttribute('d')==='M4 12h16').map(a=>a.title))}
             return [first,bare,location.hash]""")
-        self.assertEqual(got[:2], ['training', []])
+        self.assertEqual(got[:2], ['today', []])
 
     def test_the_theme_is_dark_light_or_the_systems(self):
         got = self.run_js("""const root=document.documentElement, on=()=>[root.getAttribute('data-theme'),$('#theme [aria-pressed=true]').dataset.theme], out=[on()];
             for(const x of ['light','system','dark']){$(`#theme [data-theme=${x}]`).click(); out.push([...on(),localStorage.getItem('training-dashboard-theme')])} return out""")
         self.assertEqual(got, [['dark', 'dark'], ['light', 'light', 'light'], [None, 'system', 'system'], ['dark', 'dark', 'dark']])
 
-    def test_training_shows_the_plan_and_the_charts_mark_it(self):
-        js = """const order=$$('section[data-tab=training]').filter(s=>!s.hidden).map(s=>s.id);
-            return {next:order[order.indexOf('sec-plan-top')+1], same:txt('#pt-title')===txt('#pl-title'), segs:$$('#pt-timeline .pb-seg').length,
-              posts:$$('#pmc [data-k=post] text').map(x=>x.textContent), goal:$('#pmc-legend').textContent.includes('Goal'),
-              wi:$$('#wi-legend span').map(x=>x.textContent), dots:$$('#wi-chart path[stroke-dasharray="0.1 4.5"]').length}"""
-        got = self.run_js(js)
-        self.assertEqual(got['next'], 'sec-pmc')
-        self.assertTrue(got['same'] and got['segs'] >= 1)
+    def test_the_charts_mark_the_plan(self):
+        got = self.run_js("""return {posts:$$('#pmc [data-k=post] text').map(x=>x.textContent), goal:$('#pmc-legend').textContent.includes('Goal'),
+              wi:$$('#wi-legend span').map(x=>x.textContent), dots:$$('#wi-chart path[stroke-dasharray="0.1 4.5"]').length}""")
         self.assertEqual(len(got['posts']), 2)      # where the plan starts, and its goal or end
         self.assertFalse(got['goal'])
         self.assertIn('Plan CTL', got['wi'])
         self.assertIn('Plan ATL', got['wi'])
         self.assertEqual(got['dots'], 2)
-        none = self.run_js("return [$('#sec-plan-top').hidden, $$('#pmc [data-k=post] line').length, $$('#wi-chart path[stroke-dasharray=\"0.1 4.5\"]').length]", page=self.no_plan)
+        none = self.run_js("return [$('#today-card').hidden, $$('#pmc [data-k=post] line').length, $$('#wi-chart path[stroke-dasharray=\"0.1 4.5\"]').length]", page=self.no_plan)
         self.assertEqual(none, [True, 0, 0])
 
     def test_enter_previews_instead_of_closing(self):
@@ -458,7 +467,7 @@ class Page(unittest.TestCase):
         got = self.run_js("""$('#tab-plan').click(); return {on:$$('section[data-tab=plan]:not([hidden])').map(x=>x.id),
             segs:$$('#pl-timeline .pb-seg').length, key:$$('#pl-timeline .pb-key span').length, plans:$$('#plans-list tbody tr').length,
             title:txt('#pl-title'), btn:$$('.pb-create, .sec-btn').length}""")
-        self.assertEqual(got['on'], ['sec-plan', 'sec-plan-week', 'sec-cal', 'sec-time', 'sec-plans'])
+        self.assertEqual(got['on'], ['sec-plan', 'sec-cal', 'sec-events', 'sec-time', 'sec-whatif', 'sec-plans'])
         self.assertTrue(got['segs'] >= 1 and got['key'] >= 1 and got['plans'] >= 1)
         self.assertNotEqual(got['title'], 'No plan yet')
         self.assertEqual(got['btn'], 0)     # a saved copy changes nothing
@@ -680,10 +689,9 @@ class Page(unittest.TestCase):
             for p in d['plan']:
                 p['date'] = back(p['date'])
             d['plan_info'].update(start=d['plan'][0]['date'], end=d['plan'][-1]['date'], started=True, finished=True, current_week=3)
-        tile, title, width = self.run_js("return [$$('.tile').at(-1).textContent,txt('#plan-title'),$('#plan-meter').style.width]", over)
+        tile, title = self.run_js("return [$$('.tile').at(-1).textContent,txt('#pl-title')]", over)
         self.assertIn('Finished', tile)
         self.assertIn('finished', title)
-        self.assertEqual(width, '100%')
 
     def test_each_change_is_beside_what_it_changes(self):
         got = self.run_js("""await wait(100); const where=id=>$$(id+' .sec-btn').map(x=>x.dataset.act);
@@ -711,17 +719,15 @@ class Page(unittest.TestCase):
         def found(d):
             d['review'] = dict(findings=[dict(id='speed:garmin:1', check='speed', date=d['as_of'], uids=['garmin:1'], names=['Ride'],
                                              message='Ride: 90 km in 60 min')], corrections=[], manual=[], problems=[], older=0, reviewed=0, more=0)
-        tabs, training, health, log, review, shown = self.run_js("""const nav=()=>$$('#nav-list a').map(x=>x.textContent);
-            const tabs=$$('#tabs button').map(x=>x.textContent), training=nav();
-            $('#tab-health').click(); const health=nav(); $('#tab-activities').click(); const log=nav(); $('#tab-review').click();
-            return [tabs, training, health, log, nav(), [!!$('#sec-review').offsetParent, !!$('#sec-pmc').offsetParent, txt('#review-findings')]]""", found)
-        self.assertEqual(tabs, ['Training', 'Plan', 'Health', 'Activity log', 'Tools', 'Data review1'])
-        self.assertIn('Fitness & form', training)
-        self.assertNotIn('Sleep', training)
-        self.assertNotIn('Races & events', training)
-        self.assertEqual(log, ['Races & events', 'Activities'])
-        self.assertEqual(health[:1], ['Recovery'])
-        self.assertIn('Changing the data', review)
+        menus, tabs, shown = self.run_js("""const menus={}; for(const b of $$('#tabs button')){b.click(); menus[b.dataset.tab]=$$('#nav-list a').map(x=>x.textContent)}
+            return [menus, $$('#tabs button').map(x=>x.textContent), [!!$('#sec-review').offsetParent, !!$('#sec-pmc').offsetParent, txt('#review-findings')]]""", found)
+        self.assertEqual(tabs, ['Today', 'Plan', 'Progress', 'Health', 'Activity log', 'Data & tools1'])
+        self.assertEqual(menus['progress'][:2], ['Fitness & form', 'Weekly volume'])
+        self.assertEqual(menus['log'], ['Activities'])
+        self.assertIn('Races & events', menus['plan'])
+        self.assertIn('Tools', menus['data'])
+        every = [x for m in menus.values() for x in m]
+        self.assertEqual(len(every), len(set(every)))      # each section is on one page
         self.assertEqual(shown[:2], [True, False])
         self.assertIn('tl check ok speed:garmin:1', shown[2])
 
@@ -732,7 +738,7 @@ class Page(unittest.TestCase):
             for a in d['recent']:
                 a['recorded'], a['rpe'] = '', ''
             d['older']['rows'] = []
-        first, ticked, saved, again, off = self.run_js("""$('#tab-activities').click();
+        first, ticked, saved, again, off = self.run_js("""$('#tab-log').click();
             const heads=()=>$$('#recent th').map(x=>x.textContent.replace(/[▲▼]/,'')), first=heads(), key='training-dashboard-activity-columns';
             const tick=id=>$(`#col-pick [data-col="${id}"]`).click(); $('#recent .col-btn').click();
             for(const id of ['max_hr','best_300s_w','new_field_s','method']) tick(id);
@@ -755,7 +761,7 @@ class Page(unittest.TestCase):
             d['older'] = dict(cols=list(row), rows=[list(dict(row, start=f'2019-{m:02d}-{day:02d}T07:00', name=f'Old {m}-{day}').values())
                                                     for m in (3, 2, 1) for day in range(28, 0, -1)])
         n = len(self.data['recent'])
-        got = self.run_js("""$('#tab-activities').click(); const names=()=>$$('#recent tbody tr').map(x=>x.children[1].textContent), bar=()=>txt('#recent .act-bar span');
+        got = self.run_js("""$('#tab-log').click(); const names=()=>$$('#recent tbody tr').map(x=>x.children[1].textContent), bar=()=>txt('#recent .act-bar span');
             const out={first:[names().length,bar()]}, press=t=>$$('#recent .act-pager button').find(x=>x.textContent===t).click();
             const set=(id,v)=>{$(id).value=v; $(id).dispatchEvent(new Event('change'))};
             press('Next'); out.next=[bar(),txt('#recent .act-pager')];
@@ -763,7 +769,7 @@ class Page(unittest.TestCase):
             out.links=[...$$('#recent tbody tr')[0].querySelectorAll('.src-links a')].map(x=>x.href); out.date=$$('#recent tbody td')[0].textContent;
             set('#act-from','0002-02-10'); out.typing=bar(); set('#act-to','2019-02-01'); out.wrong=txt('#recent tbody');
             $('#act-clear').click(); out.all=[bar(),$('#act-from').value,$('#act-clear').hidden];
-            $('#tab-training').click(); await wait(100); const w=$('#weekly svg'), b=w.getBoundingClientRect();
+            $('#tab-progress').click(); await wait(100); const w=$('#weekly svg'), b=w.getBoundingClientRect();
             const before=$('#act-from').value, hit=[...w.querySelectorAll('rect')].find(x=>x.style.cursor==='pointer');
             for(let x=b.right-20; x>b.left && !$('#wk-pick a'); x-=15) hit.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:b.top+60}));
             const said=txt('#wk-pick'), still=$('#act-from').value===before; $('#wk-pick a').click();
@@ -788,7 +794,7 @@ class Page(unittest.TestCase):
             rows = [dict(uid='garmin:1', start='2019-05-01T07:00', name='Hill reps', type='trail_run', group='run', hours='1', tss='50', device='Watch 9'),
                     dict(uid='garmin:2', start='2018-05-01T07:00', name='Hill ride', type='ride', group='bike', hours='1', tss='50', device='Edge')]
             d['older'] = dict(cols=list(rows[0]), rows=[list(x.values()) for x in rows])
-        got = self.run_js("""$('#tab-activities').click(); const out={}, names=()=>$$('#recent tbody tr').map(x=>x.children[1]?.textContent);
+        got = self.run_js("""$('#tab-log').click(); const out={}, names=()=>$$('#recent tbody tr').map(x=>x.children[1]?.textContent);
             const set=(id,v,e='change')=>{$(id).value=v; $(id).dispatchEvent(new Event(e))}, see=(k,id,v,e)=>{set(id,v,e); out[k]=names(); $('#act-clear').click()};
             see('text','#act-q','hill','input'); see('words','#act-q','WATCH hill','input'); see('type','#act-sport','type:trail_run'); see('year','#act-when','2018');
             set('#act-q','hill','input'); set('#act-sport','bike'); out.both=names(); out.events=$$('#events tbody tr').length;
@@ -823,9 +829,10 @@ class Page(unittest.TestCase):
                 self.assertEqual(('Avg power' in heads, 'Type' in heads), (shown, not shown))
 
     def test_a_link_to_a_section_opens_its_page(self):
-        page = self.page.replace('<head>', "<head><script>history.replaceState(null,'','#sec-activities')</script>", 1)
-        tab = self.run_js("return [$$('#tabs [aria-selected=true]').map(x=>x.textContent), !!$('#sec-activities').offsetParent]", page=page)
-        self.assertEqual(tab, [['Activity log'], True])
+        for link, tab in (('sec-activities', 'Activity log'), ('progress', 'Progress'), ('training', 'Today'), ('tools', 'Data & tools'),
+                          ('sec-plan-week', 'Plan'), ('nowhere', 'Today')):      # with links from before the pages changed
+            page = self.page.replace('<head>', f"<head><script>history.replaceState(null,'','#{link}')</script>", 1)
+            self.assertEqual(self.run_js("return $$('#tabs [aria-selected=true]').map(x=>x.textContent)", page=page), [tab])
 
     def test_a_race_tomorrow_shows_todays_fitness_not_the_plans(self):
         def soon(d):

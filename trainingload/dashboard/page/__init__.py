@@ -22,7 +22,6 @@ SCRIPTS = (
     'refresh',       # the header's Refresh button (tl serve, ADR 0078)
     'intervals',     # each interval of a planned session as done (tl serve, ADR 0078)
     'zones',         # time in zones by week, planned work against done (ADR 0072)
-    'plan_week',     # this week of the plan
     'recovery',      # HRV, resting HR, weight, sleep
     'performance',   # efficiency, the power curve
     'meters',        # two power meters on one ride (ADR 0054)
@@ -31,7 +30,7 @@ SCRIPTS = (
     'activity_columns',   # what the activities table can show, and the picker (ADR 0057)
     'activities',    # the activities table
     'footer',        # coverage and provenance
-    'review',        # the Data review page: findings, corrections, how to change the data
+    'review',        # Data & tools: findings, corrections, how to change the data
     'tools',         # the Tools page
     'controls',      # range and units
     'calendar',      # the plan calendar

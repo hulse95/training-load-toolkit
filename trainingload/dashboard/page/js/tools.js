@@ -1,4 +1,4 @@
-// ---------------- the Tools page: everything that changes or works on your data, in one place. Under tl serve the
+// ---------------- Tools, on the Data & tools page: everything that changes or works on your data, in one place. Under tl serve the
 // buttons open the same forms as those beside each section; otherwise each tool's command.
 const TOOLS = [
   ['Data', [

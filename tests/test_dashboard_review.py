@@ -42,10 +42,10 @@ class Review(unittest.TestCase):
 
 
     def test_no_element_has_a_pages_name_as_its_id(self):
-        """#tools opens the Tools page: an element with that id would have the browser scroll to it instead."""
+        """#data opens the Data & tools page: an element with that id would have the browser scroll to it instead."""
         html, app = page.template(), files.read_text(os.path.join(page.HERE, 'js', 'app.js'))
         tabs = re.findall(r"\['([a-z]+)', '[A-Z][^']*'\]", app.split('const TABS = ', 1)[1].split('\n', 1)[0])
-        self.assertEqual(tabs, ['training', 'plan', 'health', 'activities', 'tools', 'review'])
+        self.assertEqual(tabs, ['today', 'plan', 'progress', 'health', 'log', 'data'])
         self.assertEqual([t for t in tabs if f'id="{t}"' in html or f"id: '{t}'" in html], [])
 
 

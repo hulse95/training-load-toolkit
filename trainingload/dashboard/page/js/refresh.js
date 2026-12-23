@@ -18,7 +18,7 @@ function refreshResult(s) {
       ...x.notes.map((n) => h('div', { className: 'warn', textContent: n })));
   return [h('div', { className: 'sum', textContent: cameIn(r) ? 'New data came in.' : r.analysed ? 'Nothing new, but today is now analysed.' : 'Nothing new.' }), h('ul', {}, ...r.sources.map(line)),
     h('div', { textContent: `Readiness: ${r.readiness}. ${r.advice}` }), h('div', { className: 'muted', textContent: `Fitness ${fmtN(r.ctl, 1)} · form ${r.tsb > 0 ? '+' : ''}${fmtN(r.tsb, 1)}` }),
-    r.findings ? h('div', { className: 'warn', textContent: `${r.findings} to look at on Data review.` }) : ''];
+    r.findings ? h('div', { className: 'warn', textContent: `${r.findings} to look at on Data & tools.` }) : ''];
 }
 function drawRefresh() {
   const s = refreshState, shown = refreshBox && refreshBox.isConnected && $('#tl-dlg').open;

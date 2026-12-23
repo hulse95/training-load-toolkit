@@ -83,6 +83,8 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .btn { border: 1px solid var(--ring); background: var(--surface); }
 .grid { display: grid; gap: 14px; }
 .g-ready { grid-template-columns: 1.15fr 2fr; }
+#today-card { padding-bottom: 8px; } #today-card .sec-head { margin-bottom: 8px; } .today-next { margin: 8px 0 6px; } .today-next b { font-weight: 600; } #today-card .muted { margin: 4px 0 6px; }
+@media (min-width: 1001px) { .g-ready:has(#today-card:not([hidden])) { grid-template-rows: auto 1fr; } #today-card:not([hidden]) + .card { grid-column: 2; grid-row: 1 / span 2; } }
 .g-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }   /* 5-7 tiles, by your sports */
 .g-2 { grid-template-columns: 1fr 1fr; }
 .g-wk { grid-template-columns: 1.6fr 1fr; }
@@ -530,6 +532,6 @@ button.tool { cursor: pointer; } button.tool:hover { background: var(--wash); }
 .tool small { color: var(--ink2); font-size: 12px; }
 .tool code { font-size: 11.5px; color: var(--ink2); word-break: break-word; }
 .ok { color: var(--ink2); }
-@media print { .tabs, #sec-plan-top { display: none; } }   /* the Plan page's card is printed */
+@media print { .tabs { display: none; } }
 .review .err, #review-corrections .err { color: var(--neg); font-weight: 600; }
 .yt-grid.live { touch-action: none; }   /* a finger drags across days instead of scrolling the page */

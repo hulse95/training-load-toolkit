@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlan(); renderPlanPage(); renderToday(); renderCal(); renderYourTime(); renderMyCalendar(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlanPage(); renderToday(); renderCal(); renderYourTime(); renderMyCalendar(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 const THEMES = [['light', 'Light', 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5'],
   ['dark', 'Dark', 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'], ['system', 'Same as the system', 'M3 5h18v11H3zM8 20h8M12 16v4']];
@@ -26,9 +26,7 @@ const ICONS = {
   'sec-readiness': 'M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z',
   'sec-actions': 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   'tiles': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  'sec-plan-top': 'M9 4L3 6.5v14L9 18l6 2.5 6-2.5V4l-6 2.5zM9 4v14M15 6.5v14',
   'sec-plan': 'M9 4L3 6.5v14L9 18l6 2.5 6-2.5V4l-6 2.5zM9 4v14M15 6.5v14',
-  'sec-plan-week': 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10',
   'sec-cal': 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   'sec-time': 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3.5 2',
   'sec-mycal': 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',
@@ -51,9 +49,12 @@ const ICONS = {
   'sec-guide': 'M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-4a3 3 0 0 0-2 1',
   'sec-tools': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
 };
-// ---------------- tabs: six pages of one dashboard; the side menu lists the sections of the page shown
-const TABS = [['training', 'Training'], ['plan', 'Plan'], ['health', 'Health'], ['activities', 'Activity log'], ['tools', 'Tools'], ['review', 'Data review']];
-let curTab = 'training';
+// ---------------- tabs: six pages of one dashboard, a question each (ADR 0079): what to do now, what is ahead, is it working,
+// how is the body coping, what was done, is the data right. The side menu lists the sections of the page shown
+const TABS = [['today', 'Today'], ['plan', 'Plan'], ['progress', 'Progress'], ['health', 'Health'], ['log', 'Activity log'], ['data', 'Data & tools']];
+// links to pages and sections as they were before Dashboard 1.67
+const MOVED = { training: 'today', activities: 'log', tools: 'sec-tools', review: 'sec-review', 'sec-plan-top': 'sec-plan', 'sec-plan-week': 'sec-cal' };
+let curTab = 'today';
 function goSection(id) {   // a link to a section on any page: open its page, then scroll to it
   const sec = document.getElementById(id);
   if (!sec) return;
@@ -68,8 +69,7 @@ function applyCaps() {
   show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
   show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
   show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
-  show('#sec-cal', !!(DATA.plan_info || (DATA.plan_next || []).length)); show('#sec-plan-week', !!DATA.plan_info);
-  show('#sec-plan-top', (DATA.plans || []).some((p) => p.status !== 'past'));
+  show('#sec-cal', !!(DATA.plan_info || (DATA.plan_next || []).length));
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
     const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
@@ -87,7 +87,7 @@ const allSections = [...document.querySelectorAll('[data-nav]')];
 let sections = [];
 const onTab = (name) => allSections.filter((s) => !s.hidden && s.dataset.tab === name);
 const tabButtons = TABS.filter(([k]) => onTab(k).length).map(([k, label]) => {
-  const open = k === 'review' ? (DATA.review || {}).findings?.length || 0 : 0;
+  const open = k === 'data' ? (DATA.review || {}).findings?.length || 0 : 0;
   const b = h('button', { type: 'button', role: 'tab', id: 'tab-' + k, textContent: label }, open ? h('span', { className: 'count', textContent: open, title: `${open} to look at` }) : null);
   b.dataset.tab = k;
   b.addEventListener('click', () => showTab(k));
@@ -106,7 +106,7 @@ function showTab(name, top = true) {
   for (const s of allSections) s.classList.toggle('off-tab', s.dataset.tab !== name);
   for (const b of tabButtons) { const on = b.dataset.tab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   sections = onTab(name);
-  $('#range').hidden = !['training', 'health'].includes(name);   // the charts' date range: only those pages have charts
+  $('#range').hidden = !['progress', 'health'].includes(name);   // the charts' date range: only those pages have charts
   $('#nav-list').replaceChildren(...sections.map((sec) => {
     const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
     const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);
@@ -170,8 +170,8 @@ addEventListener('afterprint', () => {
 });
 
 renderRange();
-{   // the page to open: the link's (#health, or a section's #sec-sleep; a reload keeps it), else Training
-  const hash = location.hash.slice(1), named = TABS.some(([k]) => k === hash), sec = !named && hash && document.getElementById(hash);
-  showTab(named ? hash : sec && sec.dataset.tab ? sec.dataset.tab : 'training', named);
+{   // the page to open: the link's (#health, or a section's #sec-sleep; a reload keeps it), else Today
+  const asked = location.hash.slice(1), hash = MOVED[asked] || asked, named = TABS.some(([k]) => k === hash), sec = !named && hash && document.getElementById(hash);
+  showTab(named ? hash : sec && sec.dataset.tab ? sec.dataset.tab : 'today', named);
   if (sec) setTimeout(() => sec.scrollIntoView(), 50);
 }

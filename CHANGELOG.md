@@ -20,11 +20,17 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.67 · six pages, a question each
+- **Changed:** the pages are now *Today* (what to do now), *Plan* (what is ahead), *Progress* (is it working), *Health*, *Activity log* and *Data & tools*. Races and events and the what-if are on *Plan*; the charts of *Training* are on *Progress*; *Tools* and *Data review* are one page (ADR 0079). Old links and bookmarks still open the right page.
+- **Added:** *Today* shows the day's sessions and tomorrow's at any width, not only on a phone.
+- **Changed:** on a phone the bar at the bottom has all six pages; there is no *More*.
+- **Removed:** the *This week* table, which the plan calendar's week repeated (the plan's test dates are now in its description), and the copy of *Your plan* outside the *Plan* page.
+
 ### Dashboard 1.66 · time in zones for both sports
 - **Added:** *Both* on the *Time in zones* card, beside *Cycling* and *Running*: rides and runs together, each zoned by its own sport's thresholds. Pointing at a week shows each sport's hours.
 
 ### Dashboard 1.65 · refresh from the page, and each interval of a session
-- **Added:** *Refresh* in the dashboard's header (under `tl serve`; also on *Tools*): fetches new data and analyses it, showing what it is doing, what came in, a source that failed, today's readiness and anything to look at on *Data review* (ADR 0078). Garmin needs its API key connected for this; without one it says to run `tl refresh`.
+- **Added:** *Refresh* in the dashboard's header (under `tl serve`; also on *Tools*): fetches new data and analyses it, showing what it is doing, what came in, a source that failed, today's readiness and anything to look at (ADR 0078). Garmin needs its API key connected for this; without one it says to run `tl refresh`.
 - **Added:** a planned session's pop-up shows each interval as it was done, under `tl serve`: power or pace, heart rate, the time at target, and whether it was on target, easier, harder, stopped early or not done.
 - **Fixed:** what an import changed is worded "1 new activity", not "1 new activities".
 

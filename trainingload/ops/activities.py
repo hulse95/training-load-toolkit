@@ -428,7 +428,7 @@ def leave_out(paths, ref, note='', apply=False, today=None):
         lifecycle.forget(paths, uids, reason=_describe(a) + (f': {note}' if note else ''), record=False)
     out = effect.effect(runs.latest(paths), {uid: (row, 0.0)}) if row else None
     return result('activities.leave_out', f"{'Left' if apply else 'Leave'} {_describe(a)} out of the analysis. The import is kept: "
-                  'Data review brings it back.', changes=[dict(before=_public(a), after=None, uids=uids)], warnings=warnings,
+                  'Data & tools on the dashboard brings it back.', changes=[dict(before=_public(a), after=None, uids=uids)], warnings=warnings,
                   applied=apply, written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'], effect=out)
 
 

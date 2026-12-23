@@ -1,4 +1,4 @@
-// ---------------- the Data review page: what looks wrong (tl check, ADR 0044), your corrections, and how to change
+// ---------------- Data & tools: what looks wrong (tl check, ADR 0044), your corrections, and how to change
 // the data underneath. Under tl serve each finding has its buttons; otherwise the command that does it.
 // Findings are grouped by type, those that change your numbers most first (ADR 0077).
 const CHECKS = {   // order on the page: name, and what it means
@@ -64,7 +64,7 @@ function openFine(list) {
 }
 function openLeaveOut(a) {
   tlDialog({ title: `Leave out ${a.name || a.type.replace(/_/g, ' ')}`, op: 'activities.leave_out', extra: { activity: a.uid }, auto: true,
-    intro: 'It then counts nowhere: not in fitness, volume, records or the plan. The import is kept, and Data review brings it back.', fields: [{ name: 'note', label: 'Why (optional)', wide: true }] });
+    intro: 'It then counts nowhere: not in fitness, volume, records or the plan. The import is kept, and Data & tools brings it back.', fields: [{ name: 'note', label: 'Why (optional)', wide: true }] });
 }
 // Findings of one type together; guesses by sport as well, so that all the treks are one group.
 function findingGroups(F, old) {

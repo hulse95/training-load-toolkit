@@ -1,5 +1,5 @@
 """What a change to past sessions' load does to fitness, worked out from a run's own files before anything is written
-(ADR 0077). An estimate for a preview and for the Data review page: the analysis after the change is what counts."""
+(ADR 0077). An estimate for a preview and for the Data & tools page: the analysis after the change is what counts."""
 from datetime import date
 
 from trainingload.domain import load

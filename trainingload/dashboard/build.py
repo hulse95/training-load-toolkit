@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.66'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.67'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -294,7 +294,7 @@ def build(paths, run_dir, current=True):
         # threshold tests and weigh-ins due (ADR 0053); runs before Analysis 3.36 have no measured, so every test is due
         actions=actions_mod.gather(paths, m, cfg, cal, as_of) if 'measured' in m else [],
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)
-        review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data review tab
+        review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data & tools tab
         plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), plans_archived=archived(paths.plans), plan_next=plan_next,
         my_calendar=chosen_events(paths),   # only what was chosen from their own calendar (ADR 0076)
         your_time=your_time.read(paths)[0], sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve

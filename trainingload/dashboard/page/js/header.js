@@ -11,7 +11,7 @@ function renderStatic() {
     h('div', { className: 'big' }, d, R.verdict),
     h('div', { textContent: R.advice }),
     h('div', { className: 'muted', style: 'margin-top:8px;font-size:12.5px', textContent:
-      today ? `Planned today: ${today.session}` : next ? `Next planned (${fmtD(next.t, { weekday: 'short', day: 'numeric', month: 'short' })}): ${next.session}` : '' })));
+      planAt(TODAY_MS) ? '' : today ? `Planned today: ${today.session}` : next ? `Next planned (${fmtD(next.t, { weekday: 'short', day: 'numeric', month: 'short' })}): ${next.session}` : '' })));
   $('#sigs').replaceChildren(...R.signals.map((s) => h('div', { className: 'sig' },
     h('div', { className: 'k', textContent: s.key }), h('div', { className: 'v', textContent: s.value }),
     statusBadge(s.level, s.label), h('div', { className: 'd', textContent: s.detail }))));

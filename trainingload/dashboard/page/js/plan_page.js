@@ -135,7 +135,7 @@ function renderPlanPage() {
       : h('p', { className: 'muted' }, 'Under ', h('code', { textContent: 'tl serve' }), ' this page has a plan builder; or ', h('code', { textContent: 'tl plan new --goal ftp=320 --end 2027-04-30 --weekday-hours 1.5 --weekend-hours 4' }), '.'));
     $('#pl-stats').replaceChildren(); $('#pl-note').replaceChildren();
   } else {
-    planCard('#pl', show, cur, next); planCard('#pt', show, cur, next);
+    planCard('#pl', show, cur, next);
   }
   const kept = DATA.plans_archived || [], box = $('#plans-archived');
   box.hidden = !kept.length;
@@ -149,15 +149,16 @@ function renderPlanPage() {
       ...(LIVE ? [planBtn('Archive', () => tlDialog({ title: 'Archive a plan', intro: 'Takes the plan off the dashboard and out of force. It is kept whole, and can be brought back.', op: 'plan.archive', extra: { plan: p.folder }, auto: true }))] : [])] })), [3, 5]);
 }
 function planBtn(text, onclick) { return h('button', { type: 'button', className: 'btn small', textContent: text, onclick }); }
-// the card of the plan in force (or the next one): its phases, dates and what is left; at the top of the Plan page (#pl),
-// and on Training before the fitness chart (#pt)
+// the card of the plan in force (or the next one): its phases, dates and what is left; at the top of the Plan page
 function planCard(at, show, cur, next) {
-  $(`${at}-title`).textContent = planTitle(show) + (show === cur ? '' : ' · starts ' + dShort(show.start));
+  const P = (show === cur && DATA.plan_info) || {}, tests = (P.tests || []).map((x) => dShort(x.date)).join(', ');
+  $(`${at}-title`).textContent = planTitle(show) + (show === cur ? (P.finished ? ' · finished' : '') : ' · starts ' + dShort(show.start));
   $(`${at}-desc`).textContent = [show.goal ? `For ${show.goal.name}${show.goal.target ? ' (' + show.goal.target + ')' : ''}, ${dShort(show.goal.start, true)}` : null,
     `${show.weeks} weeks, ${dShort(show.start)} – ${dShort(show.end, true)}`, settingsLine(show.settings),
     show.until ? `in force until ${dShort(show.until)}, when ${next ? planTitle(next) : 'the next plan'} takes over` : null,
     show.ended ? `ends ${dShort(show.ended)}` + (show.replaced_by ? `, when ${next ? planTitle(next) : show.replaced_by} takes over` : '') : null,
-    show.rebuilt_from ? `rebuilt from ${dShort(show.rebuilt_from)}` : null].filter(Boolean).join(' · ') + '.';
+    show.rebuilt_from ? `rebuilt from ${dShort(show.rebuilt_from)}` : null, tests ? `tests ${tests}` : null].filter(Boolean).join(' · ')
+    + workingText(P.working || (P.working_ftp ? { ftp_w: P.working_ftp } : {})) + '.';
   $(`${at}-note`).replaceChildren(...[planNote(cur, next)].filter(Boolean));
   $(`${at}-timeline`).replaceChildren(phaseBar(show.phases, show.end, show.goal, planDetail(show)));
   const nowPhase = show.phases.filter((p) => t(p.start) <= TODAY_MS).at(-1);
@@ -170,4 +171,3 @@ function planCard(at, show, cur, next) {
     stat('Hours planned', fmtN(show.hours), `about ${fmtN(show.hours / Math.max(1, show.weeks), 1)} h a week`),
     ...(next && cur ? [stat('Next plan', planTitle(next), 'from ' + dShort(next.start))] : []));
 }
-$('#pt-open').addEventListener('click', (ev) => { ev.preventDefault(); goSection('sec-plan'); });

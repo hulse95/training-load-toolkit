@@ -180,8 +180,8 @@ class Page(chrome.Page):
                                     effect=dict(day='2020-01-01', before=130.3, after=109.5, now_before=54.9, now_after=54.8, tss=-900))])
 
     def test_grouped_with_a_group_fine_in_one_go(self):
-        got = self.run_js("""$('#tab-review').click(); const g=$$('.rv-group'), b=(x,t)=>[...x.querySelectorAll('button')].find(y=>y.textContent===t);
-            const out={heads:g.map(x=>x.querySelector('.act-head').textContent), effect:txt('.rv-effect'), tab:txt('#tab-review'),
+        got = self.run_js("""$('#tab-data').click(); const g=$$('.rv-group'), b=(x,t)=>[...x.querySelectorAll('button')].find(y=>y.textContent===t);
+            const out={heads:g.map(x=>x.querySelector('.act-head').textContent), effect:txt('.rv-effect'), tab:txt('#tab-data'),
               shown:[...g[3].querySelectorAll('.rv-find')].filter(x=>!x.hidden).length};
             b(g[3],'Show all 7').click(); out.all=[...g[3].querySelectorAll('.rv-find')].filter(x=>!x.hidden).length;
             b(g[3],'All 7 are fine').click(); button('Preview').click(); await wait(50); out.ids=__sent.at(-1).ids;
@@ -192,13 +192,13 @@ class Page(chrome.Page):
         self.assertIn('Scored by a guess: snowshoe', got['heads'][2])     # by sport, the one that counts most first
         self.assertIn('Scored by a guess', got['heads'][3])
         self.assertIn('130 → 110', got['effect'])
-        self.assertEqual((got['shown'], got['all'], got['tab']), (5, 7, 'Data review'))     # old ones aren't counted on the tab
+        self.assertEqual((got['shown'], got['all'], got['tab']), (5, 7, 'Data & tools'))     # old ones aren't counted on the tab
         self.assertEqual(sorted(got['ids']), [f'guess:{n}' for n in range(7)])
         self.assertEqual((len(got['rescore']['activities']), got['rescore']['apply'], got['own']), (2, False, 2))
         self.assertIsInstance(got['leave'], str)
 
     def test_read_only_in_the_file_and_no_wider_than_a_phone(self):
-        got = self.run_js("""$('#tab-review').click(); $$('.rv-find details').forEach(d=>d.open=true); await wait(100);
+        got = self.run_js("""$('#tab-data').click(); $$('.rv-find details').forEach(d=>d.open=true); await wait(100);
             return [$$('#review-findings .review-acts button').length, txt('#review-findings').includes('tl activities rescore'), document.documentElement.scrollWidth<=innerWidth]""",
                           self.old, width=390)
         self.assertEqual(got, [0, True, True])

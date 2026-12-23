@@ -1,25 +1,22 @@
-// ---------------- on a phone (ADR 0075): a bar of pages at the bottom, a chip for each section, today's card, the
+// ---------------- on a phone (ADR 0075): a bar of pages at the bottom, a chip for each section, the
 // calendar a day at a time, tables as cards. The width is that of phone.css; above it nothing here shows or runs.
 const PHONE = matchMedia('screen and (max-width: 700px)');
-const PHONE_PAGES = [['training', 'Today', 'sec-readiness'], ['plan', 'Plan', 'sec-cal'], ['health', 'Health', 'sec-recovery'], ['activities', 'Log', 'sec-activities']];
+const PHONE_PAGES = [['today', 'Today', 'sec-readiness'], ['plan', 'Plan', 'sec-cal'], ['progress', 'Progress', 'sec-pmc'], ['health', 'Health', 'sec-recovery'],
+  ['log', 'Log', 'sec-activities'], ['data', 'Data', 'sec-tools']];
 const pageIcon = (path) => { const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: path }, svg); return svg; };
 
-// the bottom bar. pages: the tabs this page has; open: how many findings Data review has to look at
+// the bottom bar. pages: the tabs this page has; open: how many findings there are to look at
 function buildPhoneBar(pages, icons, open, go) {
-  const button = (key, label, path) => { const b = h('button', { type: 'button' }, pageIcon(path), h('span', { textContent: label })); b.dataset.page = key; return b; };
-  const more = button('more', 'More', 'M5 12h.01M12 12h.01M19 12h.01');
-  if (open) more.append(h('i', { className: 'count', textContent: open, title: `${open} to look at` }));
-  more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
-  const rest = pages.filter(([k]) => !PHONE_PAGES.some(([p]) => p === k));
-  more.addEventListener('click', () => (sessMenu && sessMenu.btn === more ? closeSessMenu(true)
-    : openSessMenu(more, 'More pages', rest.map(([k, label]) => [label + (k === 'review' && open ? ` (${open} to look at)` : ''), '', () => go(k)]))));
   $('#phone-bar').replaceChildren(...PHONE_PAGES.filter(([k]) => pages.some(([p]) => p === k)).map(([k, label, icon]) => {
-    const b = button(k, label, icons[icon]); b.addEventListener('click', () => go(k)); return b; }), more);
+    const b = h('button', { type: 'button' }, pageIcon(icons[icon]), h('span', { textContent: label }));
+    b.dataset.page = k; b.addEventListener('click', () => go(k));
+    if (k === 'data' && open) b.append(h('i', { className: 'count', textContent: open, title: `${open} to look at` }));
+    return b;
+  }));
 }
 function syncPhone(name, label, sections) {   // the page shown has changed
-  const own = PHONE_PAGES.find(([k]) => k === name);
-  $('#page-name').textContent = own ? own[1] : label;
-  document.querySelectorAll('#phone-bar button').forEach((b) => { if (b.dataset.page === (own ? name : 'more')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#page-name').textContent = label;
+  document.querySelectorAll('#phone-bar button').forEach((b) => { if (b.dataset.page === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.body.classList.toggle('one-section', sections < 2);
   setDisplay(false);
 }
@@ -39,10 +36,10 @@ $('#disp').addEventListener('click', (ev) => { if (ev.target.closest('button')) 
 document.addEventListener('pointerdown', (ev) => { if (document.body.classList.contains('disp-open') && !ev.target.closest('#disp, #disp-btn')) setDisplay(false); });
 addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.body.classList.contains('disp-open')) { setDisplay(false); $('#disp-btn').focus(); } });
 
-// today's sessions, under the readiness verdict
+// today's sessions, under the readiness verdict; at any width
 function renderToday() {
-  const host = $('#today'), ms = TODAY_MS, P = planAt(ms);
-  host.hidden = !PHONE.matches || !P;
+  const host = $('#today-card'), ms = TODAY_MS, P = planAt(ms);
+  host.hidden = !P;
   if (host.hidden) { host.replaceChildren(); return; }
   const ds = dayStatus(ms), items = [...ds.items.map((o) => calItem(o, true, ms)), ...[...ds.elsewhere, ...ds.extras].map((a) => calAct(a, true))];
   const next = plannedOn(ms + DAY).map((s) => [s.session, s.hours ? durH(s.hours) : ''].filter(Boolean).join(' · '));
