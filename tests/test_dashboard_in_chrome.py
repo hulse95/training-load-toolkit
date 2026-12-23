@@ -284,6 +284,22 @@ class Page(unittest.TestCase):
         self.assertIn('100%', share['axis'])
         self.assertTrue(hours['desc'].startswith('Hours per') and share['desc'].startswith('Share of each'))
 
+    def test_time_in_zones_of_both_sports_together(self):
+        def with_zones(sports):
+            def change(d):
+                acts = [a for a in d['recent'] if a['group'] == 'bike'][:2]
+                for a, group in zip(acts, ('bike', 'run')):
+                    a.update(start=d['as_of'] + ' 07:00', group=group)
+                d['zones'] = {a['uid']: z for a, z in zip(acts, (['power', 20, 30, 5, 30, 8, 7], ['speed', 40, 20, 0, 0, 0, 0])) if a['group'] in sports}
+            return change
+        rows = self.run_js("""const out={}; for(const b of [...$$('#zn-sports button')].map(x=>x.textContent)){$$('#zn-sports button').find(x=>x.textContent===b).click();
+            out[b]=[...$('#zn-table tbody tr').children].slice(1).map(x=>x.textContent)} out.desc=txt('#zn-desc'); return out""", with_zones(('bike', 'run')))
+        self.assertEqual(list(rows), ['Cycling', 'Running', 'Both', 'desc'])
+        self.assertEqual((rows['Cycling'][0], rows['Running'][0], rows['Both'][0]), ('20 min', '40 min', '1 h'))
+        self.assertEqual((rows['Both'][3], rows['Both'][-1]), ('30 min', '2'))
+        self.assertIn('rides and runs together', rows['desc'])
+        self.assertEqual(self.run_js("return $$('#zn-sports button').length", with_zones(('bike',))), 0)   # one sport: nothing to switch
+
     def test_time_in_zones_by_week_and_planned_work_against_done(self):
         def with_zones(d):
             day = d['as_of']

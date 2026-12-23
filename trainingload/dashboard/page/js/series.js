@@ -28,7 +28,7 @@ const hasSport = (g) => (DATA.sports || []).some((s) => s.group === g);
 const EF_TEXT = {   // per sport group: description, points label, tooltip detail
   bike: ['EF = normalised power ÷ average HR on steady rides ≥ 75 min. Rising means more watts per heartbeat. Only comparable when the same HR strap is used.', 'Steady ride', (a) => `${a.np} W / ${a.avg_hr} bpm`],
   run: ['EF = speed (metres per minute) ÷ average HR on steady, flat road or track runs ≥ 30 min. Rising means more speed per heartbeat. Not comparable with cycling EF.', 'Steady run', (a) => `${U.dist(a.km)} ${U.distUnit()} at ${a.km > 0 ? U.runPace(Number(a.moving_hours || a.hours) * 3600 / a.km) : '–'} / ${a.avg_hr} bpm`] };
-// a sport switch above a card's chart; remembers the choice for the session
+// a sport switch above a card's chart ('both': them together); remembers the choice for the session
 const sportPick = {};
 function sportSwitch(host, key, sports, onPick) {
   host.replaceChildren();
@@ -36,7 +36,7 @@ function sportSwitch(host, key, sports, onPick) {
   if (sports.length < 2) return sportPick[key];
   const seg = h('div', { className: 'seg' }); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Sport');
   for (const g of sports) {
-    const b = h('button', { type: 'button', textContent: sportName(g) });
+    const b = h('button', { type: 'button', textContent: g === 'both' ? 'Both' : sportName(g) });
     b.setAttribute('aria-pressed', String(g === sportPick[key]));
     b.addEventListener('click', () => { sportPick[key] = g; onPick(); });
     seg.append(b);
