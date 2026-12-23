@@ -67,6 +67,11 @@ def show_change(host, r, brief=False):
                 pass
             elif r['op'] == 'availability.set':
                 host.say(f"  {c['date']}  {op_availability.show(b)} -> {op_availability.show(af)}")   # the weeks below say it better than every session
+            elif r['op'] == 'calendar.choose':
+                if c.get('title'):
+                    host.say(f"  {c['title']}: {b} -> {af}")
+            elif r['op'] == 'calendar.use':
+                pass
             elif r['op'] == 'plan.undo':
                 def one(x):
                     return f"{x['session']} ({x['sport']}, {x['hours']:g} h, {x['planned_tss']} TSS)" if x else '(none)'
@@ -88,7 +93,7 @@ def show_change(host, r, brief=False):
                 else:
                     host.say(f"  {b['date']} {b['session']} ({b['hours']:g} h, {b['planned_tss']} TSS)"
                              + (f" -> {af['date']}" if af else ' -> skipped') + f"  [{c['reason']}]")
-        if r['op'] in ('plan.settings', 'plan.availability', 'plan.week', 'plan.rebuild', 'availability.set'):
+        if r['op'] in ('plan.settings', 'plan.availability', 'plan.week', 'plan.rebuild', 'availability.set', 'calendar.choose'):
             for w in r.get('weeks') or []:
                 if (w['hours'], w['tss']) != (w['hours_before'], w['tss_before']):
                     host.say(f"  wk {w['week']:>2} {w['start']}  {w['hours_before']:>5.1f} h {w['tss_before']:>4} TSS"

@@ -1,7 +1,7 @@
 # Architecture
 
 How the toolkit's code is organised, the rules that keep it that way, and how those rules are enforced.
-Version 1.15 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
+Version 1.16 · adapted from the Ultra Router Architecture Principles (v1.7) for a single-user, local, Python toolkit.
 
 **Rules here are enforced, not aspirational.** `tools/check_architecture.py` and the test suite run in CI
 (`.github/workflows/ci.yml`) on every push. A rule that can't be checked by a machine is marked *(review)*.
@@ -178,6 +178,7 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the d
  │   inbox  (folder)   ──▶ raw/inbox/: files, and unzipped Strava / WHOOP exports (other folders left alone)  │
  │   tl ingest <file>  ──▶ any file or export folder, directly                                                │
  │   strava (api)      ──▶ Strava API: activities + streams (tl connect strava once; tokens in the keychain)  │
+ │   google-calendar   ──▶ your calendar's events ──▶ calendar_events.json, to choose from; not ingested      │
  │                                                                                                            │
  │ each pull ──▶ connectors.base.Pulled(path, adapter?, remove_after_ingest) ──▶ ② INGEST, one file at a time │
  │ store.connector_state ──▶ raw/connectors/<key>.json: cursor + run log (saved only after a clean ingest)    │
@@ -348,6 +349,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.13 | 2026-12-16 | Export: `domain/dictionary.py` (pure), `ingestion/takeout.py`, `ops/export.py`; `files.private_zip`; ADR 0045 |
 | 1.14 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047. Health checks out of the CLI: `ops/health.py`, `ingestion/health.py`. Rule 15 (function size); the toolkit is an installable package |
 | 1.15 | 2026-12-22 | The clock reads trips' time zones from `events.csv` (ADR 0065); `athlete/availability.py` owns `availability.csv` (ADR 0064); `fittools/compare` is held to rule 4. The document checked against the code |
+| 1.16 | 2026-12-23 | The athlete's own calendar: `domain/calendar_events.py` (pure: keys, changes, marks), `connectors/google_calendar.py`, `athlete/personal_calendar.py` owns `calendar_events.json` and `calendar_choices.csv`, `ops/personal_calendar.py`; ADR 0076 |
 | 1.12 | 2026-12-16 | Data checks: `domain/checks.py` (pure), `ops/checks.py`; `athlete/data_reviews.py` owns `data_reviews.csv`; ADR 0044 |
 | 1.11 | 2026-12-15 | `ops` may use `ingestion` (a session added by hand is an extract); `athlete/activity_corrections.py` owns `activity_corrections.csv`; ADR 0036 |
 | 1.10 | 2026-12-13 | Rule 14 (`analysis.runs.Run`, the one run reader); `ops/pending.py` (changes waiting for a yes, for every front-end) and the result contract; `plan/workout.py`; `ingestion/lifecycle.py`, `connectors/garmin_parse.py`, `athlete/event_links.py`; ADRs 0032–0034 |

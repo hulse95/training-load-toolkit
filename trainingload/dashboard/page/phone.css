@@ -64,6 +64,7 @@
   .cal-grid.month .cal-ev { height: 4px; padding: 0; margin: 0 -3px 4px; border-radius: 0; font-size: 0; background: color-mix(in srgb, var(--s2) 55%, transparent); }
   .cal-sum { font-size: 14px; } #cal-setweek { margin-left: 0; }
   .yt-day { min-height: 58px; padding: 3px; } .yt-head .yt-month { min-width: 0; flex: 1; }
+  .mc-row { grid-template-columns: minmax(0, 1fr); padding: 12px 0; } .mc-acts { justify-content: flex-start; } .mc-more, .mc-dates { grid-column: 1; } #sec-mycal .yt-bar { flex-wrap: wrap; } #sec-mycal .yt-bar span { flex: 1 0 100%; } .mc-row.pending { padding-inline: 10px; border-radius: 10px; }
   .pb-labels { display: none; } .pl-stats { grid-template-columns: 1fr 1fr; }
   /* pop-ups and forms come up from the bottom */
   .sess-menu { inset: auto 0 0 0 !important; width: auto; max-width: none; max-height: 80vh; overflow: auto; padding: 10px 10px calc(10px + var(--bottom)); border-radius: 18px 18px 0 0; border-width: 1px 0 0; }

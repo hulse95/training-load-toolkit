@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.63 · your own calendar
+- **Not yet tried with a real Google account:** tested against a stand-in for Google only. Without connecting, a refresh skips it and nothing else changes.
+- **Added:** `tl connect google-calendar` (once, read only, a Google app of your own; ADR 0076). Each refresh then reads the events of the calendars you pick for the next six months. Titles and times only: never guests, notes or places.
+- **Added:** *My calendar* on the Plan page (under `tl serve`) and `tl calendar`: for each event choose *can't train*, *limited*, *trip*, *just show it* or *ignore*, and ignore the rest in one go. Nothing affects training until chosen; choosing previews first and undoes as one.
+- **Added:** every event has a key of its own that stays when it is moved or renamed, so one you chose that changes, or goes, is flagged, with its mark to move, take out or leave. A repeating event is one choice, or one of its dates by itself.
+- **Added:** `calendar_choices.csv` (yours: in backups, exports and undo) and `calendar_events.json` (the last read: in none of them). Config: `connectors.google-calendar.calendars` and `.days_ahead`.
+
 ### Dashboard 1.62 · on a phone
 - **Added:** below 700 px wide the dashboard is laid out for a phone (ADR 0075): pages in a bar at the bottom, sections as chips under a one-row header, the date range and theme behind one button, and *Today* opening with readiness and the day's sessions. A wider window looks as it did.
 - **Added:** there, the plan calendar's week is a strip of days with one day under it (swipe or tap), its month a bar for each session; the activity log, events, tests and plans are cards instead of wide tables; menus, pop-ups and forms come up from the bottom, with bigger buttons and fields.

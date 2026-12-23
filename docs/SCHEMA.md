@@ -236,6 +236,23 @@ generated plan reads them over its own `availability.csv` (its usual week); on t
 | `slots` | Blank (up to two sessions) or `1` (one session) |
 | `notes` | Why, shown on the calendar |
 
+## Your own calendar (`calendar_choices.csv`, `calendar_events.json`)
+
+What the athlete chose about the events of their own calendar (ADR 0076), one row an event. Written by *My calendar* and
+`tl calendar`. `calendar_events.json` is the last read, replaced whole each time; deleting it loses nothing.
+
+| Column | What it holds |
+|---|---|
+| `key` | The event's own, for good: `cal-` and 12 characters; one date of a repeating event adds `/YYYY-MM-DD`, the date the series gave it |
+| `title` | As it was when chosen; blank for an ignored one |
+| `choice` | `off`, `limit`, `trip`, `show` or `ignore` |
+| `when` | Its times when chosen, `start/end` in UTC (dates for all day), separated by spaces: a later read is compared with these |
+| `dates` | The days it marks: `YYYY-MM-DD` or `first..last`, separated by spaces |
+| `max_h`, `sport`, `slots` | `limit` only, as in `availability.csv` |
+| `event_id` | `trip` only: its row in `events.csv` |
+| `calendar` | A short name for the calendar it came from; blank once left as it is and no longer followed |
+| `at` | The day it was chosen |
+
 ## Data reviews (`data_reviews.csv`)
 
 Data-check findings you've marked as fine (ADR 0044), one row each: `id` (as `tl check` shows it), `note` (why) and `at`
@@ -272,7 +289,7 @@ An adapter may import only `trainingload.domain` and `trainingload.platform` (`d
 
 ## Adding a connector
 
-An adapter converts a file; a **connector** fetches it. `tl refresh` and `tl pull <key>` run connectors, then ingest what they return through the adapters. Three exist: `inbox` (a drop folder), `strava` (the Strava API, ADR 0017) and `garmin` (the Garmin Personal API with a key, ADR 0018, else browser-assisted). A new one is one module in `trainingload/connectors/`, registered in `CONNECTORS` in its `__init__.py`:
+An adapter converts a file; a **connector** fetches it. `tl refresh` and `tl pull <key>` run connectors, then ingest what they return through the adapters. Four exist: `inbox` (a drop folder), `strava` (the Strava API, ADR 0017), `garmin` (the Garmin Personal API with a key, ADR 0018, else browser-assisted) and `google-calendar` (events to choose from, which it returns as `Pulled.calendar`: no training data, so nothing is ingested, ADR 0076). A new one is one module in `trainingload/connectors/`, registered in `CONNECTORS` in its `__init__.py`:
 
 ```python
 KEY = 'strava'            # the source key; settings live in config.json -> connectors.strava

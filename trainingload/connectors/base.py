@@ -60,4 +60,5 @@ class Pulled:
     more: bool = False              # history still to fetch after this tranche
     left: Optional[int] = None      # how much, when known
     wait_s: Optional[float] = None  # the service asked to wait this long before the next tranche (rate limit)
+    calendar: Optional[dict] = None   # a calendar's events, for the athlete to choose from: nothing to ingest (ADR 0076)
     stopped: str = ''               # why this pull ended early; what it fetched is still in the file

@@ -5,7 +5,7 @@ import math
 from datetime import timedelta
 
 from trainingload import ops
-from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, plan as op_plan, \
+from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, personal_calendar as op_calendar, plan as op_plan, \
     plans as op_plans, power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo
 from trainingload.athlete import config_checks, events as events_mod
 from trainingload.platform import clock
@@ -357,7 +357,22 @@ def changes_undo(paths, q, apply, today):
     return op_undo.undo(paths, cid or None, apply=apply)
 
 
-OPS = {'changes.undo': changes_undo, 'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
+def calendar_choose(paths, q, apply, today):
+    """{"events": {key: {"choice": ...}}, "ignore": [keys]}: what the athlete's own calendar events mean (ADR 0076)."""
+    ignore = q.get('ignore') or []
+    if not isinstance(ignore, list) or not all(isinstance(k, str) for k in ignore):
+        raise DataError('ignore: a list of event keys')
+    return op_calendar.choose(paths, _object(q.get('events'), 'events'), ignore, apply=apply, today=today)
+
+
+def calendar_use(paths, q, apply, today):
+    names = q.get('names') or []
+    if not isinstance(names, list):
+        raise DataError('names: a list of calendars')
+    return op_calendar.use(paths, names, apply=apply)
+
+
+OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'changes.undo': changes_undo, 'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'plan.week': plan_week, 'plan.archive': plan_archive, 'plan.restore': plan_restore, 'plan.delete': plan_delete,

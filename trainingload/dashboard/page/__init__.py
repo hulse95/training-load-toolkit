@@ -36,6 +36,7 @@ SCRIPTS = (
     'changes',       # forms that change things, under tl serve (ADR 0028)
     'plan_page',     # the Plan page: your plan, its phases, every plan (ADR 0061)
     'your_time',     # the days you can't train or have less time for, on a calendar (ADR 0064)
+    'my_calendar',   # the events of the athlete's own calendar, to choose from, under tl serve (ADR 0076)
     'plan_builder',  # making a plan step by step, under tl serve (ADR 0061)
     'fitcompare',    # devices' recordings of one ride, charted (ADR 0055); also tl fit compare --report
     'fitfile',       # the FIT tools on a file you pick, under tl serve (ADR 0051)

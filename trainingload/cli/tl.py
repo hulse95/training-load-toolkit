@@ -59,6 +59,8 @@ Thresholds
   tl strength                the exercise library and your strength maxes (config.json -> strength.history)
   tl availability [set 2027-01-14=off 2027-01-16..2027-01-17=1.5 --note "away"]
                              your time: days you can't train or have less time; the plans that hold them are rebuilt
+  tl calendar [choose KEY=off KEY=limit:1.5 KEY=trip:only:run KEY=show | ignore-rest | use NAME ...]
+                             the events in your own calendar: choose which matter for training; the rest change nothing
   tl strength set [--from D] back_squat=100 single_leg_rdl=8x20
                              record maxes in kg, or estimate one from a set (reps x kg); plans show kilograms
 
@@ -98,6 +100,7 @@ from trainingload.cli import fit as fit_cli, ingest as ingest_cli, plan as plan_
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_availability, cmd_plan_change, cmd_power, \
     cmd_strength, cmd_thresholds, cmd_undo
+from trainingload.cli.calendar import cmd_calendar
 from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.export import cmd_export
@@ -218,6 +221,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'power': {'list': set(), 'calibrate': {'device', 'against', 'date'}, 'uncalibrate': {'device', 'date'}},
     'strength': {'list': set(), 'set': {'date', 'values'}},
     'availability': {'list': set(), 'set': {'values', 'note'}},
+    'calendar': {'list': {'all'}, 'choose': {'values', 'first', 'last'}, 'ignore-rest': {'values'}, 'use': {'values'}},
     'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
                'link': {'note'}, 'unlink': set()},
     'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note', 'timezone'}, 'uncorrect': {'field'},
@@ -478,6 +482,17 @@ def _threshold_commands(sp):
                          '2027-01-14=clear (as usual)')
     av.add_argument('--note', help='set: why, kept with the days (e.g. "work dinner")')
     av.set_defaults(f=cmd_availability)
+
+    cl = sp.add_parser('calendar', parents=[NO_OPEN, JSON, APPLY],
+                       help='the events in your own calendar: choose which matter for training (tl connect google-calendar)')
+    cl.add_argument('action', nargs='?', choices=['list', 'choose', 'ignore-rest', 'use'], default='list')
+    cl.add_argument('values', nargs='*', metavar='KEY=CHOICE',
+                    help='choose: <key>=off, limit:1.5[:run][/1], trip[:only:run], show, ignore, clear (as if never chosen) or '
+                         'keep (leave what it marked). use: the calendars to read, by name')
+    cl.add_argument('--first', metavar='DATE', help="choose: its first day, if not the event's own")
+    cl.add_argument('--last', metavar='DATE', help='choose: its last day (e.g. the day after a night flight)')
+    cl.add_argument('--all', action='store_true', help='list: the ignored ones too')
+    cl.set_defaults(f=cmd_calendar)
 
 
 def _plan_command(sp):

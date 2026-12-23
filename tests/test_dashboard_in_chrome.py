@@ -47,7 +47,7 @@ window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:asyn
 phases:[{phase:'Base',start:'2027-01-04',weeks:[1,6]},{phase:'Build',start:'2027-02-15',weeks:[7,11]},{phase:'Taper',start:'2027-03-22',weeks:[12,12]}],
 weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i,set:(b.weeks||{})[new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10)]||null,before:i<2?{hours:4,tss:200}:null})),
 goal_check:{level:'very ambitious',text:'300 W is far.'},before:{plans:['2026_12_07 Winter'],hours:8,tss:400,ctl_at_event:null},own:{sessions:2,kept:b.keep_mine},
-sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
@@ -552,6 +552,50 @@ class Page(unittest.TestCase):
         evs = self.run_js("""$('#tab-plan').click(); return $$('#yt-cal .yt-ev').length""",
                           lambda d: d['calendar'].append(dict(name='Away', type='travel', start=d['as_of'], end='2100-01-01', limits='only:run')))
         self.assertGreater(evs, 20)                      # a trip over every day shown
+
+    CALENDAR = """const day=(k,s,e)=>({key:k,start:s,end:e,first:s.slice(0,10),last:e.slice(0,10)}), it=(key,title,state,dates,kw={})=>({key,title,state,rank:2,series:false,part_of:null,all_day:false,free:false,calendars:['Home'],during:null,dates,...kw});
+        window.__calendar={fetched:'2098-12-30T08:00:00',until:'2099-06-30',calendars:[{tag:'t',name:'Home',used:true}],counts:{},items:[
+          it('cal-a','Dinner <b>out</b>','new',[day('cal-a','2099-01-14T18:00','2099-01-14T21:00')]), it('cal-b','Bins','new',[day('cal-b','2099-01-15','2099-01-15')],{all_day:true,rank:3}),
+          it('cal-c','Yoga','new',[day('cal-c/2099-01-05','2099-01-05T18:00','2099-01-05T19:00'),day('cal-c/2099-01-12','2099-01-12T18:00','2099-01-12T19:00')],{series:true}),
+          it('cal-d','Show','changed',[day('cal-d','2099-02-03T19:00','2099-02-03T22:00')],{chosen:{choice:'off',max_h:'',sport:'',slots:''},words:"can't train, 2099-02-02",was:{start:'2099-02-02T19:00',end:'2099-02-02T22:00'},moved:['2099-02-03','2099-02-03']}),
+          it('cal-e','Visit','gone',[day('cal-e','2099-03-01','2099-03-01')],{all_day:true,chosen:{choice:'show'},words:'on the plan calendar only'}), it('cal-g','Class','set',[day('cal-g','2099-04-01T19:00','2099-04-01T22:00')],{chosen:{choice:'limit',max_h:'2',sport:'run',slots:'1',dates:[['2099-04-02','2099-04-02']]},words:'up to 2 h'}), it('cal-f','Old','ignored',[day('cal-f','2099-03-02','2099-03-02')],{all_day:true})]};
+        const row=n=>$$('#mc-list .mc-row').find(r=>r.querySelector('b').textContent.startsWith(n)), set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('change'))}, tap=(n,b)=>[...row(n).querySelectorAll('button')].find(x=>x.textContent===b).click(),
+          bar=t=>$$('#mc-list .yt-bar button').find(b=>b.textContent.startsWith(t)); $('#tab-plan').click(); await wait(100);"""
+
+    def test_my_calendar_chooses_events_and_ignores_the_rest(self):
+        got = self.run_js(self.CALENDAR + """const out={order:$$('#mc-list .mc-main b').map(b=>b.textContent), menu:$$('#nav-list .label').some(x=>x.textContent==='My calendar')};
+            set(row('Dinner').querySelector('.mc-pick'),'limit'); set(row('Dinner').querySelector('.mc-more input'),'1.5'); row('Dinner').querySelector('.mc-one input').click();
+            set(row('Yoga').querySelectorAll('.mc-date .mc-pick')[1],'off'); out.series=[...row('Yoga').querySelector('.mc-pick').options].map(o=>o.value);
+            tap('Show','Move with it'); tap('Visit','Take it out'); set(row('Class').querySelector('.mc-pick'),'limit'); set(row('Class').querySelector('.mc-more input'),'3'); out.bar=txt('#mc-list .yt-bar span');
+            bar('Save, and ignore').click(); await wait(50); out.sent=__sent.at(-1); return out""", live=True)
+        self.assertEqual(got['order'], ['Show', 'Visit', 'Dinner <b>out</b>', 'Yoga', 'Bins', 'Class'])   # changed first, then the likeliest; the ignored aren't shown
+        self.assertTrue(got['menu'])
+        self.assertNotIn('trip', got['series'])
+        self.assertEqual(got['bar'], '5 chosen, not saved yet')
+        self.assertEqual(got['sent'], dict(apply=False, ignore=['cal-b'], events={   # not Yoga: one of its dates was chosen
+            'cal-a': dict(choice='limit', max_h='1.5', sport='any', slots=1), 'cal-c/2099-01-12': dict(choice='off'),
+            'cal-d': dict(choice='off', first='2099-02-03', last='2099-02-03'), 'cal-e': dict(choice='clear'),
+            'cal-g': dict(choice='limit', max_h='3', sport='run', slots=1, first='2099-04-02', last='2099-04-02')}))   # what isn't changed stays
+
+    def test_my_calendar_keeps_a_trips_limits_unless_changed(self):
+        got = self.run_js(self.CALENDAR.replace("choice:'limit',max_h:'2',sport:'run',slots:'1'", "choice:'trip',max_h:'',sport:'',slots:''") + """set(row('Class').querySelector('.mc-pick'),'trip');
+            const sel=()=>[...row('Class').querySelectorAll('.mc-more select')], out={shown:sel().map(e=>e.value)}; set(sel()[1],'only:run'); set(sel()[1],'same');
+            bar('Preview').click(); await wait(50); out.sent=__sent.at(-1).events; return out""", live=True)
+        self.assertEqual(got['shown'], ['same', 'same'])
+        self.assertEqual(got['sent'], {'cal-g': dict(choice='trip', first='2099-04-02', last='2099-04-02')})
+
+    def test_the_file_has_only_the_chosen_events_and_no_list(self):
+        def chosen(d):
+            d['my_calendar'] = [dict(title='Dinner', words="can't train", days=[[d['as_of'], d['as_of']]])]
+        got = self.run_js("""$('#tab-plan').click(); await wait(20); return [$('#sec-mycal').hidden, $$('#nav-list .label').some(x=>x.textContent==='My calendar'), $$('#cal .cal-ev.mine').map(e=>e.textContent)]""", chosen)
+        self.assertEqual(got, [True, False, ['Dinner']])
+        empty = self.run_js("$('#tab-plan').click(); await wait(100); return txt('#mc-list')", live=True)
+        self.assertIn('tl connect google-calendar', empty)
+
+    def test_my_calendar_fits_a_phone(self):
+        got = self.run_js(self.CALENDAR + """set(row('Dinner').querySelector('.mc-pick'),'limit'); row('Yoga').querySelector('summary').click(); await wait(30);
+            return $$('#sec-mycal *').filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1}).map(e=>e.className)""", live=True, width=390)
+        self.assertEqual(got, [])
 
     def test_a_day_of_the_month_opens_its_week_from_the_keyboard(self):
         got = self.run_js("localStorage.clear(); $('#tab-plan').click(); Array.from($$('button')).find(b => b.textContent === 'Month').click(); await wait(20); const days = $$('#cal [role=button]'), day = days[10]; day.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await wait(20); return [days.length > 27, day.tabIndex, Array.from($$('button[aria-pressed=true]')).map(b => b.textContent).includes('Week')]")

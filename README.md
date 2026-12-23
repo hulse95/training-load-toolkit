@@ -367,6 +367,26 @@ fetches new Strava activities with their per-second data (power, heart rate, cad
 analytics or with AI assistants. The toolkit keeps what it pulls, analyses it, and `tl mcp` shows it to assistants. A
 Strava export (below) isn't API data.
 
+### Google Calendar
+
+Your own calendar can say which days you can't train. Nothing in it affects training until you choose it.
+
+**Not yet tried with a real Google account** (December 2026): it is tested against a stand-in for Google. Google's pages
+don't say outright that a Personal mode app may read a calendar, so connecting is the step that could be refused.
+
+1. Once, in your own terminal, run `python3 scripts/tl.py connect google-calendar`. It opens Google's page to make an app
+   of your own in *Personal mode* (free, no review; only your account can use it), asks for its client ID and secret, opens
+   Google to approve two read-only permissions, and asks which calendars to read. The credentials go into your keychain.
+2. `tl pull google-calendar`, or any `tl refresh`, reads the next six months: titles and times, never guests, notes or places.
+3. Under `tl serve`, *Plan → My calendar* lists the events. For each, choose *Can't train*, *Limited* (hours, one sport),
+   *Trip* (goes into your events, with limits such as running only), *Just show it* or *Ignore*; then ignore the rest in one
+   go. A repeating event is one choice, or open it to choose one date. In the terminal: `tl calendar`.
+
+If an event you chose is moved or cancelled, the list says so and offers to move its mark, take it
+out or leave it. The whole list stays on this computer; only the events you choose are in the dashboard file and visible to
+an assistant. `tl calendar use Home Work` changes which calendars are read, and
+`tl connect google-calendar --disconnect` ends the access.
+
 ### Your Strava history
 
 1. On strava.com: **Settings → My Account → Download or delete your account → Request your archive**. Strava emails a

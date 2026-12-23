@@ -9,7 +9,7 @@ from trainingload.athlete import config, event_links, events
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import health as data_health
 from trainingload.ingestion.health import item
-from trainingload.ops import checks, pending
+from trainingload.ops import checks, pending, personal_calendar
 from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 from trainingload.platform.paths import unused_names
@@ -28,6 +28,7 @@ def report(p, any_data, latest, cfg=None, connectors=None):
         out += data_health.last_pull(p, key)
     out += data_health.old_names(man) + _events(p, cfg)
     out += data_health.to_trim(man) + data_health.incomplete(man) + data_health.left_out(p, man, any_data)
+    out += _calendar(p)
     waiting = pending.Pending(p).list()
     if waiting:
         out.append(item('info', 'changes', f'{len(waiting)} proposed change(s) waiting for your yes (e.g. {waiting[0]["summary"]})',
@@ -40,6 +41,17 @@ def unreflected(p, run):
     used = set(runs.Run(run).meta.get('extracts_in_master') or [])
     now = data_health.active_ids(p)
     return [x for x in now if x not in used], sorted(used - set(now))
+
+
+def _calendar(p):
+    """Chosen events that moved or went since: what they mark is out of date."""
+    try:
+        n = personal_calendar.listing(p, clock.today(p))['counts']
+    except DataError as e:
+        return [item('warn', 'calendar', '; '.join([str(e), *e.details[:1]]), 'fix or delete those rows')]
+    moved = n.get('changed', 0) + n.get('gone', 0)
+    return [item('warn', 'calendar', f'{moved} calendar event(s) you chose moved or went from the calendar since',
+                 'tl calendar, or My calendar on the Plan page (tl serve)')] if moved else []
 
 
 def _computer(p, any_data):

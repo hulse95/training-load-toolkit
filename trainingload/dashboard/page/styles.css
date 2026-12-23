@@ -197,6 +197,13 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .yt-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--wash); font-size: 13.5px; }
 .yt-bar span { margin-right: auto; }
 .yt-list { margin-top: 8px; font-size: 12.5px; }
+.cal-ev.mine { background: var(--wash); box-shadow: inset 2px 0 0 var(--ink2); }
+#mc-list h3 { font-size: 13.5px; margin: 14px 0 4px; } .mc-foot { font-size: 12.5px; }
+.mc-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 8px; border-top: 1px solid var(--ring); font-size: 13.5px; }
+.mc-row.pending { background: var(--wash); } .mc-when { color: var(--ink2); } .mc-main { display: grid; gap: 2px; } .mc-main b { font-weight: 600; overflow-wrap: anywhere; } .mc-main .muted { font-size: 12.5px; }
+.mc-moved { color: var(--critical); } .mc-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.mc-more, .mc-dates { grid-column: 2 / -1; } .mc-more { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; } .mc-more label { display: grid; gap: 2px; font-size: 12.5px; color: var(--ink2); } .mc-more .mc-one { display: flex; align-items: center; gap: 5px; }
+.mc-dates summary { cursor: pointer; font-size: 12.5px; color: var(--ink2); } .mc-date { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 4px 0; } .mc-date > span { min-width: 190px; }
 .pl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 14px; }
 .pl-stat { border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; }
 .pl-stat .k, .pl-stat .d { font-size: 12px; color: var(--ink2); } .pl-stat .v { font-size: 18px; font-weight: 650; margin: 2px 0; }

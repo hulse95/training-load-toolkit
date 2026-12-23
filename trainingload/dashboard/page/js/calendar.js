@@ -158,6 +158,9 @@ function calCell(ms, full, inMonth) {
     const kind = e.type === 'race' ? 'race' : ['illness', 'injury', 'medical'].includes(e.type) ? 'medical' : '';
     cell.append(h('span', { className: 'cal-ev ' + kind, textContent: (e.type === 'race' ? '⚑ ' : '') + e.name, title: `${e.name} (${e.type})${e.limits ? ' · ' + e.limits : ''}` }));
   }
+  for (const e of DATA.my_calendar || []) {   // chosen from their own calendar (ADR 0076)
+    if (e.days.some(([a, b]) => isoDay(ms) >= a && isoDay(ms) <= b)) cell.append(h('span', { className: 'cal-ev mine', textContent: e.title, title: `${e.title} (your calendar: ${e.words})` }));
+  }
   const ds = dayStatus(ms);
   for (const o of ds.items) cell.append(calItem(o, full, ms));
   if (LIVE && full && ms >= TODAY_MS) {

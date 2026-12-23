@@ -88,6 +88,13 @@ class Paths:
     @property
     def availability_file(self): return os.path.join(self.root, 'availability.csv')   # your time (ADR 0064)
 
+    # ---- the athlete's own calendar (ADR 0076): owned by trainingload.athlete.personal_calendar
+    @property
+    def calendar_events_file(self): return os.path.join(self.root, 'calendar_events.json')   # as last fetched
+
+    @property
+    def calendar_choices_file(self): return os.path.join(self.root, 'calendar_choices.csv')
+
     @property
     def event_links_file(self): return os.path.join(self.root, 'event_activities.csv')
 
@@ -146,6 +153,6 @@ def _holds(folder):
     """Which of the athlete's files and folders are in this folder."""
     p = Paths(folder)
     return [os.path.relpath(x, folder) for x in (p.raw, p.runs, p.plans, p.config_file, p.events_file, p.event_links_file,
-                                                 p.activity_corrections_file, p.data_reviews_file, p.availability_file,
+                                                 p.activity_corrections_file, p.data_reviews_file, p.availability_file, p.calendar_choices_file,
                                                  p.change_log)
             if os.path.exists(x)]

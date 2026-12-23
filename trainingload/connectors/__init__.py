@@ -27,12 +27,12 @@ Rules (docs/adr/0006-connectors.md)
   - Never write credentials to disk. An API or MCP connector that needs a token keeps it in the OS keychain.
   - Write raw data as the service returns it, in a format an adapter reads; don't convert here.
 """
-from trainingload.connectors import garmin, inbox, strava
+from trainingload.connectors import garmin, google_calendar, inbox, strava
 from trainingload.connectors.base import KINDS, UNATTENDED, Context, Pulled  # noqa: F401  (the contract, for connector authors)
 from trainingload.platform.errors import ToolkitError
 
-CONNECTORS = {m.KEY: m for m in (inbox, strava, garmin)}   # refresh order when none is configured: quick ones first
-DEFAULT_REFRESH = ('inbox', 'strava', 'garmin')   # a connector with ready() that isn't set up is skipped by default
+CONNECTORS = {m.KEY: m for m in (inbox, strava, garmin, google_calendar)}   # refresh order when none is configured: quick ones first
+DEFAULT_REFRESH = ('inbox', 'strava', 'garmin', 'google-calendar')   # a connector with ready() that isn't set up is skipped by default
 
 
 def kind(key, settings=None):

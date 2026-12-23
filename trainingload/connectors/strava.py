@@ -45,6 +45,10 @@ API = 'https://www.strava.com/api/v3'
 AUTHORIZE = 'https://www.strava.com/oauth/authorize'
 TOKEN = 'https://www.strava.com/oauth/token'
 APP_SETTINGS = 'https://www.strava.com/settings/api'
+REDIRECT_PATH = '/strava'
+STEPS = (f'In the Strava page that opens ({APP_SETTINGS}), create an API application: any name and',
+         '   website, "Authorization Callback Domain" 127.0.0.1. It then shows a Client ID and Client Secret.')
+APPROVE = 'Approve access in the browser tab that opens (leave "private activities" ticked).'
 SCOPE = 'read,activity:read_all,profile:read_all'
 STREAM_KEYS = 'time,watts,heartrate,cadence,velocity_smooth,distance,altitude,temp,grade_smooth,moving'   # never latlng
 DROP = ('map', 'athlete', 'start_latlng', 'end_latlng', 'location_city', 'location_state', 'location_country',
@@ -95,11 +99,16 @@ def connect_url(client_id, redirect_uri, state):
     return f'{AUTHORIZE}?{urllib.parse.urlencode(q)}'
 
 
+def check_client(client_id, client_secret):
+    if not client_id.isdigit() or not client_secret:
+        raise DataError('That doesn\'t look like a Strava client ID (a number) and secret; nothing saved.')
+
+
 def new_state():
     return rnd.token_urlsafe(24)
 
 
-def finish_connect(client_id, client_secret, code, granted_scope=''):
+def finish_connect(client_id, client_secret, code, granted_scope='', redirect_uri='', state=''):
     """Exchange the approval code for tokens and keep them (and the app's ID and secret) in the keychain."""
     missing = [s for s in ('activity:read_all',) if granted_scope and s not in granted_scope.split(',')]
     if missing:

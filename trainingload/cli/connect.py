@@ -4,6 +4,8 @@ import json
 
 from trainingload import connectors
 from trainingload.cli import term
+from trainingload.connectors import google_calendar
+from trainingload.ops import personal_calendar
 from trainingload.cli.term import emit_json
 from trainingload.platform.errors import ToolkitError
 
@@ -36,30 +38,50 @@ def cmd_connect(p, a, host):
     if con.KEY == 'strava':
         ui.say('   (Strava lets only subscribers create an API app; without a subscription, use a Strava export.)')
     ui.say(f'   Before you connect: {con.TERMS}')
-    ui.say(f'1. In the {con.NAME} page that opens ({con.APP_SETTINGS}), create an API application: any name and')
-    ui.say('   website, "Authorization Callback Domain" 127.0.0.1. It then shows a Client ID and Client Secret.')
+    ui.say(f'1. {con.STEPS[0]}')
+    for line in con.STEPS[1:]:
+        ui.say(line)
     host.open_url(con.APP_SETTINGS)
     ui.say('2. Paste them here. The secret is not shown as you type, and both go only into your keychain.')
     client_id = input('   Client ID: ').strip()
     client_secret = getpass.getpass('   Client Secret: ').strip()
-    if not client_id.isdigit() or not client_secret:
-        raise ToolkitError('That doesn\'t look like a Strava client ID (a number) and secret; nothing saved.')
+    con.check_client(client_id, client_secret)
     state = con.new_state()
-    with Catcher('/' + con.KEY) as c:
+    with Catcher(con.REDIRECT_PATH) as c:
         url = con.connect_url(client_id, c.redirect_uri, state)
-        ui.say('3. Approve access in the browser tab that opens (leave "private activities" ticked).')
+        ui.say(f'3. {con.APPROVE}')
         host.open_url(url)   # it says the address when it can't open it
         with ui.waiting('waiting for your approval', timeout=300):
             got = c.wait(300)
     if not got:
-        raise ToolkitError('No approval arrived within 5 minutes; nothing saved. Run tl connect strava again.')
+        raise ToolkitError(f'No approval arrived within 5 minutes; nothing saved. Run tl connect {con.KEY} again.')
     if got.get('state') != state:
         raise ToolkitError('The approval didn\'t match this request; nothing saved.')
     if 'code' not in got:
-        raise ToolkitError(f"Strava access wasn't approved ({got.get('error', 'denied')}); nothing saved.")
-    con.finish_connect(client_id, client_secret, got['code'], got.get('scope', ''))
+        raise ToolkitError(f"{con.NAME} access wasn't approved ({got.get('error', 'denied')}); nothing saved.")
+    con.finish_connect(client_id, client_secret, got['code'], got.get('scope', ''), c.redirect_uri, state)
+    if con.KEY == google_calendar.KEY:
+        return choose_calendars(p, con, ui)
     ui.footer(f'{con.NAME} connected', facts=[('stored', 'client ID, secret and refresh token, in your keychain')],
               next=f'tl pull {con.KEY} (or tl refresh, which now includes {con.NAME})')
+
+
+def choose_calendars(p, con, ui):
+    """The last step for a calendar: which of the account's calendars to read. Only your main one unless you say more."""
+    have = con.calendars()
+    ui.say('4. Which calendars should it read? (Only their names are read so far.)')
+    for i, c in enumerate(have, 1):
+        ui.say(f"   {i:>2}  {c['name']}")
+    said = input('   Numbers, e.g. 1,3 (Enter: 1): ').strip() or '1'
+    nums = said.replace(',', ' ').split()
+    if not have or not all(n.isdigit() and 1 <= int(n) <= len(have) for n in nums):
+        raise ToolkitError(f'{con.NAME} is connected, but {said!r} names no calendar here, so it will read your main one. '
+                           'Choose others with tl calendar use.')
+    chosen = [have[int(n) - 1] for n in dict.fromkeys(nums)]
+    personal_calendar.set_calendars(p, [c['id'] for c in chosen], [c['name'] for c in chosen], apply=True)
+    ui.footer(f'{con.NAME} connected', facts=[('stored', 'client ID, secret and refresh token, in your keychain'),
+                                              ('reads', ', '.join(c['name'] for c in chosen))],
+              next=f'tl pull {con.KEY} (or tl refresh), then choose events on the Plan page (tl serve) or with tl calendar')
 
 
 def connect_key(con, ui, host):

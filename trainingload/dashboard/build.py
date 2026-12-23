@@ -12,12 +12,12 @@ from trainingload.dashboard import actions as actions_mod, review as review_mod,
 from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr, zones
-from trainingload.athlete import availability as your_time, config, events as events_mod
+from trainingload.athlete import availability as your_time, config, events as events_mod, personal_calendar
 from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.62'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.63'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -214,6 +214,14 @@ def estimate_note(c):
     src = f" · {label(c['source'])} {c['source_value']} W" if c.get('source_value') else ''
     return f"estimated ({rule}){src}{check}"
 
+def chosen_events(paths):
+    """The events chosen from the athlete's own calendar, for the plan calendar: not the trips, which are in events.csv,
+    and nothing of the rest."""
+    words = {'off': "can't train", 'limit': 'less time', 'show': 'only shown'}
+    return [dict(title=c['title'], words=words[c['choice']], days=c['dates'])
+            for _, c in sorted(personal_calendar.read(paths)[0].items()) if c['choice'] in words]
+
+
 def build(paths, run_dir, current=True):
     """Write <run>/dashboard.html and, for the current run, copy it to dashboard.html at the root. Returns the run's
     page path."""
@@ -288,6 +296,7 @@ def build(paths, run_dir, current=True):
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)
         review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data review tab
         plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), plans_archived=archived(paths.plans), plan_next=plan_next,
+        my_calendar=chosen_events(paths),   # only what was chosen from their own calendar (ADR 0076)
         your_time=your_time.read(paths)[0], sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],
                       hrv=[hrv[0][0], hrv[-1][0]] if hrv else None, rhr=[rhr[0][0], rhr[-1][0]] if rhr else None,

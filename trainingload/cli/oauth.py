@@ -16,7 +16,7 @@ class Catcher:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 u = urllib.parse.urlparse(self.path)
-                if u.path != catcher.path:
+                if u.path != (catcher.path or '/'):
                     self.send_error(404)
                     return
                 catcher.result = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}

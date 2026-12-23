@@ -10,8 +10,8 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.ingest import merge_summary
 from trainingload.cli.term import emit_json
 from trainingload.ingestion import service
-from trainingload.athlete import config
-from trainingload.ops import health
+from trainingload.athlete import config, personal_calendar
+from trainingload.ops import health, personal_calendar as calendar_ops
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.store import connector_state
@@ -43,7 +43,9 @@ def pull_and_ingest(p, cfg, key, host, ingest_options=None, full=False, backfill
 def _ingest_pulled(p, con, ctx, host, ingest_options, run):
     ui = term.reporter_for(host)
     pulled = con.pull(ctx)
-    if not any(f.path for f in pulled):
+    for f in (f for f in pulled if f.calendar):
+        keep_calendar(p, f, ui, run)
+    if not any(f.path or f.calendar for f in pulled):
         ui.info(f'Nothing new from {con.NAME}.')
     # tranches: what's still to fetch, and whether the service asked to wait (tl pull --backfill, tl status)
     run.update(more=any(f.more for f in pulled), left=sum(f.left or 0 for f in pulled) or None,
@@ -86,6 +88,19 @@ def _ingest_pulled(p, con, ctx, host, ingest_options, run):
     return results
 
 
+def keep_calendar(p, f, ui, run):
+    """A calendar's events (ADR 0076): kept for the athlete to choose from. No training data, so nothing to analyse."""
+    if f.note:
+        ui.warn(f'Note: {f.note}')
+        run['notes'].append(f.note)
+    personal_calendar.save_fetched(p, f.calendar)
+    run['calendar'] = n = calendar_ops.listing(p, clock.today(p))['counts']
+    ui.ok(f"{len(f.calendar['events'])} event(s) to {f.calendar['until']}: {n['new']} not chosen yet, {n['set']} chosen.")
+    moved = n['changed'] + n['gone']
+    if moved:
+        ui.warn(f'{moved} event(s) you chose moved or went from the calendar: tl calendar shows them.')
+
+
 def latest_as_of(p):
     try:
         return runs.latest(p).as_of
@@ -125,6 +140,7 @@ def cmd_refresh(p, a, host):
                                                 for r in results],
                              **({'left_in_place': [dict(file=f, why=(last.get('why') or {}).get(f)) for f in last['skipped']]}
                                 if last.get('skipped') else {}),
+                             **({'calendar': last['calendar']} if last.get('calendar') else {}),
                              **({'notes': last['notes']} if last.get('notes') else {}),
                              **({'more': True, 'left': last.get('left')} if last.get('more') else {}))
         except ToolkitError as e:
