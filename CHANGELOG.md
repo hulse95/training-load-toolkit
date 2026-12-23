@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.61 · time in zones as a share of the week
+- **Added:** *Time in zones* shows hours or each zone's share of the week (bars to 100%), with a switch on the card; the browser remembers it.
+
 ### Dashboard 1.60 · how closely you kept to each session
 - **Changed:** the plan calendar marks a past session ✓ as planned, ↑ over or ↓ under by its TSS (✗ missed), with how closely you kept to it, 0 to 100%: the mean of time, TSS and, where it had them, hard minutes (ADR 0074). Before, any activity long enough got a ✓.
 - **Changed:** the activity that was a session is no longer listed under it. Hover over the mark, or click it, for planned against done and the link. One done a day early or late stays on its own day and says which session it was.

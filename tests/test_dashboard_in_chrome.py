@@ -222,6 +222,22 @@ class Page(unittest.TestCase):
                 self.assertGreater(last, plot * 0.9)   # this week's bar is there
                 self.assertLessEqual(last, plot)
 
+    def test_time_in_zones_in_hours_or_as_a_share_of_the_week(self):
+        def with_zones(d):
+            d['zones'] = {a['uid']: ['power', 20, 30, 5, 30, 8, 7] for a in d['recent'] if a['group'] == 'bike'}
+        hours, share, kept = self.run_js("""const state=()=>{const by={}; $$('#zones g[data-k] rect').forEach(r=>{const x=r.getAttribute('x');by[x]=(by[x]||0)+ +r.getAttribute('height')});
+            return {on:$$('#zn-by button').map(b=>b.getAttribute('aria-pressed')),tall:Object.values(by),desc:txt('#zn-desc'),
+                axis:$$('#zones text').map(x=>x.textContent),row:[...$('#zn-table tbody tr').children].slice(1,7).map(x=>x.textContent)}};
+            const a=state(); $('#zn-by [data-by=share]').click(); return [a,state(),localStorage.getItem('trainingload-zones-by')]""", with_zones)
+        self.assertEqual((hours['on'], share['on'], kept), (['true', 'false'], ['false', 'true'], 'share'))
+        self.assertGreater(len(share['tall']), 3)
+        for tall in share['tall']:
+            self.assertAlmostEqual(tall, 220, delta=0.5)      # every week fills the chart
+        self.assertTrue(all(tall < 215 for tall in hours['tall']))
+        self.assertEqual(share['row'], ['20%', '30%', '5%', '30%', '8%', '7%'])
+        self.assertIn('100%', share['axis'])
+        self.assertTrue(hours['desc'].startswith('Hours per') and share['desc'].startswith('Share of each'))
+
     def test_time_in_zones_by_week_and_planned_work_against_done(self):
         def with_zones(d):
             day = d['as_of']
