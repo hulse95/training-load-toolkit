@@ -6,6 +6,7 @@ nothing: a check that cries wolf is one nobody reads.
 """
 import re
 from datetime import datetime, timedelta
+from statistics import median
 
 from trainingload.domain import load, schema
 
@@ -24,6 +25,10 @@ USUAL_MIN_H = 0.5             # a flat rate on a session shorter than this chang
 GUESS_MIN_H = 3               # one this long matters whatever is usual
 CHANGED_TSS, CHANGED_SHARE = 5, 0.15   # a past session's load changed: by this much and this share...
 CHANGED_CTL = 1.0                      # ...or past fitness by this much
+SOURCE_FTP_OFF = 0.12         # the FTP behind a source's score against yours, and against the rides around it: this far off
+SOURCE_FTP_DAYS, SOURCE_FTP_RIDES = 60, 5   # the rides around it: within this many days, and at least this many
+SOURCE_FTP_GAP_DAYS = 21      # wrong ones this close together are one finding
+SOURCE_FTP_MIN_TSS = 20       # one that moves less load than this in all isn't worth a look
 SETTLED_DAYS = 3              # sessions newer than this before the earlier analysis can still be changing at the source
 
 
@@ -121,9 +126,53 @@ def guessed(rows):
     return out
 
 
-def find(rows, thresholds_on):
-    """Every finding in the analysed sessions, newest first."""
-    out = speed(rows) + intensity(rows) + fit(rows, thresholds_on) + overlaps(rows) + guessed(rows)
+def _off(value, ref):
+    """-1 or 1 where value is well under or over ref, else 0."""
+    return -1 if value < ref * (1 - SOURCE_FTP_OFF) else 1 if value > ref * (1 + SOURCE_FTP_OFF) else 0
+
+
+def source_ftp(rows, thresholds_on, ftp_known=lambda day: True):
+    """Rides the source scored on an FTP it had wrong for a while (ADR 0077): well off yours that day, and the same way
+    off the one behind the rides around them, so that yours alone being a poor estimate raises nothing. Each stretch of
+    them is one finding. ftp_known(date): False where yours is only back-filled."""
+    rides = [(r, r['np'] / r['if_']) for r in sorted(rows, key=lambda r: r['a']['start_local'])
+             if r['group'] == 'bike' and r.get('np') and (r.get('if_') or 0) > 0.3]
+    spells: list = []
+    for i, (r, theirs) in enumerate(rides):
+        ours = thresholds_on(r['date']).get('ftp_w')
+        if r['method'] != 'power' or not ours or not ftp_known(r['date']) or r['np'] / ours > load.SOURCE_FTP_MAX_IF:
+            continue
+        near = [f for j, (x, f) in enumerate(rides) if j != i and abs((x['date'] - r['date']).days) <= SOURCE_FTP_DAYS]
+        way = _off(theirs, ours)
+        if not way or len(near) < SOURCE_FTP_RIDES or _off(theirs, median(near)) != way:
+            continue
+        one = dict(r=r, way=way, theirs=theirs, ours=ours, tss=load.power_tss(r['np'], ours, load.moving_seconds(r['a']))[0])
+        if spells and spells[-1][-1]['way'] == way and (r['date'] - spells[-1][-1]['r']['date']).days <= SOURCE_FTP_GAP_DAYS:
+            spells[-1].append(one)
+        else:
+            spells.append([one])
+    out = []
+    for s in spells:
+        was, now = sum(x['r']['tss'] for x in s), sum(x['tss'] for x in s)
+        if abs(was - now) < SOURCE_FTP_MIN_TSS:
+            continue
+        first, last, n = s[0]['r']['date'], s[-1]['r']['date'], len(s)
+        when = str(first) if first == last else f'{first} to {last}'
+        out.append(dict(_finding('source_ftp', last, [x['r']['a']['uid'] for x in s],
+                                 f"{when}: {n} ride{'s' if n > 1 else ''} scored by the source on an FTP of about "
+                                 f"{median(x['theirs'] for x in s):.0f} W, when yours was about {median(x['ours'] for x in s):.0f} W: "
+                                 f'{was:.0f} TSS in all, about {now:.0f} on yours'),
+                        id=f"source_ftp:{s[0]['r']['a']['uid']}:{n}"))   # not every uid: it is typed at a terminal
+    return out
+
+
+def find(rows, thresholds_on, ftp_known=lambda day: True):
+    """Every finding in the analysed sessions, newest first. A ride whose source had its FTP wrong is raised for that,
+    not also for the impossible load it leads to."""
+    wrong = source_ftp(rows, thresholds_on, ftp_known)
+    known = {u for f in wrong for u in f['uids']}
+    out = wrong + [f for f in intensity(rows) + fit(rows, thresholds_on) if not known & set(f['uids'])] \
+        + speed(rows) + overlaps(rows) + guessed(rows)
     return sorted(out, key=lambda f: (f['date'], f['id']), reverse=True)
 
 

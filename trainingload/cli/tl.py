@@ -224,7 +224,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'calendar': {'list': {'all'}, 'choose': {'values', 'first', 'last'}, 'ignore-rest': {'values'}, 'use': {'values'}},
     'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
                'link': {'note'}, 'unlink': set()},
-    'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note', 'timezone'}, 'uncorrect': {'field'},
+    'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note', 'timezone'}, 'uncorrect': {'field'}, 'rescore': {'note'},
                    'add': {'sport', 'tss', 'rpe', 'name', 'note', 'minutes', 'time'}, 'remove': set()},
     'check': {'list': {'all'}, 'ok': {'note'}, 'reopen': set()},
     'plan': {'build': set(), 'adapt': set(), 'move': {'slot', 'note', 'plan'}, 'skip': {'slot', 'note', 'plan'},
@@ -432,7 +432,7 @@ def _event_and_activity_commands(sp):
 
     ac = sp.add_parser('activities', parents=[NO_OPEN, JSON, APPLY],
                        help='recent sessions; correct one, or add one no device recorded')
-    ac.add_argument('action', nargs='?', choices=['list', 'correct', 'uncorrect', 'add', 'remove'], default='list')
+    ac.add_argument('action', nargs='?', choices=['list', 'correct', 'uncorrect', 'rescore', 'add', 'remove'], default='list')
     ac.add_argument('args', nargs='*', help='correct/uncorrect: the activity id or date[#n]; add: the date; '
                                             'remove: the manual:... id')
     ac.add_argument('--days', type=whole, default=30, help='list: how many days back (default 30)')

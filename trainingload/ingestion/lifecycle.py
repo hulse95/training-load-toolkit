@@ -243,7 +243,13 @@ def forget(paths, uids, reason='', record=True):
     return r
 
 
-def unforget(paths, uids):
+def forgotten(paths):
+    """[{uid, at, reason}]: the activities left out."""
+    return [dict(uid=u, at=str(t.get('at') or ''), reason=str(t.get('reason') or ''))
+            for u, t in extracts.tombstones(extracts.load_manifest(paths)).items()]
+
+
+def unforget(paths, uids, record=True):
     uids = list(dict.fromkeys(uids))   # a repeated uid would otherwise be deleted twice (KeyError)
 
     def change(man):
@@ -255,7 +261,8 @@ def unforget(paths, uids):
             del ts[u]
         return {'restored': list(uids)}
     r = _change_manifest(paths, change)
-    _record(paths, 'data.unforget', f"Brought {', '.join(uids)} back into the analysis")
+    if record:
+        _record(paths, 'data.unforget', f"Brought {', '.join(uids)} back into the analysis")
     return r
 
 

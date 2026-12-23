@@ -209,7 +209,7 @@ hand.
 |---|---|
 | `uid` | The activity's id in the master, e.g. `garmin:123` (`tl activities` lists them) |
 | `sport` | A canonical sport (Sports above), or blank for the source's |
-| `tss` | A number (the session's TSS, method `manual`), `rpe:<0-10>` (scored over its time, method `rpe`), or blank |
+| `tss` | A number (the session's TSS, method `manual`), `rpe:<0-10>` (scored over its time, method `rpe`), `ftp` (a ride: from its power and your FTP that day, not the source's score, method `np`; ADR 0077), or blank |
 | `race` | `yes`, `no`, or blank |
 | `name` | Text, or blank |
 | `note`, `at` | Why, and when it was written |

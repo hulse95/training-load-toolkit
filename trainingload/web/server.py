@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
-from trainingload.ops import commands, follow_up, pending, personal_calendar, queries, undo as op_undo
+from trainingload.ops import activities, commands, follow_up, pending, personal_calendar, queries, undo as op_undo
 from trainingload.web import fit
 
 MAX_BODY = 64 * 1024
@@ -135,6 +135,7 @@ class App:
 
 
 READS = {'info/calendar': lambda paths, today: personal_calendar.listing(paths, today or clock.today(paths)),
+         'info/left-out': lambda paths, today: dict(left_out=activities.left_out(paths)),
          'pending': lambda paths, today: dict(pending=pending.Pending(paths).list(), applied=None),
          'info/events': lambda paths, today: queries.events(paths),
          'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings,

@@ -265,7 +265,8 @@ def analyse(master, cfg, as_of, samples=None):
     res.doubles, res.doubtful, res.across = doubles, doubtful, across
     res.meters = [p for p in meters if p['date'] <= str(as_of)]
     res.calibrated = calibrated
-    res.checks = checks.find(rows, lambda day: {f: th.series[f].on(day)[0] for f in thr.FIELDS})
+    res.checks = checks.find(rows, lambda day: {f: th.series[f].on(day)[0] for f in thr.FIELDS},
+                             lambda day: th.series['ftp_w'].on(day)[1] not in (None, 'backfill'))
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight, cfg.get('test_protocol'))
@@ -288,6 +289,7 @@ def start_in(a, name):
         .strftime(f"%Y-%m-%d{(a.get('start_local') or '')[10:11] or ' '}%H:%M:%S")
 
 
+TSS_KEYS = ('rpe', 'manual_tss', 'rescore')   # what a correction of the load holds
 CORRECTABLE = (('sport', 'sport'), ('name', 'name'), ('race', 'race'))   # correction key -> activity field
 
 
@@ -303,6 +305,9 @@ def _overlay(a, c):
     if c.get('rpe') is not None or c.get('manual_tss') is not None:
         was['tss'] = None   # the source's score is computed later; the run shows the method it replaced
         out['rpe'], out['manual_tss'] = c.get('rpe'), c.get('manual_tss')
+        changed.append('tss')
+    elif c.get('rescore'):   # from its power and the FTP in force here, whatever the source made of it (ADR 0077)
+        was['tss'], out['_rescore'] = None, True
         changed.append('tss')
     if c.get('timezone') and start_in(a, c['timezone']):
         was['timezone'] = a.get('start_local')
@@ -337,7 +342,7 @@ def corrected(acts, fixes):
             continue
         same = [k for k, f in CORRECTABLE if c.get(k) is not None and a.get(f) == c[k]]
         if same and len(same) == len([k for k, _ in CORRECTABLE if c.get(k) is not None]) \
-                and c.get('rpe') is None and c.get('manual_tss') is None and not c.get('timezone'):
+                and c.get('rpe') is None and c.get('manual_tss') is None and not c.get('rescore') and not c.get('timezone'):
             report['redundant'].append(dict(uid=a['uid'], fields=same))
         b, changed = _overlay(a, c)
         report['applied'] += bool(changed)
@@ -358,11 +363,11 @@ def corrected_merges(kept, fixes, report):
         for c in extra:
             for f in ('sport', 'name', 'race', 'tss', 'timezone'):
                 theirs = _overlay({'start_utc': b.get('start_utc')} if f == 'timezone' else {},
-                                  {k: c.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else (f,))})[0]
+                                  {k: c.get(k) for k in (TSS_KEYS if f == 'tss' else (f,))})[0]
                 if not theirs.get('_corrected'):
                     continue
                 if f in own:
-                    mine = {k: b.get(k) for k in (('rpe', 'manual_tss') if f == 'tss' else ('start_local',) if f == 'timezone' else (f,))}
+                    mine = {k: b.get(k) for k in (TSS_KEYS if f == 'tss' else ('start_local',) if f == 'timezone' else (f,))}
                     if any(mine.get(k) != theirs.get(k) for k in mine):
                         report['problems'].append(f"activity_corrections.csv: {c['uid']} and {a['uid']} are one session "
                                                   f"and correct its {f} differently; {a['uid']}'s is used")

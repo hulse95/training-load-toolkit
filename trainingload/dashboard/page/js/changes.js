@@ -68,7 +68,10 @@ function tlSaved(r, out, status, dlg) {
 function tlResult(r) {
   const box = [h('div', { className: 'sum', textContent: r.summary })];
   if (r.warnings.length) box.push(h('ul', {}, ...r.warnings.map((w) => h('li', { className: 'warn', textContent: w }))));
-  if (r.op === 'plan.new' && r.weeks) {
+  if (r.effect) box.push(h('div', { className: 'rv-effect', textContent: effectText(r.effect) }));
+  if (r.op === 'activities.rescore') {
+    box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: `${c.name}: ${c.before} → ${c.after} TSS` }))));
+  } else if (r.op === 'plan.new' && r.weeks) {
     box.push(h('div', { className: 'muted', textContent: 'Phases: ' + r.phases.map((x) => `${x.phase} wk ${x.weeks[0]}–${x.weeks[1]}`).join(', ') }));
     box.push(h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Wk', 'Starts', 'Phase', 'h', 'TSS'].map((c) => h('th', { textContent: c })))),
       h('tbody', {}, ...r.weeks.map((w) => h('tr', {}, ...[w.week, fmtD(t(w.start), { day: 'numeric', month: 'short' }), w.phase + (w.recovery ? ' (recovery)' : ''), fmtN(w.hours, 1), fmtN(w.tss)].map((c) => h('td', { textContent: c }))))))));
@@ -247,6 +250,7 @@ function openCorrect(a) {
       { name: 'name', label: 'Name', placeholder: a.name || '', wide: true },
       { name: 'timezone', label: 'Time zone it was in', placeholder: 'e.g. America/New_York', wide: true },
       { name: 'note', label: 'Why (optional)', wide: true }] });
+  $('#tl-dlg .tl-acts').prepend(btn('Leave it out…', () => openLeaveOut(a)));
   if (fixedNow) {
     const undo = h('button', { type: 'button', className: 'btn', textContent: 'Take back the correction' });
     undo.addEventListener('click', () => tlDialog({ title: `Take back the correction to ${a.name || a.uid}`, intro: 'The source’s values stand again. The analysis runs again when you apply.', op: 'activities.uncorrect', extra: { activity: a.uid }, auto: true }));

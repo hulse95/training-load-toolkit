@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from trainingload import ops
 from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, personal_calendar as op_calendar, plan as op_plan, \
-    plans as op_plans, power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo
+    plans as op_plans, power as op_power, scoring as op_scoring, strength as op_strength, thresholds as op_thresholds, undo as op_undo
 from trainingload.athlete import config_checks, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
@@ -280,7 +280,7 @@ def activities_correct(paths, q, apply, today):
         if 'tss' in fields and fields['tss'] not in (None, ''):
             raise DataError('give tss or rpe, not both')
         fields['tss'] = f"rpe:{_num(q['rpe'], 'rpe')}"
-    elif 'tss' in fields and fields['tss'] not in (None, '') and not str(fields['tss']).lower().startswith('rpe:'):
+    elif 'tss' in fields and fields['tss'] not in (None, '') and not str(fields['tss']).lower().startswith(('rpe:', 'ftp')):
         fields['tss'] = _num(fields['tss'], 'tss')
     return op_activities.correct(paths, q.get('activity') or '', fields, note=q.get('note'), apply=apply, today=today)
 
@@ -305,6 +305,25 @@ def activities_remove(paths, q, apply, today):
     return op_activities.remove(paths, q.get('activity') or '', apply=apply)
 
 
+def _uids(q):
+    uids = q.get('activities')
+    if not isinstance(uids, list) or not all(isinstance(u, str) for u in uids):
+        raise DataError('activities: a list of activity ids, e.g. ["garmin:123"]')
+    return uids
+
+
+def activities_rescore(paths, q, apply, today):
+    return op_scoring.rescore(paths, _uids(q), note=str(q.get('note') or ''), apply=apply)
+
+
+def activities_leave_out(paths, q, apply, today):
+    return op_activities.leave_out(paths, q.get('activity') or '', note=str(q.get('note') or ''), apply=apply, today=today)
+
+
+def activities_bring_back(paths, q, apply, today):
+    return op_activities.bring_back(paths, _uids(q), apply=apply)
+
+
 def _name(v, what):
     if not isinstance(v, str) or not v.strip():
         raise DataError(f'{what}: the name of a FIT file in fit/, as list_fit_files gives it')
@@ -326,6 +345,13 @@ def fit_convert(paths, q, apply, today):
 
 def plan_adapt(paths, q, apply, today):
     return op_plan.adapt(paths, apply=apply, today=today)
+
+
+def checks_reopen(paths, q, apply, today):
+    ids = q.get('ids')
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise DataError('ids: the findings to raise again')
+    return op_checks.reopen(paths, ids, apply=apply)
 
 
 def checks_review(paths, q, apply, today):
@@ -378,8 +404,9 @@ OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'change
        'plan.week': plan_week, 'plan.archive': plan_archive, 'plan.restore': plan_restore, 'plan.delete': plan_delete,
        'plan.rebuild': plan_rebuild, 'plan.end': plan_end, 'availability.set': availability_set,
        'activities.correct': activities_correct, 'activities.uncorrect': activities_uncorrect,
-       'activities.add': activities_add, 'activities.remove': activities_remove,
-       'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review,
+       'activities.add': activities_add, 'activities.remove': activities_remove, 'activities.rescore': activities_rescore,
+       'activities.leave_out': activities_leave_out, 'activities.bring_back': activities_bring_back,
+       'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review, 'checks.reopen': checks_reopen,
        'power.calibrate': power_calibrate, 'power.uncalibrate': power_uncalibrate}
 
 

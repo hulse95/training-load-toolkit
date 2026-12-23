@@ -21,7 +21,8 @@ def cmd_check(p, a, host):
         for f in r['findings']:
             host.say(f"  {f['message']}\n      {f['id']}")
         if r['findings']:
-            host.say('If one is right: tl check ok <id> [--note why]. If not: tl activities correct <uid> (sport, load), or '
+            host.say('If one is right: tl check ok <id> [--note why]. If not: tl activities correct <uid> (sport, load), tl activities rescore <uid> ... (rides on '
+                     'a wrong FTP), or '
                      'tl data forget <uid> (leave it out).')
         if r['older']:
             host.say(f"{r['older']} older finding(s): tl check --all")

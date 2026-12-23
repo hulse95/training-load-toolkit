@@ -65,6 +65,25 @@ def series(daily_tss, start, end, ctl=0.0, atl=0.0):
     return out
 
 
+def effect(daily_tss, moved):
+    """What a change to past load does to fitness: daily_tss {date: tss} as analysed, moved {date: TSS more or less}.
+    dict(day, before, after: CTL on the day it changes most; now_before, now_after: on the last day; tss: the sum)."""
+    if not daily_tss or not any(moved.values()):
+        return None
+    first, last = min(daily_tss), max(daily_tss)
+    was = series(daily_tss, first, last)
+    now = series({day: t + moved.get(day, 0.0) for day, t in daily_tss.items()}, first, last)
+    a, b = max(zip(was, now), key=lambda x: abs(x[0][2] - x[1][2]))
+    return dict(day=str(a[0]), before=round(a[2], 1), after=round(b[2], 1), now_before=round(was[-1][2], 1),
+                now_after=round(now[-1][2], 1), tss=round(sum(moved.values())))
+
+
+def ftp_on(history, day):
+    """The FTP in force on a day (text), from a run's thresholds.history.ftp_w ([[from, value, basis, ...]]), or None
+    before the first."""
+    return next((v for start, v, *_ in reversed(history or []) if str(start) <= day), None)
+
+
 def power_tss(np_w, ftp_w, seconds):
     """TSS = hours x IF^2 x 100, with IF = NP / FTP. Returns (tss, if) or (None, None)."""
     if not (np_w and ftp_w and seconds):
@@ -164,7 +183,7 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False):
         t, i_f = rpe_tss(secs, a['rpe'])
         return Score(t, 'rpe', (), i_f)
     ftp_field = {'bike': 'ftp_w', 'run': 'run_ftp_w'}.get(group)
-    if group in SOURCE_TSS_GROUPS and a.get('vendor_tss') and not (
+    if group in SOURCE_TSS_GROUPS and a.get('vendor_tss') and not a.get('_rescore') and not (
             ftp_field and tss_from_np and ftp_known and source_ftp_wrong(a, th.get(ftp_field), ftp_own)):
         return Score(a['vendor_tss'], 'power', (), a.get('intensity_factor'))
     if ftp_field and tss_from_np and a.get('np_w') and th.get(ftp_field):

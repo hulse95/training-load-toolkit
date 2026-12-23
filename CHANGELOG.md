@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.47 · Dashboard 1.64 · old data reviewed on the page
+- **Added:** *Data review* shows your whole history, not only the last 90 days: grouped by type (guesses by sport as well), what changes your numbers most first. *All N are fine* marks a group in one go; what you marked can be looked at again there (ADR 0077).
+- **Added:** each finding can be compared with the nearest sessions like it: power, heart rate, the FTP it was scored on, your FTP then, the source's TSS and what counts.
+- **Added:** a check for rides the source scored on an FTP it had wrong for a while, one finding for each stretch, and *Score on my FTP* (`tl activities rescore <id> ...`, or `tss: ftp` in `activity_corrections.csv`), which takes the load from the ride's power and your FTP that day. No score changes until you apply it.
+- **Added:** before a load is corrected, rescored or left out, the preview says what it does to your fitness, on the day it changes most and today.
+- **Added:** *Leave it out* (every recording of the session) and *Bring it back*, beside a finding and under *Correct*; before, only `tl data forget`.
+
 ### Dashboard 1.63 · your own calendar
 - **Not yet tried with a real Google account:** tested against a stand-in for Google only. Without connecting, a refresh skips it and nothing else changes.
 - **Added:** `tl connect google-calendar` (once, read only, a Google app of your own; ADR 0076). Each refresh then reads the events of the calendars you pick for the next six months. Titles and times only: never guests, notes or places.

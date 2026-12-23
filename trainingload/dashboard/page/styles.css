@@ -504,6 +504,18 @@ details { margin-top: 6px; } summary { cursor: pointer; color: var(--ink2); font
 .off-tab { display: none !important; }
 .wrap > .section:not(.off-tab) ~ .section:not(.off-tab) { margin-top: 14px; }
 /* ---- Data review and Tools pages */
+.rv-groups { display: grid; gap: 20px; } .rv-groups > *, .rv-group > * { min-width: 0; }
+.rv-group { display: grid; gap: 8px; } .rv-group > p { margin: 0; }
+.rv-group > .btn { justify-self: start; } .rv-group .btn { font-size: 12px; padding: 3px 9px; border: 1px solid var(--ring); }
+.rv-find[hidden] { display: none; } .rv-find summary { cursor: pointer; color: var(--ink2); }
+.rv-effect { font-weight: 600; } .rv-find > * { min-width: 0; }
+@media (min-width: 900px) { /* the buttons beside what they act on */
+  .rv-find { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+  .rv-find > .review-acts { grid-column: 2; grid-row: 1; margin: 0; align-self: start; } .rv-find > .rv-effect, .rv-find > details { grid-column: 1 / -1; }
+}
+.rv-find th { vertical-align: bottom; } .rv-find td:not(:first-child) { white-space: nowrap; } .rv-find td:first-child { min-width: 170px; } .rv-near td { color: var(--ink2); } .rv-own td { font-weight: 600; }
+.rv-sub td { font-size: 12px; color: var(--ink2); padding-top: 10px; }
+.rv-list li { margin: 6px 0; }
 .review-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .review-acts .btn { border: 1px solid var(--ring); font-size: 12px; padding: 3px 9px; }
 table.guide td:first-child { min-width: 180px; }

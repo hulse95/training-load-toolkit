@@ -2,7 +2,7 @@
 device recorded (ADR 0036). Changes go through ops.activities, previewed first like every change."""
 from trainingload.cli.change import run_change
 from trainingload.cli.term import emit_json
-from trainingload.ops import activities as op_act
+from trainingload.ops import activities as op_act, scoring
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError
 
@@ -48,6 +48,10 @@ def cmd_activities(p, a, host):
             raise DataError('Which activity? tl activities uncorrect <id or date[#n]> [--field sport]')
         return run_change(p, a, host, lambda apply: op_act.uncorrect(p, a.args[0], a.field or None, apply=apply,
                                                                       today=today))
+    if a.action == 'rescore':
+        if not a.args:
+            raise DataError('Which rides? tl activities rescore <id> ... (tl check lists those the source scored on a wrong FTP)')
+        return run_change(p, a, host, lambda apply: scoring.rescore(p, a.args, note=a.note or '', apply=apply))
     if a.action == 'add':
         if len(a.args) != 1 or not a.sport or a.minutes is None:
             raise DataError('tl activities add <date> --sport strength --minutes 45 [--rpe 7 | --tss 40] [--time 18:30]')

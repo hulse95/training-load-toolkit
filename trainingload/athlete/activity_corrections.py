@@ -3,7 +3,8 @@
 One row per activity, keyed by its uid in the master ("garmin:123"). Each correctable column is empty when the source's
 value stands:
   sport  a canonical sport (domain/schema.SPORTS; checked where corrections are applied, as platform imports nothing)
-  tss    the session's load: a number (TSS), or rpe:<0-10> (scored from the session's time and effort)
+  tss    the session's load: a number (TSS), rpe:<0-10> (scored from the session's time and effort), or ftp (from its
+         power and your FTP that day, not the source's score, which rested on another FTP; ADR 0077)
   race   yes / no
   name   text
   timezone  where it was recorded (America/New_York): its start by the clocks there, worked out from its UTC start
@@ -27,8 +28,11 @@ def file_path(paths):
 
 
 def parse_tss(text):
-    """'45' -> dict(manual_tss=45.0); 'rpe:7' -> dict(rpe=7.0). Raises ValueError with what is wrong."""
+    """'45' -> dict(manual_tss=45.0); 'rpe:7' -> dict(rpe=7.0); 'ftp' -> dict(rescore=True). Raises ValueError with
+    what is wrong."""
     t = str(text).strip().lower()
+    if t == 'ftp':
+        return dict(rescore=True)
     if t.startswith('rpe:'):
         v = float(t[4:])
         if not 0 <= v <= 10:
@@ -41,7 +45,9 @@ def parse_tss(text):
 
 
 def tss_text(c):
-    """The tss column for a correction: '45', 'rpe:7' or ''."""
+    """The tss column for a correction: '45', 'rpe:7', 'ftp' or ''."""
+    if c.get('rescore'):
+        return 'ftp'
     if c.get('rpe') is not None:
         return f"rpe:{c['rpe']:g}"
     if c.get('manual_tss') is not None:
@@ -65,7 +71,7 @@ def _row(r, i, problems):
     if not UID_RE.match(uid):
         problems.append(f'{where}: uid {uid!r} is not an activity id like garmin:123')
         return None
-    c = dict(uid=uid, sport=r.get('sport') or None, manual_tss=None, rpe=None, race=None, name=r.get('name') or None,
+    c = dict(uid=uid, sport=r.get('sport') or None, manual_tss=None, rpe=None, rescore=None, race=None, name=r.get('name') or None,
              note=r.get('note', ''), at=r.get('at', ''), timezone=r.get('timezone') or None)
     if c['sport'] and not SPORT_RE.match(c['sport']):
         problems.append(f"{where}: sport {c['sport']!r} is not a sport name like strength")
@@ -175,6 +181,11 @@ def put(paths, correction):
     to correct removes the row."""
     require(paths)   # a file with problems is refused, so nothing in it is lost
     _rewrite(paths, correction['uid'], correction)
+
+
+def put_all(paths, corrections):
+    for c in corrections:
+        put(paths, c)
 
 
 def remove(paths, uid):

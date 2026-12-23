@@ -82,3 +82,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0074](0074-how-closely-a-session-was-kept-to.md) | How closely a session was kept to: one matching, a mark by TSS and a score | Accepted |
 | [0075](0075-the-dashboard-on-a-phone.md) | The dashboard on a phone: the same page, laid out again below 700 px | Accepted |
 | [0076](0076-your-own-calendar.md) | Your own calendar: read whole, and only what you choose matters | Accepted |
+| [0077](0077-old-data-reviewed-on-the-page.md) | Old data reviewed on the page, and rides scored on an FTP the source had wrong | Accepted |

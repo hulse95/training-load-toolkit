@@ -61,7 +61,7 @@ def review(paths, ids, note='', apply=False, today=None):
     if apply:
         at = clock.now().isoformat(timespec='seconds')
         data_reviews.write(paths, {**data_reviews.read(paths), **{i: dict(id=i, note=note or '', at=at) for i in ids}})
-    return result('checks.review', f"{'Marked' if apply else 'Mark'} {len(ids)} finding(s) as fine: {', '.join(ids)}.",
+    return result('checks.review', f"{'Marked' if apply else 'Mark'} {len(ids)} finding(s) as fine{': ' + ', '.join(ids) if len(ids) < 4 else ''}.",
                   changes=[dict(before=have[i], after=None) for i in ids], applied=apply,
                   written=[data_reviews.file_path(paths)] if apply else [], follow_up=['dashboard'])
 

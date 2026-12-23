@@ -8,8 +8,8 @@ import os, re, shutil, tempfile
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from trainingload.analysis import compute, runs
-from trainingload.domain import schema
+from trainingload.analysis import compute, effect, runs
+from trainingload.domain import load, schema
 from trainingload.ingestion import lifecycle, service
 from trainingload.ops import changes, dates, result
 from trainingload.ops.queries import zones_of
@@ -130,13 +130,13 @@ def _parse(fields):
         clear = v is None or (isinstance(v, str) and v.strip().lower() in ('', 'none', 'clear'))
         if k == 'tss':
             if clear:
-                out.update(manual_tss=None, rpe=None)
+                out.update(manual_tss=None, rpe=None, rescore=None)
                 continue
             try:
-                out.update(manual_tss=None, rpe=None)
+                out.update(manual_tss=None, rpe=None, rescore=None)
                 out.update(fixes.parse_tss(v))
             except ValueError as e:
-                problems.append(f'tss {v!r}: {e} (a number, or rpe:<0-10>)')
+                problems.append(f'tss {v!r}: {e} (a number, rpe:<0-10>, or ftp: from its power and your FTP)')
         elif clear:
             out[k] = None
         elif k == 'sport':
@@ -183,8 +183,8 @@ def _warnings(paths, a, before, after, by_run):
         start = compute.start_in(a, after['timezone'])
         out.append(f"It then starts at {start[:16].replace('T', ' ')}, not {a['start_local'][:16].replace('T', ' ')}"
                    + (': another day, so it counts and is matched to the plan there.' if start[:10] != a['start_local'][:10] else '.'))
-    if a.get('vendor_tss') and (after.get('manual_tss') is not None or after.get('rpe') is not None):
-        out.append(f"The source scored it {a['vendor_tss']:.0f} TSS from power; your figure replaces that.")
+    if a.get('vendor_tss') and (after.get('manual_tss') is not None or after.get('rpe') is not None or after.get('rescore')):
+        out.append(f"The source scored it {a['vendor_tss']:.0f} TSS from power; this replaces that.")
     return out
 
 
@@ -197,12 +197,14 @@ def correct(paths, ref, fields, note=None, apply=False, today=None):
     uid = _resolve(paths, ref, today, acts)
     a = acts[uid]
     values = _parse(fields)
+    if values.get('rescore') and not (a.get('np_w') and schema.sport_group(a['sport']) == 'bike'):
+        raise DataError(f'{_describe(a)} is not a ride with power, so it cannot be scored on your FTP.')
     if not values and note is None:
         raise DataError('Nothing to correct: give --sport, --tss, --rpe, --race, --name or --timezone.')
     have = next((c for c in fixes.require(paths) if c['uid'] == uid), None)
     if values.get('timezone') and not a.get('start_utc'):
         raise DataError(f'{_describe(a)} has no UTC start from its source, so its time zone cannot be corrected.')
-    base = dict(uid=uid, sport=None, manual_tss=None, rpe=None, race=None, name=None, timezone=None, note='', at='')
+    base = dict(uid=uid, sport=None, manual_tss=None, rpe=None, rescore=None, race=None, name=None, timezone=None, note='', at='')
     before = dict(have or base)
     after = dict(before, **values, at=clock.now().isoformat(timespec='seconds'))
     if note is not None:
@@ -223,7 +225,20 @@ def correct(paths, ref, fields, note=None, apply=False, today=None):
                   changes=[dict(before=_shown(before) or None, after=_shown(after) or None, uid=uid, fields=diff)],
                   warnings=_warnings(paths, a, before, after, by_run), applied=apply,
                   written=[fixes.file_path(paths)] if apply else [], follow_up=['analyse'],
-                  activity=_public(a), correction=_shown(after))
+                  activity=_public(a), correction=_shown(after), **_effect(paths, uid, after if 'tss' in diff else None))
+
+
+def _effect(paths, uid, after):
+    """{effect}: what a corrected load does to fitness, where the new load is known before the analysis; else {}."""
+    row = _run_rows(paths)[1].get(uid) if after else None
+    tss = None
+    if row and after.get('manual_tss') is not None:
+        tss = after['manual_tss']
+    elif row and after.get('rpe') is not None:
+        tss = load.rpe_tss(float(row['moving_hours'] or row['hours'] or 0) * 3600, after['rpe'])[0]
+    elif row and after.get('rescore'):
+        tss = effect.own_tss(runs.latest(paths), row)
+    return dict(effect=effect.effect(runs.latest(paths), {uid: (row, tss)})) if row and tss is not None else {}
 
 
 def _source_value(a, k):
@@ -382,4 +397,50 @@ def remove(paths, uid, apply=False):
         lifecycle.forget(paths, [uid], reason='removed by hand (tl activities remove)', record=False)
     return result('activities.remove', f"{'Removed' if apply else 'Remove'} {_describe(a)}; tl data unforget {uid} "
                   'brings it back.', changes=[dict(before=_public(a), after=None)], warnings=warnings, applied=apply,
+                  written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'])
+
+
+# ---------------------------------------------------------------- left out altogether (tl data forget; ADR 0008, 0077)
+def left_out(paths):
+    """[{uids, at, reason}]: the activities left out, newest first; those left out together are one."""
+    out: dict = {}
+    for f in lifecycle.forgotten(paths):
+        out.setdefault((f['at'], f['reason']), []).append(f['uid'])
+    return [dict(uids=u, at=at, reason=why) for (at, why), u in sorted(out.items(), reverse=True)]
+
+
+@changes
+def leave_out(paths, ref, note='', apply=False, today=None):
+    """Leave a session out of everything, with each of its recordings (or the other source's would count in its place).
+    The import is kept, and bring_back undoes it."""
+    acts, gone = service.activities(paths)
+    uid = str(ref or '').strip()
+    if uid in gone:
+        raise DataError(f'{uid} is left out already.')
+    uid = _resolve(paths, uid, _today(paths, today), acts)
+    row = _run_rows(paths)[1].get(uid) or {}
+    uids = [u for u in dict.fromkeys([uid, *(row.get('source_ids') or '').split()]) if u in acts]
+    a = acts[uid]
+    warnings = [f'It is {len(uids)} recordings of one session: all are left out.'] if len(uids) > 1 else []
+    if any(c['uid'] in uids for c in fixes.read(paths)[0]):
+        warnings.append('Its correction stays in activity_corrections.csv, unused.')
+    if apply:
+        lifecycle.forget(paths, uids, reason=_describe(a) + (f': {note}' if note else ''), record=False)
+    out = effect.effect(runs.latest(paths), {uid: (row, 0.0)}) if row else None
+    return result('activities.leave_out', f"{'Left' if apply else 'Leave'} {_describe(a)} out of the analysis. The import is kept: "
+                  'Data review brings it back.', changes=[dict(before=_public(a), after=None, uids=uids)], warnings=warnings,
+                  applied=apply, written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'], effect=out)
+
+
+@changes
+def bring_back(paths, uids, apply=False):
+    """Count activities left out again."""
+    have = {f['uid']: f for f in lifecycle.forgotten(paths)}
+    unknown = [u for u in uids if u not in have]
+    if unknown or not uids:
+        raise DataError(f"Not left out: {', '.join(unknown) or '(none given)'}.", code='not_found')
+    if apply:
+        lifecycle.unforget(paths, uids, record=False)
+    return result('activities.bring_back', f"{'Brought' if apply else 'Bring'} {', '.join(uids)} back into the analysis.",
+                  changes=[dict(before=have[u], after=None) for u in uids], applied=apply,
                   written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'])
