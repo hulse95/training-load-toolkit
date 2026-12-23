@@ -120,11 +120,11 @@ class Page(unittest.TestCase):
     def test_a_phone_has_todays_card_menus_and_cards_for_rows(self):
         got = self.run_js("""const shown=e=>e.getBoundingClientRect().height>0, out={today:shown($('#today')),next:$('#today .today-next').textContent.startsWith('Tomorrow')};
             const d=$('#disp-btn'); d.click(); out.disp=[shown($('#range')),d.getAttribute('aria-expanded')]; $$('#range button')[0].click(); await wait(50); out.picked=[shown($('#range')),d.textContent===$$('#range button')[0].textContent+' ▾'];
-            const more=$('#phone-bar [data-page=more]'); more.click(); const s=$('.sess-menu').getBoundingClientRect(); out.sheet=[Math.round(s.left),Math.round(s.width),Math.round(s.bottom)===innerHeight]; more.click(); out.closed=$$('.sess-menu').length;
+            const more=$('#phone-bar [data-page=more]'); more.click(); const s=$('.sess-menu').getBoundingClientRect(); out.sheet=[Math.round(s.left),Math.round(s.width)===document.documentElement.clientWidth,Math.round(s.bottom)===innerHeight]; more.click(); out.closed=$$('.sess-menu').length;
             more.click(); $$('.sess-menu button')[0].click(); await wait(50); out.page=$('#page-name').textContent;
             $('#phone-bar [data-page=activities]').click(); await wait(50); const tr=$('#recent tbody tr'); out.title=tr.querySelector('.ttl').dataset.label; out.head=shown($('#recent thead'));
             out.labels=[...tr.children].filter(shown).every(c=>c.dataset.label!=null); return out""", width=390)
-        self.assertEqual(got, dict(today=True, next=True, disp=[True, 'true'], picked=[False, True], sheet=[0, 390, True], closed=0, page='Tools',
+        self.assertEqual(got, dict(today=True, next=True, disp=[True, 'true'], picked=[False, True], sheet=[0, True, True], closed=0, page='Tools',
                                    title='Activity', head=False, labels=True))
 
     def test_a_tap_on_a_chart_keeps_its_values_until_the_next_elsewhere(self):
