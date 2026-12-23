@@ -194,7 +194,8 @@ def _marked(paths, before, after, today):
 
 def _trips(paths, before, after, asked):
     """[(operation, its arguments, the key)] for the events.csv rows that come, change or go."""
-    todo, warnings = [], []
+    todo: list[tuple] = []
+    warnings: list[str] = []
     rows = {e['id']: e for e in events_mod.read(paths)[0]}
     for k in sorted(set(before) | set(after)):
         b, a, q = before.get(k), after.get(k), asked.get(k, {})
@@ -262,7 +263,7 @@ def choose(paths, asked, ignore=(), apply=False, today=None):
 
 def _write(paths, after, put, trips, apply, today):
     """Your time, then events.csv, then the choices: all of them, or on a failure none."""
-    out = dict(warnings=[], written=[], plans=[], weeks=[], sessions=[])
+    out: dict[str, list] = dict(warnings=[], written=[], plans=[], weeks=[], sessions=[])
     was = history.snapshot(paths) if apply else {}
     try:
         if put:
