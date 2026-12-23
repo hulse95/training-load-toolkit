@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.60 · how closely you kept to each session
+- **Changed:** the plan calendar marks a past session ✓ as planned, ↑ over or ↓ under by its TSS (✗ missed), with how closely you kept to it, 0 to 100%: the mean of time, TSS and, where it had them, hard minutes (ADR 0074). Before, any activity long enough got a ✓.
+- **Changed:** the activity that was a session is no longer listed under it. Hover over the mark, or click it, for planned against done and the link. One done a day early or late stays on its own day and says which session it was.
+- **Changed:** the calendar matches activities to sessions as `tl plan adapt` does, `plan_matches.csv` included: one activity a session. A session recorded in two files is matched to one of them.
+- **Fixed:** *Time in zones* ended at today, so early in a week that week's bar ran out of the card. It now ends with the week, as does *Weekly volume*, which did the same without a plan or with one that ends early in a week.
+
 ## 2026-12-22 · v0.21 (pre-release)
 
 > **Upgrading:** run `tl data rebuild`, then `tl analyse` (Analysis 3.46): the first one also builds the store of second-by-second samples, a few minutes with a long history. Restart `tl serve` and any connected assistant (dashboard 1.59). `tl undo` covers changes made from this version on. No data-folder format change.

@@ -50,7 +50,7 @@ trainingload/
 ├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
 ├── dashboard/    build (run folder → data) + page/ (markup, styles, scripts)     │ (use cases)
 ├── plan/         projection, demand, periodise, library, place, guard,          │
-│                 matching, adapt, strength, workout (pure) + build (plan folder → sessions,        │
+│                 adapt, strength, workout (pure) + build (plan folder → sessions,        │
 │                 schedule + chart) and                                          │
 │                 revise (tl plan adapt: propose, apply with a revision kept)   ─┘
 │
@@ -60,7 +60,7 @@ trainingload/
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
 ├── domain/       schema (the contract), load (TSS, CTL/ATL/TSB), metrics (NP, MMP, HRV), combine (dedupe),  pure core
-│                 thresholds, readiness, zones, measures (the daily ones)
+│                 thresholds, readiness, zones, matching (planned to done), measures (the daily ones)
 ├── fittools/     the athlete's own FIT files, losslessly: profile, model, codec, validate, info,       a toolkit
 │                 edit, summary, structure, compare, edits/, tools, formats/, service (pure, on bytes) + run      of its own
 │                 (reads the file, writes a new one).
@@ -114,7 +114,7 @@ Contexts do not import each other sideways. The exception is the published run-f
 | 1 | **Layers:** imports follow the table above | keeps the core independent of I/O and the UI |
 | 2 | **Acyclic:** no import cycles between modules | cycles make modules impossible to change one at a time |
 | 3 | **Completeness:** every package has a row in the table | a new package must be placed deliberately, not drift in |
-| 4 | **Purity:** `domain/*` (readiness included), `analysis/compute` and `plan/projection`, `demand`, `periodise`, `library`, `place`, `guard`, `matching`, `adapt`, `workout`, `strength`, and `fittools/*` but `run` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
+| 4 | **Purity:** `domain/*` (readiness included), `analysis/compute` and `plan/projection`, `demand`, `periodise`, `library`, `place`, `guard`, `adapt`, `workout`, `strength`, and `fittools/*` but `run` import no I/O module, call no `open()` and read no clock | the maths is testable without files and reproducible for any as-of date |
 | 5 | **Output:** only `cli` prints or exits; library code returns or raises `ToolkitError` | use cases are callable from tests, agents and other code |
 | 6 | **Ownership:** only `store` uses the raw-data paths; only `athlete/config` reads the config file, and each of the athlete's other files has its one module in `athlete` (`platform/clock` also reads the time zone in `config.json` and the trips' in `events.csv`) | one owner per file set, so a format change touches one module |
 | 7 | **Bootstrap:** no `sys.path` changes inside the package | imports resolve the same way everywhere |

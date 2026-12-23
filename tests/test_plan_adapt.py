@@ -6,10 +6,11 @@ from unittest import mock
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
 from trainingload.cli import analyse, tl
+from trainingload.domain import matching
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
-from trainingload.plan import adapt, build, library, matching, revise, strength, workout
+from trainingload.plan import adapt, build, library, revise, strength, workout
 from trainingload.athlete import events
 
 TH = {'ftp_w': 250, 'run_threshold_pace': 260}
@@ -90,6 +91,21 @@ class Matching(unittest.TestCase):
         race = dict(session(sat, 'race', 3.0), session='RACE: Club 10')
         m, _ = matching.match([race], [dict(act('r', sat, 0.5, 45), event='race'), act('home', sat, 2.9, 100)], sat)
         self.assertEqual((m[0]['activity']['uid'], m[0]['status']), ('r', 'partial'))
+
+    def test_how_closely_an_activity_kept_to_its_session(self):
+        easy = dict(session=1, hours=0.5, planned_tss=34, key=False, family='easy')
+        got = lambda hours, tss, work=None, s=easy, **a: matching.judge(dict(s, session='Ride'), dict(hours=hours, tss=tss, event=None, **a), work)
+        self.assertEqual(got(0.5, 34), dict(result='done', score=100, parts=dict(time=100, tss=100)))
+        self.assertEqual(got(0.88, 79), dict(result='over', score=50, parts=dict(time=57, tss=43)))   # too much is as far off
+        self.assertEqual(got(0.25, 17), dict(result='under', score=50, parts=dict(time=50, tss=50)))   # as half of it
+        self.assertEqual([got(0.5, t)['result'] for t in (28, 29, 40, 41)], ['under', 'done', 'done', 'over'])
+        self.assertEqual(got(0.5, 34, (40, 10)), dict(result='done', score=75, parts=dict(time=100, tss=100, work=25)))   # no intervals
+        self.assertEqual(got(0.5, 34, (40, 55))['score'], 100)      # more of them takes nothing off
+        self.assertEqual(got(0.25, None), dict(result='under', score=50, parts=dict(time=50)))        # no TSS: by time
+        self.assertEqual(got(0, 0), dict(result='done', score=None, parts={}))
+        test = dict(easy, key=True, family='key')
+        self.assertIsNone(matching.judge(dict(test, session='FTP test'), dict(hours=0.2, tss=9, event='test'))['score'])
+        self.assertEqual(matching.judge(dict(test, session='RACE', family='race'), dict(hours=0.2, tss=9, event='race'))['result'], 'done')
 
     def test_a_ride_that_covers_the_session_beats_a_scrap(self):
         sat = MON + timedelta(days=5)

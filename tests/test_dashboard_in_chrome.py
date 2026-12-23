@@ -207,6 +207,21 @@ class Page(unittest.TestCase):
             self.assertAlmostEqual(sum(n(r[i]) for i in sports), n(r[total]), delta=2.5)   # the sports add up to the week
             self.assertEqual([h[i] == '–' for i in sports], [r[i] == '–' for i in sports])
 
+    def test_the_current_weeks_bar_stays_inside_its_chart(self):
+        def early_in_the_week(d):      # a Tuesday, a ride that day and no plan ahead
+            self.assertEqual(date.fromisoformat(d['as_of']).weekday(), 1)
+            a = next(a for a in d['recent'] if a['group'] == 'bike')
+            a['start'] = d['as_of'] + ' 07:00'
+            d['zones'][a['uid']] = ['power', 20, 30, 5, 30, 8, 0]
+            d['plan'], d['plan_next'] = [], []
+        # the last bar's right edge and the plot's (its baseline's end)
+        for chart, last, plot in self.run_js("""return ['#zones','#weekly'].map(c=>[c,
+            Math.max(...$$(c+' g[data-k] rect').map(r=>+r.getAttribute('x')+ +r.getAttribute('width'))),
+            +$(c+' svg > line').getAttribute('x2')])""", early_in_the_week):
+            with self.subTest(chart):
+                self.assertGreater(last, plot * 0.9)   # this week's bar is there
+                self.assertLessEqual(last, plot)
+
     def test_time_in_zones_by_week_and_planned_work_against_done(self):
         def with_zones(d):
             day = d['as_of']
@@ -216,24 +231,53 @@ class Page(unittest.TestCase):
             a = next(a for a in d['recent'] if a['group'] == 'bike')
             a['start'] = day + ' 07:00'
             d['plan_info']['sessions'] = {day: [dict(sport='bike', session='Threshold 5x8', hours=1.5, planned_tss=90, structure='', why='',
-                                                     key=True, slot=1, work=['z4', 40])]}
+                                                     key=True, slot=1, work=['z4', 40], did=dict(
+                                                         result='over', score=70, uid=a['uid'], parts=dict(time=60, tss=55, work=95)))]}
             d['plan_info']['start'] = day
-        bars, keys, work, menu = self.run_js("""return [$$('#zones g[data-k=z4] rect').length, $$('#zn-legend button').length,
-            $$('#cal .zn-work').map(x=>x.textContent), $('#nav').textContent.includes('Time in zones')]""", with_zones)
+        bars, keys, work, menu = self.run_js("""$('#cal button.st').click(); return [$$('#zones g[data-k=z4] rect').length, $$('#zn-legend button').length,
+            [...$('.did-pop').querySelectorAll('tbody tr:last-child > *')].map(x=>x.textContent), $('#nav').textContent.includes('Time in zones')]""", with_zones)
         self.assertGreater(bars, 3)
         self.assertTrue(menu)
-        self.assertEqual((keys, work), (6, ['Threshold or harder: 38 of 40 min']))
+        self.assertEqual((keys, work), (6, ['Z4 Threshold or harder', '40 min', '38 min', '95%']))
         self.assertTrue(self.run_js("return $('#sec-zones').hidden"))    # no samples: no card
         hard, z4, by = self.run_js("""$('#recent .col-btn').click(); for(const id of ['in_z4','zby']) $(`#col-pick [data-col="${id}"]`).click();
             const at=(name)=>[...$$('#recent th')].findIndex(x=>x.textContent.trim().startsWith(name)), row=[...$$('#recent tbody tr')].find(r=>r.children[at('Zones by')].textContent==='power');
             return [$('#cal-hard').textContent, row.children[at('Z4')].textContent, row.children[at('Zones by')].textContent]""", with_zones)
         self.assertEqual((hard, z4, by), ('Hard minutes 38 of 40', '0:30', 'power'))
 
-        def two_that_day(d):      # which ride was which can't be told: neither counts
-            with_zones(d)
-            for ss in d['plan_info']['sessions'].values():
-                ss.append(dict(ss[0], slot=2))
-        self.assertIsNone(self.run_js("return $('#cal-hard')", two_that_day))
+    def test_what_was_done_of_a_session_is_a_pop_up_on_its_mark(self):
+        def done(d):
+            tue = d['as_of']
+            mon = str(date.fromisoformat(tue) - timedelta(days=1))
+            a, b, c = [x for x in d['recent'] if x['group'] == 'bike'][:3]
+            for x in d['recent']:
+                if x['start'][:10] in (mon, tue):
+                    x['start'] = '2026-01-05 08:00'
+            a.update(start=tue + ' 07:00', name='Long way round', hours='0.88', tss='79')
+            b.update(start=tue + ' 18:00', name='To the shops')
+            c.update(start=tue + ' 12:00', name='Yesterday, today')
+            row = dict(sport='bike', hours=0.5, planned_tss=34, structure='', why='', work=None, key=False, slot=1)
+            d['plan_info']['sessions'] = {
+                tue: [dict(row, session='Easy ride', did=dict(result='over', score=50, uid=a['uid'], parts=dict(time=57, tss=43)))],
+                mon: [dict(row, session='Openers', did=dict(result='done', score=98, uid=c['uid'], parts=dict(time=98, tss=98))),
+                      dict(row, session='Second ride', slot=2, did=dict(result='missed'))]}
+            d['plan_info']['start'] = mon
+        got = self.run_js("""const names=()=>$$('#cal .cal-it .nm > span:first-child').map(x=>x.textContent), marks=$$('#cal .st'), over=marks.find(x=>x.textContent.startsWith('↑'));
+            const hover=(type)=>over.dispatchEvent(new PointerEvent(type,{pointerType:'mouse'})), open=()=>!!$('.did-pop');
+            const out={names:names(),marks:marks.map(x=>[x.tagName,x.textContent]),was:$$('#cal .cal-it .sub').map(x=>x.textContent)};
+            hover('pointerenter'); out.text=txt('.did-pop'); hover('pointerleave'); await wait(300); out.left=open();
+            hover('pointerenter'); over.click(); hover('pointerleave'); await wait(300); out.kept=open();
+            dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); out.esc=open();
+            $$('#cal-view button').find(x=>x.textContent==='Month').click(); $$('#cal button.st')[1].click();
+            out.month=[open(),$$('#cal-view button').find(x=>x.textContent==='Month').getAttribute('aria-pressed')]; return out""", done)
+        self.assertEqual(got['marks'], [['BUTTON', '✓ 98%'], ['SPAN', '✗'], ['BUTTON', '↑ 50%']])
+        self.assertNotIn('Long way round', got['names'])      # it is the session: not listed beside it
+        self.assertEqual([n for n in got['names'] if n in ('Easy ride', '+ To the shops', 'Yesterday, today')],
+                         ['Easy ride', 'Yesterday, today', '+ To the shops'])
+        self.assertEqual(got['was'], ['Was Monday’s Openers'])
+        for part in ('Long way round', '232% of the planned TSS', '53 min', '30 min', 'Kept to the session50%'):
+            self.assertIn(part, got['text'])
+        self.assertEqual((got['left'], got['kept'], got['esc'], got['month']), (False, True, False, [True, 'true']))
 
     def test_a_sessions_note_is_one_line_until_clicked(self):
         page = self.page.replace('function calItem(', 'window.__item = (o) => calItem(o, true);\nfunction calItem(', 1)

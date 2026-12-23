@@ -315,7 +315,17 @@ button.yt-day { cursor: pointer; } button.yt-day:hover { border-color: var(--ink
 .cal-grid.month .cal-it .nm span { white-space: nowrap; }
 .cal-it .meta { color: var(--ink2); font-size: 11px; }
 .cal-it .st { margin-left: auto; flex: none; font-weight: 700; }
-.cal-it .st.done { color: var(--good-text, var(--good)); } .cal-it .st.part { color: var(--s2); } .cal-it .st.miss { color: var(--neg); }
+.st.done { color: var(--good-text, var(--good)); } .st.under, .st.over { color: var(--s2); } .st.missed { color: var(--neg); }
+.cal-it button.st { font: inherit; font-weight: 700; white-space: nowrap; background: transparent; border: 0; border-radius: 4px; padding: 0 3px; cursor: pointer; }
+.cal-it button.st:hover, .cal-it button.st[aria-expanded="true"] { background: var(--grid); }
+.cal-it button.st:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.did-pop { min-width: 250px; max-width: min(340px, calc(100vw - 16px)); padding: 10px 12px; font-size: 12.5px; line-height: 1.45; }
+.did-pop:focus { outline: none; } .did-pop .muted { color: var(--ink2); font-size: 11.5px; }
+.did-pop .did-t { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; } .did-pop .did-t b { font-size: 13.5px; } .did-pop a { color: var(--s1); }
+.did-pop .did-r { margin: 6px 0; } .did-pop .st { font-weight: 700; }
+.did-pop table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.did-pop th, .did-pop td { padding: 2px 0 2px 10px; border: 0; text-align: right; font-weight: 400; color: var(--ink2); background: none; white-space: nowrap; } .did-pop th:first-child { text-align: left; padding-left: 0; white-space: normal; }
+.did-pop td { color: var(--ink); } .did-pop tfoot th, .did-pop tfoot td { border-top: 1px solid var(--grid); color: var(--ink); font-weight: 700; }
 .cal-it .key { font-size: 9.5px; padding: 0 4px; border: 1px solid var(--ring); border-radius: 4px; color: var(--ink2); flex: none; }
 .cal-it .zn-work { color: var(--ink); }
 .cal-it .sub { color: var(--ink2); font-size: 11px; margin-top: 2px; }

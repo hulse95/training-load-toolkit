@@ -1,10 +1,10 @@
 """What the dashboard build puts in the page: the plan, the event form, tiles and captions."""
 import json, os, re, shutil, tempfile, unittest
-from datetime import date
+from datetime import date, timedelta
 
 from tests import test_golden as golden
 from tests.helpers import TempRoot
-from trainingload.analysis import compute, report
+from trainingload.analysis import compute, report, runs
 from trainingload.athlete import events as events_mod
 from trainingload.dashboard import build as dashboard, page
 from trainingload.ops import commands
@@ -42,7 +42,31 @@ def payload(page):
     return json.loads(DATA.search(page).group(1))
 
 
+def did_of(f, day):
+    return payload(f.page())['plan_info']['sessions'][str(day)][0]['did']
+
+
 class Build(unittest.TestCase):
+    def test_each_past_session_says_what_became_of_it(self):
+        with Folder() as f:
+            acts = runs.Run(f.run).done()
+            a = next(x for x in reversed(acts) if x['sport'] == 'bike' and x['date'] < golden.AS_OF and x['tss'])
+            alone = a['date'] - timedelta(days=900)   # long before any activity
+            rows = [[a['date'], 'Ride', a['hours'] / 2, a['tss'] / 2], [alone, 'Nothing done', 1, 50], [golden.AS_OF + timedelta(days=9), 'Ahead', 1, 50]]
+            path = os.path.join(f.plan, 'sessions.csv')
+            files.write_csv(path, ['week', 'date', 'session', 'hours', 'planned_tss', 'sport'], [['1', str(d), *r, 'bike'] for d, *r in rows])
+            did = lambda: [payload(f.page())['plan_info']['sessions'][str(r[0])][0].get('did') for r in rows]
+            self.assertEqual(did(), [dict(result='over', score=50, parts=dict(time=50, tss=50), uid=a['uid']), dict(result='missed'), None])
+            files.write_csv(os.path.join(f.plan, 'plan_matches.csv'), ['date', 'slot', 'uid', 'note'], [[str(a['date']), '1', '', '']])
+            self.assertEqual(did()[0], dict(result='missed'))     # your correction counts here too
+            files.write_text(os.path.join(f.plan, 'plan_matches.csv'), 'date,slot,uid\nsoon,1,\n')
+            self.assertEqual(did()[0]['result'], 'over')          # a damaged one is left to tl plan adapt to report
+            os.remove(path)                                       # a hand-written plan: its schedule has one session a day
+            sched = os.path.join(f.plan, 'plan_schedule.csv')
+            r = files.read_csv(sched)
+            files.write_csv(sched, list(r[0]), [list(dict(r[0], date=str(a['date']), session='Ride', hours=a['hours'], planned_tss=a['tss']).values())])
+            self.assertEqual(did_of(f, a['date'])['score'], 100)
+
     def test_a_folder_with_an_impossible_date_is_not_a_plan(self):
         with Folder() as f:
             shutil.copytree(f.plan, os.path.join(f.paths.plans, '2026_13_01 plan'))

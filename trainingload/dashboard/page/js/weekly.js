@@ -1,5 +1,6 @@
 // ---------------- weekly volume; a week picked in it can be opened in the activity log
 const weekOf = (ms) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;   // Monday of that week
+const weekEnd = (ms) => weekOf(ms) + 7 * DAY - 1;   // its last moment: a chart by week ends there, so its last bar fits
 let actWeek = null;
 function setActWeek(wk) { actWeek = wk; renderWeekly(); }
 function showWeek(wk) { actFilter.set({ from: wk, to: wk + 6 * DAY }); goSection('sec-activities'); }   // in the activity log
@@ -28,7 +29,7 @@ function renderWeekly() {
   const of = tss ? sportTss : sportHours, hText = (v) => fmtN(v, 1) + ' h', tText = (v) => fmtN(v) + ' TSS';
   wkButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.by === weekBy)));
   $('#wk-desc').textContent = `${tss ? 'Training load (TSS)' : 'Hours'} per Monday-week by sport. Outlined bars are planned weeks. Click a sport in the key to highlight it, or a week to list its activities.`;
-  const x0 = Math.max(lo(), firstDate) - 6 * DAY, x1 = Math.max(AS_OF, planEnd) + DAY;
+  const x0 = Math.max(lo(), firstDate) - 6 * DAY, x1 = weekEnd(Math.max(AS_OF, planEnd));
   const sel = weekly.filter((w) => w.t >= x0);
   const groups = Object.keys(SPORTS).filter((g) => sel.some((w) => w.by[g] || sportTss(w, g)));
   const pw = planWeeks.filter((w) => w.t >= x0);

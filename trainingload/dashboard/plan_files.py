@@ -4,8 +4,10 @@ import os
 import re
 from datetime import date, timedelta
 
-from trainingload.domain import zones
+from trainingload.athlete import plan_matches
+from trainingload.domain import matching, zones
 from trainingload.platform import files
+from trainingload.platform.errors import DataError
 from trainingload.platform.numbers import to_float as num
 
 DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
@@ -40,14 +42,54 @@ def plan_sessions(plan_dir, pj, first_day):
             continue
         if re.match(r'rest\b', (r.get('session') or '').strip(), re.I) and not num(r.get('hours')):
             continue
+        kind = 'race' if r.get('template') == 'race' else None
+        if matching.is_test(dict(session=r.get('session') or '', key=(r.get('key') or '') in ('1', 'yes', 'true') if 'key' in r
+                                 else matching.key_by_load(num(r.get('hours')), num(r.get('planned_tss'))))):
+            kind = 'test'
         out.setdefault(d, []).append(dict(
             sport=r.get('sport') or pj.get('sport') or '', session=r.get('session') or '', hours=num(r.get('hours')),
             planned_tss=num(r.get('planned_tss')), structure=r.get('structure') or '', why=r.get('why') or '',
             work=_work(r, r.get('sport') or pj.get('sport') or ''),
-            key=(r.get('key') or '') in ('1', 'yes', 'true'), slot=int(r.get('slot') or 1) if str(r.get('slot') or '1').isdigit() else 1))
+            key=(r.get('key') or '') in ('1', 'yes', 'true'), slot=int(r.get('slot') or 1) if str(r.get('slot') or '1').isdigit() else 1,
+            **(dict(kind=kind) if kind else {})))
     for v in out.values():
         v.sort(key=lambda x: x['slot'])
     return out
+
+
+def from_schedule(rows, sport):
+    """plan_sessions for a plan that has only its schedule (hand-written, without sessions.csv): one session a day."""
+    return {r['date']: [dict(sport=r.get('sport') or sport or '', session=r['session'], hours=r['hours'], planned_tss=r['planned_tss'],
+                             structure='', why='', work=None, key=False, slot=1)]
+            for r in rows if r.get('session') and r['hours'] and not re.match(r'rest\b', r['session'], re.I)}
+
+
+def mark_done(plan_dir, sessions, today, done, in_zones):
+    """Give each session up to today `did`, what became of it, by the matching tl plan adapt uses (ADR 0074): result
+    (done, under, over, missed or pending) and, with an activity, its uid, score and parts (matching.judge). done:
+    Run.done(); in_zones: Run.zones(). Nothing without activities (a run too old to list them)."""
+    if not done:
+        return
+    try:
+        overrides = plan_matches.read(plan_dir)
+    except DataError:   # tl plan adapt says what is wrong with it
+        overrides = []
+    planned = []
+    for d, ss in sessions.items():
+        try:
+            day = date.fromisoformat(d)
+        except ValueError:
+            continue
+        planned += [dict(s, date=day, hours=s['hours'] or 0.0, key=s.get('kind') == 'test', family=s.get('kind'), of=s) for s in ss]
+    for m in matching.match(planned, done, today, overrides)[0]:
+        s, a = m['session'], m['activity']
+        if not a:
+            s['of']['did'] = dict(result=m['status'])
+            continue
+        z = in_zones.get(a['uid'])
+        # by heart rate, which lags, a short interval done well would look half done: shown, not scored
+        work = (s['work'][1], zones.at_least(z['minutes'], s['work'][0])) if s['work'] and z and z['basis'] != 'hr' else None
+        s['of']['did'] = dict(matching.judge(s, a, work), uid=a['uid'])
 
 
 def archived(plans_root):

@@ -10,12 +10,11 @@ function workDone(work, acts) {
   if (!work || !zs.length) return null;
   return { zone: work[0], planned: work[1], done: zs.reduce((x, z) => x + minsFrom(z, work[0]), 0), hr: minsFrom(zs.filter((z) => z[0] === 'hr').reduce((x, z) => x.map((v, i) => i ? v + z[i] : v), ['', 0, 0, 0, 0, 0, 0]), 'z1') > 0.2 * zs.reduce((x, z) => x + minsFrom(z, 'z1'), 0) };   // not for a commute beside the ride
 }
-const workText = (w) => `${(DATA.zone_names || {})[w.zone] || w.zone} or harder: ${fmtN(w.done)} of ${fmtN(w.planned)} min${w.hr ? ' by heart rate, which lags' : ''}`;
 function renderZones() {
   const withZ = LOG.filter(zoneRow);
   if (!withZ.length) return;   // no card then (app.js)
   const g = sportSwitch($('#zn-sports'), 'zones', Object.keys(SPORTS).filter((s) => withZ.some((a) => a.group === s)), renderZones);
-  const x0 = Math.max(lo(), firstDate) - 6 * DAY, x1 = AS_OF + DAY, weeks = new Map();
+  const x0 = Math.max(lo(), firstDate) - 6 * DAY, x1 = weekEnd(AS_OF), weeks = new Map();
   for (const a of withZ) {
     const wk = weekOf(t(a.start)), z = zoneRow(a);
     if (a.group !== g || wk < x0) continue;

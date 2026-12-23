@@ -5,14 +5,16 @@ makes sure a folder has them before using it. Additive changes (a new optional c
 number; removing or renaming anything a reader needs bumps it.
 """
 import os, shutil
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from trainingload.analysis.compute import SLEEP_COLS
 from trainingload.domain import measures
+from trainingload.domain.actions import names_test
 from trainingload.domain.schema import ACTIVITY_FIELDS, GROUPS
 from trainingload.domain.zones import ZONES
 from trainingload.platform import files, plan_folders
 from trainingload.platform.errors import DataError
+from trainingload.platform.numbers import to_float
 
 RUN_FORMAT = 1
 OTHER_GROUPS = [g for g in GROUPS if g != 'bike']
@@ -138,6 +140,15 @@ class Run:
     def zones(self):
         """{uid: dict(basis, minutes {zone: minutes})}: time in zones per ride and run (Analysis 3.44+), {} without."""
         return {r['uid']: dict(basis=r['basis'], minutes={z: float(r[f'{z}_min']) for z in ZONES}) for r in self.rows('zones')}
+
+    def done(self):
+        """The sessions done, as domain.matching reads them; event: 'test' or 'race' for one that was."""
+        types = {e['id']: e['type'] for e in self.rows('events') if e.get('type') in ('test', 'race')}
+        was = {x['uid']: types[x['event_id']] for x in self.rows('event_links') if x['event_id'] in types}
+        return [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'], hours=to_float(a['hours']) or 0.0,
+                     tss=to_float(a['tss']), name=a.get('name') or '',
+                     event=was.get(a['uid']) or ('test' if names_test(a.get('name')) else None))
+                for a in self.rows('activities')]
 
     def header(self, table):
         """A table's column names, also when it has no rows."""

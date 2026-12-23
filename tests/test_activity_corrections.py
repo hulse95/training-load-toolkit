@@ -13,7 +13,8 @@ from trainingload.athlete import activity_corrections as fixes, config
 from trainingload.platform import changelog, files
 from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.ingestion import backup
-from trainingload.plan import matching, strength
+from trainingload.domain import matching
+from trainingload.plan import strength
 from trainingload.store import master
 from tests.test_ops import write_text
 

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard import actions as actions_mod, review as review_mod, page
-from trainingload.dashboard.plan_files import DAYS, archived, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
+from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr, zones
 from trainingload.athlete import availability as your_time, config, events as events_mod
@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.59'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.60'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -106,7 +106,7 @@ def read_plan(plan_dir, as_of, goal_ctl):
     if ftp0 and 'ftp_w' not in working:
         working['ftp_w'] = int(ftp0.group(1))
     upcoming = [p for p in plan if p['date'] >= str(as_of)]
-    sessions = plan_sessions(plan_dir, pj if isinstance(pj, dict) else {}, plan[0]['date'])
+    sessions = plan_sessions(plan_dir, pj, plan[0]['date']) or from_schedule(plan, pj.get('sport'))
     info = dict(folder=os.path.basename(plan_dir), working_ftp=working.get('ftp_w'), working=working,
                 sport=pj.get('sport') if isinstance(pj, dict) else None,
                 start=plan[0]['date'], end=plan[-1]['date'], weeks=plan[-1]['week'],
@@ -228,6 +228,8 @@ def build(paths, run_dir, current=True):
 
     plan_dir = find_plan(paths, as_of)
     plan, plan_info = read_plan(plan_dir, as_of, cfg['goal']['ctl']) if plan_dir else ([], None)
+    if plan_info:
+        mark_done(plan_dir, plan_info['sessions'], as_of, run.done(), run.zones())
     plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'])
     rules = cfg.get('readiness_rules', {})
     sig, worst, verdict, advice, zname = assess(m, cfg, s['rhr'])

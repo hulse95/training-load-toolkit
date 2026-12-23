@@ -61,7 +61,7 @@ ALLOWED = {
 }
 PURE = ('trainingload.domain', 'trainingload.analysis.compute',
         'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise',
-        'trainingload.plan.library', 'trainingload.plan.place', 'trainingload.plan.guard', 'trainingload.plan.adapt', 'trainingload.plan.matching',
+        'trainingload.plan.library', 'trainingload.plan.place', 'trainingload.plan.guard', 'trainingload.plan.adapt',
         'trainingload.plan.workout', 'trainingload.plan.strength',
         'trainingload.fittools.profile', 'trainingload.fittools.model', 'trainingload.fittools.codec',
         'trainingload.fittools.validate', 'trainingload.fittools.info', 'trainingload.fittools.edit',

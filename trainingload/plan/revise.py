@@ -11,13 +11,13 @@ import shutil
 from datetime import date, timedelta
 
 from trainingload.analysis import runs
-from trainingload.domain import readiness as readiness_mod, zones
-from trainingload.domain.actions import names_test
+from trainingload.domain import matching, readiness as readiness_mod, zones
 from trainingload.athlete import availability as your_time, events as events_mod
+from trainingload.athlete.plan_matches import read as read_matches
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.platform.plan_folders import newest as find_plan
-from trainingload.plan import adapt, build, library, matching, periodise, place, workout
+from trainingload.plan import adapt, build, library, periodise, place, workout
 
 
 
@@ -38,12 +38,7 @@ def propose(paths, folder=None, apply=False):
     rhr = [[r['date'], _num(r.get('resting_hr'))] for r in run.rows('rhr')]
     _signals, level, verdict, advice, _zone = readiness_mod.assess(m, cfg, rhr)
     tsb = (m.get('now') or {}).get('tsb')
-    types = {e['id']: e['type'] for e in run.rows('events') if e.get('type') in ('test', 'race')}
-    was = {x['uid']: types[x['event_id']] for x in run.rows('event_links') if x['event_id'] in types}
-    acts = [dict(uid=a['uid'], date=date.fromisoformat(a['start'][:10]), sport=a['sport'], hours=_num(a['hours']) or 0.0,
-                 tss=_num(a['tss']), name=a.get('name') or '',
-                 event=was.get(a['uid']) or ('test' if names_test(a.get('name')) else None))
-            for a in run.rows('activities')]
+    acts = run.done()
     overrides = read_matches(folder)
     evs, problems = events_mod.read(paths)
     if problems:
@@ -76,7 +71,7 @@ def normalise(r, start, meta):
     except (KeyError, ValueError):
         raise DataError('sessions.csv: a row without a valid week, day, hours or planned_tss; tl plan reports which.')
     template = r.get('template') or ''
-    key = (r.get('key') or '') in ('1', 'yes', 'true') if 'key' in r else _key_by_load(dict(hours=hours, planned_tss=tss))
+    key = (r.get('key') or '') in ('1', 'yes', 'true') if 'key' in r else matching.key_by_load(hours, tss)
     family = ('race' if template == 'race' else library.KEYS[template]['family'] if template in library.KEYS
               else 'long' if place.is_long(template, r.get('session'))
               else 'easy')
@@ -88,28 +83,6 @@ def normalise(r, start, meta):
                 steps=steps,
                 pinned=(r.get('pinned') or '') in ('1', 'yes', 'true'), why=r.get('why') or '', row=r,
                 adapted=(r.get('why') or '').startswith('Adapted '))
-
-
-def _key_by_load(s):
-    """Whether a session counts as key when its plan doesn't say: 75 TSS an hour or more."""
-    return bool(s['hours'] and (s['planned_tss'] or 0) / s['hours'] >= 75)
-
-
-def read_matches(folder):
-    """plan_matches.csv, if any: date, slot, uid (an activity id; blank = the session was missed), note."""
-    path = os.path.join(folder, 'plan_matches.csv')
-    if not os.path.exists(path):
-        return []
-    out = []
-    _, rows, lines = files.read_user_csv(path)
-    for n, r in zip(lines, rows):
-        try:
-            date.fromisoformat(r.get('date') or '')
-            int(r.get('slot') or 1)
-        except ValueError:
-            raise DataError(f'plan_matches.csv line {n}: date is YYYY-MM-DD and slot 1 or 2.')
-        out.append(dict(date=r['date'], slot=int(r.get('slot') or 1), uid=r.get('uid') or ''))
-    return out
 
 
 def write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, proposal, label='Adapted', settings=None):
@@ -138,7 +111,7 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
         if col not in header:
             header.append(col)
     # no key column: a session is key by its TSS an hour (normalise). One set otherwise needs the column, for every row
-    keyed = 'key' not in header and any(c['after'] is not None and bool(c['after']['key']) != _key_by_load(c['after']) for c in changes)
+    keyed = 'key' not in header and any(c['after'] is not None and bool(c['after']['key']) != matching.key_by_load(c['after']['hours'], c['after']['planned_tss']) for c in changes)
     if keyed:
         header.append('key')
     rows = []

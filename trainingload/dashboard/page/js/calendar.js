@@ -13,27 +13,81 @@ function plannedOn(ms) {
   return p && p.session && p.hours && !/^rest\b/i.test(p.session) ? [{ session: p.session, sport: p.sport || src.sport || '', hours: p.hours, planned_tss: p.planned_tss }] : [];
 }
 const groupOf = (sport) => SPORTS[sport] ? sport : (sport === 'strength' ? 'other' : sport || 'other');
-// a day's planned sessions with a status from that day's activities of the same sport, and the activities no session explains
+// What became of each session up to today comes with it (did: ADR 0074), from the matching tl plan adapt uses. An activity
+// that was a session is in that session's pop-up, not beside it; done on another day, it stays on its own day and says so.
+const BY_UID = new Map(LOG.map((a) => [a.uid, a])), WAS = new Map();   // WAS: uid -> [the session it was, its day]
+for (const [day, ss] of Object.entries((PLAN_NOW || {}).sessions || {})) for (const s of ss) if (s.did && s.did.uid && planAt(t(day)) === PLAN_NOW) WAS.set(s.did.uid, [s, t(day)]);
 function dayStatus(ms) {
-  const planned = plannedOn(ms), acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
-  const byG = {};
-  for (const a of acts) { const g = a.group || 'other'; (byG[g] = byG[g] || []).push(a); }
-  const out = planned.map((s) => ({ s, st: null }));
-  const known = ms <= AS_OF && ms >= LOG_FROM;
-  for (const g of new Set(planned.map((s) => groupOf(s.sport)))) {
-    const mine = out.filter((o) => groupOf(o.s.sport) === g), want = mine.reduce((x, o) => x + (o.s.hours || 0), 0);
-    const got = (byG[g] || []).reduce((x, a) => x + Number(a.hours || 0), 0);
-    if (known) for (const o of mine) o.st = ms === AS_OF && !got ? 'today' : got >= 0.85 * want ? 'done' : got > 0 ? 'part' : 'miss';
-  }
-  const extras = acts.filter((a) => !planned.some((s) => groupOf(s.sport) === (a.group || 'other')));
-  const matched = acts.filter((a) => !extras.includes(a));
-  for (const o of out) {   // the one session of its sport that day with work in it, against that sport's activities
-    const g = groupOf(o.s.sport), same = out.filter((q) => q.s.work && groupOf(q.s.sport) === g);
-    if (known && same.length === 1 && same[0] === o) o.work = workDone(o.s.work, byG[g] || []);
-  }
-  return { items: out, extras, matched };
+  const acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
+  const items = plannedOn(ms).map((s) => {
+    const did = ms <= AS_OF ? s.did : null, a = (did && BY_UID.get(did.uid)) || null;
+    return { s, did, a, st: did ? did.result : null, work: a ? workDone(s.work, [a]) : null };
+  });
+  return { items, extras: acts.filter((a) => !WAS.has(a.uid)), elsewhere: acts.filter((a) => WAS.has(a.uid) && WAS.get(a.uid)[1] !== ms) };
 }
-const ST = { done: ['✓', 'done'], part: ['◐', 'partly done'], miss: ['✗', 'missed'], today: ['•', 'today'] };
+const ST = { done: ['✓', 'as planned'], under: ['↓', 'under'], over: ['↑', 'over'], missed: ['✗', 'missed'], pending: ['•', 'today'] };
+
+// ---------------- what was done of a session: a pop-up on its mark. Hovering shows it; a click or Enter keeps it open
+let didPop = null, didTimer = 0;
+function closeDid(focus) {
+  clearTimeout(didTimer);
+  if (!didPop) return;
+  const { el, btn } = didPop; didPop = null;
+  btn.setAttribute('aria-expanded', 'false'); el.remove();
+  if (focus) btn.focus();
+}
+const leaveDid = () => { clearTimeout(didTimer); didTimer = setTimeout(() => { if (didPop && !didPop.pinned) closeDid(); }, 200); };   // time to reach its links
+function didBody(o, ms) {
+  const { s, did, a } = o, on = t(a.start), tss = Number(a.tss) || 0, part = (k) => did.parts[k] == null ? '–' : did.parts[k] + '%';
+  const ratio = s.planned_tss && tss ? `${fmtN(100 * tss / s.planned_tss)}% of the planned TSS` : s.hours ? `${fmtN(100 * a.hours / s.hours)}% of the planned time` : '';
+  const row = (name, plan, done, match) => h('tr', {}, h('th', { textContent: name }), ...[plan, done, match].map((x) => h('td', { textContent: x })));
+  const rows = [row('Time', s.hours ? durH(s.hours) : '–', durH(a.hours), part('time')), row('TSS', s.planned_tss ? fmtN(s.planned_tss) : '–', tss ? fmtN(tss) : '–', part('tss'))];
+  if (o.work) rows.push(row(`${zoneName(o.work.zone)} or harder`, `${fmtN(o.work.planned)} min`, `${fmtN(o.work.done)} min`, part('work')));
+  return [h('div', { className: 'did-t' }, h('b', { textContent: a.name }), (a.links || []).length ? srcLinks(a.links) : ''),
+    h('div', { className: 'muted', textContent: [fmtD(on, { weekday: 'short', day: 'numeric', month: 'short' }) + (on === ms ? '' : ' (another day)'), a.start.slice(11, 16),
+      Number(a.km) ? `${U.dist(Number(a.km), 1)} ${U.distUnit()}` : ''].filter(Boolean).join(' · ') }),
+    h('div', { className: 'did-r' }, h('span', { className: 'st ' + o.st, textContent: `${ST[o.st][0]} ${did.score == null ? `The ${s.kind} was done` : ST[o.st][1].replace(/^./, (c) => c.toUpperCase())}` }),
+      did.score != null && ratio ? ` · ${ratio}` : ''),
+    h('table', {}, h('thead', {}, h('tr', {}, ...['', 'Planned', 'Done', 'Match'].map((x) => h('th', { textContent: x })))), h('tbody', {}, ...rows),
+      did.score == null ? '' : h('tfoot', {}, h('tr', {}, h('th', { textContent: 'Kept to the session', colSpan: 3 }), h('td', { textContent: did.score + '%' })))),
+    o.work && o.work.hr ? h('div', { className: 'muted', textContent: 'Hard minutes by heart rate, which lags: not in the match.' }) : ''];
+}
+function openDid(btn, o, ms, pinned) {
+  clearTimeout(didTimer);
+  if (didPop && didPop.btn === btn) { didPop.pinned = didPop.pinned || pinned; return; }
+  closeDid(); closeSessMenu();
+  const el = h('div', { className: 'sess-menu did-pop', tabIndex: -1 }, ...didBody(o, ms));
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `What was done of ${o.s.session}`); el.setAttribute('popover', 'manual');
+  el.addEventListener('pointerenter', () => clearTimeout(didTimer)); el.addEventListener('pointerleave', leaveDid);
+  el.addEventListener('click', (ev) => ev.stopPropagation());
+  (btn.closest('.cal-sec') || document.body).append(el);
+  if (el.showPopover) el.showPopover();
+  const r = btn.getBoundingClientRect(), w = el.offsetWidth, tall = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  el.style.top = `${r.bottom + 4 + tall > innerHeight - 8 ? Math.max(8, r.top - tall - 4) : r.bottom + 4}px`;
+  didPop = { el, btn, pinned }; btn.setAttribute('aria-expanded', 'true');
+}
+document.addEventListener('pointerdown', (ev) => { if (didPop && !didPop.el.contains(ev.target) && !didPop.btn.contains(ev.target)) closeDid(); });
+addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && didPop) { ev.preventDefault(); ev.stopPropagation(); closeDid(true); } }, true);
+addEventListener('scroll', () => closeDid(), true);
+addEventListener('resize', () => closeDid());
+function didMark(o, ms, full) {   // ✓ 96%: a button when there is an activity to show
+  const [icon, word] = ST[o.st], score = o.did.score, text = full && score != null ? `${icon} ${score}%` : icon;
+  if (!o.a) return h('span', { className: 'st ' + o.st, textContent: text, title: word });
+  const b = h('button', { type: 'button', className: 'st ' + o.st, textContent: text });
+  b.setAttribute('aria-label', `${o.s.session}: ${word}${score != null ? `, ${score}% kept to` : ''}. Show what was done`);
+  b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+  b.addEventListener('pointerenter', (ev) => { if (ev.pointerType === 'mouse') openDid(b, o, ms, false); });
+  b.addEventListener('pointerleave', leaveDid);
+  b.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });   // not the month's day behind it
+  b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (didPop && didPop.btn === b && didPop.pinned) { closeDid(true); return; }
+    openDid(b, o, ms, true);
+    if (!ev.detail) didPop.el.focus({ preventScroll: true });   // by keyboard: on to its links
+  });
+  return b;
+}
 // a session's structure ('15m 140-190 W (warm up) · 4x(8m 238-255 W / 4m <138 W) · 10m <138 W'), a line for each step
 // and a repeat's steps under its count; text that isn't written so stays as it is
 function splitTop(text, sep) {   // at `sep`, outside brackets
@@ -68,14 +122,14 @@ function calWhy(text) {
   });
   return b;
 }
+const keyTag = () => h('span', { className: 'key', textContent: 'key' });
 function calItem(o, full, ms) {
   const s = o.s, g = groupOf(s.sport);
   const it = h('div', { className: 'cal-it', title: [s.session, s.structure, s.why].filter(Boolean).join('\n') });
   it.style.setProperty('--c', sportColor(g));
-  const st = o.st ? h('span', { className: 'st ' + o.st, textContent: ST[o.st][0], title: ST[o.st][1] }) : '';
-  it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), s.key ? h('span', { className: 'key', textContent: 'key' }) : '', st),
-    h('div', { className: 'meta', textContent: [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).map((x) => x.replace(/ /g, '\u00a0')).join(' · ') }));
-  if (full && o.work) it.append(h('div', { className: 'sub zn-work', textContent: workText(o.work) }));
+  const st = o.st ? didMark(o, ms, full) : '';
+  it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), !full && s.key ? keyTag() : '', st),
+    h('div', { className: 'meta' }, full && s.key ? keyTag() : '', full && s.key ? ' ' : '', [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).map((x) => x.replace(/ /g, '\u00a0')).join(' · ')));
   if (full && s.structure) it.append(stepList(s.structure));
   if (full && s.why) it.append(calWhy(s.why));
   if (LIVE && full && ms != null && ms >= TODAY_MS) {
@@ -85,11 +139,13 @@ function calItem(o, full, ms) {
   }
   return it;
 }
-function calAct(a, full, extra) {
+function calAct(a, full) {   // an activity that was no session, or was another day's
+  const was = (WAS.get(a.uid) || [])[0], extra = !was;
   const it = h('div', { className: 'cal-it' + (extra ? ' extra' : ''), title: `${a.name}\n${durH(a.hours)} · ${fmtN(Number(a.tss) || 0)} TSS` });
   it.style.setProperty('--c', sportColor(a.group || 'other'));
   it.append(h('div', { className: 'nm' }, h('span', { textContent: (extra ? '+ ' : '') + a.name })),
     h('div', { className: 'meta' }, [a.start.slice(11, 16), durH(a.hours), `${fmtN(Number(a.tss) || 0)} TSS`].join(' · ') + ' ', full && (a.links || []).length ? srcLinks(a.links) : ''));
+  if (was) it.append(h('div', { className: 'sub', textContent: `Was ${fmtD(WAS.get(a.uid)[1], { weekday: 'long' })}’s ${was.session}` }));
   return it;
 }
 function calCell(ms, full, inMonth) {
@@ -112,9 +168,8 @@ function calCell(ms, full, inMonth) {
       try { const d = JSON.parse(ev.dataTransfer.getData('text/plain')); if (d.ms !== ms) openMove(d.ms, d.slot, ms); } catch (e) {}
     });
   }
-  if (full) for (const a of ds.matched) cell.append(calAct(a, true, false));
-  for (const a of ds.extras) cell.append(calAct(a, full, true));
-  if (!ds.items.length && !ds.extras.length && !ds.matched.length && (p || full)) cell.append(h('div', { className: 'cal-it', style: 'opacity:.6' }, h('div', { className: 'meta', textContent: 'Rest' })));
+  for (const a of full ? [...ds.elsewhere, ...ds.extras] : ds.extras) cell.append(calAct(a, full));
+  if (!ds.items.length && !ds.extras.length && !ds.elsewhere.length && (p || full)) cell.append(h('div', { className: 'cal-it', style: 'opacity:.6' }, h('div', { className: 'meta', textContent: 'Rest' })));
   if (!full) {   // a month's day opens its week, by mouse or keyboard
     const open = () => { calView = 'week'; calAnchor = ms; saveCalView(); renderCal(); };
     cell.tabIndex = 0; cell.setAttribute('role', 'button');
@@ -131,7 +186,7 @@ function weekTotals(mon) {
     for (const s of plannedOn(ms)) { ph += s.hours || 0; pt += s.planned_tss || 0; }
     for (const o of dayStatus(ms).items) if (o.s.work) {
       if (o.work) { hp += o.work.planned; hd += Math.min(o.work.done, o.work.planned); }   // more in one doesn't make up for another
-      else if (!o.st || o.st === 'miss' || o.st === 'today') hp += o.s.work[1];   // to come, or missed; done without samples: nothing to say
+      else if (!o.st || o.st === 'missed' || o.st === 'pending') hp += o.s.work[1];   // to come, or missed; done without samples: nothing to say
     }
     const d = dIdx.get(ms); if (d && ms <= AS_OF) { dh += d.hours || 0; dt += d.tss || 0; }
   }
@@ -140,6 +195,7 @@ function weekTotals(mon) {
 const saveCalView = () => { try { localStorage.setItem(CAL_KEY, calView); } catch (e) {} };
 function renderCal() {
   if (typeof closeSessMenu === 'function') closeSessMenu();
+  closeDid();
   const P = PLAN_NOW || PLAN_NEXT[0], sec = $('#sec-cal');
   if (!P) { sec.hidden = true; return; }
   sec.hidden = false;

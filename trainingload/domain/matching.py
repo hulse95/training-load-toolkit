@@ -1,4 +1,5 @@
-"""Pure: which activity was which planned session (ADR 0026, 0046): same sport, on the day or a day either side.
+"""Pure: which activity was which planned session (ADR 0026, 0046): same sport, on the day or a day either side; and how
+closely it kept to it (ADR 0074). tl plan adapt and the plan calendar both use it.
 plan_matches.csv corrects a match. A planned test or race is first looked for among the activities that were one."""
 import math
 from datetime import timedelta
@@ -9,6 +10,11 @@ from trainingload.domain.actions import names_test
 SHORT = 2                    # an activity shorter than the session is this much further from it than one as much longer
 SCRAP = 1 / 3                # of the planned hours: a shorter activity is the session only if nothing better is there
 DONE = 0.85                  # of planned hours and TSS: done as planned
+
+
+def key_by_load(hours, planned_tss):
+    """Whether a session counts as key when its plan doesn't say: 75 TSS an hour or more."""
+    return bool(hours and (planned_tss or 0) / hours >= 75)
 
 
 def is_test(s):
@@ -63,6 +69,25 @@ def match(sessions, activities, today, overrides=()):
         out.append(dict(session=s, activity=a, status=status))
     extras = [a for a in acts if a['uid'] not in claimed]
     return out, extras
+
+
+def judge(s, a, work=None):
+    """How closely an activity kept to the session it was matched to: dict(result, score, parts). result: 'under', 'done'
+    or 'over', by its TSS against the planned (by time if either has none), done being within DONE either way. score, 0 to
+    100: the mean of parts, which are how close its time and TSS were (half or double is 50) and, given work (minutes
+    planned at the session's hard zone or above, minutes done), how much of that was done; more there takes nothing off.
+    A test or race that was one is done, without a score: it ends when it ends."""
+    if (is_test(s) and a.get('event') == 'test') or (s.get('family') == 'race' and a.get('event') == 'race'):
+        return dict(result='done', score=None, parts={})
+    pairs = {k: (did, plan) for k, did, plan in (('time', a['hours'], s['hours']), ('tss', a['tss'], s['planned_tss']))
+             if did and plan}
+    parts = {k: min(did / plan, plan / did) for k, (did, plan) in pairs.items()}
+    if work and work[0]:
+        parts['work'] = min(1.0, work[1] / work[0])
+    did, plan = pairs.get('tss') or pairs.get('time') or (1, 1)
+    return dict(result='under' if did < DONE * plan else 'over' if DONE * did > plan else 'done',
+                score=round(100 * sum(parts.values()) / len(parts)) if parts else None,
+                parts={k: round(100 * v) for k, v in parts.items()})
 
 
 def _fits(today, spread, least):
