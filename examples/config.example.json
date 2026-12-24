@@ -40,7 +40,7 @@
   },
   "chart_start": "2026-01-01",
   "readiness_rules": {
-    "_comment": "Dashboard readiness verdict. Tune to your own numbers (e.g. HRV threshold near the bottom of your HRV baseline band).",
+    "_comment": "Dashboard readiness verdict. Tune to your own numbers (hrv_7d_min_ms sets the verdict only until your HRV has a baseline band).",
     "hrv_7d_min_ms": 45,
     "rhr_7d_max_bpm": 55,
     "rhr_single_day_max_bpm": 58,

@@ -10,7 +10,7 @@ from trainingload.athlete import config, event_links, events
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import health as data_health
 from trainingload.ingestion.health import item
-from trainingload.ops import checks, pending, personal_calendar, plan
+from trainingload.ops import checks, pending, personal_calendar, plan, queries
 from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 from trainingload.platform.paths import unused_names
@@ -29,7 +29,7 @@ def report(p, any_data, latest, cfg=None, connectors=None):
         out += data_health.last_pull(p, key)
     out += data_health.old_names(man) + _events(p, cfg)
     out += data_health.to_trim(man) + data_health.incomplete(man) + data_health.left_out(p, man, any_data)
-    out += _calendar(p) + (_running(p) if latest else [])
+    out += _calendar(p) + (_running(p) + _clashes(p, latest) if latest else [])
     waiting = pending.Pending(p).list()
     if waiting:
         out.append(item('info', 'changes', f'{len(waiting)} proposed change(s) waiting for your yes (e.g. {waiting[0]["summary"]})',
@@ -64,6 +64,14 @@ def _running(p):
         return []
     return [item('info', 'running', ' '.join(j['message'] for j in jumps),
                  'shorten or space out those runs (tl plan edit, tl plan move), or carry on if it feels fine')] if jumps else []
+
+
+def _clashes(p, latest):
+    """Planned sessions that today's readiness or an event says to change, as the dashboard marks them (ADR 0081)."""
+    found = queries.clashes(p, os.path.join(p.runs, latest), clock.today(p))
+    return [item('warn', 'plan', ' '.join(f"{s['session']} on {d:%a %d %b}: {s['clash']['text']}" for d, s in found[:3])
+                 + (f' And {len(found) - 3} more.' if len(found) > 3 else ''),
+                 'tl plan adapt, or Adapt on the Plan page (tl serve)')] if found else []
 
 
 def _computer(p, any_data):

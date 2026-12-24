@@ -24,7 +24,7 @@ def listing(paths, today=None):
     if 'measured' not in m:
         raise DataError('The last analysis is older than actions: run tl analyse.', code='needs_analysis')
     cfg = dict(run.config, **{k: v for k, v in config.load_optional(paths).items() if k in ('goal', 'test_protocol')})
-    acts = gather.gather(paths, m, cfg, read_events(run_dir, run.config), max(today, date.fromisoformat(m['as_of'])))
+    acts = gather.gather(paths, m, cfg, gather.with_limits(paths, read_events(run_dir, run.config)), max(today, date.fromisoformat(m['as_of'])))
     return dict(ok=True, as_of=m['as_of'], actions=acts, due=sum(1 for a in acts if a['status'] in ('overdue', 'due')))
 
 

@@ -40,6 +40,12 @@ def _plan(folder, until):
     return weeks, sessions, (pj.get('goal') or {}).get('event_id')
 
 
+def with_limits(paths, cal):
+    """The run's events (cal) with their limits, which a run doesn't keep: from events.csv as it is now, by id."""
+    now = {e.get('id'): e.get('_limits') for e in events_mod.read(paths)[0]}
+    return [dict(e, _limits=now.get(e.get('id')) or e.get('_limits')) for e in cal]
+
+
 def calendar(paths, cal, as_of):
     """(rules.Calendar, goal test, plan sports from as_of) from the plans ahead and the events."""
     folders = ahead(paths, as_of)

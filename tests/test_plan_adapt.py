@@ -205,10 +205,28 @@ class Policy(unittest.TestCase):
         self.assertEqual(after(session(tue, 'run_threshold', 1.0, sport='run'))['template'], 'run_tempo')   # 65 min
         by_hand = lambda name: dict(date=tue, slot=1, sport='bike', session=name, hours=1.25, planned_tss=85, key=True,
                                     family='', template='', zones={}, steps=[], pinned=0, why='')
-        self.assertEqual(after(by_hand('FTP test: 20 min all-out'))['template'], 'bike_sweet_spot')
+        self.assertEqual(after(by_hand('FTP intervals 5x5'))['template'], 'bike_sweet_spot')
         self.assertEqual(after(by_hand('Sweet spot 3x12'))['session'], 'Sweet spot 3x12')
         self.assertEqual(after(by_hand('Club ride'))['template'], 'bike_endurance')   # doesn't say how hard
-        self.assertEqual(after(by_hand('FTP test'), 'serious')['template'], 'bike_recovery')
+        self.assertEqual(after(by_hand('FTP intervals 5x5'), 'serious')['template'], 'bike_recovery')
+
+    def test_a_test_on_a_day_that_isnt_green_moves_to_a_free_day(self):
+        tue = MON + timedelta(days=1)
+        test = dict(date=tue, slot=1, sport='bike', session='FTP test: 20 min all-out', hours=1.25, planned_tss=85, key=True,
+                    family='', template='', zones={}, steps=[], pinned=0, why='')
+        plan = [test, session(tue + timedelta(days=1), 'easy', 1.0), session(tue + timedelta(days=3), 'bike_threshold', 1.2)]
+        event = dict(id='ev-1', name='Spring test', type='test', start=str(tue), end=None)
+        for level in ('warning', 'serious'):
+            _, _, ch = run(plan, [], tue, readiness=level, events=[event])
+            move, = [c for c in ch if c['before']['session'].startswith('FTP test')]
+            # Thu and Sat are next to the threshold session of Fri: Sun is the first free day
+            self.assertEqual((move['action'], move['rule'], move['to_date']), ('move', 'readiness', tue + timedelta(days=5)), level)
+            self.assertIn('Spring test, keeps its date', move['reason'])
+            self.assertEqual(adapt.apply(plan, ch)[-1]['session'], test['session'])
+        self.assertEqual([c for c in run(plan, [], tue)[2] if c['rule'] == 'readiness'], [])
+        full = [test] + [session(tue + timedelta(days=n), 'bike_threshold', 1.2) for n in range(1, 10)]   # no free day
+        change = next(c for c in run(full, [], tue, readiness='warning')[2] if c['before'] is test)
+        self.assertEqual((change['action'], change['after']['template']), ('replace', 'bike_sweet_spot'))
 
     def test_unplanned_load_on_an_amber_day_caps_the_next_key_session(self):
         plan = week() + week(MON + timedelta(days=7))

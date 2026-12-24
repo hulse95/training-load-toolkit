@@ -4,8 +4,8 @@ import os
 import re
 from datetime import date, timedelta
 
-from trainingload.athlete import plan_matches
-from trainingload.domain import matching, zones
+from trainingload.athlete import events as events_mod, plan_matches
+from trainingload.domain import matching, readiness, zones
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.platform.numbers import to_float as num
@@ -20,6 +20,15 @@ def _work(r, sport):
     except (ValueError, TypeError, KeyError, AttributeError):   # tl plan reports a damaged cell
         return None
     return list(w) if w and sport in zones.ANCHOR else None
+
+
+def _top(r, sport):
+    """The hardest zone with time in it that a planned session's steps reach, or None without steps."""
+    try:
+        got = zones.zone_minutes(sport, [zones.step_from(x) for x in json.loads(r.get('steps') or '[]')])
+    except (ValueError, TypeError, KeyError, AttributeError):   # tl plan reports a damaged cell
+        return None
+    return max((z for z in got if got[z]), default=None) if sport in zones.ANCHOR else None
 
 
 def plan_sessions(plan_dir, pj, first_day):
@@ -49,7 +58,7 @@ def plan_sessions(plan_dir, pj, first_day):
         out.setdefault(d, []).append(dict(
             sport=r.get('sport') or pj.get('sport') or '', session=r.get('session') or '', hours=num(r.get('hours')),
             planned_tss=num(r.get('planned_tss')), structure=r.get('structure') or '', why=r.get('why') or '',
-            work=_work(r, r.get('sport') or pj.get('sport') or ''),
+            work=_work(r, r.get('sport') or pj.get('sport') or ''), top=_top(r, r.get('sport') or pj.get('sport') or ''),
             key=(r.get('key') or '') in ('1', 'yes', 'true'), slot=int(r.get('slot') or 1) if str(r.get('slot') or '1').isdigit() else 1,
             **(dict(kind=kind) if kind else {})))
     for v in out.values():
@@ -62,6 +71,48 @@ def from_schedule(rows, sport):
     return {r['date']: [dict(sport=r.get('sport') or sport or '', session=r['session'], hours=r['hours'], planned_tss=r['planned_tss'],
                              structure='', why='', work=None, key=False, slot=1)]
             for r in rows if r.get('session') and r['hours'] and not re.match(r'rest\b', r['session'], re.I)}
+
+
+CLASH_DAYS = 14   # as far ahead as tl plan adapt reaches
+SOFTER = re.compile(r'tempo|sweet ?spot|marathon', re.I)   # a key session without steps: below threshold, by its name
+
+
+def mark_clashes(sessions, as_of, level, events):
+    """Give each session still to do what it clashes with (ADR 0081), as clash: {about, text}: an event of the next
+    CLASH_DAYS that rules it out (about: event), or today's readiness (readiness, or test for a threshold test). It
+    names what *Adapt* would change; races are left alone."""
+    for d, ss in sessions.items():
+        if not str(as_of) <= d < str(as_of + timedelta(days=CLASH_DAYS)):
+            continue
+        for s in ss:
+            if s.get('kind') == 'race' or (s.get('did') or {}).get('uid'):
+                continue
+            text, about = _event_clash(s, d, events), 'event'
+            if not text and d == str(as_of):
+                test, top = s.get('kind') == 'test', s.get('top')
+                hard = top > 'z3' if top else not SOFTER.search(s['session'])
+                text, about = readiness.clash(level, s['key'], hard, top == 'z1', test), 'test' if test else 'readiness'
+            if text:
+                s['clash'] = dict(about=about, text=text)
+
+
+def _event_clash(s, day, events):
+    """Why an event in events.csv rules out session s on `day`, or None."""
+    for e in events:
+        if not e.get('start') or not e['start'] <= day <= (e.get('end') or e['start']):
+            continue
+        if e.get('type') == 'illness':
+            return f"{e['name']}: no training while ill."
+        lim = e.get('_limits') or events_mod.parse_limits(e.get('limits') if isinstance(e.get('limits'), str) else '')[0]
+        only = lim.get('only')
+        if s['sport'] in (lim.get('no') or ()) or only and s['sport'] in events_mod.ENDURANCE and s['sport'] not in only:
+            return f"{e['name']}: {'only ' + ' or '.join(only) if only else 'no ' + s['sport']}."
+        if lim.get('max_h') and (s['hours'] or 0) > lim['max_h'] + 1e-9:
+            return f"{e['name']}: at most {lim['max_h']:g} h a day."
+        cap = lim.get('cap')
+        if cap and s.get('top') and s['top'] > cap and e.get('sport') in (None, '', s['sport']):
+            return f"{e['name']}: nothing above {cap.upper()}."
+    return None
 
 
 def mark_done(plan_dir, sessions, today, done, in_zones):

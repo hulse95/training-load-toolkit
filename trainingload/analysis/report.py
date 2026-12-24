@@ -13,7 +13,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.48'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.49'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '

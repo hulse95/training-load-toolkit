@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard import actions as actions_mod, review as review_mod, page
-from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
+from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_clashes, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr, zones
 from trainingload.athlete import availability as your_time, config, events as events_mod, personal_calendar
@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.68'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.69'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -241,6 +241,10 @@ def build(paths, run_dir, current=True):
     plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'])
     rules = cfg.get('readiness_rules', {})
     sig, worst, verdict, advice, zname = assess(m, cfg, s['rhr'])
+    cal = read_events(run_dir, cfg)
+    for info in [plan_info, *plan_next]:
+        if info:
+            mark_clashes(info['sessions'], as_of, worst, actions_mod.with_limits(paths, cal))
 
     daily, pc = s['daily'], s['pc']
     wk_ago = {r[0]: r for r in daily}.get(str(as_of - timedelta(days=7)))
@@ -263,7 +267,6 @@ def build(paths, run_dir, current=True):
         weight_now=dict(zip(('date', 'kg'), (m.get('weight') or {}).get('current') or ())) or None,
     )
     hrv, rhr, sleep = s['hrv'], s['rhr'], s['sleep']
-    cal = read_events(run_dir, cfg)
     data = dict(
         as_of=m['as_of'], caps=capabilities(m, s), model=load.MODEL,
         # where the athlete is, so the page's "today" is the server's (clock.today): home's zone, and each trip's
@@ -292,7 +295,7 @@ def build(paths, run_dir, current=True):
         # what the column picker offers without a column of its own in the page (ADR 0057): field -> [type, unit, what it is]
         activity_fields={k: dictionary.COLUMNS[k] for k in (*runs.SESSION_FIELDS, *runs.SESSION_PEAKS)},
         # threshold tests and weigh-ins due (ADR 0053); runs before Analysis 3.36 have no measured, so every test is due
-        actions=actions_mod.gather(paths, m, cfg, cal, as_of) if 'measured' in m else [],
+        actions=actions_mod.gather(paths, m, cfg, actions_mod.with_limits(paths, cal), as_of) if 'measured' in m else [],
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)
         review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data & tools tab
         plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), plans_archived=archived(paths.plans), plan_next=plan_next,

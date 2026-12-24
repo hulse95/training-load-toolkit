@@ -6,6 +6,10 @@ function actWhen(a) {
   const word = { overdue: 'Overdue since', due: 'Due', soon: 'Due', ok: 'Next due' }[a.status];
   return `${word} ${actDay(a.due)}${a.day && a.day !== a.due ? ` · best on ${actDay(a.day)}` : ''}`;
 }
+function testClash(a) {   // a test planned for today on a day that isn't green
+  const s = a.status === 'planned' && t(a.day) === TODAY_MS && TODAY_MS === AS_OF && plannedOn(TODAY_MS).find((x) => x.clash && x.clash.about === 'test');
+  return s ? h('div', { className: 'clash', textContent: '! ' + s.clash.text }) : null;
+}
 function renderActions() {
   const A = DATA.actions || [];
   if (!A.length) return;
@@ -15,7 +19,7 @@ function renderActions() {
       a.record ? h('p', { className: 'muted' }, 'Record it: ', h('code', { textContent: a.record })) : null);
     return h('div', { className: 'act ' + a.status },
       h('div', { className: 'act-head' }, statusBadge(lv, word), h('strong', { textContent: a.label }), a.goal ? h('span', { className: 'pill', textContent: 'goal' }) : null),
-      h('div', { textContent: actWhen(a) }), h('div', { className: 'muted', textContent: a.why }),
+      h('div', { textContent: actWhen(a) }), testClash(a), h('div', { className: 'muted', textContent: a.why }),
       a.status === 'ok' ? null : more);
   });
   const todo = A.some((a) => a.kind === 'test' && ['overdue', 'due', 'soon', 'ok'].includes(a.status));

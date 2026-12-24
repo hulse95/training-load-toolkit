@@ -867,6 +867,22 @@ def hrv_series(source_rows, as_of):
 
 
 # ---------------------------------------------------------------- metrics.json
+RHR_LATELY_DAYS, RHR_LATELY_MIN = 60, 21   # the days before this week, and how many of them need a reading
+
+
+def rhr_metrics(rhr, as_of, blo, bhi):
+    """Resting HR: this week, the weeks before it (what readiness judges it against, ADR 0081), the baseline window and
+    the last year."""
+    def mean(lo, hi, least=1):
+        v = [x for day, x in rhr if lo <= day <= hi]
+        return round(statistics.mean(v), 1) if len(v) >= least else None
+    wk = as_of - timedelta(days=6)
+    return dict(last_7d_avg=mean(wk, as_of),
+                recent_avg=mean(wk - timedelta(days=RHR_LATELY_DAYS), wk - timedelta(days=1), RHR_LATELY_MIN),
+                baseline_avg=mean(blo, bhi), last_365d_avg=mean(as_of - timedelta(days=364), as_of),
+                latest=[str(rhr[-1][0]), rhr[-1][1]])
+
+
 def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
     as_of, rows, pmc, hrv, rhr, sleep, th = res.as_of, res.rows, res.pmc, res.hrv, res.rhr, res.sleep, res.th
     bw = cfg['baseline_window']
@@ -878,10 +894,6 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
 
     def sleep_mean(col, lo, hi):
         v = [float(r[col]) for r in sleep if r[col] not in ('', None) and lo <= d(r['date']) <= hi]
-        return (round(statistics.mean(v), 1), len(v)) if v else (None, 0)
-
-    def rhr_mean(lo, hi):
-        v = [x for dd, x in rhr if lo <= dd <= hi]
         return (round(statistics.mean(v), 1), len(v)) if v else (None, 0)
 
     yearly = {}
@@ -952,9 +964,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         hrv_latest=dict(date=str(night[0]), weekly_avg=night[2], baseline=[night[3], night[4]],
                         source=hrv_row_src.get(night[0]), baseline_source=hrv_band_src.get(night[0])) if night else None,
         hrv_computed=dict(weekly_avg_days=hrv_nw, band_days=hrv_nb),
-        rhr=dict(last_7d_avg=rhr_mean(wk, as_of)[0],
-                 baseline_avg=rhr_mean(blo, bhi)[0], last_365d_avg=rhr_mean(as_of - timedelta(days=364), as_of)[0],
-                 latest=[str(rhr[-1][0]), rhr[-1][1]]) if rhr else None,
+        rhr=rhr_metrics(rhr, as_of, blo, bhi) if rhr else None,
         **({'weight': weight_metrics(res.weight, th, as_of)} if res.weight else {}),   # only with weigh-ins (ADR 0037)
         sleep=dict(last_7d_hours=round((sleep_mean('total_min', wk, as_of)[0] or 0) / 60, 2) or None,
                    last_7d_score=sleep_mean('sleep_score', wk, as_of)[0],

@@ -2,11 +2,13 @@
 provider sees, so: the fields are a summary (no locations, notes or samples), ranges are capped, filters work."""
 import os, unittest
 from datetime import date, timedelta
+from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.cli import analyse
+from trainingload.dashboard import actions as gather, build
 from trainingload.ingestion import service
-from trainingload.ops import activities as op_act, queries
+from trainingload.ops import activities as op_act, health, queries
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import build as plan_build
@@ -129,6 +131,29 @@ class OnThePlan(unittest.TestCase):
         self.assertTrue(r['planned'])
         self.assertEqual((r['planned'], r['today'], r['as_of']), (plan['sessions'], '2026-12-10', '2026-11-27'))
         self.assertIn('13 day(s) ago', r['note'])
+
+    def test_a_session_that_clashes_says_so(self):
+        """With today's readiness, or with an event: in today's answer, and in tl status with the fix (ADR 0081)."""
+        cfg = files.read_json(self.t.paths.config_file)
+        files.write_json(self.t.paths.config_file, dict(cfg, readiness_rules=dict(tsb_min=99)))   # any form is a red day
+        path = os.path.join(self.folder, 'sessions.csv')
+        away = next(r['date'] for r in self.rows() if '2026-12-19' <= r['date'] <= '2026-12-23' and r['sport'] == 'run')
+        test_ops.write_text(path, files.read_text(path).replace(f'{away},run', f'{away},bike'))   # the trip is running only
+        analyse.run_analysis(self.t.paths, TODAY)
+        planned = [x for x in queries.today(self.t.paths, TODAY)['planned'] if x['date'] == str(TODAY)]
+        self.assertIn('recovery first', planned[0]['clash'])
+        run = runs.latest(self.t.paths)
+        found = queries.clashes(self.t.paths, run.folder, TODAY)
+        self.assertEqual({(str(d), s['clash']['about']) for d, s in found}, {(str(TODAY), 'readiness'), (away, 'event')})
+        with mock.patch('trainingload.platform.clock.today', lambda *a: TODAY):
+            item, = [i for i in health.report(self.t.paths, True, run.name) if i['about'] == 'plan']
+        self.assertIn('Trip: only run.', item['message'])
+        self.assertIn('tl plan adapt', item['fix'])
+        events = gather.with_limits(self.t.paths, build.read_events(run.folder, run.config))   # what actions read
+        cal = gather.calendar(self.t.paths, events, TODAY)[0]
+        self.assertEqual([cal.ruled_out(date(2026, 12, 21), x) for x in ('bike', 'run')], [True, False])
+        later = queries.clashes(self.t.paths, run.folder, TODAY + timedelta(days=1))   # the readiness was another day's
+        self.assertEqual([s['clash']['about'] for _, s in later], ['event'])
 
     def test_answers_say_how_old_they_are_and_weeks_add_up(self):
         ai = catalogue.Assistant(self.t.paths, today=lambda: TODAY)

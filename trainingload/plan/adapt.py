@@ -14,9 +14,11 @@ structured return, AI Endurance's propose-then-apply):
   dropped.
 - Unplanned activities count. If they came to over 15% of this week's planned TSS in the last 7 days and today's form (TSB) is below -30 or readiness
   isn't green, the next key session is eased: to endurance for form or "Recovery first", as below for "cap intensity".
-- Readiness only subtracts: "Train, cap intensity" turns today's key session above sweet spot (threshold, VO2max, a
-  test) into sweet spot (a run: tempo) of the same length, and leaves tempo and sweet spot as they are (ADR 0046);
-  "Recovery first" turns today's sessions into at most an hour of Z1.
+- A threshold test on a day that isn't green moves to the next free day, two to eight days on (ADR 0081): done tired
+  it reads low, and every score rests on it.
+- Otherwise readiness only subtracts: "Train, cap intensity" turns today's key session above sweet spot (threshold,
+  VO2max, a test with no free day) into sweet spot (a run: tempo) of the same length, and leaves tempo and sweet spot
+  as they are (ADR 0046); "Recovery first" turns today's sessions into at most an hour of Z1.
 - Seven days without training, or an illness that ended in the last week, start a return ramp: 7 days at Z1-Z2,
   half the planned time for 3 days, three quarters for 4, counted from the end of the illness (BJSM's graded return, simplified; practice, not evidence).
   During an illness, nothing is planned. Limits in events.csv apply day by day, to the whole plan ahead: a sport
@@ -29,6 +31,7 @@ structured return, AI Endurance's propose-then-apply):
 from datetime import date, timedelta
 from typing import Any
 
+from trainingload.domain import matching
 from trainingload.plan import demand, library, periodise, strength as strength_mod
 
 CAPPED = {'bike': 'bike_sweet_spot', 'run': 'run_tempo'}   # what a harder key session becomes under "cap intensity"
@@ -37,6 +40,7 @@ EXTRA_MIN = 0.15             # of the week's planned TSS: unplanned load up to t
 HORIZON_DAYS = 14            # changes reach this far ahead
 OVERREACHING_TSB = -30       # domain.readiness: below this, "Overreaching risk"
 GAP_DAYS = 7
+TEST_WAIT_DAYS = (2, 8)       # a test put off by readiness: the days after today it may move to
 RAMP = [0.5, 0.5, 0.5, 0.75, 0.75, 0.75, 0.75]   # of the planned hours, day by day after a gap or an illness
 HARD_FAMILIES = ('long', 'race')
 # a session swapped into another sport (only:<sport> on a trip): its time scales by this, and is capped per kind.
@@ -351,10 +355,31 @@ class Adaptation:
     def readiness(self, level):
         """Today only, and only ever less."""
         for s in [x for x in self.ahead() if x['date'] == self.today and x['family'] != 'race']:
+            if level in ('warning', 'serious') and matching.is_test(s) and self._later_test(s):
+                continue
             if level == 'warning' and is_key(s):
                 self.cap_intensity(s, 'readiness', 'Readiness says train but cap intensity')
             elif level == 'serious':
                 self.ease(s, 1.0, 'z1', 'readiness', 'Readiness says recovery first: at most an hour of Z1, or rest.')
+
+
+    def _later_test(self, s):
+        """A test moves to the first free day from TEST_WAIT_DAYS on. False if there is none: it becomes what the
+        verdict asks for."""
+        first, last = (self.today + timedelta(days=n) for n in TEST_WAIT_DAYS)
+        target = _free_day(self.plan, s, first, last, self.availability, self.status, None, self.events)
+        if target is None:
+            return False
+        day, replaced, slot = target
+        for r in replaced:
+            self.drop(r, 'readiness', f"Makes room for {s['session']}, moved from {s['date']:%a}.")
+        moved = dict(s, date=day, slot=slot, pinned=1)
+        self.plan.pop((s['date'], s['slot']), None)
+        self.plan[(day, slot)] = moved
+        event = next((e for e in self.events if e.get('type') == 'test' and e['start'] == str(s['date'])), None)
+        self._record('move', s, s, moved, 'readiness', f'A test needs you fresh, and readiness says otherwise: moved to {day:%a %d %b}.'
+                     + (f" Its event, {event['name']}, keeps its date: change it too (tl events edit)." if event else ''), to_date=day)
+        return True
 
 
 def _monday(day):

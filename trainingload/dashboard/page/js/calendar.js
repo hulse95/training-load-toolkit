@@ -128,6 +128,12 @@ function calWhy(text) {
   return b;
 }
 const keyTag = () => h('span', { className: 'key', textContent: 'key' });
+// an event or today's readiness says to change this session (ADR 0081): why, and under tl serve what to do about it
+function clashNote(s, ms) {
+  const n = h('div', { className: 'clash' }, h('span', { textContent: '! ' + s.clash.text }));
+  if (LIVE && ms != null) n.append(' ', h('button', { type: 'button', className: 'btn small', textContent: s.clash.about === 'test' ? 'Find another day' : 'Adapt', onclick: (ev) => { ev.stopPropagation(); openAdapt(); } }));
+  return n;
+}
 function calItem(o, full, ms) {
   const s = o.s, g = groupOf(s.sport);
   const it = h('div', { className: 'cal-it', title: [s.session, s.structure, s.why].filter(Boolean).join('\n') });
@@ -136,6 +142,7 @@ function calItem(o, full, ms) {
   it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), !full && s.key ? keyTag() : '', st),
     h('div', { className: 'meta' }, full && s.key ? keyTag() : '', full && s.key ? ' ' : '', [full && s.sport ? sportName(g) : '', s.hours ? durH(s.hours) : '', s.planned_tss ? `${fmtN(s.planned_tss)} TSS` : ''].filter(Boolean).map((x) => x.replace(/ /g, '\u00a0')).join(' · ')));
   if (full && s.structure) it.append(stepList(s.structure));
+  if (full && s.clash && (s.clash.about === 'event' || TODAY_MS === AS_OF)) it.append(clashNote(s, ms));
   if (full && s.why) it.append(calWhy(s.why));
   if (LIVE && full && ms != null && ms >= TODAY_MS) {
     it.querySelector('.nm').append(sessTools(s, ms));

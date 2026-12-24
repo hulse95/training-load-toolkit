@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.49 · Dashboard 1.69 · Plan builder 1.27 · readiness against your recent weeks (ADR 0081)
+- **Changed (analysis):** readiness judges resting HR against the 60 days before this week (`rhr.recent_avg` in `metrics.json`) and HRV by its band, not against your best period. The distance from that period is still shown, without setting the verdict. `hrv_7d_min_ms` sets it only while there is no band; your resting HR and form limits still do.
+- **Added (dashboard):** a planned session says when today's readiness, or an event in the next 14 days, calls for changing it, on *Today* and in the plan calendar, with *Adapt* beside it under `tl serve`. `tl status` and an assistant's `today` say it too.
+- **Changed (plan):** *Adapt* moves a threshold test on an amber or red day to the next free day, two to eight days on, in place of turning it into another session.
+- **Fixed (dashboard, `tl actions`):** a test isn't suggested on a day an event rules its sport out, such as on a trip: a run doesn't keep the events' limits, so they were not seen.
+
 ### Analysis 3.48 · Dashboard 1.68 · Plan builder 1.26 · fixes from a review
 - **Fixed (analysis):** a file with a wrong clock (starting before 1990, or lasting over 14 days) no longer stands for every session it seems to overlap. It is left out, named when it comes in, and listed by `tl check`. A device left on for over three days no longer replaces the sessions recorded meanwhile (ADR 0080).
 - **Fixed (plan builder):** with about an hour on weekdays, the hard sessions of the last weeks were left out, as their intervals had grown too long to fit. They now use shorter intervals.

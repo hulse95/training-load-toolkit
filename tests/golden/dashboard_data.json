@@ -2534,6 +2534,7 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
+     "top": null,
      "why": "",
      "work": null
     }
@@ -2547,6 +2548,7 @@
      "slot": 1,
      "sport": "run",
      "structure": "",
+     "top": null,
      "why": "",
      "work": null
     }
@@ -2560,6 +2562,7 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
+     "top": null,
      "why": "",
      "work": null
     }
@@ -2573,6 +2576,7 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
+     "top": null,
      "why": "",
      "work": null
     }
@@ -2586,6 +2590,7 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
+     "top": null,
      "why": "",
      "work": null
     }
@@ -2599,6 +2604,7 @@
      "slot": 1,
      "sport": "bike",
      "structure": "",
+     "top": null,
      "why": "",
      "work": null
     }
@@ -2708,7 +2714,7 @@
     "value": "55 ms"
    },
    {
-    "detail": "-0.1 bpm vs Base (45.5)",
+    "detail": "-0.1 bpm vs your last 60 days (45.5); -0.1 vs Base (45.5)",
     "key": "Resting HR 7-day",
     "label": "Normal",
     "level": "good",

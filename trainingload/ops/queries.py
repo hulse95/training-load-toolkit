@@ -56,6 +56,25 @@ def run_summary(run):
                 next_race=(m.get('races') or {}).get('next'), next_a_race=(m.get('races') or {}).get('next_a'))
 
 
+def clashes(paths, run, today):
+    """[(date, session with its clash)] of the plans in force from today on (plan_files.mark_clashes). Readiness counts
+    only on the day it was analysed for."""
+    r = runs.Run(run)
+    level = assess(r.metrics, r.config, dashboard.read_run(run)['rhr'])[1] if r.metrics['as_of'] == str(today) else 'neutral'
+    events, out = dashboard.actions_mod.with_limits(paths, dashboard.read_events(run, r.config)), []
+    now = dashboard.find_plan(paths, today)
+    plans = [i for i in [dashboard.read_plan(now, today, r.config['goal']['ctl'])[1] if now else None,
+                         *dashboard.later_plans(paths, today, now, r.config['goal']['ctl'])] if i]
+    for n, info in enumerate(plans):
+        if n == 0 and now:
+            dashboard.mark_done(now, info['sessions'], today, r.done(), r.zones())
+        until = plans[n + 1]['from'] if n + 1 < len(plans) else '9999'
+        dashboard.mark_clashes(info['sessions'], today, level, events)
+        out += [(date.fromisoformat(d), s) for d, ss in sorted(info['sessions'].items()) if info.get('from', '') <= d < until
+                for s in ss if s.get('clash')]
+    return out
+
+
 def today(paths, today=None):
     """Readiness and its signals, fitness (CTL), fatigue (ATL), form (TSB), the goal, the next race, the last
     session, all as of the latest analysis, and the plan's sessions for today and tomorrow themselves."""
@@ -67,6 +86,10 @@ def today(paths, today=None):
     s['last_28_days'] = m.get('last_28d')
     s['today'] = str(today)
     s['planned'] = plan(paths, today, today + timedelta(days=1), today=today)['sessions']
+    marked = {(str(d), x['slot']): x['clash']['text'] for d, x in clashes(paths, run.folder, today)}
+    for x in s['planned']:   # what readiness or an event says about it
+        if (x['date'], x['slot']) in marked:
+            x['clash'] = marked[x['date'], x['slot']]
     old = (today - date.fromisoformat(s['as_of'])).days
     s['note'] = ('Numbers are from the latest analysis, as of ' + s['as_of']
                  + (f', {old} day(s) ago: readiness and form are for then, not today; a refresh updates them' if old > 0 else '')

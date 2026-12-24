@@ -141,6 +141,17 @@ class Page(unittest.TestCase):
             self.assertIn('Tempo', text)
             self.assertTrue(under)
 
+    def test_today_says_when_a_session_clashes_with_readiness(self):
+        def setup(d):
+            self.one_today(d)
+            d['plan_info']['sessions'][d['as_of']][0]['clash'] = dict(about='readiness', text='Stay below threshold.')
+        page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
+        js = "const c=$('#today-card .clash'); const b=c&&c.querySelector('button'); return [c&&c.querySelector('span').textContent, b&&b.textContent]"
+        self.assertEqual(self.run_js(js, setup, live=True, page=page), ['! Stay below threshold.', 'Adapt'])
+        self.assertEqual(self.run_js(js, setup, page=page), ['! Stay below threshold.', None])   # the file: nothing to press
+        late = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF + 864e5;', 1)
+        self.assertEqual(self.run_js("return $$('.clash').length", setup, page=late), 0)   # the readiness is another day's
+
     def test_a_tap_on_a_chart_keeps_its_values_until_the_next_elsewhere(self):
         got = self.run_js("""const hit=$('#pc .chart-hit'), r=hit.getBoundingClientRect(), tip=()=>$('.tip').style.display;
             const ev=(t,n,type)=>t.dispatchEvent(new PointerEvent(n,{bubbles:true,pointerType:type,clientX:r.left+r.width/2,clientY:r.top+50}));

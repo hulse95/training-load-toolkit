@@ -318,7 +318,7 @@ For how the toolkit counts an activity, use `tl activities correct` above: that 
 | **TSB, form** | Yesterday's fitness minus fatigue. Negative while you're building: *Productive* from −10 to −30, *Overreaching risk* below −30. Positive when you're fresh: *Fresh* above +5, *Transition* above +25, where fitness starts to fade |
 | **HRV band** | Your normal overnight heart-rate-variability range. A 7-day average below it suggests incomplete recovery |
 | **EF** | Efficiency factor: normalised power ÷ heart rate on steady rides. Rising EF means more power for the same effort |
-| **Readiness verdict** | *Green light*, *Train, cap intensity* or *Recovery first*, from your own `readiness_rules` |
+| **Readiness verdict** | *Green light*, *Train, cap intensity* or *Recovery first*, from your recent weeks and your own `readiness_rules`. A planned session it clashes with says so |
 
 The RUNBOOK's *Method* section gives the exact formulas.
 

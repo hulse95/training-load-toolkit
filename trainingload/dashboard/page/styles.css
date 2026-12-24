@@ -83,6 +83,7 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .btn { border: 1px solid var(--ring); background: var(--surface); }
 .grid { display: grid; gap: 14px; }
 .g-ready { grid-template-columns: 1.15fr 2fr; }
+.clash { margin: 6px 0; padding: 6px 8px; font-size: 12.5px; background: var(--wash); border-left: 3px solid var(--warning); border-radius: 4px; }
 #today-card { padding-bottom: 8px; } #today-card .sec-head { margin-bottom: 8px; } .today-next { margin: 8px 0 6px; } .today-next b { font-weight: 600; } #today-card .muted { margin: 4px 0 6px; }
 @media (min-width: 1001px) { .g-ready:has(#today-card:not([hidden])) { grid-template-rows: auto 1fr; } #today-card:not([hidden]) + .card { grid-column: 2; grid-row: 1 / span 2; } }
 .g-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }   /* 5-7 tiles, by your sports */
