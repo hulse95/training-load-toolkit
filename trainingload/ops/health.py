@@ -3,13 +3,14 @@ own files, and the latest analysis (ADR 0010). Reads only.
 
 Each finding is {level: warn|info, about, message, fix}."""
 import os
+from datetime import timedelta
 
 from trainingload.analysis import charts, runs
 from trainingload.athlete import config, event_links, events
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import health as data_health
 from trainingload.ingestion.health import item
-from trainingload.ops import checks, pending, personal_calendar
+from trainingload.ops import checks, pending, personal_calendar, plan
 from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 from trainingload.platform.paths import unused_names
@@ -28,7 +29,7 @@ def report(p, any_data, latest, cfg=None, connectors=None):
         out += data_health.last_pull(p, key)
     out += data_health.old_names(man) + _events(p, cfg)
     out += data_health.to_trim(man) + data_health.incomplete(man) + data_health.left_out(p, man, any_data)
-    out += _calendar(p)
+    out += _calendar(p) + (_running(p) if latest else [])
     waiting = pending.Pending(p).list()
     if waiting:
         out.append(item('info', 'changes', f'{len(waiting)} proposed change(s) waiting for your yes (e.g. {waiting[0]["summary"]})',
@@ -52,6 +53,17 @@ def _calendar(p):
     moved = n.get('changed', 0) + n.get('gone', 0)
     return [item('warn', 'calendar', f'{moved} calendar event(s) you chose moved or went from the calendar since',
                  'tl calendar, or My calendar on the Plan page (tl serve)')] if moved else []
+
+
+def _running(p):
+    """Running in the plan's next two weeks that rises faster than legs get used to it: a heads-up."""
+    today = clock.today(p)
+    try:
+        jumps = plan.running_ahead(p, today, today + timedelta(days=13))
+    except DataError:   # no plan in force, or one that tl plan says more about
+        return []
+    return [item('info', 'running', ' '.join(j['message'] for j in jumps),
+                 'shorten or space out those runs (tl plan edit, tl plan move), or carry on if it feels fine')] if jumps else []
 
 
 def _computer(p, any_data):

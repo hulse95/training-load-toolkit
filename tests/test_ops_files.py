@@ -7,7 +7,7 @@ from tests import test_ops
 from tests.test_ops import write_text
 from trainingload.athlete import events as events_mod
 from trainingload.ops import commands, events as op_events, pending, queries
-from trainingload.plan import build
+from trainingload.plan import build, library
 from trainingload.platform import files
 from trainingload.platform.errors import DataError, ToolkitError
 
@@ -86,6 +86,39 @@ class Plan(Base):
         self.call('plan.edit', date='2026-12-12', key=True, apply=True)
         keys = {s['session']: s['key'] for s in queries.plan(self.t.paths, TODAY, TODAY + timedelta(days=13), today=TODAY)['sessions']}
         self.assertEqual(keys, {'Easy ride': True, 'Hard': True, 'Long ride': False})
+
+    def test_a_new_time_takes_its_load_its_name_and_one_steady_step_with_it(self):
+        s = next(r for r in self.rows() if r['date'] > '2026-12-10' and r['key'] == '0' and r['template'] == 'bike_endurance')
+        was, half = (float(s['hours']), float(s['planned_tss'])), float(s['hours']) / 2
+        r = self.call('plan.edit', date=s['date'], slot=s['slot'], hours=half, apply=True)
+        now = next(r for r in self.rows() if (r['date'], r['slot']) == (s['date'], s['slot']))
+        self.assertAlmostEqual(float(now['planned_tss']), was[1] / 2, delta=1.5)
+        self.assertEqual(now['session'], library.retimed(s['session'], was[0], half))
+        self.assertNotEqual(now['session'], s['session'])
+        self.assertIn(library.fmt_m(round(half * 60)), now['structure'])
+        self.assertEqual(r['warnings'], [])
+
+    def test_intervals_with_a_new_time_lose_their_workout_and_keep_their_load_an_hour(self):
+        s = next(r for r in self.rows() if r['date'] > '2026-12-10' and r['key'] == '1' and '(' in r['structure'])
+        r = self.call('plan.edit', date=s['date'], slot=s['slot'], hours=float(s['hours']) / 2)
+        after = r['changes'][0]['after']
+        self.assertAlmostEqual(after['planned_tss'], float(s['planned_tss']) / 2, delta=1)
+        self.assertTrue(any('taken out' in w for w in r['warnings']))
+        given = self.call('plan.edit', date=s['date'], slot=s['slot'], hours=float(s['hours']) / 2, planned_tss=70)
+        self.assertEqual(given['changes'][0]['after']['planned_tss'], 70)   # yours, when you give one
+
+    def test_the_time_in_a_name(self):
+        for name, was, now, want in (('Easy run 55 min', 0.92, 0.5, 'Easy run 30 min'), ('Long run 1.5 h', 1.5, 1.0, 'Long run 1 h'),
+                                     ('Endurance ride 1 h 15', 1.25, 2.0, 'Endurance ride 2 h'), ('Tempo 3x10 min', 1.0, 0.5, 'Tempo 3x10 min'),
+                                     ('Lunch ride', 1.0, 0.5, 'Lunch ride'), ('Tempo 1x20 min', 0.33, 0.5, 'Tempo 1x20 min')):
+            self.assertEqual(library.retimed(name, was, now), want)
+
+    def test_a_run_far_over_what_you_are_used_to_has_a_heads_up(self):
+        add = lambda h: ' '.join(self.call('plan.add', date='2026-12-17', sport='run', session='Run', hours=h)['warnings'])
+        self.assertIn('when your longest in the 30 days before it is', add(1.5))
+        self.assertIn('h of running, after about', add(2.0))
+        self.assertNotIn('running', add(0.4))
+        self.assertNotIn('longest', add(0.4))
 
     def test_an_edited_session_loses_the_workout_it_had(self):
         s = next(r for r in self.rows() if r['date'] > '2026-12-10' and r['key'] == '1' and r['structure'])

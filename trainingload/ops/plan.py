@@ -18,7 +18,7 @@ from trainingload.domain import actions as rules
 from trainingload.platform import clock, files, plan_folders
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.domain import load, thresholds as thr
-from trainingload.plan import adapt as adapt_mod, build, demand, library, periodise, place, realism, revise, strength as strength_mod, workout as workout_mod
+from trainingload.plan import adapt as adapt_mod, build, demand, guard, library, periodise, place, realism, revise, strength as strength_mod, workout as workout_mod
 
 APPROACHES = tuple(periodise.APPROACHES)
 
@@ -162,6 +162,29 @@ def _availability_warnings(s, day, total, folder, paths):
     return out
 
 
+def _running_warnings(paths, sessions, after, today):
+    """What a run put on its day does to the running around it: a jump over what the legs are used to (guard.run_jumps).
+    A heads-up: the change can be applied all the same."""
+    if after['sport'] != 'run' or after['template'] == 'race':
+        return []
+    try:
+        run = runs.latest(paths)
+    except DataError:   # nothing analysed yet: nothing to compare with
+        return []
+    monday = after['date'] - timedelta(days=after['date'].weekday())
+    done = [(a['date'], a['hours']) for a in run.done() if a['sport'] == 'run']
+    return [j['message'] + ' Legs take longer than fitness to get used to running: build up, or carry on if it feels fine.'
+            for j in guard.run_jumps(sessions, done, today, monday + timedelta(days=6))
+            if j['date'] == after['date'] and j['week'] is None or j['week'] == monday]
+
+
+def running_ahead(paths, today, until, folder=None):
+    """The jumps in running in the plan in force, from today to `until` (guard.run_jumps)."""
+    sessions = _plan(paths, folder, today)[4]
+    done = [(a['date'], a['hours']) for a in runs.latest(paths).done() if a['sport'] == 'run']
+    return guard.run_jumps(sessions, done, today, until)
+
+
 # ---------------------------------------------------------------- move and skip
 @changes
 def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today=None):
@@ -186,6 +209,7 @@ def move(paths, day, to_day, slot=None, folder=None, note='', apply=False, today
                   reason=reason)
     evs, _ = events_mod.read(paths)
     warnings = _warnings(sessions, s, to_day, evs, folder, paths)
+    warnings += _running_warnings(paths, [after if x is s else x for x in sessions], after, today)
     last = max(x['date'] for x in sessions)
     if to_day > last:
         warnings.append(f'{to_day:%a %d %b} is after the plan ends ({last:%d %b}).')
@@ -341,7 +365,7 @@ def add(paths, day, sport, session, hours, planned_tss=None, key=False, structur
     reason = 'added by you' + (f': {note}' if note else '')
     change = dict(action='add', rule='you', date=day, slot=slot, to_date=None, before=None, after=after, reason=reason)
     evs, _ = events_mod.read(paths)
-    warnings = _warnings(sessions, after, day, evs, folder, paths)
+    warnings = _warnings(sessions, after, day, evs, folder, paths) + _running_warnings(paths, [*sessions, after], after, today)
     if estimated:
         warnings.append(f'Planned load estimated as an easy (Z2) {library.NOUN.get(sport, "session")}: {tss} TSS. '
                         'Give the TSS if it is harder.')
@@ -364,7 +388,8 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
     slot: one revision for all of them. Give only the fields that change; at least one. exercises: each becomes a
     strength session of those exercises, prescribed for its own day (ADR 0035); the other fields still override. A
     session given another name, sport or time loses its written workout, which was for the old one. workout: its new
-    steps as text, its time, load and, unless given, name and key from them (ADR 0068)."""
+    steps as text, its time, load and, unless given, name and key from them (ADR 0068). hours alone: the planned TSS
+    changes with the time, and so do the time in its name and a workout of one step."""
     today = today or clock.today(paths)
     if workout and (exercises or hours is not None):
         raise DataError('A workout has its own steps and time: give it without ' + ('exercises.' if exercises else 'hours.'))
@@ -414,17 +439,23 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
                         steps=st['steps'], structure=st['structure'], template=st['template'], zones={})
         if workout:
             made = written_workout(paths, meta, str(fields.get('sport') or s['sport']), workout)
+        if hours is not None and not made and s['hours'] > 0 and (sport is None or fields['sport'] == s['sport']):
+            made = _retimed(paths, meta, s, float(hours), keep_steps=session is None)
         after = dict(s, **{**made, **fields})
         after['name'] = after['session']
-        if not made and (s['structure'] or s['steps']) and any(after[k] != s[k] for k in ('session', 'sport', 'hours')):
+        if 'steps' not in made and (s['structure'] or s['steps']) and any(after[k] != s[k] for k in ('session', 'sport', 'hours')):
             after.update(structure='', steps=[], zones={}, template=s['template'] if s['template'] == 'race' else '')
             warnings.append(f"{d:%a %d %b}: its written workout ({s['structure'] or 'steps'}) was for {s['session']}, so it is taken out.")
-        if all(after.get(k) == s.get(k) for k in list(fields) + list(made)):
+        if all(after.get(k) == s.get(k) for k in list(fields) + list(made if exercises or workout else ())):
             continue
         batch.append(dict(action='replace', rule='you', date=d, slot=s['slot'], to_date=None, before=s, after=after,
                           reason=reason))
         out.append(dict(before=_brief(s), after=_brief(after), reason=reason, **({'structure': after['structure']} if workout else {})))
-        warnings += [w for w in _warnings([x for x in sessions if x is not s], after, d, evs, folder, paths) if w not in warnings]
+        found = _warnings([x for x in sessions if x is not s], after, d, evs, folder, paths)
+        if s['sport'] != 'run' or after['hours'] > s['hours']:   # less running is never a jump
+            changed = {(c['before']['date'], c['before']['slot']): c['after'] for c in batch}
+            found += _running_warnings(paths, [changed.get((x['date'], x['slot']), x) for x in sessions], after, today)
+        warnings += [w for w in found if w not in warnings]
     if not batch:
         raise DataError('Nothing changes: the session' + ('s already are' if len(days) > 1 else ' already is') + ' that.')
     what = batch[0]['before']['session'] if len(batch) == 1 else f'{len(batch)} sessions'
@@ -436,6 +467,16 @@ def edit(paths, days, session=None, sport=None, hours=None, planned_tss=None, ke
     return result('plan.edit', summary, changes=out, warnings=warnings, applied=apply,
                   written=[os.path.join(folder, 'sessions.csv'), rev] if rev else [], follow_up=['dashboard'],
                   folder=folder, revision=rev)
+
+
+def _retimed(paths, meta, s, hours, keep_steps):
+    """The fields that follow a session's time: its TSS in proportion, the time its name states, and a workout that is
+    one steady step. Intervals can't be stretched, so edit takes those out."""
+    out = dict(session=library.retimed(s['session'], s['hours'], hours), planned_tss=round((s['planned_tss'] or 0) * hours / s['hours']))
+    if keep_steps and len(s['steps']) == 1 and s['steps'][0][0] not in ('repeat', 'exercise'):
+        one = library.finish(s['sport'], dict(steps=[(round(hours * 60), *s['steps'][0][1:])]), _thresholds(paths, meta))
+        out.update({k: one[k] for k in ('steps', 'structure', 'zones', 'planned_tss')})
+    return out
 
 
 # ---------------------------------------------------------------- a new plan
@@ -832,7 +873,7 @@ def adapt(paths, folder=None, apply=False, today=None):
     n = len(acts)
     summary = (f"{'Applied' if r['applied'] else 'Propose'} {n} change{'s' if n != 1 else ''} to the plan."
                if n else 'No changes: the plan stands.')
-    return result('plan.adapt', summary, changes=acts, applied=bool(r['applied']),
+    return result('plan.adapt', summary, changes=acts, warnings=r['more_running'], applied=bool(r['applied']),
                   written=[r['applied']] if r['applied'] else [], follow_up=['dashboard'], folder=r['folder'],
                   revision=r['applied'], detail=r)
 

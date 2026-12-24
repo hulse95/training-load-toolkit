@@ -207,7 +207,7 @@ power can't be corrected: fix those at the source, or leave the activity out wit
 later says the same as your correction, `tl status` says the correction can go.
 
 **Data that looks wrong.** After each refresh the toolkit lists sessions that imported cleanly but can't be right: an
-impossible speed, a load heart rate contradicts, a ride counted twice, a long session scored on a guess, or past numbers
+impossible speed, a load heart rate contradicts, a ride counted twice, a file with a wrong clock, a long session scored on a guess, or past numbers
 that changed. `tl check` shows them. Correct or forget the wrong ones, and mark the others as fine with
 `tl check ok <id>`. Under `tl serve`, the *Data & tools* page does all of it for your whole history: each finding beside
 the sessions around it, what a change would do to your fitness before you save it, and a group marked as fine in one go.

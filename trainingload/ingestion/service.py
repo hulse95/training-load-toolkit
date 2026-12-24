@@ -70,6 +70,15 @@ def with_timezone(paths, src, options):
     return {**(options or {}), 'tz': tz}
 
 
+def _odd_times(paths, acts):
+    """A word about recordings whose clock was wrong: they are stored, and the analysis leaves them out."""
+    late = str(clock.today(paths) + timedelta(days=1))
+    odd = [(a, combine.wrong_clock(a) or (f"it is dated {a['start_local'][:10]}, which is still to come" if a['start_local'][:10] > late else None))
+           for a in acts]
+    return [f"{a['start_local'][:16]} {a.get('name') or a['sport']}: {why}. It is stored but doesn't count; correct the file's "
+            'times (tl fit shift or cut) and bring it in again' for a, why in odd if why][:10]
+
+
 def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
     """Validate src, file it as an immutable extract, merge it into the master. Returns a result dict.
     keep: True keeps src, False removes it, None (default) removes it only for REMOVE_BY_DEFAULT adapters, so a
@@ -120,6 +129,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
         u = trimmed['unreadable']
         warns.append(f"{len(u)} activity file(s) in the export are damaged and were left out; their summaries from "
                      f"activities.csv are used ({', '.join(u[:3])}{', ...' if len(u) > 3 else ''})")
+    warns += _odd_times(paths, bundle['activities'])
     # cache the conversion under the options as resolved (what the manifest records), so rebuild reuses it
     cache.put(paths, cache.key(src_hash, key, options, sources.code_version(key)), (bundle, key, warns, options))
 

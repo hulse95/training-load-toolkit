@@ -3,10 +3,48 @@ import os, unittest
 from datetime import date
 
 from tests.helpers import activity, bundle, CONFIG, TempRoot
+from trainingload.analysis import runs
 from trainingload.cli import analyse
 from trainingload.domain import combine
 from trainingload.ingestion import service
 from trainingload.platform import files
+
+
+class WrongClocks(unittest.TestCase):
+    """A file whose first point has the clock's zero spans every session since: it must not stand for them all."""
+    DAYS = [activity(f'garmin:{i}', f'2026-01-{i:02d} 08:00:00', hours=1, avg_hr=140) for i in range(5, 15)]
+
+    def test_a_recording_with_impossible_times_is_left_out_and_swallows_nothing(self):
+        for bad in (activity('file:x', '1980-01-06 00:00:00', hours=403000), activity('file:x', '2025-12-20 08:00:00', hours=24 * 40),
+                    activity('garmin:x', '2025-12-20 08:00:00', hours=24 * 40), activity('file:x', '1980-01-06 00:00:00', hours=1)):
+            kept, merges = combine.dedupe([*self.DAYS, bad], {'source_priority': ['file', 'garmin']})
+            self.assertEqual((len(kept), merges), (10, []), bad['start_local'])
+
+    def test_a_device_left_on_for_days_does_not_replace_the_sessions_in_it(self):
+        for uid in ('file:x', 'garmin:x'):
+            kept, _ = combine.dedupe([*self.DAYS, activity(uid, '2026-01-05 07:00:00', hours=96)], {'source_priority': ['file', 'garmin']})
+            self.assertEqual(len(kept), 11)
+            self.assertEqual(combine.one_recording(kept)[1], [])
+
+    def test_a_long_event_and_an_old_diary_still_count(self):
+        ultra = [activity('garmin:1', '2026-06-01 06:00:00', hours=60), activity('strava:1', '2026-06-01 06:00:00', hours=59)]
+        self.assertEqual(len(combine.dedupe(ultra)[0]), 1)
+        self.assertEqual(len(combine.dedupe([activity('manual:1', '1985-06-01 06:00:00', hours=1)])[0]), 1)
+
+    def test_the_file_is_named_when_it_comes_in_and_in_the_checks(self):
+        gpx = ('<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Loop</name>'
+               '<type>cycling</type><trkseg>' + ''.join(f'<trkpt lat="1.{i}" lon="1"><time>{at}</time></trkpt>' for i, at in
+                                                       enumerate(['1980-01-06T00:00:00Z', '2026-01-28T08:00:00Z', '2026-01-28T08:20:00Z']))
+               + '</trkseg></trk></gpx>')
+        with TempRoot({**CONFIG, 'timezone': 'UTC'}) as t:
+            service.ingest(t.paths, t.write('a.json', bundle(self.DAYS)))
+            src = os.path.join(t.dir, 'bad.gpx')
+            files.write_text(src, gpx)
+            self.assertTrue(any('before its device had the time' in w for w in service.ingest(t.paths, src)['warnings']))
+            analyse.run_analysis(t.paths, date(2026, 2, 1))
+            now = runs.latest(t.paths)
+            self.assertEqual(len(now.rows('activities')), 10)
+            self.assertEqual([(c['check'], c['date']) for c in now.rows('checks')], [('clock', '2026-02-01')])
 
 
 class SplitRecordings(unittest.TestCase):

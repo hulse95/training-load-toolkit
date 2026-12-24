@@ -161,6 +161,41 @@ class Placement(unittest.TestCase):
             self.assertLessEqual(len(keys), 1, wk)
 
 
+class ShortWeekdays(unittest.TestCase):
+    def test_an_hour_on_weekdays_keeps_its_hard_sessions_to_the_end(self):
+        hour = {'Mon': 0, 'Tue': 1, 'Wed': 1, 'Thu': 1, 'Fri': 0, 'Sat': 3, 'Sun': 3}
+        t, ss, dec = generate('time_trial', 'bike', availability=hour, start=date(2026, 12, 7), event_day='2027-05-01')
+        self.assertFalse([d for d in dec if d['rule'] == 'key_dropped' and "doesn't fit" in d['message']])
+        load = [w['week'] for w in t['weeks'] if not w['recovery'] and w['phase'] in ('Build', 'Specific', 'Peak')]
+        self.assertTrue(load)
+        for wk in load:
+            self.assertTrue([s for s in ss if s['week'] == wk and s['key'] and s['template'] in library.KEYS], f'week {wk} has no hard session')
+        self.assertTrue(all(s['hours'] <= 1 + 1e-9 for s in ss if s['date'].weekday() < 5))
+
+
+class RunJumps(unittest.TestCase):
+    D0 = date(2026, 12, 14)
+
+    def jumps(self, planned, done=()):
+        ss = [dict(date=self.D0 + timedelta(days=i), sport='run', template='', hours=h) for i, h in planned]
+        return [j['message'] for j in guard.run_jumps(ss, [(self.D0 - timedelta(days=i), h) for i, h in done], self.D0, self.D0 + timedelta(days=13))]
+
+    def test_what_you_are_used_to_raises_nothing(self):
+        steady = [(i, 0.75) for i in range(1, 29, 2)]
+        self.assertEqual(self.jumps([(0, 0.75), (2, 0.75), (4, 0.75), (7, 0.8), (9, 0.75), (11, 0.85)], steady), [])
+        self.assertEqual(self.jumps([(1, 0.4), (3, 0.5)]), [])   # a first few short runs
+
+    def test_a_long_run_and_a_big_week_are_raised_once_each(self):
+        got = self.jumps([(1, 0.8), (2, 1.0), (4, 1.0), (6, 1.5)], [(3, 0.8), (10, 0.4)])
+        self.assertEqual([m.split(':')[0] for m in got], ['Week of 14 Dec', 'Wed 16 Dec', 'Sun 20 Dec'])
+        self.assertIn('4.3 h of running, after about 0.3 h a week', got[0])
+
+    def test_a_run_done_today_is_not_counted_twice_and_a_race_is_not_raised(self):
+        self.assertEqual(self.jumps([(0, 1.4)], [(0, 1.4)]), [])
+        race = [dict(date=self.D0, sport='run', template='race', hours=4)]
+        self.assertEqual(guard.run_jumps(race, [], self.D0, self.D0), [])
+
+
 class AfterTheReview(unittest.TestCase):
     """The code review of 2026-12-21: a trip's own days, the long session after the ramp cap, key sessions that fit
     the week, every day of a goal event, and openers and tests that fit their day."""

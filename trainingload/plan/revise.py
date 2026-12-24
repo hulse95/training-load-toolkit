@@ -17,7 +17,7 @@ from trainingload.athlete.plan_matches import read as read_matches
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.platform.plan_folders import newest as find_plan
-from trainingload.plan import adapt, build, library, periodise, place, workout
+from trainingload.plan import adapt, build, guard, library, periodise, place, workout
 
 
 
@@ -54,10 +54,20 @@ def propose(paths, folder=None, apply=False):
                week=adapt.summary(matched, extras, sessions, today),
                matched=[_brief_match(x, in_zones) for x in matched if x['session']['date'] >= today - timedelta(days=13)],
                extras=[_brief_act(a) for a in extras if a['date'] >= today - timedelta(days=13)],
-               changes=[_brief_change(c) for c in changes], progression=levels, applied=None)
+               changes=[_brief_change(c) for c in changes], progression=levels,
+               more_running=_more_running(sessions, changes, acts, today), applied=None)
     if apply and any(c['action'] in ('drop', 'move', 'replace') for c in changes):
         out['applied'] = write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, out)
     return out
+
+
+def _more_running(sessions, changes, acts, today):
+    """The jumps in running (guard.run_jumps) that these changes would make, such as rides swapped for runs on a trip."""
+    if not any(c['after'] and c['after']['sport'] == 'run' for c in changes):
+        return []
+    done, until = [(a['date'], a['hours']) for a in acts if a['sport'] == 'run'], today + timedelta(days=adapt.HORIZON_DAYS)
+    before = {j['message'] for j in guard.run_jumps(sessions, done, today, until)}
+    return [j['message'] for j in guard.run_jumps(adapt.apply(sessions, changes), done, today, until) if j['message'] not in before]
 
 
 def normalise(r, start, meta):

@@ -5,6 +5,7 @@ from unittest import mock
 from tests.helpers import CONFIG, TempRoot
 from trainingload.ops import commands, pending
 from trainingload.athlete import events as events_mod
+from trainingload.plan import library
 from trainingload.platform import changelog
 from trainingload.web import refresh, server
 from trainingload.platform.errors import DataError, ToolkitError
@@ -233,7 +234,7 @@ class ServePlan(unittest.TestCase):
         code, d = self.app.run('plan.edit', dict(body, apply=True, expect=key))
         self.assertTrue(d['ok'] and d['result']['applied'], d)
         after = [x for x in self.files.read_csv(os.path.join(self.folder, 'sessions.csv')) if x['date'] == s['date']]
-        self.assertEqual((after[0]['session'], after[0]['hours']), (s['session'], '0.5'))
+        self.assertEqual((after[0]['session'], after[0]['hours']), (library.retimed(s['session'], float(s['hours']), 0.5), '0.5'))
         code, d = self.app.run('info/plan-settings', {})
         self.assertTrue(d['result']['generated'])
         self.assertEqual(d['result']['settings']['weekly_hours'], {'min': 6, 'max': 10})

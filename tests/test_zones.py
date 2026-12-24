@@ -115,7 +115,7 @@ class PlannedAgainstDone(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             print_adapt(dict(folder='P', today='2026-01-21', readiness=dict(verdict='Train'), tsb=None, extras=[], changes=[], matched=[x],
                              week=dict(week_start='2026-01-19', planned_hours=1, planned_tss=1, done_hours=1, done_tss=1, extra_hours=0),
-                             progression={}, applied=None))
+                             progression={}, more_running=[], applied=None))
         self.assertIn('Threshold or harder: 38 of 40 min', out.getvalue())
 
 

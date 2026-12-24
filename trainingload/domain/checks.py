@@ -166,12 +166,20 @@ def source_ftp(rows, thresholds_on, ftp_known=lambda day: True):
     return out
 
 
-def find(rows, thresholds_on, ftp_known=lambda day: True):
-    """Every finding in the analysed sessions, newest first. A ride whose source had its FTP wrong is raised for that,
+def clock(wrong, as_of):
+    """Recordings left out because their times can't be right: [(activity, why)] (combine.wrong_clock). Dated as_of, as
+    their own date is what is wrong: it would hide them among the old ones."""
+    return [_finding('clock', as_of, [a['uid']], f"{a['start_local'][:16]} {a.get('name') or a['sport']}: {why}, so it "
+                     'is left out. Correct its times (tl fit shift or cut) and bring it in again, or tl data forget it')
+            for a, why in wrong]
+
+
+def find(rows, thresholds_on, ftp_known=lambda day: True, wrong=(), as_of=None):
+    """Every finding in the analysed sessions, newest first. wrong: what clock() takes. A ride whose source had its FTP wrong is raised for that,
     not also for the impossible load it leads to."""
-    wrong = source_ftp(rows, thresholds_on, ftp_known)
-    known = {u for f in wrong for u in f['uids']}
-    out = wrong + [f for f in intensity(rows) + fit(rows, thresholds_on) if not known & set(f['uids'])] \
+    ftp = source_ftp(rows, thresholds_on, ftp_known)
+    known = {u for f in ftp for u in f['uids']}
+    out = ftp + clock(wrong, as_of) + [f for f in intensity(rows) + fit(rows, thresholds_on) if not known & set(f['uids'])] \
         + speed(rows) + overlaps(rows) + guessed(rows)
     return sorted(out, key=lambda f: (f['date'], f['id']), reverse=True)
 

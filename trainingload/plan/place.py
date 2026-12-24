@@ -434,6 +434,9 @@ class Week:
             while cap is not None and library.minutes(s['steps']) > cap * 60 and take > t['work_min']:
                 take = max(t['work_min'], take * 0.8)   # less work to fit the day
                 s = library.key_session(tid, take, level)
+            while cap is not None and library.minutes(s['steps']) > cap * 60 and level > 1:
+                level -= 1   # a high level's long intervals don't fit a short day: the same work in shorter ones does
+                s = library.key_session(tid, take, level)
             if cap is not None and library.minutes(s['steps']) > cap * 60:
                 self.note('key_dropped', 'info', f"{s['name']} doesn't fit the {cap:g} h on {periodise.DAYS[i]}: left out.")
                 continue

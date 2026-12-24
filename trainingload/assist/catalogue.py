@@ -208,7 +208,7 @@ TOOLS = [
          ('date',), run=_propose('plan.add')),
     Tool('propose_edit_session', 'Propose editing sessions',
          'Preview changing what one or more planned sessions are (today or later), each kept on its day: name, sport, '
-         'hours, planned TSS, key, a workout (written steps) or exercises (a strength session). Give only what changes. A new name, sport or hours takes out the '
+         'hours, planned TSS, key, a workout (written steps) or exercises (a strength session). Give only what changes. New hours alone change its planned TSS and name to match. A new name or sport, or new hours for intervals, takes out the '
          'written workout, which was for the old session. One revision for all of them. Writes nothing: returns a change_id.',
          'propose', {'dates': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The sessions\' days: '
                                'YYYY-MM-DD, today, tomorrow or a weekday'},

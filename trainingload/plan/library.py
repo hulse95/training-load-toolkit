@@ -11,6 +11,7 @@ Contents are coaching practice (Seiler; Coggan; Daniels; TrainerRoad's and Runna
 evidence-graded prescriptions: the research found no basis for one interval format over another at equal time in
 zone. Accumulated work per session follows common practice: VO2max about 12-30 min, threshold 16-60, tempo 20-90.
 """
+import re
 from typing import Any
 from trainingload.domain import load
 from trainingload.domain.zones import ANCHOR, flat, fraction, zone_minutes, zone_of
@@ -282,6 +283,13 @@ def fmt_h(m):
     if m < 60:
         return f'{m} min'
     return f'{m / 60:g} h' if m % 30 == 0 else f'{m // 60} h {m % 60:02d}'
+
+
+def retimed(name, was, now):
+    """A session's name with its time changed from `was` to `now` hours: 'Easy run 55 min' -> 'Easy run 30 min'. As it is
+    where it names no such time ('Tempo 3x10 min' of an hour)."""
+    return re.sub(r'(?<![\dx.:])(?:(\d+(?:\.\d+)?) h(?: (\d\d)\b)?|(\d+) min\b)', lambda m: fmt_h(now * 60) if abs(
+        (float(m[3]) if m[3] else float(m[1]) * 60 + float(m[2] or 0)) - was * 60) < 3 else m[0], name)
 
 
 def finish(sport, s, th):

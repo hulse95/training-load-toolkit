@@ -210,6 +210,7 @@ def analyse(master, cfg, as_of, samples=None):
     # the athlete's corrections (ADR 0036) first, so a corrected sport also decides which records are one session
     fixes = {c['uid']: c for c in cfg.get('activity_corrections') or []}
     acts_fixed, report = corrected(acts_all, fixes)
+    wrong = [(a, why) for a in acts_fixed if (why := combine.wrong_clock(a))]   # dedupe leaves them out
     kept, merges = combine.dedupe(acts_fixed, cfg, group)
     across = {a['uid']: len(a.get('merged_from', [])) for a in kept}
     before = {a['uid']: a for a in kept}
@@ -266,7 +267,7 @@ def analyse(master, cfg, as_of, samples=None):
     res.meters = [p for p in meters if p['date'] <= str(as_of)]
     res.calibrated = calibrated
     res.checks = checks.find(rows, lambda day: {f: th.series[f].on(day)[0] for f in thr.FIELDS},
-                             lambda day: th.series['ftp_w'].on(day)[1] not in (None, 'backfill'))
+                             lambda day: th.series['ftp_w'].on(day)[1] not in (None, 'backfill'), wrong, as_of)
     res.events, res.race_suggestions, res.event_links, res.link_problems = event_results(
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight, cfg.get('test_protocol'))

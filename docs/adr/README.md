@@ -85,3 +85,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0077](0077-old-data-reviewed-on-the-page.md) | Old data reviewed on the page, and rides scored on an FTP the source had wrong | Accepted |
 | [0078](0078-refresh-and-each-interval-on-the-page.md) | Refreshing from the page, and each interval of a planned session | Accepted |
 | [0079](0079-six-pages-a-question-each.md) | Six pages, a question each | Accepted |
+| [0080](0080-a-recording-with-a-wrong-clock.md) | A recording with a wrong clock is left out, not merged | Accepted |

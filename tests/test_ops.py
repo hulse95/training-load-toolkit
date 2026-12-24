@@ -265,7 +265,7 @@ class Plan(unittest.TestCase):
         for old in (a, b):
             new = [x for x in rows if x['date'] == old['date']]
             self.assertEqual([(x['session'], x['hours'], x['sport'], float(x['planned_tss']), x['pinned']) for x in new],
-                             [('Single-leg RDL 4x10', '0.75', old['sport'], float(old['planned_tss']), '1')])
+                             [('Single-leg RDL 4x10', '0.75', old['sport'], round(float(old['planned_tss']) * 0.75 / float(old['hours'])), '1')])
             self.assertTrue(new[0]['why'].startswith('Changed 2026-12-10: edited by you: my routine'))
         with self.assertRaises(DataError):   # already that
             op_plan.edit(self.t.paths, days, session='Single-leg RDL 4x10', today=self.today)

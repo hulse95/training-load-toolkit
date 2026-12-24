@@ -30,6 +30,9 @@ SENSOR_ONLY = {'speed', 'distance'}
 SENSOR_CLOCK_S = 1800          # its clock can be this far off
 SENSOR_LONGER = 1.1            # it isn't more than this much longer, in time and distance, than the ride it copies
 SENSOR_SAME_M = 0.05           # with no overlap at all, its distance must be this close to the ride's
+LEFT_ON_S, LEFT_ON_SHARE = 72 * 3600, 0.25   # one that ran for over three days isn't the same session as one under a quarter of it
+MAX_RECORDED_S = 14 * 86400    # longer than this, a clock was wrong when it began or ended
+CLOCKS_FROM = datetime(1990, 1, 2)   # a file dated before this began before its device had the time (its clock's zero)
 CROSS_SPORT_START_S = 600   # ...and, when each source calls it a different sport, also start within 10 minutes
 
 
@@ -49,6 +52,23 @@ def _overlap_s(a, b):
     use_utc = bool(a.get('start_utc') and b.get('start_utc'))
     (s1, e1), (s2, e2) = _recorded(a, use_utc), _recorded(b, use_utc)
     return (min(e1, e2) - max(s1, s2)).total_seconds()
+
+
+def wrong_clock(a):
+    """Why a recording's times can't be right, or None: it would swallow the sessions of every day it seems to cover."""
+    if a['source'] == 'manual':   # typed in: an old diary may go back further than any device
+        return None
+    start = _t(a['start_local'])
+    if start < CLOCKS_FROM:
+        return f'it starts in {start.year}, before its device had the time'
+    longest = max(a.get('elapsed_s') or 0, a.get('duration_s') or 0)
+    return f'it lasts {longest / 86400:,.0f} days' if longest > MAX_RECORDED_S else None
+
+
+def _left_on(s1, e1, s2, e2):
+    """One recording ran for over three days and the other is a small part of it: left on, not the same session."""
+    short, long = sorted(((e1 - s1).total_seconds(), (e2 - s2).total_seconds()))
+    return long > LEFT_ON_S and short < LEFT_ON_SHARE * long
 
 
 def drop_fallback(acts, cfg):
@@ -99,6 +119,8 @@ def same_session(a, b, group):
     use_utc = bool(a.get('start_utc') and b.get('start_utc'))
     (s1, e1), (s2, e2) = _span(a, use_utc), _span(b, use_utc)
     if group(a['sport']) != group(b['sport']) and abs((s1 - s2).total_seconds()) > CROSS_SPORT_START_S:
+        return False
+    if _left_on(s1, e1, s2, e2):
         return False
     shorter = min(e1 - s1, e2 - s2).total_seconds()
     if shorter <= 0:
@@ -155,10 +177,11 @@ def dedupe(acts, cfg=None, group=None):
     - a source with several records in the cluster (e.g. a ride the watch saved as two files, which another
       source holds as one): those records are different activities, so all of the chosen source's records are
       kept and nothing is filled. Keeping only one of them would silently lose the rest.
+    Recordings whose times can't be right (wrong_clock) are left out first: neither kept nor merged.
     The first kept record gains 'merged_from' (the dropped uids) and, when fields were filled, 'filled'."""
     group = group or schema.sport_group
     rank = priority(cfg, 'activities')
-    acts, onto = drop_fallback(acts, cfg)
+    acts, onto = drop_fallback([a for a in acts if not wrong_clock(a)], cfg)
     acts = sorted(acts, key=lambda a: a['start_local'])
     parent = list(range(len(acts)))
 
@@ -247,6 +270,8 @@ def _share(a, b, group):
     use_utc = bool(a.get('start_utc') and b.get('start_utc'))
     (s1, e1), (s2, e2) = _recorded(a, use_utc), _recorded(b, use_utc)
     if group(a['sport']) != group(b['sport']) and abs((s1 - s2).total_seconds()) > CROSS_SPORT_START_S:
+        return 0.0
+    if _left_on(s1, e1, s2, e2):
         return 0.0
     shorter = min(e1 - s1, e2 - s2).total_seconds()
     return max(0.0, (min(e1, e2) - max(s1, s2)).total_seconds() / shorter) if shorter > 0 else 0.0

@@ -12,6 +12,37 @@ from typing import Any
 from trainingload.plan import demand, library, periodise
 
 RUN_SPIKE = periodise.RUN_LONG_SPIKE
+RUN_SPIKE_MIN_H = 10 / 60      # over 110% by less than this isn't worth a word
+RUN_WEEK_RISE = 1.5            # a week's running against the average of the four before it, and...
+RUN_WEEK_FLOOR_H = periodise.STAND_IN_RUN_FLOOR_H   # ...a week of no more than this raises nothing
+
+
+def run_jumps(sessions, done, today, until):
+    """Where the plan's running from today to `until` rises faster than legs get used to it, whoever wrote it: [dict(date,
+    week, message)]. A heads-up, never a refusal. done: [(date, hours)] of the runs behind you; earlier planned runs
+    count as done for later ones."""
+    ran_today = any(d == today for d, _ in done)
+    ahead = sorted((s['date'], s['hours']) for s in sessions if s['sport'] == 'run' and s['template'] != 'race'
+                   and s['date'] >= today and not (s['date'] == today and ran_today))
+    runs = sorted([x for x in done if x[0] <= today] + ahead)
+    out, weeks = [], set()
+    for d, h in ahead:
+        if d > until:
+            break
+        longest = max((x for day, x in runs if d - timedelta(days=30) <= day < d), default=0)
+        if h > longest * RUN_SPIKE and h - longest >= RUN_SPIKE_MIN_H and h > 0.5:
+            out.append(dict(date=d, week=None, message=f'{d:%a %d %b}: a run of {library.fmt_h(h * 60)}, when your longest in the 30 days before it is '
+                            + (f'{library.fmt_h(longest * 60)}.' if longest else 'none.')))
+        monday = d - timedelta(days=d.weekday())
+        if monday in weeks:
+            continue
+        weeks.add(monday)
+        total = sum(x for day, x in runs if monday <= day < monday + timedelta(days=7))
+        usual = sum(x for day, x in runs if monday - timedelta(days=28) <= day < monday) / 4
+        if total > max(RUN_WEEK_FLOOR_H, RUN_WEEK_RISE * usual):
+            out.append(dict(date=d, week=monday, message=f'Week of {monday:%d %b}: {total:.1f} h of running, after about {usual:.1f} h a '
+                            'week in the four before it.'))
+    return out
 
 
 def check(sessions, targets, state, weekly_hours, events, th):

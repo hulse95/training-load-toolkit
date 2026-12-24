@@ -117,6 +117,8 @@ def print_adapt(r):
                 'replace': f"{b['session']} -> {a['session'] if a else ''}",
                 'missed': f"{b['session']} (missed)"}[c['action']]
         print(f"  {c['date']} {what}. {c['reason']}")
+    for w in r['more_running']:
+        print(f'  Heads-up: {w}')
     if r['progression']:
         print('Progression levels (1-10): ' + ', '.join(f'{k} {v}' for k, v in sorted(r['progression'].items())))
     if r['applied']:

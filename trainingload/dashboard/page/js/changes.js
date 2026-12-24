@@ -209,7 +209,7 @@ function openAddSession(ms) {
     { name: 'date', label: 'Day', type: 'date', value: isoDay(ms ?? TODAY_MS), min: isoDay(TODAY_MS), required: true },
     { name: 'sport', label: 'Sport', type: 'select', value: 'run', options: [['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
     { name: 'session', label: 'Session', placeholder: 'e.g. Easy run 40 min', wide: true },
-    { name: 'hours', label: 'Hours', type: 'number', step: '0.05', placeholder: '0.75' },
+    { name: 'hours', label: 'Hours', type: 'number', step: 'any', min: '0', placeholder: '0.75' },
     { name: 'planned_tss', label: 'Planned TSS (optional)', type: 'number' },
     { name: 'workout', label: 'Or write the workout: its time, TSS and name come from it', type: 'workout' },
     { name: 'key', label: 'Key session', type: 'select', value: '', options: [['', 'no (a hard workout: yes)'], ['true', 'yes'], ['false', 'no']] },
@@ -220,10 +220,10 @@ function openAddSession(ms) {
 async function openEditSession(s, ms) {
   const res = await tlCall('info/workouts', {});
   const now = (res.ok && res.result.workouts?.[isoDay(ms)]?.[s.slot ?? 1]) || '';
-  tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day. A new name, sport or time without a new workout takes out the one it has.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
+  tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day. A new time changes its TSS with it. A new name or sport, or a new time for intervals, takes out the workout it has.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
     { name: 'session', label: 'Session', placeholder: s.session, wide: true },
     { name: 'sport', label: 'Sport', type: 'select', value: '', options: [['', 'as it is'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
-    { name: 'hours', label: 'Hours', type: 'number', step: '0.05', placeholder: s.hours != null ? `now ${fmtN(s.hours, 2)}` : '' },
+    { name: 'hours', label: 'Hours', type: 'number', step: 'any', min: '0', placeholder: s.hours != null ? `now ${fmtN(s.hours, 2)}` : '' },
     { name: 'planned_tss', label: 'Planned TSS', type: 'number', placeholder: s.planned_tss != null ? `now ${fmtN(s.planned_tss)}` : '' },
     { name: 'workout', label: 'Workout: change its steps, and its time, TSS and name follow', type: 'workout', value: now },
     { name: 'workout_was', type: 'hidden', value: now },

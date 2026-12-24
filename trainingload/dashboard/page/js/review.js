@@ -3,6 +3,7 @@
 // Findings are grouped by type, those that change your numbers most first (ADR 0077).
 const CHECKS = {   // order on the page: name, and what it means
   source_ftp: ['Scored on a wrong FTP', 'The source had your FTP wrong for a while, so the load it gave these rides is wrong too. Scoring them on your own FTP uses their power and the FTP you had on the day.'],
+  clock: ['Wrong clock', 'Its times can’t be right, so it is left out of your numbers. Correct its times, or leave it out for good.'],
   overlap: ['Counted twice?', 'Two sessions at the same time that both count. If they are one session, leave one out.'],
   intensity: ['Load that doesn’t fit', 'More than anyone can hold for that long: usually an FTP set too low, or a power meter reading high.'],
   fit: ['Load that doesn’t fit', 'Heart rate and the load disagree.'],
@@ -47,6 +48,7 @@ function findingCard(f, isNew) {
   if (live()) {
     if (f.check === 'source_ftp') buttons.push(btn(several ? `Score all ${acts.length} on my FTP` : 'Score it on my FTP', () => tlDialog({ title: 'Score on your own FTP', op: 'activities.rescore', extra: { activities: f.uids }, auto: true,
       intro: 'The load then comes from each ride’s power and your FTP that day. The source’s data is kept, and Your corrections takes it back.' }), true));
+    else if (f.check === 'clock') buttons.push(btn('Leave it out for good', () => openLeaveOut({ uid: f.uids[0], name: 'this recording' })));
     else for (const [, a, name] of acts) if (a) buttons.push(btn(several ? `Correct ${name}` : 'Correct', () => openCorrect(a)), btn(several ? `Leave out ${name}` : 'Leave it out', () => openLeaveOut(a)));
     buttons.push(btn('It’s fine', () => openFine([f])));
   } else buttons.push(h('span', { className: 'muted' }, 'If it’s fine: ', cmd(`tl check ok ${f.id} --note "why" --apply`)),

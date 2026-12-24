@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.48 · Dashboard 1.68 · Plan builder 1.26 · fixes from a review
+- **Fixed (analysis):** a file with a wrong clock (starting before 1990, or lasting over 14 days) no longer stands for every session it seems to overlap. It is left out, named when it comes in, and listed by `tl check`. A device left on for over three days no longer replaces the sessions recorded meanwhile (ADR 0080).
+- **Fixed (plan builder):** with about an hour on weekdays, the hard sessions of the last weeks were left out, as their intervals had grown too long to fit. They now use shorter intervals.
+- **Fixed (plan):** changing only a session's hours changes its planned TSS with them, the time in its name, and a workout of one steady step.
+- **Added (plan):** a heads-up when running rises faster than legs get used to it: a run over 110% of the longest of the 30 days before, or a week over 1.5 times the average of the four before (and over 1.5 h). It shows when you add, move or lengthen a run, when *Adapt* adds running, and in `tl status` for the next two weeks. It never blocks a change.
+- **Fixed (dashboard):** a session's hours can be any number, such as 0.67.
+
 ### Tools · nothing of yours in a commit
 - **Added:** `tools/check_private.py` compares what a commit or push would send with your own data folder, on your computer only, and stops it on a match: event dates, activity numbers, start times and power, weigh-ins, calendar titles, your email address. It names the file and line, never the value. Install it once per clone with `python3 tools/check_private.py --install`.
 - **Changed (docs, tests):** every example uses made-up values.
