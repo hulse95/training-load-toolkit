@@ -43,7 +43,7 @@ PLACES = {
     'event_links_file': 'your-files/', 'activity_corrections_file': 'your-files/', 'data_reviews_file': 'your-files/',
     'availability_file': 'your-files/',
     'calendar_choices_file': 'your-files/', 'calendar_events_file': "left out: your calendar as last read; the calendar itself has it",
-    'notes': 'your-files/',
+    'dashboard_layout_file': 'your-files/', 'notes': 'your-files/',
     'documents': 'left out: files you put there yourself; copy the folder',
     'fit_files': 'left out: FIT files you put there to edit, and what the FIT tools wrote; copy the folder',
     'history': 'left out: earlier versions of what is in your-files/; a backup has them',

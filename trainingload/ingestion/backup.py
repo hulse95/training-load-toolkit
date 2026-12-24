@@ -1,7 +1,7 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
 Included: the raw-data folder's extracts, manifest, connector state and inbox; config.json; events.csv and event_activities.csv;
-activity_corrections.csv, data_reviews.csv and availability.csv (your time); the change log and the versions kept for tl undo; your training plans; notes.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+activity_corrections.csv, data_reviews.csv, availability.csv (your time) and dashboard_layout.json; the change log and the versions kept for tl undo; your training plans; notes.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents (documents/, or 00_*/ alongside) are never included.
 
@@ -10,7 +10,7 @@ after writing, and made readable only by you: it holds health data.
 """
 import hashlib, os, zipfile
 
-from trainingload.athlete import activity_corrections, availability as your_time, config, data_reviews, event_links, events, \
+from trainingload.athlete import activity_corrections, availability as your_time, config, dashboard_layout, data_reviews, event_links, events, \
     personal_calendar
 from trainingload.platform import clock, lock as os_lock
 from trainingload.platform.paths import REPO_ROOT
@@ -57,7 +57,7 @@ def own_files(paths):
     out = []
     for f in (config.file_path(paths), events.file_path(paths), event_links.links_path(paths),
               activity_corrections.file_path(paths), data_reviews.file_path(paths), your_time.file_path(paths),
-              personal_calendar.choices_path(paths),
+              personal_calendar.choices_path(paths), dashboard_layout.file_path(paths),
               paths.change_log):   # yours alone: nothing regenerates them
         if os.path.isfile(f):
             out.append((f, os.path.relpath(f, paths.root)))

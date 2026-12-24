@@ -1,10 +1,11 @@
 """tl serve (ADR 0028): the local server's guards, and an operation proposed, then applied with its follow-up."""
-import http.client, json, os, threading, time, unittest
+import http.client, json, os, re, threading, time, unittest
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot
-from trainingload.ops import commands, pending
-from trainingload.athlete import events as events_mod
+from trainingload.ingestion import backup
+from trainingload.ops import commands, events as events_ops, pending, undo
+from trainingload.athlete import dashboard_layout, events as events_mod
 from trainingload.plan import library
 from trainingload.platform import changelog
 from trainingload.web import refresh, server
@@ -144,6 +145,54 @@ class Serve(Served):
         self.assertEqual(d['result'], dict(folder=None, generated=False, settings={}, availability=[]))
         self.assertEqual(os.listdir(self.t.paths.root), before)
         self.assertEqual(changelog.read(self.t.paths), [])
+
+
+class Layout(Served):
+    """The athlete's own arrangement of the tiles, in their data folder (ADR 0085)."""
+    MINE = dict(v=1, tabs=dict(health=['sec-weight', 'sec-hrv']), w={'sec-hrv': 12})
+
+    def save(self, layout, **body):
+        code, text = self.req('POST', '/api/layout', dict(layout=layout, **body))
+        return code, json.loads(text)
+
+    def in_page(self):
+        text = self.req('GET', f'/?t={self.app.token}')[1]
+        return json.loads(re.search(r'window.TL = (.*?);</script>', text).group(1))['layout']
+
+    def test_it_is_kept_with_their_data_and_given_to_the_page(self):
+        p = self.t.paths
+        self.assertIsNone(self.in_page())     # the default
+        self.assertTrue(self.save(self.MINE)[1]['ok'])
+        self.assertEqual((self.in_page(), dashboard_layout.read(p)), (self.MINE, self.MINE))
+        self.assertIn(p.dashboard_layout_file, [f for f, _ in backup.own_files(p)])
+        self.assertEqual((self.changes, changelog.read(p)), ([], []))   # not a change to training
+        self.save(self.MINE, done=True)
+        self.assertEqual([c['follow_up'] for c in self.changes], [['dashboard']])
+        self.save(None)
+        self.assertIsNone(self.in_page())
+        self.assertFalse(os.path.exists(p.dashboard_layout_file))
+
+    def test_it_is_saved_while_a_refresh_runs(self):
+        with self.app.busy:
+            self.assertTrue(self.save(self.MINE, done=True)[1]['ok'])
+        self.assertEqual((self.in_page(), self.changes), (self.MINE, []))
+
+    def test_undoing_another_change_leaves_it(self):
+        p = self.t.paths
+        events_ops.add(p, dict(name='Fondo', start='2027-04-17', type='race'), apply=True)
+        self.save(self.MINE)
+        self.assertTrue(undo.undo(p, apply=True)['applied'])
+        self.assertEqual((events_mod.read(p)[0], self.in_page()), ([], self.MINE))
+
+    def test_what_cannot_be_a_layout_is_refused_or_left_out(self):
+        self.assertEqual(self.save([1])[1]['ok'], False)
+        self.assertEqual(self.req('POST', '/api/layout', dict(layout=None), token=False)[0], 403)
+        self.save(dict(tabs=dict(health=['</script>', 'sec-hrv', 3], BAD=['x']), w=dict(a=99, b=True, c=6), more=1))
+        self.assertEqual(self.in_page(), dict(v=1, tabs=dict(health=['sec-hrv']), w=dict(c=6)))
+        for text in ('{', '[]', '{"tabs": 3, "w": []}', '[' * 100000):
+            with open(self.t.paths.dashboard_layout_file, 'w') as f:
+                f.write(text)
+            self.assertIsNone(self.in_page())
 
 
 class RefreshFromThePage(Served):

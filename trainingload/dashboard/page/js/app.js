@@ -25,7 +25,9 @@ new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w =
 const ICONS = {
   'sec-readiness': 'M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z',
   'sec-actions': 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
-  'tiles': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  'sec-today': 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',
+  'sec-signals': 'M4 18a8 8 0 1 1 16 0M12 18l4-6',
+  'sec-numbers': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   'sec-plan': 'M9 4L3 6.5v14L9 18l6 2.5 6-2.5V4l-6 2.5zM9 4v14M15 6.5v14',
   'sec-cal': 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   'sec-time': 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3.5 2',
@@ -36,7 +38,10 @@ const ICONS = {
   'sec-volume': 'M5 20V10M10 20V4M15 20v-7M20 20v-11',
   'sec-zones': 'M4 20h16M6 20v-5h3v5M10.5 20V9h3v11M15 20V4h3v16',
   'sec-whatif': 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h2M16 15v3',
-  'sec-recovery': 'M3 12h4l2-5 4 10 2-5h6',
+  'sec-hrv': 'M3 12h4l2-5 4 10 2-5h6',
+  'sec-rhr': 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10zM8 12h2l1.5-2.5L13 14l1-2h2',
+  'sec-sleepscore': 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7l5.6-.7z',
+  'sec-ef': 'M4 20V4M4 20h16M7 16l4-5 3 2 5-7',
   'sec-sleep': 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
   'sec-power': 'M13 2L4 14h7l-1 8 9-12h-7z',
   'sec-activities': 'M4 6h16M4 12h16M4 18h10',
@@ -53,7 +58,7 @@ const ICONS = {
 // how is the body coping, what was done, is the data right. The side menu lists the sections of the page shown
 const TABS = [['today', 'Today'], ['plan', 'Plan'], ['progress', 'Progress'], ['health', 'Health'], ['log', 'Activity log'], ['data', 'Data & tools']];
 // links to pages and sections as they were before Dashboard 1.67
-const MOVED = { training: 'today', activities: 'log', tools: 'sec-tools', review: 'sec-review', 'sec-plan-top': 'sec-plan', 'sec-plan-week': 'sec-cal' };
+const MOVED = { training: 'today', activities: 'log', tools: 'sec-tools', review: 'sec-review', 'sec-plan-top': 'sec-plan', 'sec-plan-week': 'sec-cal', 'sec-recovery': 'sec-hrv', tiles: 'sec-numbers' };
 let curTab = 'today';
 function goSection(id) {   // a link to a section on any page: open its page, then scroll to it
   const sec = document.getElementById(id);
@@ -62,19 +67,16 @@ function goSection(id) {   // a link to a section on any page: open its page, th
   sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   history.replaceState(null, '', '#' + id);
 }
-// ---------------- capabilities: hide what no source provides; a section left with one card goes full width
+// ---------------- capabilities: hide the tiles no source provides data for
 function applyCaps() {
   const show = (id, on) => { $(id).hidden = !on; };
   show('#sec-zones', LOG.some(zoneRow));   // before the menu is made
-  show('#card-hrv', CAPS.hrv); show('#card-rhr', CAPS.rhr); show('#card-weight', !!CAPS.weight);
-  show('#card-sl-stages', CAPS.sleep); show('#card-sl-score', CAPS.sleep && CAPS.sleep_score);
-  show('#card-pc', CAPS.power); show('#card-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
+  show('#sec-today', !!planAt(TODAY_MS));
+  show('#sec-hrv', CAPS.hrv); show('#sec-rhr', CAPS.rhr); show('#sec-weight', !!CAPS.weight);
+  show('#sec-sleep', CAPS.sleep); show('#sec-sleepscore', CAPS.sleep && CAPS.sleep_score);
+  show('#sec-power', CAPS.power); show('#sec-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
   show('#sec-cal', !!(DATA.plan_info || (DATA.plan_next || []).length));
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
-  for (const id of ['#sec-recovery', '#sec-weight', '#sec-sleep', '#sec-power']) {
-    const sec = $(id), visible = [...sec.children].filter((c) => !c.hidden).length;
-    sec.hidden = visible === 0; sec.classList.toggle('solo', visible === 1);
-  }
   if (CAPS.hrv) $('#hrv-desc').textContent = 'Nightly HRV and its 7-day average' + (CAPS.hrv_band
     ? `, with your personal baseline band (${CAPS.hrv_band_source === 'computed' ? 'computed: mean ± 1 SD of the previous 60 days' : 'from ' + CAPS.hrv_band_source}).` : '.')
     + ' Higher is better recovered.'
@@ -83,30 +85,41 @@ function applyCaps() {
   if (!CAPS.sleep_stages) $('#card-sl-stages h2').textContent = 'Sleep duration';
 }
 applyCaps();
-const allSections = [...document.querySelectorAll('[data-nav]')];
+layPlace();   // the tiles where this browser has them (layout.js)
 let sections = [];
-const onTab = (name) => allSections.filter((s) => !s.hidden && s.dataset.tab === name);
-const tabButtons = TABS.filter(([k]) => onTab(k).length).map(([k, label]) => {
+const onTab = (name) => MODS.filter((s) => !s.hidden && s.dataset.tab === name).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+const tabButtons = TABS.map(([k, label]) => {
   const open = k === 'data' ? (DATA.review || {}).findings?.length || 0 : 0;
   const b = h('button', { type: 'button', role: 'tab', id: 'tab-' + k, textContent: label }, open ? h('span', { className: 'count', textContent: open, title: `${open} to look at` }) : null);
   b.dataset.tab = k;
   b.addEventListener('click', () => showTab(k));
   b.addEventListener('keydown', (e) => {
-    const i = tabButtons.indexOf(b), n = tabButtons.length, to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : null;
-    if (to != null) { e.preventDefault(); tabButtons[to].focus(); showTab(tabButtons[to].dataset.tab); }
+    const shown = tabButtons.filter((x) => !x.hidden), i = shown.indexOf(b), n = shown.length, to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : null;
+    if (to != null) { e.preventDefault(); shown[to].focus(); showTab(shown[to].dataset.tab); }
   });
   return b;
 });
 $('#tabs').replaceChildren(...tabButtons);
-buildPhoneBar(TABS.filter(([k]) => onTab(k).length), ICONS, (DATA.review || {}).findings?.length || 0, (k) => showTab(k));
+buildPhoneBar(TABS, ICONS, (DATA.review || {}).findings?.length || 0, (k) => showTab(k));
 PHONE.addEventListener('change', () => showTab(curTab, false));   // a window made narrower or wider, a phone turned
 function showTab(name, top = true) {
-  if (!tabButtons.some((b) => b.dataset.tab === name)) name = tabButtons[0].dataset.tab;
+  syncTab(name);
+  if (top) { history.replaceState(null, '', '#' + curTab); scrollTo(0, 0); }
+  renderAll();   // a chart on a page that was hidden had no width to draw at
+  onScroll();
+}
+// the page's tiles, tabs and menu, without drawing anything again. A page left without tiles is hidden, but not while editing
+function syncTab(name) {
+  const pageShown = (k) => layEditing || onTab(k).length > 0;
+  if (!TABS.some(([k]) => k === name) || !pageShown(name)) name = TABS.find(([k]) => pageShown(k))[0];
   curTab = name;
-  for (const s of allSections) s.classList.toggle('off-tab', s.dataset.tab !== name);
+  for (const b of [...tabButtons, ...document.querySelectorAll('#phone-bar button')]) b.hidden = !pageShown(b.dataset.tab || b.dataset.page);
+  for (const s of MODS) s.classList.toggle('off-tab', s.dataset.tab !== name);
   for (const b of tabButtons) { const on = b.dataset.tab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   sections = onTab(name);
-  $('#range').hidden = !['progress', 'health'].includes(name);   // the charts' date range: only those pages have charts
+  $('#canvas-empty').hidden = !layEditing || sections.length > 0;
+  layFill();
+  $('#range').hidden = !sections.some((s) => 'range' in s.dataset);   // the charts' date range: only for tiles that follow it
   $('#nav-list').replaceChildren(...sections.map((sec) => {
     const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });
     const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: ICONS[sec.id] || 'M4 12h16' }, svg);
@@ -114,10 +127,7 @@ function showTab(name, top = true) {
     a.addEventListener('click', (ev) => { ev.preventDefault(); goSection(sec.id); document.body.classList.remove('nav-open'); });
     return h('li', {}, a);
   }));
-  if (top) { history.replaceState(null, '', '#' + name); scrollTo(0, 0); }
-  renderAll();   // a chart on a page that was hidden had no width to draw at
   syncPhone(name, TABS.find(([k]) => k === name)[1], sections.length);
-  onScroll();
 }
 $('#nav-note').textContent = `As of ${fmtD(AS_OF)}`;
 const setActive = (id) => {
@@ -156,9 +166,10 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.class
 // printing: light theme (charts bake their colours in when drawn) and every data table open; restored afterwards
 let beforePrint = null;
 addEventListener('beforeprint', () => {
+  layEdit(false);
   const root = document.documentElement, closed = [...document.querySelectorAll('details:not([open])')];
   beforePrint = { theme: root.getAttribute('data-theme'), closed };
-  allSections.forEach((s) => s.classList.remove('off-tab'));   // a printout has every page
+  MODS.forEach((s) => s.classList.remove('off-tab'));   // a printout has every page
   closed.forEach((d) => { d.open = true; });
   root.setAttribute('data-theme', 'light'); renderAll();
 });

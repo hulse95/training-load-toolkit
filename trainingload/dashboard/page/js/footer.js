@@ -1,7 +1,7 @@
 function renderFoot() {
   const c = DATA.coverage, tc = DATA.tss_counts;
   const li = (txt) => h('li', { textContent: txt });
-  $('#foot').replaceChildren(
+  $('#foot-body').replaceChildren(
     h('h3', { textContent: 'Data coverage' }),
     h('ul', {}, li(`Activities: ${fmtD(t(c.activities[0]))} – ${fmtD(t(c.activities[1]))}. TSS from the source ${tc.power}, from NP and FTP ${tc.np ?? 0}${tc.pace ? `, from pace ${tc.pace}` : ''}, from HR ${tc.hr}, flat-rate estimate ${tc.est}${tc.manual || tc.rpe ? `, your own (a TSS or an RPE you gave) ${(tc.manual || 0) + (tc.rpe || 0)}` : ''}.`),
       li(`Sources: ${Object.entries(CAPS.activity_sources).map(([k, v]) => `${k} ${v} activities`).join(', ') || 'none'}`

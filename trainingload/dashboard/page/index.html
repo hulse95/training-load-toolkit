@@ -39,25 +39,35 @@
       <div class="disp" id="disp">
         <div class="seg" id="range" role="group" aria-label="Date range"></div>
         <div class="seg" id="theme" role="group" aria-label="Theme"></div>
+        <button class="btn" id="lay-btn" type="button" aria-pressed="false" title="Move and resize the tiles, on this page or to another">Edit layout</button>
       </div>
     </div>
     <div class="tabs" id="tabs" role="tablist" aria-label="Dashboard pages"></div>
   </header>
 
-  <section class="grid g-ready anchor" id="sec-readiness" data-tab="today" data-nav="Readiness">
+  <!-- the canvas (ADR 0085): each .mod is a tile that can be moved, within its page (data-tab) or to another. data-cols: its width in
+       twelfths until the athlete chooses one of data-widths; data-range: it follows the date range. js/layout.js arranges them -->
+  <div class="canvas" id="canvas">
+  <section class="mod anchor" id="sec-readiness" data-tab="today" data-nav="Readiness" data-cols="4" data-widths="4 6 8 12">
     <div class="card verdict" id="verdict"></div>
+  </section>
+
+  <section class="mod anchor" id="sec-today" data-tab="today" data-nav="Today’s sessions" data-cols="8" data-widths="4 6 8 12">
     <div class="card" id="today-card" hidden></div>
+  </section>
+
+  <section class="mod anchor" id="sec-signals" data-tab="today" data-nav="Readiness signals" data-cols="8" data-widths="4 6 8 12">
     <div class="card"><h2>Readiness signals</h2><p class="desc">Plan rules from <span class="muted">config.json → readiness_rules</span>, evaluated on the latest data.</p><div class="sigs" id="sigs"></div></div>
   </section>
 
-  <section class="card section anchor" id="sec-actions" data-tab="today" data-nav="Actions" hidden>
+  <section class="card mod anchor" id="sec-actions" data-tab="today" data-nav="Actions" data-cols="12" data-widths="4 6 8 12" hidden>
     <h2>Actions</h2><p class="desc">Tests and weigh-ins your goal and plan need, and when: a threshold is due again some weeks after it was last measured (a test, a value you set, an all-out effort an estimate rests on, or your device's), sooner after a break.</p>
     <div class="acts" id="acts"></div><div class="acts-tools" id="acts-tools"></div>
   </section>
 
-  <section class="grid g-tiles section anchor" id="tiles" data-tab="today" data-nav="Key numbers"></section>
+  <section class="mod anchor" id="sec-numbers" data-tab="today" data-nav="Key numbers" data-cols="12" data-widths="6 8 12"><div class="grid g-tiles" id="tiles"></div></section>
 
-  <section class="card section anchor" id="sec-plan" data-tab="plan" data-nav="Your plan">
+  <section class="card mod anchor" id="sec-plan" data-tab="plan" data-nav="Your plan" data-cols="12" data-widths="8 12">
     <div class="sec-head"><h2 id="pl-title">Your plan</h2><div class="sec-acts" id="plan-acts"></div></div>
     <p class="desc" id="pl-desc"></p>
     <div id="pl-note"></div>
@@ -65,7 +75,7 @@
     <div class="pl-stats" id="pl-stats"></div>
   </section>
 
-  <section class="card section anchor cal-sec" id="sec-cal" data-tab="plan" data-nav="Plan calendar">
+  <section class="card cal-sec mod anchor" id="sec-cal" data-tab="plan" data-nav="Plan calendar" data-cols="12" data-widths="12">
     <div class="cal-bar">
       <div><h2 id="cal-title">Plan calendar</h2><p class="desc" id="cal-sub"></p></div>
       <div class="cal-ctl">
@@ -81,7 +91,7 @@
     <p class="desc cal-key">✓ done as planned · ↑ over · ↓ under (by TSS) · ✗ missed; the % is how closely you kept to the session. Hover or click a mark for what you did. <b>key</b> a key session · dashed: not in the plan. Click a day in the month view to open its week.</p>
   </section>
 
-  <section class="card section anchor" id="sec-events" data-tab="plan" data-nav="Races &amp; events">
+  <section class="card mod anchor" id="sec-events" data-tab="plan" data-nav="Races &amp; events" data-cols="12" data-widths="8 12">
     <div class="sec-head"><h2>Races and events</h2><div class="sec-acts" id="ev-acts"></div></div>
     <p class="desc">From <span class="muted">events.csv</span> in the project folder. Upcoming events first, then past ones with what the data says:
       a race's time, distance and TSS come from the sessions recorded on its dates, and CTL / TSB is your form going in (planned, for races the plan covers).
@@ -99,19 +109,19 @@
     </div>
   </section>
 
-  <section class="card section anchor" id="sec-time" data-tab="plan" data-nav="Your time">
+  <section class="card mod anchor" id="sec-time" data-tab="plan" data-nav="Your time" data-cols="12" data-widths="6 8 12">
     <div class="sec-head"><h2>Your time</h2><div class="sec-acts" id="yt-acts"></div></div>
     <p class="desc" id="yt-desc"></p>
     <div id="yt-cal"></div>
   </section>
 
-  <section class="card section anchor" id="sec-mycal" data-tab="plan" data-nav="My calendar" hidden>
+  <section class="card mod anchor" id="sec-mycal" data-tab="plan" data-nav="My calendar" data-cols="12" data-widths="6 8 12" hidden>
     <h2>My calendar</h2>
     <p class="desc">The events in your own calendar. Nothing here affects training until you choose it: say which days you can't train or have less time, which are trips, and which to just show on the plan calendar. The rest can be ignored in one go. A preview comes first.</p>
     <div id="mc-list"></div>
   </section>
 
-  <section class="card section anchor" id="sec-whatif" data-tab="plan" data-nav="What-if">
+  <section class="card mod anchor" id="sec-whatif" data-tab="plan" data-nav="What-if" data-cols="12" data-widths="8 12">
     <h2>CTL what-if</h2>
     <p class="desc">Repeat a training pattern from tomorrow and see when fitness reaches the target. Same 42/7-day model as the chart above, starting from today's CTL and ATL. CTL can never rise above your average daily TSS (weekly TSS ÷ 7): that is the ceiling. Dashed lines are the what-if, dotted ones your training plan.</p>
     <div class="wi">
@@ -125,14 +135,14 @@
     </div>
   </section>
 
-  <section class="card section anchor" id="sec-plans" data-tab="plan" data-nav="All plans">
+  <section class="card mod anchor" id="sec-plans" data-tab="plan" data-nav="All plans" data-cols="12" data-widths="6 8 12">
     <h2>All plans</h2>
     <p class="desc">Every plan in the plans folder, newest first. The one in force is the newest that has started; a later one takes over on its start date. Past plans are kept as they were.</p>
     <div class="scroll as-cards" id="plans-list"></div>
     <details id="plans-archived" hidden></details>
   </section>
 
-  <section class="card section anchor" id="sec-pmc" data-tab="progress" data-nav="Fitness &amp; form">
+  <section class="card mod anchor" id="sec-pmc" data-tab="progress" data-nav="Fitness &amp; form" data-cols="12" data-widths="6 8 12" data-range>
     <h2>Fitness and form</h2>
     <p class="desc">Fitness (CTL, 42-day), fatigue (ATL, 7-day) and form (TSB = CTL − ATL). The dashed line is the plan: grey as written up to today, then blue from today’s fitness with the plan’s remaining sessions. Dotted vertical lines mark where each training plan starts and the last one ends. Shaded spans are events: grey for races over several days, orange for camps and blocks, red for illness and injury. Flags mark races, with a dashed line for a one-day race.
       Click a day for its activities and planned sessions. Drag across the chart to zoom in; move or resize the window in the strip below to pan. Double-click the chart to reset.</p>
@@ -143,74 +153,90 @@
     <div class="day-pick" id="pmc-day" aria-live="polite" hidden></div>
   </section>
 
-  <section class="section anchor" id="sec-volume" data-tab="progress" data-nav="Weekly volume">
+  <section class="mod anchor" id="sec-volume" data-tab="progress" data-nav="Weekly volume" data-cols="12" data-widths="4 6 8 12" data-range>
     <div class="card"><h2>Weekly volume</h2><div class="seg" id="wk-by" role="group" aria-label="Measure"><button type="button" data-by="hours">Hours</button><button type="button" data-by="tss">TSS</button></div><p class="desc" id="wk-desc"></p><div class="legend" id="wk-legend"></div><div id="weekly"></div><div class="wk-pick" id="wk-pick" aria-live="polite"></div>
       <details><summary>View data table</summary><div class="scroll" id="wk-table"></div></details></div>
   </section>
 
-  <section class="section anchor" id="sec-zones" data-tab="progress" data-nav="Time in zones" hidden>
+  <section class="mod anchor" id="sec-zones" data-tab="progress" data-nav="Time in zones" data-cols="12" data-widths="4 6 8 12" data-range hidden>
     <div class="card"><h2>Time in zones</h2><div class="segs"><div id="zn-sports"></div><div class="seg" id="zn-by" role="group" aria-label="Measure"><button type="button" data-by="hours">Hours</button><button type="button" data-by="share">% of week</button></div></div><p class="desc" id="zn-desc"></p><div class="legend" id="zn-legend"></div><div id="zones"></div>
       <details><summary>View data table</summary><div class="scroll" id="zn-table"></div></details></div>
   </section>
 
-  <section class="grid g-2 section anchor" id="sec-power" data-tab="progress" data-nav="Power &amp; efficiency">
+  <section class="mod anchor" id="sec-power" data-tab="progress" data-nav="Power curve" data-cols="6" data-widths="4 6 8 12">
     <div class="card" id="card-pc"><h2>Power-duration curve</h2><div id="pc-sports"></div><p class="desc" id="pc-desc">Best average power by window (log scale).</p><div class="legend" id="pc-legend"></div><div id="pc"></div>
       <details><summary>View data table</summary><div class="scroll" id="pc-table"></div></details></div>
+  </section>
+
+  <section class="mod anchor" id="sec-ef" data-tab="progress" data-nav="Aerobic efficiency" data-cols="6" data-widths="4 6 8 12" data-range>
     <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div id="ef-sports"></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
   </section>
 
-  <section class="grid g-2 section anchor" id="sec-recovery" data-tab="health" data-nav="Recovery">
+  <section class="mod anchor" id="sec-hrv" data-tab="health" data-nav="Overnight HRV" data-cols="6" data-widths="4 6 8 12" data-range>
     <div class="card" id="card-hrv"><h2>Overnight HRV</h2><p class="desc" id="hrv-desc">Nightly HRV, its 7-day average and your personal baseline band. Higher is better recovered.</p><div class="legend" id="hrv-legend"></div><div id="hrv"></div></div>
+  </section>
+
+  <section class="mod anchor" id="sec-rhr" data-tab="health" data-nav="Resting heart rate" data-cols="6" data-widths="4 6 8 12" data-range>
     <div class="card" id="card-rhr"><h2>Resting heart rate</h2><p class="desc">Daily resting HR and its 7-day average against your baseline-window average. Lower is fitter and better recovered.</p><div class="legend" id="rhr-legend"></div><div id="rhr"></div></div>
   </section>
 
-  <section class="grid g-2 section anchor" id="sec-sleep" data-tab="health" data-nav="Sleep">
+  <section class="mod anchor" id="sec-sleep" data-tab="health" data-nav="Sleep stages" data-cols="6" data-widths="4 6 8 12" data-range>
     <div class="card" id="card-sl-stages"><h2>Sleep duration and stages</h2><p class="desc">Time asleep each night split into deep, REM and light sleep, with time awake on top.</p><div class="legend" id="sl-legend"></div><div id="sl-stages"></div>
       <details><summary>View data table</summary><div class="scroll" id="sl-table"></div></details></div>
+  </section>
+
+  <section class="mod anchor" id="sec-sleepscore" data-tab="health" data-nav="Sleep score" data-cols="6" data-widths="4 6 8 12" data-range>
     <div class="card" id="card-sl-score"><h2>Sleep score</h2><p class="desc" id="ss-desc">The nightly sleep score (0–100) and its average (7-day; weekly or monthly for ranges over a year) against your baseline-window average. Higher is better.</p><div class="legend" id="ss-legend"></div><div id="sl-score"></div></div>
   </section>
 
-  <section class="grid g-2 section anchor solo" id="sec-weight" data-tab="health" data-nav="Weight">
+  <section class="mod anchor" id="sec-weight" data-tab="health" data-nav="Weight" data-cols="6" data-widths="4 6 8 12" data-range>
     <div class="card" id="card-weight"><h2>Weight</h2><p class="desc" id="weight-desc">Each day you weighed in (the day’s last weigh-in), and the average of the weigh-ins over the 28 days before each one. Day-to-day changes of a kilo or two are mostly water and food.</p><div class="legend" id="weight-legend"></div><div id="weight"></div></div>
   </section>
 
-  <section class="card section anchor" id="sec-activities" data-tab="log" data-nav="Activities">
+  <section class="card mod anchor" id="sec-activities" data-tab="log" data-nav="Activities" data-cols="12" data-widths="12">
     <div class="sec-head"><h2>Activities</h2><div class="sec-acts" id="act-acts"></div></div><p class="desc">Every session, newest first, 25 a page; <b>Columns</b> chooses what the table shows, remembered in this browser. TSS method: power (the source’s own TSS), np (NP and the sport’s FTP), pace (pace against threshold pace or swim CSS), hr (heart rate), or est (flat-rate estimate). Source names link to the activity in Garmin Connect or Strava.</p>
     <div class="act-bar filters" id="act-bar"></div>
     <div class="as-cards" id="recent" data-title="Activity"></div>
   </section>
 
-  <section class="card section anchor" id="sec-tools" data-tab="data" data-nav="Tools">
+  <section class="card mod anchor" id="sec-tools" data-tab="data" data-nav="Tools" data-cols="12" data-widths="6 8 12">
     <h2>Tools</h2><p class="desc" id="tools-desc"></p>
     <div class="tools" id="tool-list"></div>
   </section>
 
-  <section class="card section anchor" id="sec-review" data-tab="data" data-nav="To look at">
+  <section class="card mod anchor" id="sec-review" data-tab="data" data-nav="To look at" data-cols="12" data-widths="8 12">
     <h2>Data that looks wrong</h2><p class="desc">What the last analysis found that doesn’t look right (tl check): impossible speeds, a session counted twice, rides scored on a wrong FTP, load that doesn’t fit what was recorded. Your whole history, by type, with what changes your numbers most first. Compare each with the sessions around it: if it’s fine, mark it so and it isn’t raised again; if not, correct it or leave it out. You see what a change does to your fitness before anything is saved.</p>
     <div class="as-cards" id="review-findings" data-title="Session"></div>
   </section>
 
-  <section class="card section anchor" id="sec-corrections" data-tab="data" data-nav="Your corrections">
+  <section class="card mod anchor" id="sec-corrections" data-tab="data" data-nav="Your corrections" data-cols="12" data-widths="6 8 12">
     <h2>Your corrections</h2><p class="desc">What you changed about how activities count (activity_corrections.csv) and the sessions you added by hand. The source data is never changed: a correction is applied at each analysis, and taking it out puts the source’s value back.</p>
     <div class="as-cards" id="review-corrections"></div>
   </section>
 
-  <section class="card section anchor" id="sec-meters" data-tab="data" data-nav="Power meters" hidden>
+  <section class="card mod anchor" id="sec-meters" data-tab="data" data-nav="Power meters" data-cols="12" data-widths="6 8 12" hidden>
     <h2>Two power meters</h2><p class="desc">Rides recorded on two devices count once; their power is compared on the best efforts of 5 minutes and longer, which happen at the same moment on both. <code>power_preference</code> in config.json chooses which counts, and a calibration puts one on the other’s scale.</p><div id="meters"></div>
   </section>
 
-  <section class="card section anchor" id="sec-units" data-tab="data" data-nav="Display units">
+  <section class="card mod anchor" id="sec-units" data-tab="data" data-nav="Display units" data-cols="12" data-widths="4 6 8 12">
     <h2>Display units</h2><p class="desc">How distances, speeds, paces and elevation are shown. The data and the analysis stay metric; this only changes the display, and is remembered in this browser.</p>
     <div class="units" id="units"></div>
   </section>
 
-  <section class="card section anchor" id="sec-guide" data-tab="data" data-nav="Changing the data">
+  <section class="card mod anchor" id="sec-guide" data-tab="data" data-nav="Changing the data" data-cols="12" data-widths="6 8 12">
     <h2>Changing the underlying data</h2><p class="desc">Where each kind of data lives and how to change it. Imports (raw/extracts) are never edited: every change is a small file of your own that the analysis applies, so it can be seen and undone.</p>
     <div class="as-cards" id="review-guide"></div>
   </section>
 
-  <section class="card section foot anchor" id="foot" data-tab="data" data-nav="Data &amp; provenance"></section>
+  <section class="mod anchor" id="foot" data-tab="data" data-nav="Data &amp; provenance" data-cols="12" data-widths="6 8 12"><div class="card foot" id="foot-body"></div></section>
+  <p class="canvas-empty" id="canvas-empty" hidden>No tiles on this page. Drag one here, or choose this page in a tile’s <b>Page</b> menu.</p>
+  </div>
 
+  <div class="lay-bar" id="lay-bar" role="toolbar" aria-label="Edit layout" hidden>
+    <span class="lay-help"><b>Editing layout</b> <span id="lay-help">Drag a tile to move it, or onto a page’s name to send it there. Saved with your data.</span></span>
+    <button class="btn" id="lay-undo" type="button">Undo</button><button class="btn" id="lay-reset" type="button">Reset page</button><button class="btn" id="lay-reset-all" type="button">Reset all</button><button class="btn lay-done" id="lay-done" type="button">Done</button>
+  </div>
+  <div class="sr-only" id="lay-say" role="status" aria-live="polite"></div>
   <dialog class="pb-dlg" id="pb-dlg" aria-labelledby="pb-title"></dialog>
   <dialog class="tl-dlg" id="tl-dlg" aria-labelledby="tl-dlg-title"></dialog>
 </div>

@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.74 · tiles you can move (ADR 0085)
+- **Added (dashboard):** *Edit layout*: drag a tile to another place, beside another tile, or onto a page's name to send it there, and set its width (a third, half, two thirds or full) by its buttons or its right edge. Buttons and the arrow keys do all of it without dragging. With *Undo*, *Reset page* and *Reset all*. Changing the layout needs `tl serve`.
+- **Added (data):** `dashboard_layout.json` in the data folder keeps the athlete's own layout, in backups and exports too; without it, the default layout applies.
+- **Changed (dashboard):** cards that came in pairs (power and efficiency, HRV and resting HR, the two of sleep) are tiles of their own, each in the side menu. On *Today* the day's sessions are beside the verdict, with the signals below. Old links still work.
+
 ### Analysis 3.52 · Dashboard 1.73 · time in zones for every sport
 - **Changed (dashboard):** the switch on *Time in zones* is *All activities*, *Cycling*, *Running* and *Other*, and starts on *All activities*. *Both* is gone.
 - **Added (analysis):** `zones.csv` and `metrics.json → zones` have walks, hikes, swims, strength and other sports too, by heart rate. A session without heart rate has no zones.

@@ -258,6 +258,11 @@ What the athlete chose about the events of their own calendar (ADR 0076), one ro
 Data-check findings you've marked as fine (ADR 0044), one row each: `id` (as `tl check` shows it), `note` (why) and `at`
 (when). Delete a row, or run `tl check reopen <id>`, to have it raised again.
 
+## Dashboard layout (`dashboard_layout.json`)
+
+How you arranged the dashboard's tiles (ADR 0085), written by *Edit layout* under `tl serve`. `tabs`: each page's tiles in
+order, or null for the default order; `w`: the widths you chose, in twelfths. Delete the file for the default layout.
+
 ## Strava API format (`--source strava`)
 
 Save what the Strava API (or a connector built on it) returns. Don't map it yourself:

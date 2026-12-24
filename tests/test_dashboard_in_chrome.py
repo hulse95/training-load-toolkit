@@ -47,7 +47,7 @@ window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:asyn
 phases:[{phase:'Base',start:'2027-01-04',weeks:[1,6]},{phase:'Build',start:'2027-02-15',weeks:[7,11]},{phase:'Taper',start:'2027-03-22',weeks:[12,12]}],
 weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i,set:(b.weeks||{})[new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10)]||null,before:i<2?{hours:4,tss:200}:null})),
 goal_check:{level:'very ambitious',text:'300 W is far.'},before:{plans:['2026_12_07 Winter'],hours:8,tss:400,ctl_at_event:null},own:{sessions:2,kept:b.keep_mine},
-sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/intervals'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__intervals})}}if(op.startsWith('refresh'))return{json:async()=>({ok:true,result:window.__refresh.shift()})};if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/intervals'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__intervals})}}if(op.startsWith('refresh'))return{json:async()=>({ok:true,result:window.__refresh.shift()})};if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='layout'){(window.__laid??=[]).push(JSON.parse(o.body));return{json:async()=>window.__refuse?{ok:false,error:'the disk is full'}:{ok:true,result:{}}}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
@@ -136,10 +136,10 @@ class Page(unittest.TestCase):
     def test_today_shows_the_days_sessions_at_any_width(self):
         page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
         for width in (None, 390):
-            text, under = self.run_js("""const c=$('#today-card').getBoundingClientRect(), v=$('#verdict').getBoundingClientRect();
-                return [txt('#today-card'), c.height>0 && c.top>=v.bottom && Math.abs(c.left-v.left)<2]""", self.one_today, page=page, width=width)
+            text, beside, under = self.run_js("""const c=$('#today-card').getBoundingClientRect(), v=$('#verdict').getBoundingClientRect();
+                return [txt('#today-card'), c.height>0 && c.top===v.top && c.left>v.right, c.height>0 && c.top>=v.bottom && c.left===v.left]""", self.one_today, page=page, width=width)
             self.assertIn('Tempo', text)
-            self.assertTrue(under)
+            self.assertEqual((beside, under), (width is None, width is not None))
 
     def test_today_says_when_a_session_clashes_with_readiness(self):
         def setup(d):
@@ -761,6 +761,91 @@ class Page(unittest.TestCase):
             a.filter(x=>x.getAttribute('aria-current')==='true').map(x=>x.textContent)]""", page=self.no_plan)
         self.assertNotIn('Plan calendar', names)
         self.assertNotEqual(current, [])
+
+    # ---- the canvas (ADR 0085)
+    LAYOUT = """const ids=()=>$$('#canvas>.mod').filter(m=>m.offsetParent).map(m=>m.id.slice(4)), tab=k=>$('#tab-'+k).click(),
+        bar=id=>$('#sec-'+id+'>.mod-bar'), w=id=>+$('#sec-'+id).style.getPropertyValue('--w'), saved=()=>(window.__laid||[]).at(-1)?.layout??null, box=e=>e.getBoundingClientRect(),
+        fire=(n,e,x,y)=>e.dispatchEvent(new PointerEvent(n,{bubbles:true,cancelable:true,pointerId:1,pointerType:'mouse',button:0,clientX:x,clientY:y})),
+        grab=id=>{const g=bar(id).querySelector('.mod-grip'),r=box(g); fire('pointerdown',g,r.left+5,r.top+5); fire('pointermove',window,r.left+20,r.top+20)},
+        over=(x,y)=>fire('pointermove',window,x,y), drop=(x,y)=>{over(x,y); fire('pointerup',window,x,y)};
+        """
+
+    def test_the_tiles_fill_the_page_until_they_are_moved(self):
+        got = self.run_js(self.LAYOUT + """tab('health'); const ids0=ids(), right=box($('#canvas')).right, rows={};
+            for(const id of ids0){const r=box($('#sec-'+id)); (rows[Math.round(r.top)]??=[]).push(r.right)}
+            return {ids:ids0, full:Object.values(rows).every(r=>Math.abs(Math.max(...r)-right)<1), bars:$$('.mod-bar').length, bar:$('#lay-bar').hidden, saved:saved()}""", live=True)
+        self.assertEqual(got, dict(ids=['hrv', 'rhr', 'sleep', 'sleepscore', 'weight'], full=True, bars=0, bar=True, saved=None))
+
+    def test_a_tile_moves_by_its_buttons_and_by_the_arrow_keys(self):
+        got = self.run_js(self.LAYOUT + """tab('health'); $('#lay-btn').click(); const out={first:bar('hrv').querySelector('[data-step="-1"]').disabled, inert:$('#card-hrv').inert};
+            bar('hrv').querySelector('[data-step="1"]').click(); out.later=ids(); out.focus=document.activeElement===bar('hrv').querySelector('[data-step="1"]'); out.said=txt('#lay-say');
+            const g=bar('hrv').querySelector('.mod-grip'); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true})); await wait(20); out.keys=[ids()[0],document.activeElement===g,saved()];
+            bar('hrv').querySelector('[data-w="12"]').click(); await wait(20); out.wide=[w('hrv'),w('rhr'),saved().w];
+            const p=bar('weight').querySelector('select'); p.value='today'; p.dispatchEvent(new Event('change')); out.left=ids(); out.on=document.activeElement.className;
+            $('#lay-done').click(); out.done=[$$('.mod-bar').length,$('#card-hrv').inert]; tab('today'); out.today=ids().at(-1); out.range=$('#range').hidden;
+            out.menu=$$('#nav-list .label').at(-1).textContent; await wait(20); out.sent=__laid.map(b=>b.done); return out""", live=True)
+        self.assertEqual((got['sent'][-1], sum(got['sent'])), (True, 1))   # the file is drawn again once, when they have finished
+        self.assertEqual((got['first'], got['inert'], got['later'][:2], got['focus']), (True, True, ['rhr', 'hrv'], True))
+        self.assertEqual(got['said'], 'Overnight HRV: Health, 2 of 5')
+        self.assertEqual(got['keys'], ['hrv', True, None])      # back where it was made: nothing to remember
+        self.assertEqual(got['wide'], [12, 6, {'sec-hrv': 12}])
+        self.assertEqual(got['left'], ['hrv', 'rhr', 'sleep', 'sleepscore'])
+        self.assertEqual((got['on'], got['done']), ('mod-grip', [0, False]))
+        self.assertEqual((got['today'], got['menu'], got['range']), ('weight', 'Weight', False))   # it brings the date range with it
+
+    def test_a_tile_is_dragged_within_a_page_beside_another_and_to_a_page(self):
+        got = self.run_js(self.LAYOUT + """tab('progress'); $('#lay-btn').click(); const out={};
+            grab('volume'); let r=box($('#sec-pmc')); over(r.left+r.width/2,r.top+20); out.line=[$('.lay-line').hidden,$('.lay-ghost').textContent]; drop(r.left+r.width/2,r.top+20); out.above=ids().slice(0,2);
+            grab('volume'); r=box($('#sec-pmc')); drop(r.right-20,r.top+80); out.beside=[ids().slice(0,2),w('pmc'),w('volume'),box($('#sec-pmc')).top===box($('#sec-volume')).top];
+            grab('volume'); over(300,400); window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); out.escape=[ids().slice(0,2),!!$('.lifted'),$('#lay-bar').hidden];
+            grab('volume'); r=box($('#tab-health')); drop(r.left+5,r.top+5); out.sent=[ids().includes('volume'),$('#tabs [aria-selected=true]').dataset.tab];
+            $('#lay-undo').click(); out.undone=ids().slice(0,2);
+            grab('volume'); r=box($('#tab-health')); over(r.left+5,r.top+5); await wait(800); out.opened=$('#tabs [aria-selected=true]').dataset.tab; r=box($('#sec-hrv')); drop(r.left+4,r.top+60); out.placed=ids().slice(0,3);
+            $('#lay-reset').click(); out.reset=ids(); tab('progress'); out.home=ids().slice(0,2); $('#lay-reset-all').click(); await wait(20); out.saved=saved(); $('#lay-undo').click(); out.back=w('pmc'); return out""", live=True)
+        self.assertEqual(got['line'], [False, 'Weekly volume'])
+        self.assertEqual(got['above'], ['volume', 'pmc'])
+        self.assertEqual(got['beside'], [['pmc', 'volume'], 6, 6, True])
+        self.assertEqual(got['escape'], [['pmc', 'volume'], False, False])
+        self.assertEqual(got['sent'], [False, 'progress'])
+        self.assertEqual(got['undone'], ['pmc', 'volume'])
+        self.assertEqual((got['opened'], got['placed']), ('health', ['volume', 'hrv', 'rhr']))
+        self.assertEqual(got['reset'], ['hrv', 'rhr', 'sleep', 'sleepscore', 'weight'])
+        self.assertEqual((got['home'], got['saved'], got['back']), (['pmc', 'volume'], None, 6))
+
+    def test_a_tiles_edge_snaps_to_the_widths_it_can_have(self):
+        got = self.run_js(self.LAYOUT + """tab('progress'); $('#lay-btn').click(); const e=$('#sec-pmc>.mod-size'), c=box($('#canvas')), to=f=>{const y=box(e).top+9;
+            fire('pointerdown',e,box(e).left,y); fire('pointermove',e,c.left+c.width*f,y); fire('pointerup',e,c.left+c.width*f,y); return w('pmc')};
+            e.setPointerCapture=()=>{}; return [to(.7),to(.1),to(.97)]""", live=True)
+        self.assertEqual(got, [8, 6, 12])     # never as narrow as the fitness chart can't be
+
+    def test_a_page_emptied_is_hidden_but_not_while_editing(self):
+        got = self.run_js(self.LAYOUT + """tab('log'); $('#lay-btn').click(); const p=bar('activities').querySelector('select'); p.value='today'; p.dispatchEvent(new Event('change'));
+            const out={empty:[$('#canvas-empty').hidden,$('#tab-log').hidden]}; $('#lay-done').click(); out.done=[$('#tab-log').hidden,$('#phone-bar [data-page=log]').hidden,$('#canvas-empty').hidden,$('#tabs [aria-selected=true]').dataset.tab,ids().at(-1)]; return out""", live=True)
+        self.assertEqual(got, dict(empty=[False, False], done=[True, True, True, 'today', 'activities']))
+
+    def test_a_saved_layout_is_used_and_what_it_cannot_say_is_left_out(self):
+        seen = lambda saved, js: self.run_js(self.LAYOUT + js, lambda d: d.update(layout=saved))
+        got = seen(dict(v=1, tabs=dict(health=['sec-weight', 'gone', 'sec-hrv', 'sec-hrv'], nowhere=['sec-rhr']), w={'sec-hrv': 12, 'sec-rhr': 5, 'gone': 6}),
+                   "tab('health'); return [ids(), w('hrv')]")
+        self.assertEqual(got, [['weight', 'hrv', 'rhr', 'sleep', 'sleepscore'], 12])   # tiles it doesn't name follow their neighbours
+        for bad in ('x', [1], dict(tabs=3, w=[2]), dict(tabs=dict(health='sec-hrv'))):
+            self.assertEqual(seen(bad, "tab('health'); return ids()"), ['hrv', 'rhr', 'sleep', 'sleepscore', 'weight'], bad)
+
+    def test_a_layout_that_is_not_saved_says_so(self):
+        got = self.run_js(self.LAYOUT + """window.__refuse=true; tab('health'); $('#lay-btn').click(); bar('hrv').querySelector('[data-step="1"]').click(); await wait(20); const out=[txt('#lay-help')];
+            window.__refuse=false; bar('hrv').querySelector('[data-step="1"]').click(); await wait(20); return [...out, txt('#lay-help').startsWith('Drag')]""", live=True)
+        self.assertEqual(got, ['Not saved: the disk is full', True])
+
+    def test_the_file_shows_the_layout_and_says_where_to_change_it(self):
+        got = self.run_js(self.LAYOUT + """tab('health'); $('#lay-btn').click(); const seen=e=>box(e).height>0, out={ids:ids().slice(0,2), bars:$$('.mod-bar').length, says:txt('#lay-help').includes('tl serve'), buttons:$$('#lay-bar .btn').filter(seen).map(b=>b.textContent)};
+            $('#lay-done').click(); out.closed=$('#lay-bar').hidden; return out""", lambda d: d.update(layout=dict(v=1, tabs=dict(health=['sec-weight', 'sec-hrv']), w={})))
+        self.assertEqual(got, dict(ids=['weight', 'hrv'], bars=0, says=True, buttons=['Done'], closed=True))
+
+    def test_the_layout_is_edited_on_a_phone_with_buttons(self):
+        got = self.run_js(self.LAYOUT + """$('#phone-bar [data-page=health]').click(); $('#disp-btn').click(); $('#lay-btn').click(); await wait(50);
+            const seen=e=>box(e).height>0, out={widths:$$('.mod-widths').filter(seen).length, fits:document.documentElement.scrollWidth<=innerWidth, small:$$('.mod-bar button').filter(e=>seen(e)&&box(e).height<44).length};
+            bar('hrv').querySelector('[data-step="1"]').click(); out.ids=ids().slice(0,2); const b=box($('#lay-bar')); out.bar=b.left>=0&&b.right<=innerWidth&&b.bottom<=box($('#phone-bar')).top; return out""", live=True, width=390)
+        self.assertEqual(got, dict(widths=0, fits=True, small=0, ids=['rhr', 'hrv'], bar=True))
 
     def test_six_pages_each_with_its_own_menu(self):
         def found(d):

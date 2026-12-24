@@ -90,3 +90,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0082](0082-what-a-plan-leaves-short.md) | The plan page says how likely the goal is, and what the plan leaves out | Accepted |
 | [0083](0083-undo-covers-what-counts.md) | Undo covers which activities count, and a write cut short can be undone | Accepted |
 | [0084](0084-no-chart-images.md) | No chart images: the dashboard draws the charts | Accepted |
+| [0085](0085-tiles-on-a-canvas.md) | Every card is a tile on a 12-column canvas that the athlete can move, resize and send to another page | Accepted |

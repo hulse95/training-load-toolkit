@@ -12,12 +12,12 @@ from trainingload.dashboard import actions as actions_mod, plan_files, review as
 from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_clashes, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr, zones
-from trainingload.athlete import availability as your_time, config, events as events_mod, personal_calendar
+from trainingload.athlete import dashboard_layout, availability as your_time, config, events as events_mod, personal_calendar
 from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.73'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.74'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -301,6 +301,7 @@ def build(paths, run_dir, current=True):
         power_meters=m.get('power_meters'),   # two power meters on one ride (Analysis 3.38+, ADR 0054)
         review=review_mod.gather(paths, run_dir, as_of, s['recent']),   # the Data & tools tab
         plan=plan, plan_info=plan_info, plans=plans_overview(paths.plans, as_of, plan_dir, cal), plans_archived=archived(paths.plans), plan_next=plan_next,
+        layout=dashboard_layout.read(paths),   # how they arranged the tiles, or None (ADR 0085)
         my_calendar=chosen_events(paths),   # only what was chosen from their own calendar (ADR 0076)
         your_time=your_time.read(paths)[0], sport_names=sorted(schema.SPORTS),   # for the Correct form under tl serve
         coverage=dict(activities=[daily[0][0] if daily else None, m['last_session']],

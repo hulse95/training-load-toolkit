@@ -30,7 +30,9 @@
   .phone-bar button[aria-current] { color: var(--s1); font-weight: 600; } .phone-bar button:focus-visible { outline: 2px solid var(--s1); outline-offset: -3px; }
   .phone-bar .count { position: absolute; top: 4px; left: calc(50% + 7px); min-width: 17px; padding: 0 4px; border-radius: 999px; background: var(--neg); color: #fff; font: 600 10.5px/17px system-ui, sans-serif; }
   /* cards and text */
-  .grid { gap: 10px; } .section, .wrap > .section:not(.off-tab) ~ .section:not(.off-tab) { margin-top: 10px; }
+  .grid, .canvas { gap: 10px; }
+  .lay-bar { left: 10px; right: 10px; bottom: calc(var(--bar-h) + var(--bottom) + 10px); transform: none; flex-wrap: wrap; padding: 10px; } .lay-help { flex: 1 0 100%; } .lay-bar:not(.told) .lay-help span { display: none; } .lay-bar .btn { flex: 1; padding: 8px 6px; }
+  .canvas.editing { padding-bottom: 130px; } .canvas.editing .mod { height: 118px; } .mod-bar button { min-width: 44px; min-height: 44px; } .mod-bar .mod-grip { flex-basis: 100%; } .mod-bar label { margin-left: auto; }
   .card { border-radius: 14px; padding: 14px; } .card h2 { font-size: 17px; }
   .card .desc { font-size: 13px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .card .desc.open { display: block; }
   .sigs { grid-template-columns: 1fr 1fr; gap: 8px; } .sig { padding: 10px; } .sig .v { font-size: 20px; }

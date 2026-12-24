@@ -5,7 +5,7 @@ Only trainingload.store may use the raw-data attributes (raw, extracts, master, 
 trainingload.athlete.config may use config_file (and the clock, for the time zone), only trainingload.athlete.events may use events_file (and the clock, for trips' zones; and
 event_links its event_links_file), only trainingload.athlete.activity_corrections may use activity_corrections_file, and
 only trainingload.athlete.data_reviews may use data_reviews_file, and only trainingload.athlete.availability may use
-availability_file:
+availability_file, and only trainingload.athlete.dashboard_layout may use dashboard_layout_file:
 tools/check_architecture.py enforces them.
 """
 import os
@@ -106,6 +106,10 @@ class Paths:
     @property
     def data_reviews_file(self): return os.path.join(self.root, 'data_reviews.csv')
 
+    # ---- how the athlete arranged the dashboard (ADR 0085): owned by trainingload.athlete.dashboard_layout
+    @property
+    def dashboard_layout_file(self): return os.path.join(self.root, 'dashboard_layout.json')
+
     # ---- every change written to the files above or a plan, one line each: owned by trainingload.platform.changelog
     @property
     def change_log(self): return os.path.join(self.root, 'change_log.jsonl')
@@ -153,6 +157,6 @@ def _holds(folder):
     """Which of the athlete's files and folders are in this folder."""
     p = Paths(folder)
     return [os.path.relpath(x, folder) for x in (p.raw, p.runs, p.plans, p.config_file, p.events_file, p.event_links_file,
-                                                 p.activity_corrections_file, p.data_reviews_file, p.availability_file, p.calendar_choices_file,
+                                                 p.activity_corrections_file, p.data_reviews_file, p.availability_file, p.calendar_choices_file, p.dashboard_layout_file,
                                                  p.change_log)
             if os.path.exists(x)]

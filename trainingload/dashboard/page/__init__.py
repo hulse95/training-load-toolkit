@@ -42,6 +42,7 @@ SCRIPTS = (
     'fitcompare',    # devices' recordings of one ride, charted (ADR 0055); also tl fit compare --report
     'fitfile',       # the FIT tools on a file you pick, under tl serve (ADR 0051)
     'phone',         # on a phone: the bottom bar, today's card, the calendar by day (ADR 0075); before app, which uses it
+    'layout',        # the canvas: where each tile is and how wide, and moving them (ADR 0085)
     'app',           # draws everything; theme, navigation, printing
 )
 

@@ -1,7 +1,7 @@
 // ---------------- on a phone (ADR 0075): a bar of pages at the bottom, a chip for each section, the
 // calendar a day at a time, tables as cards. The width is that of phone.css; above it nothing here shows or runs.
 const PHONE = matchMedia('screen and (max-width: 700px)');
-const PHONE_PAGES = [['today', 'Today', 'sec-readiness'], ['plan', 'Plan', 'sec-cal'], ['progress', 'Progress', 'sec-pmc'], ['health', 'Health', 'sec-recovery'],
+const PHONE_PAGES = [['today', 'Today', 'sec-readiness'], ['plan', 'Plan', 'sec-cal'], ['progress', 'Progress', 'sec-pmc'], ['health', 'Health', 'sec-hrv'],
   ['log', 'Log', 'sec-activities'], ['data', 'Data', 'sec-tools']];
 const pageIcon = (path) => { const svg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el('path', { d: path }, svg); return svg; };
 

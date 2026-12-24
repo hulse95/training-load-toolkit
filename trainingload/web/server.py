@@ -9,6 +9,8 @@
   POST /api/fit/...     the FIT tools on a file the page sends (web/fit.py): nothing is written, the browser saves
   POST /api/refresh     starts fetching and analysing new data in the background (ADR 0078), or joins one that runs;
        /api/refresh/state what it has said so far, and its result once it has finished
+  POST /api/layout      how the athlete arranged the tiles (ADR 0085), saved as they do it; with "done": true the
+                        dashboard file is drawn again with it
   POST /api/progress    how long the change being written has taken, and what it is doing now
   POST /api/pending     the changes proposed elsewhere (an assistant, tl) and waiting for a yes (ADR 0034);
        /api/pending/apply {"id": ...} writes one if its preview still holds, /api/pending/discard {"id": ...} drops it
@@ -30,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
-from trainingload.ops import activities, commands, follow_up, pending, personal_calendar, queries, undo as op_undo
+from trainingload.ops import activities, commands, follow_up, layout, pending, personal_calendar, queries, undo as op_undo
 from trainingload.web import fit, refresh
 
 MAX_BODY = 64 * 1024
@@ -70,9 +72,19 @@ class App:
             return None
         with open(path, encoding='utf-8') as f:
             html = f.read()
-        tag = f'<script>window.TL = {json.dumps(dict(token=self.token))};</script>'
+        tag = f'<script>window.TL = {json.dumps(dict(token=self.token, layout=layout.read(self.paths)))};</script>'
         # data in the page has every < escaped (dashboard/build.py), so each <script> is one of its own
         return html.replace('</head>', tag + '</head>', 1).replace('<script>', f'<script nonce="{nonce}">')
+
+    def _layout(self, q):
+        """Also while a change or refresh runs: only the file's own redraw waits, for whatever draws it next."""
+        r = layout.save(self.paths, q.get('layout'))
+        if q.get('done') is True and self.busy.acquire(blocking=False):
+            try:
+                r = follow_up(r, self.on_change)
+            finally:
+                self.busy.release()
+        return r
 
     def _pending(self, name, q):
         store, cid = pending.Pending(self.paths), str(q.get('id') or '')
@@ -147,6 +159,11 @@ class App:
             return 200, dict(ok=True, result=self._progress())
         if name in fit.OPS:
             return self._fit(name, q)
+        if name == 'layout':
+            try:
+                return 200, dict(ok=True, result=self._layout(q))
+            except ToolkitError as e:
+                return 200, dict(ok=False, **e.as_dict())
         if name in READS or name in ASKS:   # what a form or list needs to show; writes nothing
             try:
                 return 200, dict(ok=True, result=READS[name](self.paths, self.today) if name in READS
