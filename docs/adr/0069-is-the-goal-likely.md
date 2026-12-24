@@ -7,7 +7,7 @@ The builder took any FTP or pace as a goal and planned for its date without comm
 sound as a likely one.
 
 ## Decision
-- `plan/realism.py` compares a test's target with today's threshold and the weeks left. *Likely* is a gain of 0.5% a week, up to
+- `domain/realism.py` compares a test's target with today's threshold and the weeks left. *Likely* is a gain of 0.5% a week, up to
   8%; a *stretch* is 1% a week, up to 16%; beyond is *very ambitious*. Running pace: half of that. A value held in the last three
   years, from `thresholds.history`, is judged one step kinder.
 - These are rules of thumb. In 12 trained cyclists, six weeks raised power at lactate threshold by 9 ± 3% polarised and 2 ± 4%

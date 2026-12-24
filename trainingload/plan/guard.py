@@ -4,11 +4,12 @@ flagging the rest. Returns (sessions, decisions); each decision is dict(week, ru
 Hard (clamped): a run of at most 110% of the longest run in the 30 days before it (Frandsen 2025); a clinician's
 limits (no sport, nothing above a zone, at most N hours a day).
 Flagged: hard sessions on consecutive days (practice), weekly hours over weekly_hours.max, a taper that cuts volume
-by less than 41% or more than 60% (Bosquet 2007), CTL rising faster than the approach's cap (practice).
+by less than 41% or more than 60% (Bosquet 2007), over 14 days in a row with a session (practice), CTL rising faster than the approach's cap (practice).
 """
 from datetime import timedelta
 from typing import Any
 
+from trainingload.domain import realism
 from trainingload.plan import demand, library, periodise
 
 RUN_SPIKE = periodise.RUN_LONG_SPIKE
@@ -70,6 +71,9 @@ def check(sessions, targets, state, weekly_hours, events, th):
     _weekly_hours(out, weekly_hours, note, {w['week']: w['set']['hours'] for w in targets['weeks']
                                        if (w.get('set') or {}).get('hours') is not None})
     _taper(out, targets, note)
+    streaks = realism.no_rest(s['date'] for s in out)
+    if streaks:
+        note(None, 'no_rest', 'warn', realism.rest_text(streaks) + ' Rest days in the plan\'s settings, or a day off on your calendar, keep one free.')
     return out, decisions
 
 

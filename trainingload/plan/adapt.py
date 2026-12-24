@@ -359,6 +359,8 @@ class Adaptation:
                 continue
             if level == 'warning' and is_key(s):
                 self.cap_intensity(s, 'readiness', 'Readiness says train but cap intensity')
+            elif level == 'serious' and (s['sport'] == 'other' or strength_mod.is_strength(s)):   # Z1 of it makes no sense
+                self.drop(s, 'readiness', 'Readiness says recovery first: no strength today.')
             elif level == 'serious':
                 self.ease(s, 1.0, 'z1', 'readiness', 'Readiness says recovery first: at most an hour of Z1, or rest.')
 

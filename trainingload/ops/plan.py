@@ -16,9 +16,9 @@ from trainingload.athlete import availability as your_time, config, events as ev
 from trainingload.dashboard import actions as gather
 from trainingload.domain import actions as rules
 from trainingload.platform import clock, files, plan_folders
-from trainingload.platform.errors import ConfigError, DataError
-from trainingload.domain import load, thresholds as thr
-from trainingload.plan import adapt as adapt_mod, build, demand, guard, library, periodise, place, realism, revise, strength as strength_mod, workout as workout_mod
+from trainingload.platform.errors import DataError
+from trainingload.domain import load, realism, thresholds as thr
+from trainingload.plan import adapt as adapt_mod, build, demand, guard, library, periodise, place, revise, strength as strength_mod, workout as workout_mod
 
 APPROACHES = tuple(periodise.APPROACHES)
 
@@ -121,17 +121,17 @@ def _warnings(sessions, s, day, events, folder, paths):
     long day."""
     out = []
     lim, names = periodise.limits_on(day, events)
-    if s['sport'] in lim.get('no', ()):
+    ill = [e['name'] for e in events if e['type'] == 'illness' and e['start'] <= str(day) <= (e['end'] or e['start'])]
+    if ill:
+        out.append(f"{day:%a %d %b} is in {', '.join(ill)} (illness): tl plan adapt would drop it there.")
+    elif s['sport'] in lim.get('no', ()):
         out.append(f"{day:%a %d %b} is in {', '.join(names)}, which rules out {s['sport']}: tl plan adapt would swap "
                    'or drop it there.')
     top = periodise.top_zone(lim, s['sport'])
     if adapt_mod.over_cap(s, top):
         out.append(f"{day:%a %d %b} is in {', '.join(names)}, with nothing above {top.upper()}: this session is harder.")
-    if lim.get('strength') == 'none' and strength_mod.is_strength(s):
+    if not ill and lim.get('strength') == 'none' and strength_mod.is_strength(s):
         out.append(f"{day:%a %d %b} is in {', '.join(names)}, which rules out strength.")
-    ill = [e['name'] for e in events if e['type'] == 'illness' and e['start'] <= str(day) <= (e['end'] or e['start'])]
-    if ill and not out:
-        out.append(f"{day:%a %d %b} is in {', '.join(ill)} (illness).")
     others = [x for x in sessions if x is not s]
     if s['key']:
         near = [x for x in others if x['key'] and abs((x['date'] - day).days) <= 1]
@@ -648,30 +648,8 @@ def _own_sessions(paths, sources, start, end, today):
 
 
 def goal_check(paths, th, event, today):
-    """How likely a test's target is by its day (plan/realism.py, ADR 0069), or None: only an FTP ("320 W") or a threshold
-    pace ("4:05/km") can be judged so, not a race. Without a target, the one in its name: "FTP test (320 W)"."""
-    target, day = str(event.get('target') or ''), date.fromisoformat(event['start'])
-    if event.get('type') != 'test':
-        return None
-    if not target.strip():
-        named = re.findall(r'(?<![\w.:])(?:\d{2,3}\s*W|\d{1,2}:[0-5]\d\s*/\s*km)\b', str(event.get('name') or ''))
-        target = named[0] if len(named) == 1 else ''
-    watts, pace = re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*W\s*', target, re.I), re.fullmatch(r'\s*(\d{1,2}:[0-5]\d)\s*/\s*km\s*', target)
-    if watts and event.get('sport') == 'bike':
-        kind, field, goal, pick = 'ftp', 'ftp_w', float(watts[1]), max
-    elif pace and event.get('sport') == 'run':
-        kind, field, goal, pick = 'pace', 'run_threshold_pace', thr.seconds(pace[1]), min
-    else:
-        return None
-    since, held = str(today - timedelta(days=3 * 365)), []
-    try:
-        hist = (config.raw(paths).get('thresholds') or {}).get('history') or []
-        held = [thr.value(field, e[field]) for e in hist
-                if isinstance(e, dict) and e.get(field) and since <= str(e.get('from')) <= str(today)]
-    except (DataError, ConfigError, AttributeError, ValueError):   # no readable history: judged without it
-        held = []
-    now = th.get(field)
-    return realism.check(kind, thr.value(field, now) if now else None, goal, (day - today).days // 7, pick(held) if held else None)
+    """How likely a test's target is by its day (domain/realism.py, ADR 0069), or None."""
+    return realism.of_test(event, th, config.threshold_history(paths), today)
 
 
 def _last_day(paths, folder, today):

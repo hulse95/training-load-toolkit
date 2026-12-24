@@ -152,6 +152,13 @@ class Page(unittest.TestCase):
         late = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF + 864e5;', 1)
         self.assertEqual(self.run_js("return $$('.clash').length", setup, page=late), 0)   # the readiness is another day's
 
+    def test_the_plan_page_says_how_likely_the_goal_is(self):
+        def setup(d):
+            d['plan_info']['outlook'] = dict(check=dict(level='very ambitious', text='300 W is far.'), notes=['20 days in a row.'])
+        js = "$('#tab-plan').click(); await wait(60); const g=$('#pl-note .pb-goal'); return g?[...g.children].map(x=>x.textContent):null"
+        self.assertEqual(self.run_js(js, setup), ['Very ambitious goal', '300 W is far.', '20 days in a row.'])
+        self.assertIsNone(self.run_js(js, lambda d: d['plan_info'].update(outlook=dict(check=None, notes=[]))))
+
     def test_a_tap_on_a_chart_keeps_its_values_until_the_next_elsewhere(self):
         got = self.run_js("""const hit=$('#pc .chart-hit'), r=hit.getBoundingClientRect(), tip=()=>$('.tip').style.display;
             const ev=(t,n,type)=>t.dispatchEvent(new PointerEvent(n,{bubbles:true,pointerType:type,clientX:r.left+r.width/2,clientY:r.top+50}));

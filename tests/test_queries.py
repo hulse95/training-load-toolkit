@@ -6,7 +6,7 @@ from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload.cli import analyse
-from trainingload.dashboard import actions as gather, build
+from trainingload.dashboard import actions as gather, build, plan_files
 from trainingload.ingestion import service
 from trainingload.ops import activities as op_act, health, queries
 from trainingload.platform import files
@@ -146,7 +146,7 @@ class OnThePlan(unittest.TestCase):
         found = queries.clashes(self.t.paths, run.folder, TODAY)
         self.assertEqual({(str(d), s['clash']['about']) for d, s in found}, {(str(TODAY), 'readiness'), (away, 'event')})
         with mock.patch('trainingload.platform.clock.today', lambda *a: TODAY):
-            item, = [i for i in health.report(self.t.paths, True, run.name) if i['about'] == 'plan']
+            item, = [i for i in health.report(self.t.paths, True, run.name) if i['about'] == 'plan' and i['level'] == 'warn']
         self.assertIn('Trip: only run.', item['message'])
         self.assertIn('tl plan adapt', item['fix'])
         events = gather.with_limits(self.t.paths, build.read_events(run.folder, run.config))   # what actions read
@@ -154,6 +154,26 @@ class OnThePlan(unittest.TestCase):
         self.assertEqual([cal.ruled_out(date(2026, 12, 21), x) for x in ('bike', 'run')], [True, False])
         later = queries.clashes(self.t.paths, run.folder, TODAY + timedelta(days=1))   # the readiness was another day's
         self.assertEqual([s['clash']['about'] for _, s in later], ['event'])
+
+    def test_what_the_plan_leaves_short_of_its_goal(self):
+        run = runs.latest(self.t.paths)
+        goal = dict(run.config['goal'], ctl=200)
+        folder = os.path.join(self.t.paths.plans, '2026_11_30 plan')
+        rows, info = build.read_plan(folder, TODAY, 200)
+        look = plan_files.outlook(self.t.paths, folder, rows, info, run.metrics['thresholds'], goal, TODAY)
+        self.assertIsNone(look['check'])   # a race, not a test
+        self.assertRegex(look['notes'][0], r'peaks at \d+ on .*, under your goal of 200')
+        found = queries.outlook(self.t.paths, run.folder, TODAY)
+        self.assertEqual(set(found), {'check', 'notes'})
+        with mock.patch('trainingload.platform.clock.today', lambda *a: TODAY), \
+                mock.patch.object(queries, 'outlook', lambda *a: dict(check=dict(level='very ambitious', text='Far.'), notes=['No rest.'])):
+            self.assertIn('Far. No rest.', [i['message'] for i in health.report(self.t.paths, True, run.name)])
+
+    def test_an_estimate_a_test_replaced_isnt_mentioned(self):
+        est = dict(held=dict(name='Break', ended='2026-10-01'), in_use=True, estimate=260)
+        for source, n in (('estimate', 1), ('config', 0)):
+            m = dict(thresholds=dict(compared=dict(ftp_w=est), sources=dict(ftp_w=source)))
+            self.assertEqual(len(health._thresholds(m)), n, source)
 
     def test_answers_say_how_old_they_are_and_weeks_add_up(self):
         ai = catalogue.Assistant(self.t.paths, today=lambda: TODAY)

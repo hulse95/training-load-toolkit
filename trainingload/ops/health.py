@@ -29,7 +29,7 @@ def report(p, any_data, latest, cfg=None, connectors=None):
         out += data_health.last_pull(p, key)
     out += data_health.old_names(man) + _events(p, cfg)
     out += data_health.to_trim(man) + data_health.incomplete(man) + data_health.left_out(p, man, any_data)
-    out += _calendar(p) + (_running(p) + _clashes(p, latest) if latest else [])
+    out += _calendar(p) + (_running(p) + _clashes(p, latest) + _outlook(p, latest) if latest else [])
     waiting = pending.Pending(p).list()
     if waiting:
         out.append(item('info', 'changes', f'{len(waiting)} proposed change(s) waiting for your yes (e.g. {waiting[0]["summary"]})',
@@ -72,6 +72,15 @@ def _clashes(p, latest):
     return [item('warn', 'plan', ' '.join(f"{s['session']} on {d:%a %d %b}: {s['clash']['text']}" for d, s in found[:3])
                  + (f' And {len(found) - 3} more.' if len(found) > 3 else ''),
                  'tl plan adapt, or Adapt on the Plan page (tl serve)')] if found else []
+
+
+def _outlook(p, latest):
+    """What the plan in force leaves short of its goal, as the Plan page says it (ADR 0082)."""
+    look = queries.outlook(p, os.path.join(p.runs, latest), clock.today(p))
+    texts = [look['check']['text']] if look and look['check'] and look['check']['level'] != 'likely' else []
+    texts += look['notes'] if look else []
+    return [item('info', 'plan', ' '.join(texts), 'nothing you must do: change the plan (tl plan settings), the goal (tl events edit) or '
+                 'neither')] if texts else []
 
 
 def _computer(p, any_data):
@@ -203,7 +212,7 @@ def _thresholds(m):
                         f'after checking it, add {{"from": "{h["date"]}", "{f}": {h["suggest"]}}} to thresholds.history in '
                         'config.json, then tl analyse (sessions from that date are rescored)'))
     for f, c in (th.get('compared') or {}).items():
-        if c.get('held') and c.get('in_use'):
+        if c.get('held') and c.get('in_use') and (th.get('sources') or {}).get(f) == 'estimate':   # not once a test took over
             out.append(item('info', 'analysis', f"{thr.LABELS[f]} estimate {c['estimate']:g} W is {thr.held_text(c['held'])}",
                             f'a test, or add a dated {f} to thresholds.history in config.json'))
     n = th.get('runs_on_general_lthr') or 0

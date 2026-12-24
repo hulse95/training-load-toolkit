@@ -20,6 +20,14 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.50 · Dashboard 1.70 · Plan builder 1.28 · what a plan leaves short (ADR 0082)
+- **Added (dashboard, `tl status`):** how likely the goal of the plan in force is, where its fitness peaks if that is under your goal CTL, and stretches of over 14 days without a day off. Until now the goal check showed only while building a plan.
+- **Added (plan builder):** warnings for long stretches without a day off, for fitness that falls on the way to the goal, for a slow start when no least hours were given, and when the kind of race was guessed.
+- **Fixed (plan builder):** a run race with only a distance is planned for that distance, not as a marathon. No training is planned on the days of an illness, also when its row has no limits.
+- **Changed (plan):** *Adapt* leaves strength out on a red day, in place of turning it into a recovery session.
+- **Added (analysis):** `tl check` raises a ride whose load stands for only part of its time (`partial`): much of its power is probably missing.
+- **Fixed (`tl status`):** an FTP estimate from before a break is no longer mentioned once a test has replaced it.
+
 ### Analysis 3.49 · Dashboard 1.69 · Plan builder 1.27 · readiness against your recent weeks (ADR 0081)
 - **Changed (analysis):** readiness judges resting HR against the 60 days before this week (`rhr.recent_avg` in `metrics.json`) and HRV by its band, not against your best period. The distance from that period is still shown, without setting the verdict. `hrv_7d_min_ms` sets it only while there is no band; your resting HR and form limits still do.
 - **Added (dashboard):** a planned session says when today's readiness, or an event in the next 14 days, calls for changing it, on *Today* and in the plan calendar, with *Adapt* beside it under `tl serve`. `tl status` and an assistant's `today` say it too.

@@ -8,7 +8,7 @@ import os
 from datetime import date, timedelta
 
 from trainingload.analysis import runs
-from trainingload.dashboard import build as dashboard
+from trainingload.dashboard import build as dashboard, plan_files
 from trainingload.ops import plan as op_plan
 from trainingload.domain import intervals as intervals_mod
 from trainingload.domain.readiness import assess
@@ -73,6 +73,13 @@ def clashes(paths, run, today):
         out += [(date.fromisoformat(d), s) for d, ss in sorted(info['sessions'].items()) if info.get('from', '') <= d < until
                 for s in ss if s.get('clash')]
     return out
+
+
+def outlook(paths, run, today):
+    """How likely the plan in force makes its goal, and what it leaves out (plan_files.outlook), or None without a plan."""
+    r, now = runs.Run(run), dashboard.find_plan(paths, today)
+    rows, info = dashboard.read_plan(now, today, r.config['goal']['ctl']) if now else ([], None)
+    return plan_files.outlook(paths, now, rows, info, r.metrics['thresholds'], r.config['goal'], today) if info else None
 
 
 def today(paths, today=None):

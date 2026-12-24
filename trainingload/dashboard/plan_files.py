@@ -4,8 +4,8 @@ import os
 import re
 from datetime import date, timedelta
 
-from trainingload.athlete import events as events_mod, plan_matches
-from trainingload.domain import matching, readiness, zones
+from trainingload.athlete import config, events as events_mod, plan_matches
+from trainingload.domain import matching, readiness, realism, zones
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.platform.numbers import to_float as num
@@ -71,6 +71,21 @@ def from_schedule(rows, sport):
     return {r['date']: [dict(sport=r.get('sport') or sport or '', session=r['session'], hours=r['hours'], planned_tss=r['planned_tss'],
                              structure='', why='', work=None, key=False, slot=1)]
             for r in rows if r.get('session') and r['hours'] and not re.match(r'rest\b', r['session'], re.I)}
+
+
+def outlook(paths, folder, rows, info, thresholds, goal, today):
+    """How the plan stands to its goal (ADR 0082): dict(check: realism.of_test for its goal, or None; notes: where its fitness peaks
+    under the goal CTL, and long stretches without a day off), from today on. rows, info: read_plan's."""
+    event_id = (plan_json(folder).get('goal') or {}).get('event_id')
+    event = next((e for e in events_mod.read(paths)[0] if event_id and e.get('id') == event_id), None)
+    check = realism.of_test(event, {**thresholds, **(info['working'] or {})}, config.threshold_history(paths), today) if event else None
+    ahead, notes = [r for r in rows if r['date'] >= str(today)], []
+    peak = max((r for r in ahead if r['projected_ctl'] is not None), key=lambda r: r['projected_ctl'], default=None)
+    if peak and goal.get('ctl') and peak['projected_ctl'] < goal['ctl'] - 1:
+        notes.append(f"The plan's fitness (CTL) peaks at {peak['projected_ctl']:.0f} on {date.fromisoformat(peak['date']):%d %b}, under your "
+                     f"goal of {goal['ctl']:g}.")
+    streaks = realism.no_rest(date.fromisoformat(d) for d, ss in info['sessions'].items() if ss and d >= str(today))
+    return dict(check=check, notes=notes + ([realism.rest_text(streaks)] if streaks else []))
 
 
 CLASH_DAYS = 14   # as far ahead as tl plan adapt reaches

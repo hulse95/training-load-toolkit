@@ -2524,6 +2524,12 @@
   "finished": false,
   "folder": "2026_03_31 plan",
   "goal_ctl_date": null,
+  "outlook": {
+   "check": null,
+   "notes": [
+    "The plan's fitness (CTL) peaks at 46 on 11 Apr, under your goal of 80."
+   ]
+  },
   "sessions": {
    "2026-04-07": [
     {

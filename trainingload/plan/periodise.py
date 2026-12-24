@@ -38,6 +38,8 @@ LONG_STEP_H = {'run': 0.25}    # added to the long session per load week (bike d
 LONG_STEP_DEFAULT_H = 0.5
 LONG_START_H = {'run': 0.5}    # no long session in the last 30 days: start here
 LONG_START_DEFAULT_H = 0.75
+FALLS_TO, FALLS_FROM = 0.85, 20   # fitness at the goal under this share of today's, from at least this: worth a warning
+SLOW_START = 0.4               # no least hours given, and lately under this share of the most asked for
 RUN_LONG_SPIKE = 1.10          # Frandsen 2025
 DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 # the minimum running dose (ADR 0031): easy runs a week by phase, none in the race week; each run's minutes
@@ -153,7 +155,8 @@ def limits_in(week_start, events, days=7):
     names: list[Any] = []
     for e in events:
         lim = e.get('_limits') or {}
-        if not lim:
+        ill = e.get('type') == 'illness'
+        if not lim and not ill:
             continue
         first = date.fromisoformat(e['start'])
         last = date.fromisoformat(e['end'] or e['start'])
@@ -163,6 +166,12 @@ def limits_in(week_start, events, days=7):
             continue
         covered = (min(last, week_end) - max(first, week_start)).days + 1
         if e.get('type') not in MEDICAL and covered < min(days, PARTIAL_WEEK_DAYS):
+            continue
+        ill = ill and (min(date.fromisoformat(e['end'] or e['start']), week_end) - max(first, week_start)).days + 1 >= min(days, PARTIAL_WEEK_DAYS)
+        if ill:   # no training while ill, whatever its limits say (ADR 0082), as tl plan adapt has it
+            merged.setdefault('no', set()).update(schema.GROUPS)
+            merged['strength'] = 'none'
+        elif not lim:   # a few days of the week: those days are left empty (days=1)
             continue
         names.append(e['name'])
         sport = e.get('sport') if e.get('sport') in schema.GROUPS else None
@@ -259,6 +268,9 @@ class _Targets:
         if h0 < h_min:
             self.note(None, 'start', 'info', f'Recent training is {h0:.1f} h/week, below weekly_hours.min {h_min:g}; the plan '
                                              f'starts at {h_start:.1f} h and the ramp cap decides how fast it rises.')
+        elif not h_min and h_start < SLOW_START * self.h_peak:
+            self.note(None, 'slow_start', 'warn', f'The plan starts at {h_start:.1f} h a week, your average lately, and takes most of its '
+                                                  f'length to reach {self.h_peak:g} h. Give a least too (such as {self.h_peak * 0.6:.0f}-{self.h_peak:g}) to start higher.')
         load_idx = [w['week'] for w in self.weeks if w['phase'] != 'Taper' and not w['recovery']]
         self.line = {wk: h_start + (self.h_peak - h_start) * (i / (len(load_idx) - 1) if len(load_idx) > 1 else 1.0)
                      for i, wk in enumerate(load_idx)}   # a load week's hours, before the guardrails
@@ -550,6 +562,10 @@ class _Targets:
         if peak < self.h_peak - 0.25:
             self.note(None, 'feasibility', 'warn', f'Weekly hours peak at {peak:.1f} h, short of weekly_hours.max {self.h_peak:g} h '
                                                    '(the ramp cap, availability or limits held them back).')
+        end, now = out[-1]['ctl_end'], self.state['ctl']
+        if end < now * FALLS_TO and now >= FALLS_FROM:
+            self.note(None, 'fitness_falls', 'warn', f'Fitness (CTL) falls from {now:.0f} to {end:.0f} by the goal: these hours hold less '
+                                                     'than your recent training. More hours a week would keep it.')
         best_long, want = max(w['sports'][self.main]['long_h'] for w in out), self.profile['long_target_h']
         if best_long < want - 0.05:
             self.note(None, 'feasibility', 'warn', f"The long {self.main} session reaches {best_long:.2f} h of the {want:g} h "

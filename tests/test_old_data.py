@@ -62,6 +62,20 @@ class SourceFtp(unittest.TestCase):
         self.assertIn('intensity', [f['check'] for f in checks.find(rows(*long), lambda day: {'ftp_w': 250}, lambda day: False)])
 
 
+class PartialPower(unittest.TestCase):
+    def test_a_load_that_stands_for_part_of_the_ride(self):
+        th = lambda day: dict(ftp_w=250, resting_hr=50, lthr=165)
+        whole, part = ride(1, 250, hours=6.0), dict(ride(2, 250, hours=6.0), vendor_tss=128.0)
+        f, = checks.partial_power(rows(whole, part), th)
+        self.assertEqual((f['id'], f['date']), ('partial:garmin:2', '2026-01-03'))
+        self.assertIn('128 TSS stands for about 2.0 of its 6.0 h', f['message'])
+        self.assertRegex(f['message'], r'heart rate over all of it suggests about \d+')
+        self.assertNotIn('heart rate', checks.partial_power(rows(part), lambda day: {})[0]['message'])
+        self.assertEqual(checks.partial_power(rows(part, method='hr'), th), [])
+        self.assertEqual(checks.partial_power(rows(dict(part, duration_s=3000, moving_s=3000, vendor_tss=20.0)), th), [])   # short
+        self.assertIn('partial', [x['check'] for x in checks.find(rows(part), th)])
+
+
 class Effect(unittest.TestCase):
     def test_the_day_it_changes_most_and_today(self):
         days = {FIRST + timedelta(days=n): 50.0 for n in range(60)}

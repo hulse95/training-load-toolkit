@@ -117,6 +117,10 @@ class Demand(unittest.TestCase):
     def test_a_race_without_a_discipline(self):
         self.assertEqual(demand.discipline_for(dict(sport='run', duration_h=3.5))[0], 'marathon')
         self.assertEqual(demand.discipline_for(dict(sport='bike', duration_h=30))[0], 'ultra_bike')
+        for km, want in ((5, '5k'), (10, '10k'), (21.1, 'half'), (42.2, 'marathon'), (80, 'ultra_run')):
+            self.assertEqual(demand.discipline_for(dict(sport='run', distance_km=km, duration_h=1.3)), (want, f'guessed from sport run and {km:g} km'))
+        self.assertEqual(demand.discipline_for(dict(sport='bike', distance_km=400))[0], 'ultra_bike')
+        self.assertEqual(demand.discipline_for(dict(sport='bike', distance_km=90, duration_h=3))[0], 'road_race')   # a ride: its time
         self.assertEqual(demand.discipline_for(dict(sport='bike'))[0], 'gran_fondo')
         p = demand.profile(dict(ULTRA, duration_h=None))
         self.assertEqual((p['duration_h'], p['long_target_h']), (24.0, 10.0))
@@ -156,6 +160,26 @@ class Inputs(unittest.TestCase):
         self.assertEqual(periodise.limits_in(date(2027, 1, 25), evs), ({}, []))      # Sunday only
         self.assertEqual(periodise.limits_in(date(2027, 2, 1), evs)[0]['no'], {'bike', 'swim'})
         self.assertEqual(periodise.limits_in(date(2027, 2, 15), evs), ({}, []))        # Monday only
+
+    def test_no_training_while_ill_whatever_the_limits_say(self):
+        for limits in ('', 'no:run', 'cap:z2'):
+            evs, _ = events.check([dict(name='Flu', start='2027-01-04', end='2027-01-08', type='illness', limits=limits)])
+            for lim, _ in (periodise.limits_on(date(2027, 1, 6), evs), periodise.limits_in(date(2027, 1, 4), evs)):
+                self.assertTrue({'bike', 'run', 'swim', 'other'} <= lim['no'], limits)
+                self.assertEqual(lim['strength'], 'none')
+            self.assertEqual(periodise.limits_on(date(2027, 1, 9), evs), ({}, []))
+        cold, _ = events.check([dict(name='Cold', start='2027-01-04', end='2027-01-05', type='illness')])
+        self.assertEqual(periodise.limits_in(date(2027, 1, 4), cold), ({}, []))   # two days don't empty the week...
+        self.assertIn('bike', periodise.limits_on(date(2027, 1, 5), cold)[0]['no'])   # ...only themselves
+
+    def test_a_plan_that_loses_fitness_or_starts_low_says_so(self):
+        falls = plan(hours={'max': 4, 'min': 3}, state=dict(STATE, ctl=90, atl=90))
+        self.assertEqual(rules(falls)['fitness_falls']['severity'], 'warn')
+        self.assertNotIn('fitness_falls', rules(plan()))
+        low = dict(STATE, hours_4wk={'bike': 1.0})
+        self.assertIn('starts at 1.0 h a week', rules(plan(hours={'max': 8}, state=low))['slow_start']['message'])
+        self.assertNotIn('slow_start', rules(plan(hours={'max': 8, 'min': 5}, state=low)))
+        self.assertNotIn('slow_start', rules(plan(hours={'max': 8})))
 
     def test_availability_csv(self):
         a = periodise.parse_availability([dict(day_or_date='sat', max_h='6'), dict(day_or_date='2027-01-09', max_h='0', slots='1')])

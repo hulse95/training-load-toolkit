@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
-from trainingload.dashboard import actions as actions_mod, review as review_mod, page
+from trainingload.dashboard import actions as actions_mod, plan_files, review as review_mod, page
 from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_clashes, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
 from trainingload.domain import dictionary, load, schema, thresholds as thr, zones
@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.69'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.70'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -238,6 +238,8 @@ def build(paths, run_dir, current=True):
     plan, plan_info = read_plan(plan_dir, as_of, cfg['goal']['ctl']) if plan_dir else ([], None)
     if plan_info:
         mark_done(plan_dir, plan_info['sessions'], as_of, run.done(), run.zones())
+    if plan_info and not plan_info['finished']:
+        plan_info['outlook'] = plan_files.outlook(paths, plan_dir, plan, plan_info, m['thresholds'], cfg['goal'], as_of)
     plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'])
     rules = cfg.get('readiness_rules', {})
     sig, worst, verdict, advice, zname = assess(m, cfg, s['rhr'])

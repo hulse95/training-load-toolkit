@@ -210,6 +210,13 @@ class Policy(unittest.TestCase):
         self.assertEqual(after(by_hand('Club ride'))['template'], 'bike_endurance')   # doesn't say how hard
         self.assertEqual(after(by_hand('FTP intervals 5x5'), 'serious')['template'], 'bike_recovery')
 
+    def test_no_strength_on_a_red_day(self):
+        tue = MON + timedelta(days=1)
+        gym = dict(date=tue, slot=1, sport='other', session='Strength 45 min', hours=0.75, planned_tss=25, key=False,
+                   family='strength', template='strength', zones={}, steps=[], pinned=0, why='')
+        self.assertEqual([c['action'] for c in run([gym], [], tue, readiness='serious')[2]], ['drop'])
+        self.assertEqual(run([gym], [], tue, readiness='warning')[2], [])
+
     def test_a_test_on_a_day_that_isnt_green_moves_to_a_free_day(self):
         tue = MON + timedelta(days=1)
         test = dict(date=tue, slot=1, sport='bike', session='FTP test: 20 min all-out', hours=1.25, planned_tss=85, key=True,

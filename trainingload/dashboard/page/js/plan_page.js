@@ -105,6 +105,14 @@ function planNote(cur, next) {
   return h('div', { className: 'pl-note' }, `Your fitness (CTL ${fmtN(d0.ctl)}) is ${fmtN(Math.abs(off))} ${off < 0 ? 'below' : 'above'} where the plan expected it today (${fmtN(p0.projected_ctl)}). A rebuild starts the weeks ahead from where you are. `,
     LIVE ? h('button', { type: 'button', className: 'btn', textContent: 'Rebuild from this week', onclick: openRebuild }) : h('code', { textContent: 'tl plan rebuild' }));
 }
+// how likely the goal is, and what the plan leaves out (ADR 0082): the same words as in the plan builder
+const GOAL_LEVEL = { likely: 'Within reach', ambitious: 'Ambitious goal', 'very ambitious': 'Very ambitious goal' };
+function goalOutlook(o) {
+  if (!o || !(o.check || o.notes.length)) return null;
+  const c = o.check;
+  return h('div', { className: 'pb-goal ' + (c ? c.level.replace(' ', '-') : 'ambitious') }, h('b', { textContent: c ? GOAL_LEVEL[c.level] : 'Worth knowing' }),
+    c ? h('span', { textContent: c.text }) : null, ...o.notes.map((n) => h('span', { textContent: n })));
+}
 function openRebuild() {
   tlDialog({ title: 'Rebuild the plan', intro: 'Builds the plan again from this week: from your fitness and recent training now, for its goal, with its settings, availability and pinned sessions. The weeks before this one stay; nothing is written until you apply it.', op: 'plan.rebuild', auto: true });
 }
@@ -159,7 +167,7 @@ function planCard(at, show, cur, next) {
     show.ended ? `ends ${dShort(show.ended)}` + (show.replaced_by ? `, when ${next ? planTitle(next) : show.replaced_by} takes over` : '') : null,
     show.rebuilt_from ? `rebuilt from ${dShort(show.rebuilt_from)}` : null, tests ? `tests ${tests}` : null].filter(Boolean).join(' · ')
     + workingText(P.working || (P.working_ftp ? { ftp_w: P.working_ftp } : {})) + '.';
-  $(`${at}-note`).replaceChildren(...[planNote(cur, next)].filter(Boolean));
+  $(`${at}-note`).replaceChildren(...[planNote(cur, next), goalOutlook(P.outlook)].filter(Boolean));
   $(`${at}-timeline`).replaceChildren(phaseBar(show.phases, show.end, show.goal, planDetail(show)));
   const nowPhase = show.phases.filter((p) => t(p.start) <= TODAY_MS).at(-1);
   const stat = (k, v, d) => h('div', { className: 'pl-stat' }, h('div', { className: 'k', textContent: k }), h('div', { className: 'v', textContent: v }), d ? h('div', { className: 'd', textContent: d }) : null);

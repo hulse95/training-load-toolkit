@@ -21,7 +21,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.27'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.28'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -157,6 +157,10 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
                                built_on=os.path.basename(run_dir))
     weeks_out = meta_out['weeks']
     checks: list[Any] = []
+    if prof['chosen_by'].startswith('guessed') and event.get('type') == 'race':
+        checks.append(dict(week=None, rule='race_type', severity='warn', message=f"{event['name']} is planned as "
+                           f"{prof['discipline'].replace('_', ' ')}, {prof['chosen_by']}. If it is something else, give the event a "
+                           'discipline and rebuild.'))
     guard.ramp(weeks_out, periodise.APPROACHES[meta['approach']][0], ctl0, checks,
                {s['week'] for s in sessions if s['template'] == 'race'})
     goal_date = projection.goal_date(sched, goal)

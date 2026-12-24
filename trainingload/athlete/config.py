@@ -126,6 +126,15 @@ def raw(paths):
     return cfg
 
 
+def threshold_history(paths):
+    """The dated thresholds the athlete wrote (thresholds.history), or [] without them or a readable config."""
+    try:
+        hist = (raw(paths).get('thresholds') or {}).get('history')
+    except (OSError, ConfigError, AttributeError):
+        return []
+    return hist if isinstance(hist, list) else []
+
+
 def strength_history(paths):
     """The athlete's strength maxes (ADR 0035): config.json -> strength.history, [{"from": "YYYY-MM-DD",
     "<exercise>": kg, ...}] ([] without them or a config)."""

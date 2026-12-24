@@ -29,6 +29,7 @@ SOURCE_FTP_OFF = 0.12         # the FTP behind a source's score against yours, a
 SOURCE_FTP_DAYS, SOURCE_FTP_RIDES = 60, 5   # the rides around it: within this many days, and at least this many
 SOURCE_FTP_GAP_DAYS = 21      # wrong ones this close together are one finding
 SOURCE_FTP_MIN_TSS = 20       # one that moves less load than this in all isn't worth a look
+PART_OF, PART_MIN_H = 0.75, 1  # a load that stands for under this share of the ride, for rides of at least an hour
 SETTLED_DAYS = 3              # sessions newer than this before the earlier analysis can still be changing at the source
 
 
@@ -126,6 +127,26 @@ def guessed(rows):
     return out
 
 
+def partial_power(rows, thresholds_on):
+    """A ride scored by the source on power that was recorded for only part of it: its load is that of the part."""
+    out = []
+    for r in rows:
+        i_f, hours = r.get('if_') or 0, load.moving_seconds(r['a']) / 3600
+        if r['method'] != 'power' or i_f <= 0.3 or hours < PART_MIN_H:
+            continue
+        held = r['tss'] / (i_f * i_f * 100)   # the hours that load is at that intensity
+        if held >= PART_OF * hours:
+            continue
+        th = thresholds_on(r['date'])
+        rhr, lthr = th.get('resting_hr'), th.get(load.lthr_for(r['group'], th))
+        by_hr = load.hr_tss(hours, r['hr'], rhr, lthr) if r['hr'] and rhr and lthr and lthr > rhr + load.HR_TSS_MIN_ABOVE_RHR \
+            and r['hr'] > rhr + load.HR_TSS_MIN_ABOVE_RHR else None
+        out.append(_finding('partial', r['date'], [r['a']['uid']], f"{_name(r)}: {r['tss']:.0f} TSS stands for about {held:.1f} of its "
+                            f'{hours:.1f} h, so much of its power is probably missing'
+                            + (f'; heart rate over all of it suggests about {by_hr:.0f}' if by_hr else '')))
+    return out
+
+
 def _off(value, ref):
     """-1 or 1 where value is well under or over ref, else 0."""
     return -1 if value < ref * (1 - SOURCE_FTP_OFF) else 1 if value > ref * (1 + SOURCE_FTP_OFF) else 0
@@ -179,7 +200,7 @@ def find(rows, thresholds_on, ftp_known=lambda day: True, wrong=(), as_of=None):
     not also for the impossible load it leads to."""
     ftp = source_ftp(rows, thresholds_on, ftp_known)
     known = {u for f in ftp for u in f['uids']}
-    out = ftp + clock(wrong, as_of) + [f for f in intensity(rows) + fit(rows, thresholds_on) if not known & set(f['uids'])] \
+    out = ftp + clock(wrong, as_of) + [f for f in intensity(rows) + fit(rows, thresholds_on) + partial_power(rows, thresholds_on) if not known & set(f['uids'])] \
         + speed(rows) + overlaps(rows) + guessed(rows)
     return sorted(out, key=lambda f: (f['date'], f['id']), reverse=True)
 

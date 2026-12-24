@@ -62,6 +62,10 @@ PROFILES = {
 DEFAULT_BY_SPORT = {'bike': [(1.5, 'crit'), (4.0, 'road_race'), (8.0, 'gran_fondo'), (None, 'ultra_bike')],
                     'run': [(0.5, '5k'), (1.2, '10k'), (2.5, 'half'), (4.5, 'marathon'), (None, 'ultra_run')]}
 
+# the same from its distance, km: the usual race distances, each up to about halfway to the next
+BY_DISTANCE = {'bike': [(250, 'gran_fondo'), (None, 'ultra_bike')],
+               'run': [(7, '5k'), (15, '10k'), (30, 'half'), (50, 'marathon'), (None, 'ultra_run')]}
+
 
 def discipline_for(event):
     """(discipline, how it was chosen) for an events.csv race."""
@@ -70,7 +74,10 @@ def discipline_for(event):
     if event.get('type') == 'test':   # a test as the goal (ADR 0035): threshold work, as for a short steady race
         return ('10k' if event.get('sport') == 'run' else 'time_trial'), 'a test: threshold work'
     sport = event.get('sport') if event.get('sport') in DEFAULT_BY_SPORT else 'bike'
-    dur = event.get('duration_h')
+    dur, km = event.get('duration_h'), event.get('distance_km')
+    if km and (sport == 'run' or not dur):   # a run's distance says more than how long it takes
+        name = next(n for upto, n in BY_DISTANCE[sport] if upto is None or float(km) <= upto)
+        return name, f'guessed from sport {sport} and {float(km):g} km'
     if dur is None:   # no duration either: the most common long event of that sport
         return ('marathon' if sport == 'run' else 'gran_fondo'), f'guessed from sport {sport} (no duration_h)'
     name = next(n for upto, n in DEFAULT_BY_SPORT[sport] if upto is None or dur <= upto)
