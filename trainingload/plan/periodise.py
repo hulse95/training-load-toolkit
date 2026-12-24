@@ -295,7 +295,7 @@ class _Targets:
                                                    'comes out of the main sport\'s hours. "run_minimum": false in plan.json turns '
                                                    'it off.')
         self.n_adapt = strength_mod.adapt_weeks(self.layout) if strength else 0   # counted from the plan's own start
-        self.stand_h = None   # the longest stand-in run so far, hours: the next trip week's grow from it
+        self.stand_h: float | None = None   # the longest stand-in run so far, hours: the next trip week's grow from it
         self.stage_weeks: dict[str, int] = {}
         for j, w in enumerate(self.layout[:self.offset]):   # a rebuild: the load weeks before it counted, as they were
             if strength and w['phase'] != 'Taper' and not w['recovery']:
@@ -477,7 +477,7 @@ class _Targets:
         if n * size <= had.get('hours', 0) or size < 0.25:   # the week's easy runs do already
             return
         if sport == 'run':
-            self.stand_h = max(self.stand_h, size)
+            self.stand_h = max(self.stand_h or 0, size)
         zones = _capped({'z2': round(n * size * 60)}, top_zone(lim, sport))
         where = ', '.join(names)
         sports[sport] = dict(hours=round(n * size, 2), zones=zones, long_h=0.0, sessions=n, stand_in=where)

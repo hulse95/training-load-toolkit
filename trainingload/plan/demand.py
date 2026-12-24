@@ -95,7 +95,7 @@ def require_supported(event):
 def profile(event):
     """The event's demand profile: the discipline's defaults with the event's own duration."""
     disc, how = discipline_for(event)
-    p = dict(PROFILES[disc], discipline=disc, chosen_by=how)
+    p: dict[str, Any] = dict(PROFILES[disc], discipline=disc, chosen_by=how)
     p['duration_h'] = event.get('duration_h') or p['duration_h']
     p['duration_from'] = 'events.csv' if event.get('duration_h') else 'typical for the discipline'
     p['long_target_h'] = round(p['long_h'] if 'long_h' in p else min(p['long_frac'] * p['duration_h'], p['long_cap_h']), 2)

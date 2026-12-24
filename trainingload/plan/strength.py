@@ -282,7 +282,7 @@ def planned_tss(steps):
     """Hours x IF^2 x 100 for the warm-up and each exercise (its sets and rests at the set's RPE), on the scale every
     other session uses. The rounding to 5 minutes is easy time."""
     tss = WARM_MIN / 60 * intensity(WARM_RPE) ** 2 * 100
-    used = WARM_MIN
+    used: float = WARM_MIN
     for s in steps:
         if s[0] != 'exercise':
             continue
