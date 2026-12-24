@@ -38,7 +38,6 @@
     "ftp_w": 260,
     "ef": 1.6
   },
-  "chart_start": "2026-01-01",
   "readiness_rules": {
     "_comment": "Dashboard readiness verdict. Tune to your own numbers (hrv_7d_min_ms sets the verdict only until your HRV has a baseline band).",
     "hrv_7d_min_ms": 45,

@@ -4,14 +4,12 @@ with tests/golden/. Guards the formats the dashboard and plan builder read, and 
 A change here is either a bug or an intended output change. For an intended one, regenerate and review the diff:
   UPDATE_GOLDEN=1 python3 -m unittest tests.test_golden
 then bump ANALYSIS_VERSION / DASHBOARD_VERSION and add a CHANGELOG entry (RUNBOOK -> Change management).
-Charts are not compared: PNG bytes vary with the matplotlib version.
 """
 import json, os, re, shutil, tempfile, unittest
 from datetime import date, timedelta
-from unittest import mock
 
 from tests.helpers import CONFIG, activity, bundle
-from trainingload.analysis import charts, compute, report
+from trainingload.analysis import compute, report
 from trainingload.dashboard import build as dashboard
 from trainingload.plan import build as plan_build
 from trainingload.athlete import config, events
@@ -94,22 +92,6 @@ def write_plan(paths):
 class Golden(unittest.TestCase):
     maxDiff = None
 
-    @unittest.skipUnless(charts.available(), 'matplotlib is optional (CI runs a job without it)')
-    def test_charts_draw(self):
-        """Every chart renders with the installed matplotlib (CI runs the oldest supported and the newest).
-        The images aren't compared; this catches API changes between matplotlib versions."""
-        cfg = dict(golden_cfg(), events=[{'name': 'Block', 'kind': 'block', 'start': '2026-02-01', 'end': '2026-02-14'}])
-        res = compute.analyse(history(), cfg, AS_OF)
-        out = tempfile.mkdtemp()
-        try:
-            charts.draw(res, cfg, out)
-            pngs = sorted(f for f in os.listdir(out) if f.endswith('.png'))
-            self.assertGreaterEqual(len(pngs), 5, pngs)
-            for f in pngs:
-                self.assertTrue(files.read_bytes(os.path.join(out, f)).startswith(b'\x89PNG'), f)
-        finally:
-            shutil.rmtree(out)
-
     def test_outputs_match_golden(self):
         cfg = golden_cfg()
         root = tempfile.mkdtemp()
@@ -118,8 +100,7 @@ class Golden(unittest.TestCase):
             res = compute.analyse(history(), cfg, AS_OF)
             out = report.new_run_folder(paths.runs, AS_OF, 'analysis')
             report.write_data(res, out)
-            with mock.patch.object(charts, 'available', return_value=True):   # the same text with or without it
-                report.write_summary(res, cfg, out)
+            report.write_summary(res, cfg, out)
             report.write_provenance(res, cfg, out, dict(config_sha256='-', master_activities_sha256='-' * 12,
                                                          extracts_in_master=['e1', 'e2']))
             files.write_json(os.path.join(out, 'config_used.json'), cfg)

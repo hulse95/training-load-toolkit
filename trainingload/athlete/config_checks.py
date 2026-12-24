@@ -99,7 +99,7 @@ def validate(cfg):
 
 
 def _required(p, cfg):
-    p.extend(f'{key}: required (see examples/config.example.json)' for key in ('baseline_window', 'goal', 'chart_start')
+    p.extend(f'{key}: required (see examples/config.example.json)' for key in ('baseline_window', 'goal')
              if key not in cfg)
     bw = cfg.get('baseline_window', {})
     if p.obj('baseline_window', bw) and 'baseline_window' in cfg:
@@ -127,8 +127,6 @@ def _goal(p, cfg):
 
 
 def _days(p, cfg):
-    if 'chart_start' in cfg:
-        p.date('chart_start', cfg['chart_start'])
     if cfg.get('timezone') not in (None, '') and not clock.zone_ok(cfg['timezone']):
         p.append(f'timezone: expected a time zone name such as "Europe/London", got {cfg["timezone"]!r}')
 

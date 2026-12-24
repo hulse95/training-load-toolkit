@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.51 · Plan builder 1.29 · a faster analysis (ADR 0084)
+- **Removed (analysis, plan builder):** the PNG charts in each run and a plan's `projected_ctl.png`, and with them matplotlib. The dashboard draws every chart itself. `chart_start` in `config.json` is no longer needed; one that is there is ignored.
+- **Changed (analysis):** `run_meta.json → cross_source_merges` is the number of merges, not a list. `activities.csv → source_ids` names the recordings behind each session.
+- **Changed (all):** an analysis, a plan change and `tl status` take much less time. The numbers are the same.
+
 ### Dashboard 1.71 · Assistant tools 1.17.2 · undo that covers more, and files that survive a crash (ADR 0083)
 - **Added (`tl undo`, *Undo a change*):** leaving an activity out, bringing one back, and adding or removing a session by hand can be undone like any other change, `tl data forget` and `unforget` included. The list holds the last 20 changes in force, however many undos are among them, and picking one previews it.
 - **Changed (dashboard):** after a change the page opens where you were: the same page, scroll position, calendar week and list shown whole. While a change is applied it says what it is doing and for how long.

@@ -5,7 +5,6 @@ from datetime import date, timedelta
 
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_tl import FakeHost
-from trainingload.analysis import charts
 from trainingload.cli import analyse, tl
 from trainingload.domain import load
 from trainingload.ingestion import service
@@ -230,7 +229,6 @@ class EndToEnd(unittest.TestCase):
             rows = files.read_csv(os.path.join(folder, 'plan_targets.csv'))
             self.assertEqual(list(rows[0])[:7], ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'])
             self.assertEqual([r['hours'] for r in rows if r['sport'] == 'run'][:2], ['0.0', '0.0'])   # not cleared yet
-            self.assertEqual(os.path.exists(os.path.join(folder, 'projected_ctl.png')), charts.available())
             saved = files.read_json(os.path.join(folder, 'plan_decisions.json'))
             self.assertEqual(saved['state']['longest_30d']['bike'], 2.9)
             self.assertAlmostEqual(saved['state']['ctl'], round(_decayed(out, 4), 1), places=1)

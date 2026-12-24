@@ -108,8 +108,12 @@ class Config(unittest.TestCase):
             self.assertEqual(config_checks.validate({**config.DEFAULTS, **config._strip(json.load(f))}), [])
 
     def test_every_problem_reported(self):
-        bad = {**cfg(), 'goal': {'name': 'x'}, 'chart_start': '01/01/2026', 'sport_groups': {'yoga': 'zen'}}
-        self.assertEqual(len(config_checks.validate(bad)), 3)
+        bad = {**cfg(), 'goal': {'name': 'x'}, 'sport_groups': {'yoga': 'zen'}}
+        self.assertEqual(len(config_checks.validate(bad)), 2)
+        self.assertEqual(config_checks.validate({**cfg(), 'chart_start': 'any'}), [])   # an old setting nothing reads (ADR 0084)
+
+    def test_a_date_without_its_zeros_is_still_read(self):
+        self.assertEqual([str(compute.d(x)) for x in ('2026-1-5', '2026-01-05 07:00:00')], ['2026-01-05'] * 2)
 
 
 class Architecture(unittest.TestCase):

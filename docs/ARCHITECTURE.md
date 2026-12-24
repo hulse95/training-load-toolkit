@@ -13,7 +13,7 @@ Version 1.18 · adapted from the Ultra Router Architecture Principles (v1.7) for
 1. **Boundaries are explicit and enforced.** Every package has a declared place in the dependency graph, and the
    graph is checked on every commit. A boundary that isn't checked will erode.
 2. **The simplest thing that works.** The standard library, a few small packages and plain functions. The only
-   dependencies are optional: matplotlib (charts), pypdf and Pillow (an assistant reading your documents), and keyring
+   dependencies are optional: pypdf and Pillow (an assistant reading your documents), and keyring
    where the system has no keychain command. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
    lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator. The
@@ -47,7 +47,7 @@ trainingload/
 │                 over stdio, or as Anthropic/OpenAI tool definitions (ADR 0029)
 │
 ├── ingestion/    use cases: ingest, rebuild, window, status                     ─┐
-├── analysis/     compute (pure) → report (files) + charts (PNG); runs lookup     │ application contexts
+├── analysis/     compute (pure) → report (files); runs lookup                     │ application contexts
 ├── dashboard/    build (run folder → data) + page/ (markup, styles, scripts)     │ (use cases)
 ├── plan/         projection, demand, periodise, library, place, guard,          │
 │                 adapt, strength, workout (pure) + build (plan folder → sessions,        │
@@ -231,12 +231,12 @@ The whole pipeline, from a service to the dashboard. Paths are relative to the d
  │   HRV / RHR / sleep baselines                                                                              │
  └───────────────────────────────────────────────────┬────────────────────────────────────────────────────────┘
                                                      ▼
- ④ REPORT AND VIEW             analysis.report · analysis.charts · dashboard.build · plan
+ ④ REPORT AND VIEW             analysis.report · dashboard.build · plan
  ┌────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
  │ analysis/<date> analysis/   versioned run format (analysis/runs.py)                                        │
  │   activities.csv, event_activities.csv, events.csv, daily_load.csv, weekly_summary.csv, hrv/rhr/sleep.csv, │
  │   power_curve.csv, ef.csv, metrics.json, run_meta.json (versions, extracts used), config_used.json,        │
- │   summary.md, charts/, dashboard.html                                                                      │
+ │   summary.md, dashboard.html                                                                               │
  │ dashboard.build ──▶ dashboard.html (a copy of the latest run's page, offline; readiness from               │
  │   domain.readiness, which tl plan adapt also reads)                                                        │
  │ plans/<date> plan/ ──▶ plan.projection (pure) ──▶ plan_schedule.csv ──▶ read by the dashboard              │

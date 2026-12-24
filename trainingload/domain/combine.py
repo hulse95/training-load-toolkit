@@ -102,7 +102,7 @@ def richness(a):
 
 
 def _t(s):
-    return datetime.strptime(s[:19], '%Y-%m-%d %H:%M:%S') if len(s) >= 19 else datetime.strptime(s[:10], '%Y-%m-%d')
+    return datetime.fromisoformat(s[:19] if len(s) >= 19 else s[:10])   # strptime took most of a status's time
 
 
 def _span(a, use_utc):

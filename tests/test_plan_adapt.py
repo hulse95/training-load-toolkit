@@ -443,18 +443,11 @@ class EndToEnd(unittest.TestCase):
         self.assertAlmostEqual(library.minutes(steps) / 60, float(r['hours']), delta=0.02)
         self.assertTrue(r['structure'].startswith(library.render(r['sport'], steps, {})))   # the text is these steps
 
-    def test_without_matplotlib_runs_and_plans_have_no_images_and_say_so(self):
-        from trainingload.analysis import charts
-        with mock.patch.object(charts, 'available', return_value=False):
-            out, _ = analyse.run_analysis(self.t.paths, self.today)
-            png = os.path.join(self.folder, 'projected_ctl.png')
-            if os.path.exists(png):
-                os.remove(png)
-            build.build(self.t.paths, self.folder)
-        self.assertEqual(os.listdir(os.path.join(out, 'charts')), [])
-        self.assertIn('matplotlib is not installed', files.read_text(os.path.join(out, 'summary.md')))
-        self.assertFalse(os.path.exists(os.path.join(self.folder, 'projected_ctl.png')))
-        self.assertTrue(os.path.exists(os.path.join(self.folder, 'plan_schedule.csv')))
+    def test_an_image_an_older_version_drew_goes_when_the_plan_is_built(self):
+        png = os.path.join(self.folder, 'projected_ctl.png')
+        files.write_text(png, 'of the plan as it was')
+        build.build(self.t.paths, self.folder)
+        self.assertFalse(os.path.exists(png))
 
     def test_plan_matches_corrects_a_match(self):
         sat = next(r for r in self.sessions if r['date'] == '2026-12-05')

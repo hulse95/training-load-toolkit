@@ -13,7 +13,6 @@ The plan folder holds two files you write (start from examples/plan/):
 It writes, next to them:
   plan_schedule.csv   week, phase, date, day, session, hours, planned_tss, projected_ctl, projected_tsb, sport
                       (the dashboard reads this: plan projection, planned TSS, this week's sessions, goal date)
-  projected_ctl.png   actual CTL from the analysis run, then the projection, with the goal line
   plan_meta.json      what it was built from: plan_version, run, start/end, gap_days, start CTL/ATL, goal and the
                       date the projection reaches it, and a summary per week (tl plan --json prints the same)
 

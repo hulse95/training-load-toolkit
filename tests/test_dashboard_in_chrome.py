@@ -252,7 +252,9 @@ class Page(unittest.TestCase):
             window.fetch=async(u,o)=>{const b=JSON.parse(o.body); return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:!!b.apply,preview:'k'}})}};
             menu('Undo'); await wait(50); button('Apply').click(); await wait(100000)""".replace('PLACE', self.PLACE), live=True)
         (start, was), now, kept = got
-        self.assertEqual((was[0], was[1] > 100, now), ('plan', True, was))
+        self.assertEqual((was[0], now[0], now[2]), ('plan', 'plan', was[2]))
+        self.assertGreater(was[1], 100)
+        self.assertAlmostEqual(now[1], was[1], delta=20)   # the header is a little lower once the page has scrolled
         self.assertNotEqual(was[2], start)
         self.assertEqual(kept, 1)   # used once
 

@@ -15,8 +15,6 @@ requires-python = ">=3.11"
 dependencies = []   # the standard library only
 
 [project.optional-dependencies]
-# the PNG charts in each run (ADR 0034); the first release with Python 3.11 support
-charts = ["matplotlib>=3.6"]
 # an assistant reading your PDFs and photos (ADR 0049)
 documents = ["pypdf>=6.0", "pillow>=11.0"]
 
@@ -66,7 +64,7 @@ ignore = [
 
 [tool.mypy]
 python_version = "3.11"
-ignore_missing_imports = true   # matplotlib, keyring: optional, untyped here
+ignore_missing_imports = true   # keyring: optional, untyped here
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]   # the pure core and the operations: stricter (ADR 0034)

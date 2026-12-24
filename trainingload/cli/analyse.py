@@ -11,7 +11,6 @@ Output: "analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if that date alr
   daily_load.csv      date, TSS, CTL, ATL, TSB, hours
   weekly_summary.csv  per Monday-week totals
   power_curve.csv     best 5s..60min power per configured window
-  charts/*.png
   ef.csv, hrv.csv, rhr.csv, sleep.csv, recent_activities.csv   series used by the dashboard
   dashboard.html      self-contained interactive dashboard for this run (also copied to dashboard.html in the project folder)
   run_meta.json       provenance: as-of date, master + config + script hashes, extracts included, TSS method
@@ -19,7 +18,7 @@ Output: "analysis/<YYYY_MM_DD> analysis/"  (suffix (2), (3) ... if that date alr
 import os
 
 from trainingload.analysis import runs
-from trainingload.analysis import charts, compute, report
+from trainingload.analysis import compute, report
 from trainingload.cli import term
 from trainingload.cli.host import open_file
 from trainingload.dashboard import build as dashboard
@@ -46,7 +45,7 @@ def recorded(p, ui=None):
 
 
 def run_analysis(p, as_of, label='analysis', spreads=None, step=lambda text: None):
-    """One analysis run: compute, write the run folder and its charts, build the dashboard. Returns (folder, Result).
+    """One analysis run: compute, write the run folder, build the dashboard. Returns (folder, Result).
     spreads: as recorded() gives them; read here without. step(text): told what it is doing now."""
     events.assign_ids(p)   # ids written into events.csv before they're used as keys in the run
     cfg = config.load(p)
@@ -59,8 +58,6 @@ def run_analysis(p, as_of, label='analysis', spreads=None, step=lambda text: Non
     out = report.new_run_folder(p.runs, as_of, label)
     try:
         report.write_data(res, out)
-        step('Drawing the charts')
-        charts.draw(res, cfg, os.path.join(out, 'charts'))
         report.write_summary(res, cfg, out)
         report.write_provenance(res, cfg, out, dict(
             config_sha256=config.raw_text_sha256(p), master_activities_sha256=master.activities_sha256(p),
@@ -69,7 +66,7 @@ def run_analysis(p, as_of, label='analysis', spreads=None, step=lambda text: Non
         step('Making the dashboard')
         config.snapshot(p, runs.Run(out).path(runs.CONFIG_USED))
         dashboard.build(p, out, current=runs.latest_run(p) == out)
-    except BaseException:   # a chart that fails, Ctrl-C: no half-written run is left
+    except BaseException:   # a file that can't be written, Ctrl-C: no half-written run is left
         runs.discard(out)
         raise
     runs.share(p)

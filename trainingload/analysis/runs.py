@@ -234,12 +234,28 @@ KEEP_LAST = 10
 WRITTEN = set(COLUMNS) | set(OTHER_FILES) | {'summary.md', 'dashboard.html', 'charts'} | set(TABLES.values())   # what a run holds when we write it
 
 
+_heads: dict = {}   # {run_meta.json: ((its time, its size), what _runs needs of it)}
+
+
+def _head(path):
+    """What says when a run was made and for which day. Read once while the file stays the same: finding the current run
+    reads every run's, several times a command."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return None
+    if path not in _heads or _heads[path][0] != (s.st_mtime_ns, s.st_size):
+        meta = files.read_json(path) or {}
+        _heads[path] = (s.st_mtime_ns, s.st_size), {k: meta[k] for k in ('as_of', 'run_at', 'run_at_utc', 'back_dated') if k in meta}
+    return _heads[path][1]
+
+
 def _runs(paths):
-    """[(folder name, run_meta)] for every folder that is an analysis run (has run_meta.json), newest first."""
+    """[(folder name, those of its run_meta)] for every folder that is an analysis run (has run_meta.json), newest first."""
     out = []
     if os.path.isdir(paths.runs):
         for name in os.listdir(paths.runs):
-            meta = files.read_json(os.path.join(paths.runs, name, 'run_meta.json'))
+            meta = _head(os.path.join(paths.runs, name, 'run_meta.json'))
             if meta:
                 out.append((name, meta))
     return sorted(out, key=lambda r: _made(paths, *r), reverse=True)

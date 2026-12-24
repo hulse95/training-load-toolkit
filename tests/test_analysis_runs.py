@@ -1,10 +1,10 @@
-"""Analysis runs: which run is current, what makes it green, and what its charts draw."""
+"""Analysis runs: which run is current, what makes it green."""
 import contextlib, io, json, os, unittest
 from datetime import date, timedelta
 from unittest import mock
 
 from tests.helpers import activity, bundle, CONFIG, TempRoot
-from trainingload.analysis import charts, runs
+from trainingload.analysis import runs
 from trainingload.cli import analyse, tl
 from trainingload.domain import readiness
 from trainingload.ingestion import service
@@ -17,7 +17,7 @@ def ago(n):
     return str(TODAY - timedelta(days=n))
 
 
-CFG = dict(CONFIG, chart_start=ago(100), baseline_window=dict(name='Base', start=ago(90), end=ago(60)),
+CFG = dict(CONFIG, baseline_window=dict(name='Base', start=ago(90), end=ago(60)),
            readiness_rules=dict(rhr_7d_max_bpm=55, sleep_7d_min_score=60, tsb_min=-30))
 RIDES = [activity(f'garmin:{i}', ago(i * 4) + ' 07:00:00', avg_hr=140) for i in range(60)]
 
@@ -98,7 +98,7 @@ class Runs(Scratch):
 
     def test_a_failed_analysis_leaves_no_folder(self):
         self.ingest()
-        with mock.patch.object(charts, 'draw', side_effect=RuntimeError('x')), self.assertRaises(RuntimeError):
+        with mock.patch.object(analyse.report, 'write_summary', side_effect=RuntimeError('x')), self.assertRaises(RuntimeError):
             self.run_analysis()
         self.assertEqual(os.listdir(self.t.paths.runs), [])
 
@@ -125,28 +125,17 @@ class Runs(Scratch):
         self.assertIn('your own TSS 1, your RPE 1)', files.read_text(os.path.join(out, 'summary.md')))
 
 
-@unittest.skipUnless(charts.available(), 'needs matplotlib')
-class Charts(Scratch):
-    def test_chart_start_after_the_as_of_date(self):
+class Finding(Scratch):
+    def test_each_runs_provenance_is_read_once_until_it_changes(self):
         self.ingest()
-        out, _ = self.run_analysis(TODAY - timedelta(days=150))
-        self.assertTrue(os.path.exists(os.path.join(out, 'charts', 'pmc_recent.png')))
-
-    def test_hrv_from_long_ago(self):
-        self.ingest(hrv=[dict(date=ago(200 + i), last_night_avg=60) for i in range(5)])
+        first, _ = self.run_analysis(TODAY - timedelta(days=3))
         out, _ = self.run_analysis()
-        self.assertFalse(os.path.exists(os.path.join(out, 'charts', 'hrv.png')))
-
-    def test_future_events_are_not_shaded_and_big_days_fit(self):
-        import matplotlib
-        matplotlib.use('Agg')
-        import matplotlib.dates as mdates
-        import matplotlib.pyplot as plt
-        self.csv('events.csv', 'name,start,end,type', f'Trip,{ago(-100)},{ago(-114)},travel')
-        self.ingest([*RIDES[1:], activity('garmin:500', ago(1) + ' 07:00:00', hours=12, vendor_tss=700.0)])
-        seen = []
-        with mock.patch.object(plt, 'close', lambda f: seen.append([(a.get_xlim(), a.get_ylim()) for a in f.axes])):
-            self.run_analysis()
-        recent = seen[0]   # pmc_recent.png: fitness, form, daily TSS
-        self.assertLess(recent[0][0][1], mdates.date2num(TODAY + timedelta(days=30)))
-        self.assertGreater(recent[2][1][1], 700)
+        self.assertEqual(files.read_json(os.path.join(out, 'run_meta.json'))['cross_source_merges'], 0)   # how many, not each
+        runs._heads.clear()
+        with mock.patch.object(runs.files, 'read_json', wraps=files.read_json) as read:
+            for _ in range(3):
+                self.assertEqual(runs.latest_run(self.t.paths), out)
+            self.assertEqual(read.call_count, 2)
+        meta = os.path.join(first, 'run_meta.json')
+        files.write_json(meta, dict(files.read_json(meta), as_of=ago(-1), back_dated=True))
+        self.assertEqual(runs.latest_run(self.t.paths), first)   # changed: read again

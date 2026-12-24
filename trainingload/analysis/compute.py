@@ -1,6 +1,6 @@
 """The analysis itself: master + config + as-of date -> every number a run reports. Pure: no file access.
 
-report.py writes the result to a run folder and charts.py draws it; neither computes anything new.
+report.py writes the result to a run folder and the dashboard draws it; neither computes anything new.
 """
 import collections, statistics
 from collections import defaultdict
@@ -30,7 +30,11 @@ SLEEP_COLS = ['date', 'sleep_score', 'quality', 'total_min', 'deep_min', 'light_
               'need_min', 'bedtime', 'wake_time', 'avg_hr', 'respiration', 'body_battery_change']
 
 
-def d(s): return datetime.strptime(s[:10], '%Y-%m-%d').date()
+def d(s):
+    try:
+        return date.fromisoformat(s[:10])   # many times faster than strptime
+    except ValueError:
+        return datetime.strptime(s[:10], '%Y-%m-%d').date()   # 2026-1-5, as config.json may have it
 
 
 @dataclass

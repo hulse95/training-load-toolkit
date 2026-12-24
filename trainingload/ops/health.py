@@ -5,7 +5,7 @@ Each finding is {level: warn|info, about, message, fix}."""
 import os
 from datetime import timedelta
 
-from trainingload.analysis import charts, runs
+from trainingload.analysis import runs
 from trainingload.athlete import config, event_links, events
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import health as data_health
@@ -110,9 +110,6 @@ def _computer(p, any_data):
     if files.exposed(p.root):
         out.append(item('warn', 'privacy', 'other accounts on this computer can open your project folder and its health data',
                         'tl data private'))
-    if not charts.available():
-        out.append(item('info', 'charts', 'matplotlib is not installed, so runs have no chart images (the dashboard has its own)',
-                        charts.INSTALL))
     for old, new in unused_names(p):
         out.append(item('warn', 'names', f'both {new} and {old} are in your data folder: {new} is used, and {old} is not',
                         f'move anything you still need from {old} into {new}, then delete {old}'))

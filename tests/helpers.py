@@ -9,7 +9,6 @@ from trainingload.platform import fit
 CONFIG = {
     'baseline_window': {'name': 'Base', 'start': '2026-01-05', 'end': '2026-02-01'},
     'goal': {'name': 'Goal', 'ctl': 80},
-    'chart_start': '2026-01-01',
     'thresholds': {'lthr': 170, 'resting_hr': 45, 'ftp_override_w': None},
     'power_curve_windows': [{'name': 'All-time', 'start': '2000-01-01', 'end': None}, {'name': 'Last 28 days', 'days': 28}],
     'events': [], 'markers': [],

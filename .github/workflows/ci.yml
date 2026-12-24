@@ -15,17 +15,14 @@ jobs:
     strategy:
       fail-fast: false            # report every version, not just the first failure
       matrix:
-        include:   # the oldest supported Python with the oldest supported matplotlib, and the newest of both
+        include:   # the oldest supported Python and the newest
           - python: '3.11'
-            pins: "'matplotlib==3.6.*' 'numpy<2'"   # matplotlib 3.6 was built against NumPy 1
           - python: '3.15'
-            pins: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install -e ".[charts,documents]" ${{ matrix.pins }}
-      - run: pip list | grep -iE '^(matplotlib|numpy) '
+      - run: pip install -e ".[documents]"
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
       # tests/test_dashboard_in_chrome.py loads the dashboard in headless Chrome and skips without one. Once is enough:
@@ -57,16 +54,15 @@ jobs:
           python scripts/tl.py --help > /dev/null
           for c in refresh status data analyse plan events thresholds changes; do python scripts/tl.py $c --help > /dev/null || exit 1; done
 
-  # matplotlib is optional (ADR 0034): the whole suite with only the standard library installed, so nothing outside
-  # analysis/charts.py and the plan's projection image comes to need it.
-  no-charts:
+  # Every dependency is optional: the whole suite with only the standard library installed, so nothing comes to need one.
+  standard-library:
     runs-on: ubuntu-latest
     container: public.ecr.aws/docker/library/python:3.15-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - run: "! python -c 'import matplotlib'"
+      - run: "! python -c 'import pypdf'"
       - run: python -W error::ResourceWarning -m unittest discover -s tests -t .
       - run: python scripts/tl.py --help > /dev/null
 
@@ -107,8 +103,8 @@ jobs:
       - name: Known vulnerabilities in the dependencies (pip-audit)
         run: |
           python -c "import tomllib; print(*sum(tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies'].values(), []), sep='\n')" > /tmp/extras.txt
-          # CVE-2026-137940 (Pillow 13.0.0, no fixed release yet): ImageMath crashes dividing by -1. Nothing here, nor pypdf or
-          # matplotlib, uses ImageMath, and the first line fails if this code starts to. Anything else still fails. When
+          # CVE-2026-137940 (Pillow 13.0.0, no fixed release yet): ImageMath crashes dividing by -1. Nothing here, nor pypdf,
+          # uses ImageMath, and the first line fails if this code starts to. Anything else still fails. When
           # a fixed Pillow is out, the notice says so: take this out and raise pillow>= in pyproject.toml.
           if grep -rn ImageMath trainingload tools scripts; then exit 1; fi
           pip-audit -r /tmp/extras.txt --ignore-vuln CVE-2026-137940

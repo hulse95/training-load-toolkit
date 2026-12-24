@@ -6,14 +6,13 @@ version bump and a CHANGELOG entry.
 import glob, hashlib, os
 from datetime import timedelta
 
-from trainingload.analysis import charts
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS, to_come
 from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT, SESSION_FIELDS, SESSION_PEAKS,
                                        WEIGHT_COLUMNS, ZONE_COLUMNS)
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.50'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.51'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -99,17 +98,17 @@ def code_sha256():
 
 
 def new_run_folder(runs_dir, as_of, label):
-    """'<runs>/<YYYY_MM_DD> <label>', suffixed (2), (3)... if taken. Creates it with a charts/ subfolder."""
+    """'<runs>/<YYYY_MM_DD> <label>', suffixed (2), (3)... if taken."""
     base = f"{as_of.strftime('%Y_%m_%d')} {label}"
     out, n = os.path.join(runs_dir, base), 2
     while os.path.exists(out):
         out = os.path.join(runs_dir, f'{base} ({n})'); n += 1
-    os.makedirs(os.path.join(out, 'charts'))
+    os.makedirs(out)
     return out
 
 
 def write_data(res, out):
-    """Everything except charts, summary and provenance."""
+    """Everything except the summary and provenance."""
     as_of, P = res.as_of, res.by_date
     files.write_csv(os.path.join(out, 'daily_load.csv'),
                     COLUMNS['daily_load.csv'],
@@ -314,10 +313,7 @@ def write_summary(res, cfg, out):
         lines += [f"## {name} curve (best W)", '', '| Window | ' + ' | '.join(LBL[s] for s in DUR) + ' |',
                   '|---' * (len(DUR) + 1) + '|']
         lines += [f"| {k} | " + ' | '.join(str(pcs[k][s] or '-') for s in DUR) + ' |' for k in pcs] + ['']
-    pngs = sorted(os.listdir(os.path.join(out, 'charts')))
-    lines += ['## Charts', ''] + [f'![{c}](charts/{c})' for c in pngs]
-    if not charts.available():
-        lines += [f'No chart images: matplotlib is not installed (`{charts.INSTALL}`). The dashboard has the charts.']
+    lines += ['The charts are in dashboard.html.']
     files.write_text(os.path.join(out, 'summary.md'), '\n'.join(lines) + '\n')
 
 
@@ -330,7 +326,7 @@ def write_provenance(res, cfg, out, prov):
         analysis_version=ANALYSIS_VERSION, run_format=RUN_FORMAT, code_sha256=code_sha256(),
         config_sha256=prov['config_sha256'], config=cfg,
         master_activities_sha256=prov['master_activities_sha256'], extracts_in_master=prov['extracts_in_master'],
-        activities_used=len(res.acts), activities_in_master=res.n_master, cross_source_merges=res.merges,
+        activities_used=len(res.acts), activities_in_master=res.n_master, cross_source_merges=len(res.merges),   # each is in activities.csv: source_ids
         same_source_recordings=res.doubles,
         tss_method=TSS_METHOD, fallback_tss_per_hour=load.FALLBACK_TSS_PER_H,
     ))

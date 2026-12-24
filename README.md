@@ -13,7 +13,7 @@ It answers the questions an endurance athlete asks every week: *How fit am I, an
 ───────────    ───────────────────    ──────────────────────    ─────────────────
 Garmin pull ─┐
 Strava       ├─▶ read-only extracts ──▶ dated analysis run ───▶ dashboard.html
-FIT/TCX/GPX  │   + one combined         (CSV, JSON, charts,      (readiness, fitness,
+FIT/TCX/GPX  │   + one combined         (CSV, JSON,              (readiness, fitness,
 other bundle ┘   master dataset          summary, provenance)     sleep, plan)
                                                ▲
                         your plan (CSV) ───────┘  projected fitness to your goal
@@ -41,7 +41,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 ## Requirements
 
-- Python 3.11 or newer (3.15 recommended). matplotlib is optional, for the PNG charts in each analysis run (the dashboard draws its own): `python3 -m pip install matplotlib`
+- Python 3.11 or newer (3.15 recommended). Nothing else to install
 - For Garmin pulls: a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and your Garmin Connect account
 - Tested on macOS and Linux (CI). Nothing else to set up: no database, server or sign-up
 
@@ -49,7 +49,6 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 1. **Install and configure.**
    ```bash
-   python3 -m pip install matplotlib
    mkdir -m 700 data
    cp examples/config.example.json data/config.json
    ```

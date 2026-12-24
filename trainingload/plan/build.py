@@ -1,19 +1,19 @@
 """Read a plan folder and the analysis run it starts from; write the plan next to them (ADR 0024).
 
-mode "manual" (the default): plan.json + sessions.csv you write -> plan_schedule.csv, plan_meta.json and
-projected_ctl.png. The projection continues the run's own CTL/ATL with the same model.
+mode "manual" (the default): plan.json + sessions.csv you write -> plan_schedule.csv and
+plan_meta.json. The projection continues the run's own CTL/ATL with the same model.
 
 mode "generate" (ADR 0024, 0025): plan.json names a goal event in events.csv (or the next A race), weekly hours and an
 approach; an optional availability.csv says how long each day can be. The builder writes plan_targets.csv (per week
 and sport: hours, long session, minutes in each zone), sessions.csv (each session placed on a day, with its
 structure in your units, planned TSS computed from it, and why it is there; pinned=1 rows are kept when you build
-again), then plan_schedule.csv, plan_meta.json and projected_ctl.png as for a manual plan, and plan_decisions.json
+again), then plan_schedule.csv and plan_meta.json as for a manual plan, and plan_decisions.json
 (the event's profile, your zones, phases and every guardrail decision)."""
-import math, os
+import contextlib, math, os
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from trainingload.analysis import charts, runs
+from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
 from trainingload.domain import schema, thresholds as thr
 from trainingload.athlete import availability as your_time, config, events as events_mod
@@ -21,7 +21,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.28'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.29'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -67,7 +67,7 @@ def starting_state(paths, meta, start):
 
 
 def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal, built_on=None):
-    """sessions.csv -> plan_schedule.csv, plan_meta.json and projected_ctl.png. Returns (rows, plan_meta). built_on:
+    """sessions.csv -> plan_schedule.csv and plan_meta.json. Returns (rows, plan_meta). built_on:
     the run a generated plan's sessions were made from (generate names it; any other projection keeps the one
     plan_meta.json has), which a rebuild for a setting or a day starts from (ADR 0064)."""
     if built_on is None and meta.get('mode') == 'generate':
@@ -84,7 +84,8 @@ def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal, bui
                     goal_date=str(goal_date) if goal_date else None, weeks=projection.weeks(rows),
                     **({'built_on': built_on} if built_on else {}))
     files.write_json(os.path.join(folder, 'plan_meta.json'), meta_out)
-    chart(folder, start, hist, [(r[2], r[7]) for r in rows], goal)
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(os.path.join(folder, 'projected_ctl.png'))   # drawn before plan builder 1.29: out of date from now on
     return rows, meta_out
 
 
@@ -474,28 +475,3 @@ def check_generate_keys(meta):
         elif wh.get('min') is not None and (not num(wh['min']) or wh['min'] > wh['max']):
             problems.append(f"weekly_hours.min: a number no bigger than max, got {wh['min']!r}")
     return problems
-
-
-def chart(folder, start, hist, points, goal):
-    """projected_ctl.png: the run's CTL for 120 days before start, then the plan's points [(date, ctl)]. Nothing
-    without matplotlib (optional): the dashboard draws the projection itself."""
-    if not charts.available():
-        return
-    import matplotlib
-    matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
-    BLUE, ORANGE, INK2 = '#257de0', '#f47230', '#666666'
-    lo = str(start - timedelta(days=120))
-    H = [(datetime.strptime(h['date'], '%Y-%m-%d').date(), float(h['ctl_fitness'])) for h in hist if lo <= h['date'] < str(start)]
-    fig, ax = plt.subplots(figsize=(11, 4))
-    for side in ('top', 'right'):
-        ax.spines[side].set_visible(False)
-    ax.grid(color='#eeeeee')
-    ax.plot([h[0] for h in H], [h[1] for h in H], color=BLUE, lw=2, label='Fitness (CTL): actual')
-    ax.plot([p[0] for p in points], [p[1] for p in points], color=BLUE, lw=2, ls='--', label='Fitness (CTL): planned')
-    if goal:
-        ax.axhline(goal, color=ORANGE, lw=1.2, ls=':', label=f'Goal CTL {goal}')
-    ax.set_title(f"Plan from {start:%d %b %Y}: projected fitness", loc='left', fontweight='bold')
-    ax.legend(frameon=False, loc='upper left')
-    ax.tick_params(colors=INK2)
-    fig.tight_layout(); fig.savefig(os.path.join(folder, 'projected_ctl.png'), dpi=130); plt.close(fig)
