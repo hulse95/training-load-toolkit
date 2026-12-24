@@ -59,6 +59,35 @@ class Found(unittest.TestCase):
         self.assertAlmostEqual(m['efforts'][2]['at'], 2340, delta=6)
         self.assertEqual(results(m), ['on'] * 3)
 
+    def test_more_than_planned_are_found_wherever_they_were(self):
+        warm, on, rest, cool = (150, 900), (212, 600), (100, 120), (100, 600)
+        before = self.measure((170, 600), (240, 600), rest, on, rest, on, rest, on, cool)          # straight from the warm-up
+        self.assertEqual((before['extra'], len(before['efforts']), results(before)), (1, 4, ['over', 'on', 'on', 'on']))
+        self.assertAlmostEqual(before['efforts'][0]['at'], 600, delta=6)
+        two = self.measure(warm, on, rest, on, rest, on, rest, (205, 600), rest, (205, 600), cool)
+        self.assertEqual((two['extra'], len(two['efforts'])), (2, 5))
+        starts = [e['at'] for e in two['efforts']]
+        self.assertEqual(starts, sorted(starts))
+        early = self.measure((170, 600), (240, 600), rest, (240, 600), rest, (240, 600), rest, on, rest, on, cool)
+        early2 = self.measure((170, 600), on, rest, on, rest, (240, 600), rest, (240, 600), rest, (240, 600), cool)
+        self.assertEqual((early['extra'], early2['extra']), (2, 2))
+        short = [(15, 'z2', ''), ('repeat', 4, [(1, 'z5', ''), (1, 'z1', '')]), (10, 'z1', '')]
+        middle = self.measure(warm, (290, 60), (100, 60), (290, 60), (100, 60), (268, 60), (100, 60), (290, 60), (100, 60), (290, 60), cool,
+                              steps=short)
+        self.assertEqual((middle['extra'], len(middle['efforts'])), (1, 5))
+
+    def test_what_is_not_one_more_is_not_counted(self):
+        warm, on, rest, cool = (150, 900), (212, 600), (100, 120), (100, 600)
+        planned = warm, on, rest, on, rest, on
+        for name, after in dict(half_of_one=(rest, (212, 300), cool), hard_but_cut_short=(rest, (250, 400), cool), too_easy=(rest, (180, 600), cool), much_later=((100, 1500), on, cool),
+                                nothing=(cool,)).items():
+            self.assertEqual(self.measure(*planned, *after)['extra'], 0, name)
+        self.assertEqual(self.measure(warm, on, rest, on, cool)['extra'], 0)                       # one left out
+        unclear = self.measure((206, 1500), (212, 600), (200, 120), (212, 600), (200, 120), (212, 600), (120, 120), (196, 600), (120, 900))
+        self.assertEqual((unclear['clear'], unclear['extra']), (False, 0))
+        long = [(15, 'z2', ''), ('repeat', 4, [(1, 'z5', ''), (1, 'z1', '')]), (10, 'z1', '')]    # each ran three minutes, not one
+        self.assertEqual(self.measure(warm, *[(290, 180), (100, 60)] * 4, cool, steps=long)['extra'], 0)
+
     def test_nothing_to_find_or_to_find_it_in(self):
         self.assertIsNone(self.measure((150, 3600), steps=[(60, 'z2', '')]))
         self.assertIsNone(self.measure((212, 300)))                                          # shorter than one effort

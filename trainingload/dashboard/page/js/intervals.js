@@ -11,7 +11,7 @@ function intervalTable(m) {
   const head = ['', 'Planned', ...(one ? [] : ['Target']), { power: 'Power', speed: 'Pace', hr: 'Heart rate' }[m.basis], ...(hr ? ['HR'] : []), 'At target', ''];
   const row = (e, i) => h('tr', { className: 'iv-' + e.result }, h('th', { textContent: i + 1 }), ...[ivMin(e.seconds), ...(one ? [] : [ivTarget(e, m.basis)]), e.avg == null ? '–' : ivValue(e.avg, m.basis),
     ...(hr ? [e.hr ?? '–'] : []), e.avg == null ? '–' : ivMin(e.in_s)].map((x) => h('td', { textContent: x })), h('td', { className: 'st ' + e.result, textContent: IV[e.result][0], title: IV[e.result][1] }));
-  return [h('div', { className: 'did-r' }, h('b', { textContent: 'Intervals' }), `: ${count}`), one ? h('div', { className: 'muted', textContent: `Target ${ivTarget(E[0], m.basis)}` }) : '',
+  return [h('div', { className: 'did-r' }, h('b', { textContent: 'Intervals' }), `: ${count}${m.extra ? `; ${m.extra} more than planned` : ''}`), one ? h('div', { className: 'muted', textContent: `Target ${ivTarget(E[0], m.basis)}` }) : '',
     h('div', { className: 'iv-scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...head.map((x) => h('th', { textContent: x })))), h('tbody', {}, ...E.map(row)))),
     m.clear ? '' : h('div', { className: 'muted', textContent: 'No clear intervals in the recording: these are the closest matches.' }),
     m.basis === 'hr' ? h('div', { className: 'muted', textContent: 'By heart rate, which lags: a short interval looks easier than it was.' }) : ''];

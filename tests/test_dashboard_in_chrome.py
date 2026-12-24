@@ -423,14 +423,14 @@ class Page(unittest.TestCase):
                                                      work=['z3', 30], did=dict(result='done', score=95, uid=a['uid'], parts=dict(time=99)))]}
             d['plan_info']['start'] = day
         e = dict(at=900, seconds=600, lo=200, hi=225, avg=212, hr=150, in_s=590, result='on')
-        got = dict(why=None, intervals=dict(basis='power', anchor=250, clear=True, efforts=[
+        got = dict(why=None, intervals=dict(basis='power', anchor=250, clear=True, extra=1, efforts=[
             e, dict(e, avg=240, result='over'), dict(e, at=None, avg=None, hr=None, in_s=0, result='missed')]))
         js = f"""window.__intervals={json.dumps(got)}; $('#cal button.st').click(); await wait(50); const box=$('.did-pop .iv');
             if(!box) return null; const r=$('.did-pop').getBoundingClientRect();
             return [box.children[0].textContent, box.children[1].textContent, [...box.querySelectorAll('tbody tr')].map(r=>[...r.children].map(x=>x.textContent)),
               __sent.at(-1).slot, r.bottom<=innerHeight && r.right<=innerWidth]"""
         summary, target, rows, slot, fits = self.run_js(js, done, live=True)
-        self.assertEqual(summary, 'Intervals: 1 on target, 1 harder, 1 not done')
+        self.assertEqual(summary, 'Intervals: 1 on target, 1 harder, 1 not done; 1 more than planned')
         self.assertEqual(target, 'Target 200–225 W')
         self.assertEqual(rows, [['1', '10 min', '212 W', '150', '9.8 min', '✓'], ['2', '10 min', '240 W', '150', '9.8 min', '↑'],
                                 ['3', '10 min', '–', '–', '–', '✗']])

@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.72 · intervals beyond the plan
+- **Fixed (dashboard):** a session's pop-up lists the intervals you did beyond the planned ones, and says how many. Until now it showed as many as were planned, the ones that fitted best, and left out the rest.
+
 ### Analysis 3.51 · Plan builder 1.29 · a faster analysis (ADR 0084)
 - **Removed (analysis, plan builder):** the PNG charts in each run and a plan's `projected_ctl.png`, and with them matplotlib. The dashboard draws every chart itself. `chart_start` in `config.json` is no longer needed; one that is there is ignored.
 - **Changed (analysis):** `run_meta.json → cross_source_merges` is the number of merges, not a list. `activities.csv → source_ids` names the recordings behind each session.
