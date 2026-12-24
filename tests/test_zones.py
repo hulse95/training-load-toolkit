@@ -75,6 +75,14 @@ class Rows(unittest.TestCase):
         self.assertEqual((flat['basis'], flat['minutes']['z4']), ('speed', 30))
         self.assertEqual((hilly['basis'], hilly['minutes']['z4']), ('hr', 30))
 
+    def test_other_sports_go_by_heart_rate(self):
+        s = {'power': {'240': 1800}, 'speed': {'4.00': 1800}, 'hr': {'165': 1800}}
+        walk, swim, none = [activity(f'garmin:{n}', f'2026-01-1{n} 07:00:00', sport, 0.5)
+                            for n, sport in enumerate(('walk', 'swim', 'strength'), 1)]
+        got = self.zones_of([walk, swim, none], {'garmin:1': s, 'garmin:2': s, 'garmin:3': {'speed': {'1.00': 1800}}})
+        self.assertEqual([(z['uid'], z['sport'], z['basis'], z['minutes']['z4']) for z in got],
+                         [('garmin:1', 'low', 'hr', 30), ('garmin:2', 'swim', 'hr', 30)])
+
     def test_a_stop_longer_than_the_ride_is_not_training(self):
         s = {'garmin:1': {'hr': {'140': 1800}, 'still': {'hr': {'80': 7200}}}}
         total = lambda **kw: sum(self.zones_of([activity('garmin:1', **kw)], s)[0]['minutes'].values())

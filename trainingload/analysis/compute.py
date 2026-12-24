@@ -88,7 +88,7 @@ class Result:
     weight: list = field(default_factory=list)              # [(date, kg)]: the day's latest weigh-in (ADR 0037)
     weight_rows: list = field(default_factory=list)         # the same days' rows from the master, for weight.csv
 
-    zones: list = field(default_factory=list)               # time in zones per ride and run (zone_rows, ADR 0072)
+    zones: list = field(default_factory=list)               # time in zones per session (zone_rows, ADR 0072)
 
     @property
     def by_date(self):
@@ -718,14 +718,12 @@ ZONE_SHARE = 0.8   # another record's samples stand in for the kept one's when t
 
 
 def zone_rows(rows, th, samples):
-    """[dict(uid, date, sport, basis, anchor, minutes)]: minutes in each zone of every ride and run with samples, by
+    """[dict(uid, date, sport, basis, anchor, minutes)]: minutes in each zone of every session with samples, by
     the thresholds in force that day. Rides by power, runs by speed where pace says what the effort was
-    (load.pace_counts), either by heart rate otherwise."""
+    (load.pace_counts), either by heart rate otherwise, as every other sport is."""
     out = []
     for r in rows:
         a, g = r['a'], r['group']
-        if g not in zones.ANCHOR:
-            continue
         on = lambda f: th.series[f].on(r['date'])[0]   # noqa: B023 - used within this round only
         pace = on('run_threshold_pace') if g == 'run' and load.pace_counts(a) else None
         lthr = (on('run_lthr') if g == 'run' else None) or on('lthr')
@@ -756,7 +754,7 @@ def zone_totals(res, days=28):
     of that sport have no samples."""
     since = res.as_of - timedelta(days=days)
     out = {}
-    for g in zones.ANCHOR:
+    for g in schema.GROUPS:
         mine = [z for z in res.zones if z['sport'] == g and z['date'] > since]
         n = sum(1 for r in res.rows if r['group'] == g and r['date'] > since)
         if mine:

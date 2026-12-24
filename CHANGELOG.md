@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.52 · Dashboard 1.73 · time in zones for every sport
+- **Changed (dashboard):** the switch on *Time in zones* is *All activities*, *Cycling*, *Running* and *Other*, and starts on *All activities*. *Both* is gone.
+- **Added (analysis):** `zones.csv` and `metrics.json → zones` have walks, hikes, swims, strength and other sports too, by heart rate. A session without heart rate has no zones.
+
 ### Dashboard 1.72 · intervals beyond the plan
 - **Fixed (dashboard):** a session's pop-up lists the intervals you did beyond the planned ones, and says how many. Until now it showed as many as were planned, the ones that fitted best, and left out the rest.
 

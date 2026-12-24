@@ -72,7 +72,7 @@ EVENT_LINK_COLUMNS = ['event_id', 'uid', 'matched_by']
 WEIGHT_COLUMNS = ['date', 'weight_kg', 'min_kg', 'max_kg', 'body_fat_pct', 'muscle_mass_kg']
 # data_checks.csv (Analysis 3.30+, ADR 0044): data that looks wrong (domain/checks.py). Optional like the tables above
 CHECK_COLUMNS = ['id', 'check', 'date', 'uids', 'message']
-# zones.csv (Analysis 3.44+, ADR 0072): one row per ride or run with samples; basis: power, speed or hr; anchor: the
+# zones.csv (Analysis 3.44+, ADR 0072): one row per session with samples (3.52+; rides and runs before); basis: power, speed or hr; anchor: the
 # FTP (W), threshold speed (m/s) or LTHR its zones are fractions of. Optional like the tables above
 ZONE_COLUMNS = ['uid', 'date', 'sport', 'basis', 'anchor', *(f'{z}_min' for z in ZONES)]
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
@@ -138,7 +138,8 @@ class Run:
         return files.read_csv(path) if os.path.exists(path) else []
 
     def zones(self):
-        """{uid: dict(basis, minutes {zone: minutes})}: time in zones per ride and run (Analysis 3.44+), {} without."""
+        """{uid: dict(basis, minutes {zone: minutes})}: time in zones per session (Analysis 3.44+; sports
+        other than rides and runs 3.52+), {} without."""
         return {r['uid']: dict(basis=r['basis'], minutes={z: float(r[f'{z}_min']) for z in ZONES}) for r in self.rows('zones')}
 
     def done(self):

@@ -27,6 +27,8 @@ extracts, reduced to averages at ingest. ADR 0011 designed a store for them, to 
 - **Planned against done:** a session's work is the zone from Z3 up it has most minutes in, counted with everything harder.
   The calendar and `tl plan adapt` say "Threshold or harder: 38 of 40 min". It changes no session's status and no
   proposal yet: those rules should follow once there are weeks of real comparisons to set them by.
+- **Other sports** (added 2026-12-24) go by heart rate, against the LTHR that isn't running's; a session without heart
+  rate has no zones. The card has them together as *Other*.
 
 ## Consequences
 - Differs from ADR 0011: no `has_streams` on activities (the index says), and on for every source rather than chosen per

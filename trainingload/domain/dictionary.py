@@ -197,7 +197,7 @@ TABLES = {
     'events': ('Races and other events', 'One row per event you recorded, with your form going in and what you did.', ['id']),
     'event_activities': ('Activities of each event', 'One row per event and activity.', ['event_id', 'uid']),
     'data_checks': ('Data checks', 'One row per thing that looked wrong in the data.', ['id']),
-    'time_in_zones': ('Time in zones', 'One row per ride or run with second-by-second samples: the minutes in each training zone.', ['uid']),
+    'time_in_zones': ('Time in zones', 'One row per session with second-by-second samples: the minutes in each training zone.', ['uid']),
     'source_activities': ('Activities, from every source', "One row per activity per source: the same ride from Garmin and Strava is two rows.", ['uid']),
     'source_power_curves': ('Best power per activity', 'One row per activity and length of effort.', ['uid', 'seconds']),
     **{f'source_{k}': (f'{m.title}, from every source', f'One row per {m.row.split()[0]} and source.', ['date', 'source'])
