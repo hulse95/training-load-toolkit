@@ -98,18 +98,8 @@ def normalise(r, start, meta):
 def write(paths, folder, meta, start, records, sessions, changes, today, levels, steps, proposal, label='Adapted', settings=None):
     """Keep the previous version, then write the changed plan (each changed row pinned, its why starting with `label`
     and the date). settings: plan.json keys to write with it (None removes one). Returns the revision folder."""
-    rev_root = os.path.join(folder, 'revisions')
-    n = 1
-    while os.path.exists(os.path.join(rev_root, f'{today}_{n}')):
-        n += 1
-    rev = os.path.join(rev_root, f'{today}_{n}')
-    os.makedirs(rev)
-    for f in REVISION_FILES:
-        if os.path.exists(os.path.join(folder, f)):
-            shutil.copy2(os.path.join(folder, f), os.path.join(rev, f))
-    files.write_json(os.path.join(rev, 'changes.json'), dict(today=str(today), readiness=proposal['readiness'],
-                                                             changes=proposal['changes'],
-                                                             summary=proposal.get('summary') or ''))
+    rev = _keep(folder, today, dict(today=str(today), readiness=proposal['readiness'], changes=proposal['changes'],
+                                    summary=proposal.get('summary') or ''))
     new = adapt.apply(sessions, changes)
     why = {(c['to_date'] or c['date'], (c['after'] or {}).get('slot', c['slot'])): c['reason']
            for c in changes if c['after'] is not None}
@@ -148,12 +138,10 @@ def write(paths, folder, meta, start, records, sessions, changes, today, levels,
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     except BaseException:   # Ctrl-C too; the new version doesn't build: put the previous one back, keep nothing of this attempt
-        for f in os.listdir(rev):
-            if f != 'changes.json':
-                shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+        put_back(rev, folder)
         shutil.rmtree(rev, ignore_errors=True)
-        if not os.listdir(rev_root):
-            os.rmdir(rev_root)
+        if not os.listdir(os.path.dirname(rev)):
+            os.rmdir(os.path.dirname(rev))
         raise
     files.write_json(os.path.join(folder, 'progression.json'), dict(as_of=str(today), levels=levels, steps=steps))
     return rev
@@ -199,6 +187,7 @@ REVISION_FILES = ('sessions.csv', 'plan_schedule.csv', 'plan_meta.json', 'progre
                   'availability.csv', 'plan_targets.csv', 'plan_decisions.json')
 YOUR_TIME = 'your_time.json'   # in a revision: the dates of your time the change touched, as they were (ADR 0064)
 YOUR_TIME_COPY = 'your_time.csv'   # the same in a revision kept by 0.19's first Your time: the whole file, as it was
+PART = '.part-'   # the start of a revision's name until it is complete
 REV_RE = re.compile(r'^(\d{4}-\d{2}-\d{2})_(\d+)$')
 
 
@@ -234,18 +223,36 @@ def revisions(folder):
 
 def keep_version(folder, today, summary, undo_of=None):
     """Copy the plan's current files to a new revisions/<today>_<n>/ with changes.json; returns that folder."""
+    return _keep(folder, today, dict(today=str(today), readiness=None, changes=[], summary=summary, undo_of=undo_of))
+
+
+def _keep(folder, today, info):
+    """The plan's files as a new revision. It is filled under a hidden name and named last, so one that was cut short
+    (the computer went off) is never offered as a version to put back; the next one clears it away."""
     root = os.path.join(folder, 'revisions')
+    os.makedirs(root, exist_ok=True)
+    for name in os.listdir(root):
+        if name.startswith(PART):
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
     n = 1
     while os.path.exists(os.path.join(root, f'{today}_{n}')):
         n += 1
-    keep = os.path.join(root, f'{today}_{n}')
-    os.makedirs(keep)
+    part = os.path.join(root, f'{PART}{today}_{n}')
+    os.makedirs(part)
     for f in REVISION_FILES:
         if os.path.exists(os.path.join(folder, f)):
-            shutil.copy2(os.path.join(folder, f), os.path.join(keep, f))
-    files.write_json(os.path.join(keep, 'changes.json'), dict(today=str(today), readiness=None, changes=[],
-                                                              summary=summary, undo_of=undo_of))
+            files.copy(os.path.join(folder, f), os.path.join(part, f))
+    files.write_json(os.path.join(part, 'changes.json'), info)
+    keep = os.path.join(root, f'{today}_{n}')
+    os.rename(part, keep)
     return keep
+
+
+def put_back(rev, folder):
+    """The plan's files as the revision kept them (a change that failed)."""
+    for f in os.listdir(rev):
+        if f not in ('changes.json', YOUR_TIME):
+            files.copy(os.path.join(rev, f), os.path.join(folder, f))
 
 
 def your_time_before(paths, revs):
@@ -279,7 +286,7 @@ def restore(paths, folder, meta, start, rev, today, summary, later=()):
             files.write_json(os.path.join(keep, YOUR_TIME), your_time.put_dates(paths, days))
         for f in REVISION_FILES:
             if os.path.exists(os.path.join(rev, f)):
-                shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+                files.copy(os.path.join(rev, f), os.path.join(folder, f))
             elif os.path.exists(os.path.join(folder, f)) and (
                     f == 'progression.json' or f == 'availability.csv' and os.path.exists(os.path.join(rev, 'plan.json'))):
                 os.remove(os.path.join(folder, f))   # the version had none (an older revision keeps no availability)
@@ -287,11 +294,9 @@ def restore(paths, folder, meta, start, rev, today, summary, later=()):
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     except BaseException:   # Ctrl-C too: put the current version back, keep nothing of this attempt
-        for f in os.listdir(keep):
-            if f == YOUR_TIME:
-                your_time.put_dates(paths, files.read_json(os.path.join(keep, f)))
-            elif f != 'changes.json':
-                shutil.copy2(os.path.join(keep, f), os.path.join(folder, f))
+        if os.path.exists(os.path.join(keep, YOUR_TIME)):
+            your_time.put_dates(paths, files.read_json(os.path.join(keep, YOUR_TIME)))
+        put_back(keep, folder)
         shutil.rmtree(keep, ignore_errors=True)
         raise
     return keep

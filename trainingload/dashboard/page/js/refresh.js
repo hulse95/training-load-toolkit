@@ -16,7 +16,7 @@ function refreshResult(s) {
   const r = s.result, line = (x) => !x.ok ? h('li', { className: 'warn', textContent: `${x.name}: failed. ${x.error || ''}` })
     : h('li', { className: x.skipped ? 'muted' : '' }, x.skipped ? `${x.name}: skipped. ${x.skipped}` : `${x.name}: ${x.came.join('; ') || 'nothing new'}`,
       ...x.notes.map((n) => h('div', { className: 'warn', textContent: n })));
-  return [h('div', { className: 'sum', textContent: cameIn(r) ? 'New data came in.' : r.analysed ? 'Nothing new, but today is now analysed.' : 'Nothing new.' }), h('ul', {}, ...r.sources.map(line)),
+  return [h('div', { className: 'sum', textContent: cameIn(r) ? 'New data came in.' : r.analysed ? 'Nothing new, but today is now analysed.' : r.sources.some((x) => x.skipped) ? 'Nothing new from what could be fetched.' : 'Nothing new.' }), h('ul', {}, ...r.sources.map(line)),
     h('div', { textContent: `Readiness: ${r.readiness}. ${r.advice}` }), h('div', { className: 'muted', textContent: `Fitness ${fmtN(r.ctl, 1)} · form ${r.tsb > 0 ? '+' : ''}${fmtN(r.tsb, 1)}` }),
     r.findings ? h('div', { className: 'warn', textContent: `${r.findings} to look at on Data & tools.` }) : ''];
 }
@@ -30,7 +30,7 @@ function drawRefresh() {
   const acts = [h('span', { className: 'status', textContent: s.running ? `Working… ${s.seconds} s` : '' }), close];
   if (s.result && s.result.analysed) {
     const go = h('button', { type: 'button', className: 'btn primary', textContent: 'Show the new numbers' });
-    go.addEventListener('click', () => location.reload()); acts.push(go);
+    go.addEventListener('click', reloadHere); acts.push(go);
   }
   refreshBox.replaceChildren(h('div', { className: 'tl-out', role: 'status' }, ...(s.running ? [h('ul', { className: 'rf-lines' }, ...s.lines.slice(-6).map((x) => h('li', { textContent: x })))] : refreshResult(s))),
     h('div', { className: 'tl-acts' }, ...acts));

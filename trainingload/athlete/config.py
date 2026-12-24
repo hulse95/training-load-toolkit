@@ -9,7 +9,7 @@ keeps working, now fed by events.csv as well. cfg["event_links"] is event_activi
 and cfg["event_link_problems"] what was wrong with it (reported, not fatal). cfg["activity_corrections"] is
 activity_corrections.csv (ADR 0036), and cfg["activity_correction_problems"] what was wrong with it.
 """
-import copy, json, os, shutil
+import copy, json, os
 
 from trainingload.athlete import activity_corrections, config_checks, event_links, events as events_mod
 from trainingload.platform import files
@@ -100,7 +100,7 @@ def raw_text_sha256(paths):
 
 def snapshot(paths, dest):
     """Copy the config file as-is into a run folder (provenance)."""
-    shutil.copy2(paths.config_file, dest)
+    files.copy(paths.config_file, dest)
 
 
 def file_path(paths):
@@ -213,7 +213,7 @@ def write_raw(paths, cfg):
     """Write config.json (keeping the previous file as config.json.bak). Layout: objects one key a line, short lists
     and objects on one line, as the example config is written."""
     if os.path.exists(paths.config_file):
-        shutil.copy2(paths.config_file, paths.config_file + '.bak')
+        files.copy(paths.config_file, paths.config_file + '.bak')
     files.write_text(paths.config_file, _dump(cfg) + '\n')
 
 

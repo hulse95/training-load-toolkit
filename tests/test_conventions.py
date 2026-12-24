@@ -107,10 +107,11 @@ class Rules(unittest.TestCase):
                       'trainingload/sources/trim.py': 'open("x", "wb")\n',
                       'trainingload/ops/__init__.py': '',
                       'trainingload/ops/a.py': ('import os\nopen("x")\nopen("x", "rb")\nopen("x", "w")\n'
-                                                'open("x", mode="a")\nopen("x", "r+")\nos.open("x", 0)\n')})
+                                                'open("x", mode="a")\nopen("x", "r+")\nos.open("x", 0)\n'
+                                                'shutil.copy2("a", "b")\nshutil.rmtree("a")\n')})
             problems, _ = checker(d).check()
         w = [p for p in problems if p.startswith('writes')]
-        self.assertEqual([re.search(r'line (\d+)', p).group(1) for p in w], ['4', '5', '6', '7'], problems)
+        self.assertEqual([re.search(r'line (\d+)', p).group(1) for p in w], ['4', '5', '6', '7', '8'], problems)
 
 
     def test_only_analysis_names_a_runs_files(self):

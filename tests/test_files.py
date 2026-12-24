@@ -41,6 +41,17 @@ class Writes(unittest.TestCase):
         self.assertEqual(files.read_json(p), {'old': True})
         self.assertEqual(os.listdir(self.d), ['a.json'])
 
+    def test_a_copy_cut_short_leaves_the_old_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, 'a'), os.path.join(d, 'b')
+            for p, text in ((a, 'new'), (b, 'old')):
+                files.write_text(p, text)
+            with mock.patch.object(files.shutil, 'copyfileobj', side_effect=lambda f, out: (out.write(b'n'), 1 / 0)), self.assertRaises(ZeroDivisionError):
+                files.copy(a, b)
+            self.assertEqual((files.read_text(b), sorted(os.listdir(d))), ('old', ['a', 'b']))
+            files.copy(a, b)
+            self.assertEqual(files.read_text(b), 'new')
+
     def test_only_whole_new_files(self):
         with self.assertRaises(ValueError):
             with files.atomic_write(os.path.join(self.d, 'x'), 'a'):

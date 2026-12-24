@@ -374,7 +374,8 @@ def add(paths, day, sport, minutes, rpe=None, tss=None, name='', time='12:00', n
             shutil.rmtree(work, ignore_errors=True)
     return result('activities.add', f"{'Added' if apply else 'Add'} a session by hand: {what}.",
                   changes=[dict(before=None, after=_public(bundle['activities'][0]))], warnings=warnings,
-                  applied=apply, written=written, follow_up=['analyse'], uid=f'{MANUAL}:{uid_id}')
+                  applied=apply, written=written, follow_up=['analyse'], uid=f'{MANUAL}:{uid_id}',
+                  reverse=_reverse(False, {f'{MANUAL}:{uid_id}': what}, 'added by hand, then undone'))
 
 
 @changes
@@ -393,11 +394,13 @@ def remove(paths, uid, apply=False):
     a = acts[uid]
     warnings = [f'Its correction in activity_corrections.csv stays, unused, until removed (tl activities uncorrect {uid}).'] \
         if any(c['uid'] == uid for c in fixes.read(paths)[0]) else []
+    why = 'removed by hand (tl activities remove)'
     if apply:
-        lifecycle.forget(paths, [uid], reason='removed by hand (tl activities remove)', record=False)
-    return result('activities.remove', f"{'Removed' if apply else 'Remove'} {_describe(a)}; tl data unforget {uid} "
-                  'brings it back.', changes=[dict(before=_public(a), after=None)], warnings=warnings, applied=apply,
-                  written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'])
+        lifecycle.forget(paths, [uid], reason=why, record=False)
+    return result('activities.remove', f"{'Removed' if apply else 'Remove'} {_describe(a)}; tl undo brings it back.",
+                  changes=[dict(before=_public(a), after=None)], warnings=warnings, applied=apply,
+                  written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'],
+                  reverse=_reverse(True, {uid: _named(a)}, why))
 
 
 # ---------------------------------------------------------------- left out altogether (tl data forget; ADR 0008, 0077)
@@ -407,6 +410,27 @@ def left_out(paths):
     for f in lifecycle.forgotten(paths):
         out.setdefault((f['at'], f['reason']), []).append(f['uid'])
     return [dict(uids=u, at=at, reason=why) for (at, why), u in sorted(out.items(), reverse=True)]
+
+
+def _named(a):
+    return f"{a['start_local'][:16]} {a.get('name') or a['sport']}"
+
+
+def _reverse(count, names, why):
+    """What undoing a change to which activities count does (ops/undo.py). names: {uid: what to call it}."""
+    return dict(count=count, activities={u: dict(name=n, reason=why) for u, n in names.items()})
+
+
+@changes
+def forget(paths, uids, reason='', apply=False):
+    """Leave activities out by their ids, whichever source they came from (tl data forget), so that tl undo can undo it."""
+    acts, gone = service.activities(paths)
+    r = lifecycle.forget(paths, uids, reason, record=False) if apply else {}
+    new = r['forgotten'] if apply else [u for u in uids if u not in gone]
+    return result('data.forget', f"{'Left' if apply else 'Leave'} {', '.join(new) or 'nothing'} out of the analysis" + (f': {reason}.' if reason else '.'),
+                  changes=[dict(before=u, after=None) for u in new], applied=bool(apply and new),
+                  written=[lifecycle.manifest_name(paths)] if new and apply else [], follow_up=['analyse'], done=r,
+                  reverse=_reverse(True, {u: _named(acts[u]) for u in new if u in acts}, reason))
 
 
 @changes
@@ -421,15 +445,17 @@ def leave_out(paths, ref, note='', apply=False, today=None):
     row = _run_rows(paths)[1].get(uid) or {}
     uids = [u for u in dict.fromkeys([uid, *(row.get('source_ids') or '').split()]) if u in acts]
     a = acts[uid]
+    why = _describe(a) + (f': {note}' if note else '')
     warnings = [f'It is {len(uids)} recordings of one session: all are left out.'] if len(uids) > 1 else []
     if any(c['uid'] in uids for c in fixes.read(paths)[0]):
         warnings.append('Its correction stays in activity_corrections.csv, unused.')
     if apply:
-        lifecycle.forget(paths, uids, reason=_describe(a) + (f': {note}' if note else ''), record=False)
+        lifecycle.forget(paths, uids, reason=why, record=False)
     out = effect.effect(runs.latest(paths), {uid: (row, 0.0)}) if row else None
     return result('activities.leave_out', f"{'Left' if apply else 'Leave'} {_describe(a)} out of the analysis. The import is kept: "
                   'Data & tools on the dashboard brings it back.', changes=[dict(before=_public(a), after=None, uids=uids)], warnings=warnings,
-                  applied=apply, written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'], effect=out)
+                  applied=apply, written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'], effect=out,
+                  reverse=_reverse(True, {u: _named(acts[u]) for u in uids}, why))
 
 
 @changes
@@ -441,6 +467,8 @@ def bring_back(paths, uids, apply=False):
         raise DataError(f"Not left out: {', '.join(unknown) or '(none given)'}.", code='not_found')
     if apply:
         lifecycle.unforget(paths, uids, record=False)
-    return result('activities.bring_back', f"{'Brought' if apply else 'Bring'} {', '.join(uids)} back into the analysis.",
+    names = list(dict.fromkeys(have[u]['reason'] or u for u in uids))
+    return result('activities.bring_back', f"{'Brought' if apply else 'Bring'} {', '.join(names)} back into the analysis.",
                   changes=[dict(before=have[u], after=None) for u in uids], applied=apply,
-                  written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'])
+                  written=[lifecycle.manifest_name(paths)] if apply else [], follow_up=['analyse'],
+                  reverse=dict(count=False, activities={u: dict(name=have[u]['reason'] or u, reason=have[u]['reason']) for u in uids}))

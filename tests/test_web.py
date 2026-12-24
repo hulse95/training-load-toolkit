@@ -58,6 +58,22 @@ class Serve(Served):
         r = json.loads(self.req('POST', '/api/pending/apply', {'id': cid})[1])
         self.assertEqual((r['ok'], r['code']), (False, 'not_found'))
 
+    def test_the_page_can_ask_what_a_change_is_doing(self):
+        ask = lambda: json.loads(self.req('POST', '/api/progress', {})[1])['result']
+        seen = []
+
+        def slow(r):
+            self.app.host().step('Drawing the charts')
+            seen.append(ask())
+        self.app.on_change = slow
+        self.assertEqual(ask(), dict(running=False, seconds=None, step=None))
+        q = {'name': 'Fondo', 'start': '2027-04-17', 'type': 'race'}
+        key = json.loads(self.req('POST', '/api/events.add', q)[1])['result']['preview']
+        r = json.loads(self.req('POST', '/api/events.add', dict(q, apply=True, expect=key))[1])
+        self.assertTrue(r['result']['applied'], r)
+        self.assertEqual((seen[0]['running'], seen[0]['step']), (True, 'Drawing the charts'))
+        self.assertFalse(ask()['running'])
+
     def test_the_page_carries_the_token(self):
         code, html = self.req('GET', '/?t=' + self.app.token)
         self.assertEqual(code, 200)

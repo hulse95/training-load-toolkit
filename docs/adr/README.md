@@ -88,3 +88,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0080](0080-a-recording-with-a-wrong-clock.md) | A recording with a wrong clock is left out, not merged | Accepted |
 | [0081](0081-readiness-against-recent-weeks.md) | Readiness is judged against recent weeks, and said beside the session it affects | Accepted |
 | [0082](0082-what-a-plan-leaves-short.md) | The plan page says how likely the goal is, and what the plan leaves out | Accepted |
+| [0083](0083-undo-covers-what-counts.md) | Undo covers which activities count, and a write cut short can be undone | Accepted |

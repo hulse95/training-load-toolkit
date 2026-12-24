@@ -20,6 +20,14 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.71 · Assistant tools 1.17.2 · undo that covers more, and files that survive a crash (ADR 0083)
+- **Added (`tl undo`, *Undo a change*):** leaving an activity out, bringing one back, and adding or removing a session by hand can be undone like any other change, `tl data forget` and `unforget` included. The list holds the last 20 changes in force, however many undos are among them, and picking one previews it.
+- **Changed (dashboard):** after a change the page opens where you were: the same page, scroll position, calendar week and list shown whole. While a change is applied it says what it is doing and for how long.
+- **Fixed (dashboard):** the plan builder no longer prints "null" on its Dates and Schedule steps. Editing a form clears its old preview. *Refresh* no longer says "Nothing new." when a source was skipped.
+- **Fixed (plan):** a plan's files are replaced whole, so a computer that goes off mid-change can't leave half of one, and a half-kept version is never offered. `tl plan undo` works when the plan's own files can't be read. An undo that was cut short can be run again.
+- **Added (`tl status`):** a warning when `config.json` or a plan's files can't be read.
+- **Fixed (pipeline):** a damaged master file says to run `tl data rebuild`, a damaged cache entry is made again, a CSV in another encoding says how to save it, and a JSON file nested too deeply no longer stops a refresh.
+
 ### Analysis 3.50 · Dashboard 1.70 · Plan builder 1.28 · what a plan leaves short (ADR 0082)
 - **Added (dashboard, `tl status`):** how likely the goal of the plan in force is, where its fitness peaks if that is under your goal CTL, and stretches of over 14 days without a day off. Until now the goal check showed only while building a plan.
 - **Added (plan builder):** warnings for long stretches without a day off, for fitness that falls on the way to the goal, for a slow start when no least hours were given, and when the kind of race was guessed.

@@ -616,15 +616,15 @@ class Plan(unittest.TestCase):
     def test_a_rebuild_that_fails_while_writing_leaves_the_plan_as_it_was(self):
         names = ('sessions.csv', 'plan.json', 'plan_targets.csv')
         before = {f: files.read_text(os.path.join(self.folder, f)) for f in names}
-        copy, n = shutil.copy2, [0]
+        copy, n = files.copy, [0]
 
-        def full(src, dst, **k):
+        def full(src, dst):
             if 'tl-plan-' in str(src) and os.path.dirname(str(dst)) == self.folder:   # the second file in: a full disk
                 n[0] += 1
                 if n[0] == 2:
                     raise OSError(28, 'No space left on device')
-            return copy(src, dst, **k)
-        with mock.patch('shutil.copy2', full), self.assertRaises(OSError):
+            return copy(src, dst)
+        with mock.patch.object(files, 'copy', full), self.assertRaises(OSError):
             op_plan.set_settings(self.t.paths, {'weekly_hours': {'max': 6}}, today=self.today, apply=True)
         self.assertEqual({f: files.read_text(os.path.join(self.folder, f)) for f in names}, before)
         self.assertEqual(op_plan.revisions(self.t.paths, today=self.today)[1], [])   # no revision of a change not made

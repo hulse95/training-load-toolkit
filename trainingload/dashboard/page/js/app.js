@@ -171,7 +171,7 @@ addEventListener('afterprint', () => {
 
 renderRange();
 {   // the page to open: the link's (#health, or a section's #sec-sleep; a reload keeps it), else Today
-  const asked = location.hash.slice(1), hash = MOVED[asked] || asked, named = TABS.some(([k]) => k === hash), sec = !named && hash && document.getElementById(hash);
+  const asked = PLACE.tab || location.hash.slice(1), hash = MOVED[asked] || asked, named = TABS.some(([k]) => k === hash), sec = !named && hash && document.getElementById(hash);
   showTab(named ? hash : sec && sec.dataset.tab ? sec.dataset.tab : 'today', named);
-  if (sec) setTimeout(() => sec.scrollIntoView(), 50);
+  if (PLACE.y) { scrollTo(0, PLACE.y); setTimeout(() => scrollTo(0, PLACE.y), 50); } else if (sec) setTimeout(() => sec.scrollIntoView(), 50);
 }

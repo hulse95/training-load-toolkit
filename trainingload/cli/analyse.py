@@ -45,25 +45,28 @@ def recorded(p, ui=None):
         return {}
 
 
-def run_analysis(p, as_of, label='analysis', spreads=None):
+def run_analysis(p, as_of, label='analysis', spreads=None, step=lambda text: None):
     """One analysis run: compute, write the run folder and its charts, build the dashboard. Returns (folder, Result).
-    spreads: as recorded() gives them; read here without."""
+    spreads: as recorded() gives them; read here without. step(text): told what it is doing now."""
     events.assign_ids(p)   # ids written into events.csv before they're used as keys in the run
     cfg = config.load(p)
     m = master.load(p)
     if not m.activities:
         raise DataError('No data yet. Ingest a source first: python3 scripts/tl.py pull inbox, or tl ingest <file> '
                         '(see docs/RUNBOOK.md).')
+    step('Working out your fitness and form')
     res = compute.analyse(m, cfg, as_of, recorded(p) if spreads is None else spreads)
     out = report.new_run_folder(p.runs, as_of, label)
     try:
         report.write_data(res, out)
+        step('Drawing the charts')
         charts.draw(res, cfg, os.path.join(out, 'charts'))
         report.write_summary(res, cfg, out)
         report.write_provenance(res, cfg, out, dict(
             config_sha256=config.raw_text_sha256(p), master_activities_sha256=master.activities_sha256(p),
             extracts_in_master=[e['id'] for e in extracts.active(extracts.load_manifest(p))],
             back_dated=as_of < clock.today(p)))
+        step('Making the dashboard')
         config.snapshot(p, runs.Run(out).path(runs.CONFIG_USED))
         dashboard.build(p, out, current=runs.latest_run(p) == out)
     except BaseException:   # a chart that fails, Ctrl-C: no half-written run is left
@@ -101,9 +104,10 @@ def finish_with_dashboard(p, run, host, open_it):
 
 def run_with_progress(p, as_of, host, label='analysis'):
     """One analysis run, with a live line while it works. Returns the run folder."""
-    ui = term.reporter_for(host)
+    ui, step = term.reporter_for(host), getattr(host, 'step', None) or (lambda text: None)   # step: the dashboard's (tl serve)
+    step('Reading your sessions')
     spreads = recorded(p, ui)
     with ui.waiting('analysing'):
-        out, _ = run_analysis(p, as_of, label, spreads)
+        out, _ = run_analysis(p, as_of, label, spreads, step)
     ui.ok(f'Wrote {out}')
     return out

@@ -268,9 +268,8 @@ def store(paths, src, when, name=''):
     ext = next((e for e in COMPOUND_EXT if low.endswith(e)), os.path.splitext(low)[1])
     dest = os.path.join(dest_dir, 'bundle.json' if ext == '.json' else f'source{ext}')
     try:
-        fd, tmp = tempfile.mkstemp(dir=dest_dir, prefix='.copy-')   # 0o600 from the start: health data
-        os.close(fd)
-        shutil.copyfile(src, tmp)   # the raw file as received; rebuild re-runs the adapter on it
+        tmp = os.path.join(dest_dir, '.copy')
+        files.copy(src, tmp)   # the raw file as received; rebuild re-runs the adapter on it
         shutil.copystat(src, tmp)
         os.chmod(tmp, READ_ONLY)
         os.replace(tmp, dest)   # extracts are immutable, and hold health data: read-only, for their owner only

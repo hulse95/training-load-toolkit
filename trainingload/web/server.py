@@ -9,6 +9,7 @@
   POST /api/fit/...     the FIT tools on a file the page sends (web/fit.py): nothing is written, the browser saves
   POST /api/refresh     starts fetching and analysing new data in the background (ADR 0078), or joins one that runs;
        /api/refresh/state what it has said so far, and its result once it has finished
+  POST /api/progress    how long the change being written has taken, and what it is doing now
   POST /api/pending     the changes proposed elsewhere (an assistant, tl) and waiting for a yes (ADR 0034);
        /api/pending/apply {"id": ...} writes one if its preview still holds, /api/pending/discard {"id": ...} drops it
 
@@ -23,6 +24,7 @@ import json
 import os
 import secrets
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -55,6 +57,7 @@ class App:
         self.job = refresh.Job(on_refresh, log) if on_refresh else None
         self.token = secrets.token_urlsafe(24)
         self.busy = threading.Lock()
+        self.doing = None   # (when the change being written began, what it is doing now), for the page to show
         self.fit_busy = threading.Lock()   # the FIT tools change nothing here, but one file at a time keeps memory down
 
     def url(self, port):
@@ -112,6 +115,18 @@ class App:
         finally:
             self.fit_busy.release()
 
+    def host(self):
+        """The host for what runs after a change: its messages go to the log, its steps to the page (progress)."""
+        return refresh.Host(self.log, self._step)
+
+    def _step(self, text):
+        if self.doing:
+            self.doing = (self.doing[0], text)
+
+    def _progress(self):
+        doing = self.doing   # one read: the change may finish meanwhile
+        return dict(running=bool(doing), seconds=round(time.monotonic() - doing[0]) if doing else None, step=doing[1] if doing else None)
+
     def _refresh(self):
         """Start a refresh, or join the one running. It holds `busy` until it has finished: no change is written meanwhile."""
         if self.job is None:
@@ -128,6 +143,8 @@ class App:
                 return 200, dict(ok=True, result=self._refresh() if name == 'refresh' else self.job.state())
             except ToolkitError as e:
                 return 200, dict(ok=False, **e.as_dict())
+        if name == 'progress':
+            return 200, dict(ok=True, result=self._progress())
         if name in fit.OPS:
             return self._fit(name, q)
         if name in READS or name in ASKS:   # what a form or list needs to show; writes nothing
@@ -139,6 +156,7 @@ class App:
         if not self.busy.acquire(blocking=False):
             what = 'A refresh is' if self.job and self.job.state()['running'] else 'Another change is still'
             return 409, dict(ok=False, code='busy', error=f'{what} running; try again when it has finished.')
+        self.doing = (time.monotonic(), None)
         try:
             with changelog.via('web'):
                 r = self._pending(name, q) if name.startswith('pending/') else self._change(name, q)
@@ -151,6 +169,7 @@ class App:
         except ToolkitError as e:
             return 200, dict(ok=False, **e.as_dict())
         finally:
+            self.doing = None
             self.busy.release()
 
 

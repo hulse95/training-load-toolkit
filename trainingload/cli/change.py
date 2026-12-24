@@ -76,6 +76,8 @@ def show_change(host, r, brief=False):
                 def one(x):
                     return f"{x['session']} ({x['sport']}, {x['hours']:g} h, {x['planned_tss']} TSS)" if x else '(none)'
                 host.say(f"  {(b or af)['date']} {one(b)}\n{'':>13}-> {one(af)}")
+            elif r['op'] == 'changes.undo' and c.get('activity'):
+                host.say(f"  {c['activity']}: {b} -> {af}")
             elif r['op'] == 'changes.undo':
                 host.say(f"  {c['file']}" + (' comes back' if b is None else ' goes away' if af is None else ''))
                 for mark, side in (('-', b), ('+', af)):

@@ -23,8 +23,9 @@ Rules
      gives the athlete's date in config.json -> timezone; everything else takes `today` from its caller.
  12. Data folder: only the entry points (trainingload.cli) choose it (paths.default()); everything else is given a
      Paths, so the same code can serve another folder (a test's, or another athlete's).
- 13. Writes: only trainingload.platform.files opens a file to write (open() with w, a, x or +, os.open); everything
-     else calls files.atomic_write, write_json, write_csv, write_text or append_line, so a write is never left
+ 13. Writes: only trainingload.platform.files opens a file to write (open() with w, a, x or +, os.open) or copies one
+     (shutil.copy, copy2, copyfile); everything else calls files.atomic_write, write_json, write_csv, write_text, append_line
+     or copy, so a write is never left
      half-done and the file is readable by its owner only.
  14. Analysis runs: only trainingload.analysis names a run's files (os.path.join(run, 'metrics.json') and the like);
      everything else reads a run through analysis.runs.Run, so the run format has one owner.
@@ -83,6 +84,7 @@ RUN_OWNERS = ('trainingload.analysis',)
 RUN_NAME_ELSEWHERE = ('trainingload.platform.paths', 'trainingload.sources', 'trainingload.connectors')
 # the adapters' trim() writes a cut-down copy into ingest's private scratch folder, which is moved into place whole;
 # changing adapter code would also change its code_version and convert every extract again (ADR 0032)
+COPIES = {('shutil', 'copy'), ('shutil', 'copy2'), ('shutil', 'copyfile')}
 WRITE_EXEMPT = ('trainingload.sources',)
 RAW_ATTRS = {'raw', 'extracts', 'master', 'manifest'}
 # the clock reads one setting, the time zone, and the trips' zones: every layer needs the date, so it can't depend on
@@ -200,7 +202,7 @@ def check():
                 if writes(node, name, attr) and not mod.startswith(WRITE_OWNERS + WRITE_EXEMPT) \
                         and not waived('writes', mod, problems):
                     problems.append(f'writes: {mod} opens a file to write (line {node.lineno}); use '
-                                    f'platform.files.atomic_write (or write_json, write_csv, write_text, append_line)')
+                                    f'platform.files.atomic_write (or write_json, write_csv, write_text, append_line, copy)')
                 joins = isinstance(f, ast.Attribute) and f.attr == 'join' and isinstance(f.value, ast.Attribute) \
                     and f.value.attr == 'path'
                 if joins and not mod.startswith(RUN_OWNERS + RUN_NAME_ELSEWHERE) \
@@ -245,8 +247,9 @@ def long_functions(tree):
 
 
 def writes(call, name, attr):
-    """Whether this call opens a file to write: open(..., 'w'/'a'/'x'/'+...') or os.open(...)."""
-    if attr == ('os', 'open'):
+    """Whether this call opens a file to write, or copies over one: open(..., 'w'/'a'/'x'/'+...'), os.open(...),
+    shutil.copy2(...)."""
+    if attr == ('os', 'open') or attr in COPIES:
         return True
     if name != 'open':
         return False

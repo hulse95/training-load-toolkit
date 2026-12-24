@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from trainingload.domain import schema
 from trainingload.platform import clock, files
 from trainingload.store import extracts, lock
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import ConfigError, DataError
 
 # filled: the columns a row has from an older one, and when those were observed (_ages)
 COLS = {k: v + schema.DAILY_PROVENANCE + ['filled'] for k, v in schema.DAILY.items()}
@@ -83,7 +83,11 @@ def load(paths):
     with lock.held(paths, create=False):   # never read half-way through another process's ingest
         require_current(paths)
         require_in_step(paths)
-        return _read(paths)
+        try:
+            return _read(paths)
+        except (ValueError, KeyError, TypeError, ConfigError) as e:
+            raise DataError(f'A file in {paths.master} is damaged ({e}). It is worked out from your imports, so nothing is '
+                            'lost: tl data rebuild makes it again.') from None
 
 
 def _read(paths):

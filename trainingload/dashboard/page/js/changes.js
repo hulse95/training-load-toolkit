@@ -22,6 +22,30 @@ async function tlCall(op, body) {
     return await r.json();
   } catch (e) { return { ok: false, error: 'tl serve is not answering: is it still running? If you were applying a change, tl changes shows whether it was saved.' }; }
 }
+// The page again with the new numbers, where you were: the same page, scroll, calendar day and groups shown whole.
+function keepPlace() {
+  try {
+    sessionStorage.setItem('training-dashboard-place', JSON.stringify({ at: Date.now(), tab: curTab, y: Math.round(scrollY), cal: calAnchor === AS_OF ? null : calAnchor, all: [...shownAll] }));
+    history.scrollRestoration = 'manual';   // the browser's own guess would come before the page is drawn
+  } catch { /* a private window without storage: it opens at the top */ }
+}
+function reloadHere() { keepPlace(); location.reload(); }
+// The change being written, second by second: its answer comes only once the new analysis is done.
+async function tlApply(op, body, status) {
+  let done = false;
+  status.textContent = 'Applying…';
+  const answer = tlCall(op, body).finally(() => { done = true; });
+  (async () => {
+    for (;;) {
+      await new Promise((f) => setTimeout(f, 1000));
+      if (done) return;
+      const res = await tlCall('progress', {}), p = res.ok ? res.result : null;
+      if (done) return;
+      if (p && p.running) status.textContent = `${p.step || 'Applying'}… ${p.seconds} s`;
+    }
+  })();
+  return answer;
+}
 function tlField(f) {
   if (f.type === 'hidden') return h('input', { type: 'hidden', name: f.name, value: f.value ?? '' });
   if (f.type === 'checks') return h('label', { className: 'wide' }, f.label, h('div', { className: 'checks' }, ...f.options.map(([v, lab]) =>
@@ -60,7 +84,7 @@ function tlCollect(form) {
 // Written, but the analysis after it failed: say both, and offer no second Apply.
 function tlSaved(r, out, status, dlg) {
   const ok = h('button', { type: 'button', className: 'btn primary', textContent: 'Close' });
-  ok.addEventListener('click', () => location.reload());
+  ok.addEventListener('click', reloadHere);
   dlg.oncancel = null; status.textContent = '';
   out.replaceChildren(h('div', { className: 'sum', textContent: r.summary }), h('div', { className: 'err', textContent: r.warnings[0] }));
   status.parentElement.replaceChildren(status, ok);
@@ -100,7 +124,7 @@ function tlResult(r) {
     box.push(h('ul', {}, ...(c.edits || []).map((e) => h('li', { textContent: e })),
       h('li', { className: 'muted', textContent: `Reads ${c.read.map((x) => x.file).join(', ')} in the fit folder; writes ${c.wrote} beside it. The original is kept.` })));
   } else if (r.op === 'changes.undo') {
-    box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: c.file + (c.before == null ? ' comes back' : c.after == null ? ' goes away' : '') },
+    box.push(h('ul', {}, ...r.changes.map((c) => c.activity ? h('li', { textContent: `${c.activity}: ${c.before} → ${c.after}` }) : h('li', { textContent: c.file + (c.before == null ? ' comes back' : c.after == null ? ' goes away' : '') },
       c.before && c.after ? h('div', { className: 'muted tl-diff' }, ...c.before.map((x) => h('div', { textContent: '− ' + x })), ...c.after.map((x) => h('div', { textContent: '+ ' + x }))) : null))));
   } else if (r.op === 'events.edit' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
@@ -108,7 +132,7 @@ function tlResult(r) {
   return box;
 }
 // One dialog for every change: fill in, Preview (nothing written), then Apply (written; the page reloads).
-function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, prep = null }) {
+function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, follow = false, prep = null }) {
   const dlg = $('#tl-dlg'), form = h('form', { className: 'tl-form', method: 'dialog' }, ...fields.map(tlField));
   const out = h('div', { className: 'tl-out' }), status = h('span', { className: 'status' });
   const cancel = h('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
@@ -129,20 +153,23 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, pre
     body = { ...tlCollect(form), ...extra }; if (prep) body = prep(body); status.textContent = 'Checking…'; preview.disabled = true;
     const res = await tlCall(op, { ...body, apply: false });
     preview.disabled = false;
+    if (asked !== edits && follow) { run(); return; }
     if (asked !== edits) { out.replaceChildren(); status.textContent = 'You changed something: preview it again.'; return; }
     show(res); status.textContent = '';
   };
   preview.addEventListener('click', run);
-  form.addEventListener('input', () => { edits++; apply.hidden = true; });
+  form.addEventListener('input', () => {   // what was previewed isn't what would be written any more
+    edits++; apply.hidden = true; out.replaceChildren(); status.textContent = '';
+    if (follow) run();
+  });
   form.addEventListener('submit', (ev) => { ev.preventDefault(); run(); });   // Enter previews; it used to close the dialog
   dlg.oncancel = (ev) => { if (applying) ev.preventDefault(); };   // Esc waits for the answer, as Cancel does
   cancel.addEventListener('click', () => dlg.close());
   apply.addEventListener('click', async () => {
     apply.disabled = preview.disabled = cancel.disabled = applying = true;
-    status.textContent = 'Applying… (a new analysis can take a minute)';
-    const res = await tlCall(op, { ...body, apply: true, expect });
+    const res = await tlApply(op, { ...body, apply: true, expect }, status);
     if (res.ok && res.result.follow_up_error) { tlSaved(res.result, out, status, dlg); return; }
-    if (res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; location.reload(); return; }
+    if (res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; reloadHere(); return; }
     show(res); status.textContent = ''; apply.disabled = preview.disabled = cancel.disabled = applying = false;
   });
   dlg.replaceChildren(h('h2', { id: 'tl-dlg-title', textContent: title }), intro ? h('p', { className: 'intro', textContent: intro }) : '',
@@ -354,10 +381,10 @@ async function openPending() {
     const yes = h('button', { type: 'button', className: 'btn primary', textContent: 'Apply' }), no = h('button', { type: 'button', className: 'btn', textContent: 'Discard' });
     const settle = (what) => async () => {
       out.querySelectorAll('button').forEach((b) => { b.disabled = true; }); close.disabled = true;
-      status.textContent = what === 'apply' ? 'Applying… (a new analysis can take a minute)' : 'Discarding…';
-      const res = await tlCall('pending/' + what, { id: c.id });
+      status.textContent = 'Discarding…';
+      const res = await (what === 'apply' ? tlApply('pending/apply', { id: c.id }, status) : tlCall('pending/discard', { id: c.id }));
       if (what === 'apply' && res.ok && res.result.follow_up_error) { tlSaved(res.result, out, status, dlg); return; }
-      if (what === 'apply' && res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; location.reload(); return; }
+      if (what === 'apply' && res.ok && res.result.applied) { status.textContent = 'Done. Reloading…'; reloadHere(); return; }
       status.textContent = ''; close.disabled = false;
       await load(!res.ok ? err(res) : what === 'apply' ? h('div', { className: 'err', textContent: 'Your data changed since this was proposed, so nothing was written. Check the new preview.' }) : null);
     };
@@ -376,7 +403,7 @@ function openUndo() {
 async function openUndoChange() {
   const res = await tlCall('info/undo', {}), can = (res.ok ? res.result.changes : []).filter((c) => !c.undone);
   const cut = (s) => (s.length > 90 ? s.slice(0, 89) + '…' : s);
-  tlDialog({ title: 'Undo a change', intro: can.length ? 'Puts your files back exactly as they were before it. Undoing is a change too, so it can be undone.' : 'Nothing to undo yet: changes are kept from this version on.', op: 'changes.undo', auto: can.length > 0, fields: can.length ? [
+  tlDialog({ title: 'Undo a change', intro: can.length ? 'Puts your files back exactly as they were before it. Undoing is a change too, so it can be undone. An import, a refresh or an extract left out is not in this list.' : 'Nothing to undo yet: changes are kept from this version on.', op: 'changes.undo', auto: can.length > 0, follow: true, fields: can.length ? [
     { name: 'change', label: 'Which', type: 'select', wide: true, value: '', options: [['', 'The last change'], ...can.map((c) => [c.id, `${c.at.slice(0, 16).replace('T', ' ')}  ${c.undo_of ? 'Undo: ' : ''}${cut(c.summary)}`])] }] : [] });
 }
 function openMove(ms, slot, to) {

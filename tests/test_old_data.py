@@ -211,6 +211,13 @@ class Page(chrome.Page):
         self.assertEqual((len(got['rescore']['activities']), got['rescore']['apply'], got['own']), (2, False, 2))
         self.assertIsInstance(got['leave'], str)
 
+    def test_a_group_shown_whole_stays_so_after_a_change(self):
+        got = self.run_js("""const shown=()=>[...$$('.rv-group')[3].querySelectorAll('.rv-find')].filter(x=>!x.hidden).length, again=sessionStorage.getItem('was'); if(again) return [$('#tabs [aria-selected=true]').dataset.tab, shown()];
+            sessionStorage.setItem('was','1'); $('#tab-data').click(); const b=[...$$('.rv-group')[3].querySelectorAll('button')]; b.find(x=>x.textContent==='Show all 7').click();
+            window.fetch=async(u,o)=>({json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:!!JSON.parse(o.body).apply,preview:'k'}})});
+            $$('.rv-group')[3].querySelectorAll('.rv-find button')[2].click(); await wait(30); button('Preview').click(); await wait(50); button('Apply').click(); await wait(100000)""", self.old, live=True)
+        self.assertEqual(got, ['data', 7])
+
     def test_read_only_in_the_file_and_no_wider_than_a_phone(self):
         got = self.run_js("""$('#tab-data').click(); $$('.rv-find details').forEach(d=>d.open=true); await wait(100);
             return [$$('#review-findings .review-acts button').length, txt('#review-findings').includes('tl activities rescore'), document.documentElement.scrollWidth<=innerWidth]""",

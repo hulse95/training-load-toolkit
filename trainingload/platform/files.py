@@ -4,7 +4,7 @@ Every file the toolkit writes goes through atomic_write or append_line (tools/ch
 is never left half-done (a crash or a full disk leaves the old file), and the file is readable by its owner only (it
 is the athlete's health data). make_private() takes group and other access off what is already there.
 """
-import contextlib, csv, filecmp, hashlib, io, json, os, stat, tempfile, zipfile
+import contextlib, csv, filecmp, hashlib, io, json, os, shutil, stat, tempfile, zipfile
 
 from trainingload.platform.errors import ConfigError, DataError
 
@@ -29,6 +29,12 @@ def atomic_write(path, mode='w', **kw):
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def copy(src, dest):
+    """Copy a file's bytes over dest (or to a new file), all or nothing: a copy cut short leaves dest as it was."""
+    with open(src, 'rb') as f, atomic_write(dest, 'wb') as out:
+        shutil.copyfileobj(f, out)
 
 
 def write_new(path, data):
@@ -179,11 +185,19 @@ def write_json(path, obj, indent=1):
         json.dump(obj, f, indent=indent, sort_keys=False, default=str)
 
 
+def _not_utf8(path):
+    return ConfigError(f'{os.path.basename(path)} is not saved as UTF-8: in the spreadsheet, save it again as '
+                       '"CSV UTF-8 (Comma delimited)"')
+
+
 def read_csv(path):
     if not os.path.exists(path):
         return []
-    with open(path, newline='', encoding='utf-8-sig') as f:   # a spreadsheet may have added a byte-order mark
-        return list(csv.DictReader(f))
+    try:
+        with open(path, newline='', encoding='utf-8-sig') as f:   # a spreadsheet may have added a byte-order mark
+            return list(csv.DictReader(f))
+    except UnicodeDecodeError:
+        raise _not_utf8(path) from None
 
 
 def read_csv_header(path):
@@ -219,8 +233,7 @@ def read_user_text(path):
     try:
         return read_bytes(path).decode('utf-8-sig')
     except UnicodeDecodeError:
-        raise ConfigError(f'{os.path.basename(path)} is not saved as UTF-8: in the spreadsheet, save it again as '
-                          '"CSV UTF-8 (Comma delimited)"') from None
+        raise _not_utf8(path) from None
 
 
 def read_user_csv(path):

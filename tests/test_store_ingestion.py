@@ -122,6 +122,16 @@ class IngestSafety(unittest.TestCase):
             self.assertTrue(os.path.exists(ride))
 
 
+class NestedJson(unittest.TestCase):
+    def test_a_file_nested_too_deeply_is_left_and_the_one_beside_it_read(self):
+        with TempRoot() as t:
+            deep = os.path.join(t.paths.root, 'deep.json')
+            files.write_text(deep, '[' * 200000)
+            self.assertIsNone(sources.trimmer(deep))
+            with self.assertRaises(ToolkitError):
+                service.ingest(t.paths, deep)
+
+
 class RebuildCache(unittest.TestCase):
     """Major (performance): rebuild re-ran every adapter; now it reuses each extract's conversion."""
 
@@ -145,13 +155,12 @@ class RebuildCache(unittest.TestCase):
 
 class FailedStore(unittest.TestCase):
     def test_a_copy_that_fails_leaves_no_folder(self):
-        def full(src, dest):
-            with open(dest, 'w') as f:
-                f.write('half')
+        def full(src, out):
+            out.write(b'half')
             raise OSError(28, 'No space left on device')
         with TempRoot() as t:
             src = t.write('a.json', bundle([activity()]))
-            with mock.patch('shutil.copyfile', full), self.assertRaises(OSError):
+            with mock.patch('shutil.copyfileobj', full), self.assertRaises(OSError):
                 service.ingest(t.paths, src)
             self.assertEqual(os.listdir(t.paths.extracts), [])
             self.assertEqual(service.ingest(t.paths, src)['after'], 1)

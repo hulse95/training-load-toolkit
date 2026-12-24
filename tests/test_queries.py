@@ -169,6 +169,12 @@ class OnThePlan(unittest.TestCase):
                 mock.patch.object(queries, 'outlook', lambda *a: dict(check=dict(level='very ambitious', text='Far.'), notes=['No rest.'])):
             self.assertIn('Far. No rest.', [i['message'] for i in health.report(self.t.paths, True, run.name)])
 
+    def test_settings_that_cannot_be_read_are_said(self):
+        about = lambda: [i for i in health.report(self.t.paths, True, None) if i['about'] == 'config']
+        self.assertEqual(about(), [])
+        files.write_text(self.t.paths.config_file, '{"a":')
+        self.assertIn('not valid JSON', about()[0]['message'])
+
     def test_an_estimate_a_test_replaced_isnt_mentioned(self):
         est = dict(held=dict(name='Break', ended='2026-10-01'), in_use=True, estimate=260)
         for source, n in (('estimate', 1), ('config', 0)):

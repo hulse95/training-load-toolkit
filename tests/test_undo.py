@@ -7,12 +7,12 @@ from tests.helpers import CONFIG, TempRoot, activity, bundle
 from tests.test_ops import write_text
 from trainingload.athlete import config
 from trainingload.cli import analyse
-from trainingload.ingestion import service
-from trainingload.ops import commands, history, undo
+from trainingload.ingestion import lifecycle, service
+from trainingload.ops import activities, commands, health, history, undo
 from trainingload.platform import changelog, files
 from trainingload.platform.errors import DataError
 from trainingload.platform.paths import Paths
-from trainingload.plan import build
+from trainingload.plan import build, revise
 
 TODAY = date(2026, 12, 10)
 
@@ -171,9 +171,104 @@ class Undo(unittest.TestCase):
         self.event()
         e = history.entries(self.p)[0]
         f = os.path.join(self.p.history, e['id'], 'change.json')
-        files.write_json(f, dict(e, files={'../out.csv': dict(before=None, after=None)}))
+        write_text(os.path.join(self.p.history, e['id'], 'out.csv'), 'x')
+        files.write_json(f, dict(e, files={'../out.csv': dict(before=history.sha(b'x'), after=None)}))
         with self.assertRaisesRegex(DataError, 'not a file in the data folder'):
             self.call('changes.undo', apply=True)
+
+    # ---- which activities count (ADR 0083)
+    def counted(self):
+        return set(service.activities(self.p)[0])
+
+    def test_what_counts_is_undone_and_redone_like_any_other_change(self):
+        was, uid = self.counted(), 'garmin:3'
+        for op, q, now in (('activities.leave_out', dict(activity=uid), was - {uid}),
+                           ('activities.add', dict(date='2026-12-08', sport='strength', minutes=40, rpe=6, time='18:00'), was | {'manual:2026-12-08-1800'})):
+            self.call(op, apply=True, **q)
+            self.assertEqual(self.counted(), now)
+            seen = self.call('changes.undo')
+            self.assertEqual((self.counted(), len(seen['changes']), seen['follow_up']), (now, 1, []))
+            r = self.call('changes.undo', apply=True)
+            self.assertEqual((self.counted(), r['follow_up'], r['change']), (was, ['analyse'], history.entries(self.p)[-2]['id']))
+            self.call('changes.undo', change=history.entries(self.p)[-1]['id'], apply=True)   # redone
+            self.assertEqual(self.counted(), now)
+            self.call('changes.undo', apply=True)
+            self.assertEqual(self.counted(), was)
+        self.assertEqual(history.snapshot(self.p), self.start)
+
+    def test_bringing_back_and_removing_are_undone_with_their_reasons(self):
+        self.call('activities.leave_out', activity='garmin:3', note='a test file', apply=True)
+        why = lifecycle.forgotten(self.p)[0]['reason']
+        self.call('activities.bring_back', activities=['garmin:3'], apply=True)
+        self.call('changes.undo', apply=True)
+        self.assertEqual([(f['uid'], f['reason']) for f in lifecycle.forgotten(self.p)], [('garmin:3', why)])
+        uid = self.call('activities.add', date='2026-12-08', sport='strength', minutes=40, rpe=6, apply=True)['uid']
+        self.call('activities.remove', activity=uid, apply=True)
+        self.assertNotIn(uid, self.counted())
+        self.call('changes.undo', apply=True)
+        self.assertIn(uid, self.counted())
+
+    def test_the_command_that_forgets_can_be_undone_too(self):
+        activities.forget(self.p, ['garmin:3', 'garmin:4'], 'a duplicate', apply=True)
+        self.assertEqual(changelog.read(self.p)[-1]['op'], 'data.forget')
+        self.call('changes.undo', apply=True)
+        self.assertLessEqual({'garmin:3', 'garmin:4'}, self.counted())
+
+    def test_what_is_as_it_was_already_is_passed_over(self):
+        self.event()
+        self.call('activities.leave_out', activity='garmin:3', apply=True)
+        lifecycle.unforget(self.p, ['garmin:3'])   # brought back some other way
+        self.assertIn("'Race'", self.call('changes.undo')['summary'])
+        with self.assertRaisesRegex(DataError, 'nothing left to undo'):
+            self.call('changes.undo', change=history.entries(self.p)[-1]['id'])
+
+    # ---- cut short
+    def test_an_undo_cut_short_can_be_run_again(self):
+        self.event()
+        self.call('plan.move', date=self.day, to_date=self.to, apply=True)
+        e = history.entries(self.p)[-1]
+        names = [n for n, x in e['files'].items() if x['before'] != x['after']]
+        for n in names[:2]:   # what was put back before the computer went off
+            undo._place(self.p, os.path.join(self.p.root, *n.split('/')), history.before(self.p, e, n))
+        self.assertGreater(len(names), 2)
+        r = self.call('changes.undo', apply=True)
+        self.assertEqual(r['change'], e['id'])
+        now = history.snapshot(self.p)
+        self.assertEqual({k: v for k, v in now.items() if k != 'events.csv'}, {k: v for k, v in self.start.items() if k != 'events.csv'})
+
+    def test_the_list_holds_the_changes_in_force_however_many_were_undone(self):
+        self.event('Kept')
+        for i in range(4):
+            self.event(f'E{i}')
+            self.call('changes.undo', apply=True)
+        self.assertIn("'Kept'", undo.recent(self.p, 1)[-1]['summary'])
+        self.assertEqual(len(undo.recent(self.p, None)), 9)
+
+    def test_a_version_cut_short_is_never_offered(self):
+        with mock.patch.object(revise.os, 'rename', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.call('plan.move', date=self.day, to_date=self.to, apply=True)
+        self.assertEqual(revise.revisions(self.plan), [])
+        self.call('plan.move', date=self.day, to_date=self.to, apply=True)
+        self.assertEqual(len(os.listdir(os.path.join(self.plan, 'revisions'))), 1)   # the cut one is cleared away
+
+    def test_a_plan_whose_files_are_damaged_is_said_and_put_back(self):
+        good = {n: files.read_bytes(os.path.join(self.plan, n)) for n in ('plan.json', 'sessions.csv')}
+        self.call('plan.move', date=self.day, to_date=self.to, apply=True)
+        for name, data in (('plan.json', good['plan.json'][:40]), ('sessions.csv', good['sessions.csv'][:200] + 'é'.encode('latin-1')), ('sessions.csv', b'')):
+            now = files.read_bytes(os.path.join(self.plan, name))
+            with files.atomic_write(os.path.join(self.plan, name), 'wb') as f:
+                f.write(data)
+            with mock.patch('trainingload.platform.clock.today', lambda *a: TODAY):
+                said = [i for i in health.report(self.p, True, None) if i['about'] == 'plan']
+            self.assertIn('tl plan undo', said[0]['fix'], name)
+            if data:
+                self.assertIn("can't be read", ' '.join(self.call('plan.undo')['warnings']))
+            with files.atomic_write(os.path.join(self.plan, name), 'wb') as f:
+                f.write(now)
+        with files.atomic_write(os.path.join(self.plan, 'plan.json'), 'wb') as f:
+            f.write(good['plan.json'][:40])
+        self.call('plan.undo', apply=True)
+        self.assertEqual({n: files.read_bytes(os.path.join(self.plan, n)) for n in good}, good)
 
     def test_newer_changes_it_leaves_alone_are_named(self):
         self.event()

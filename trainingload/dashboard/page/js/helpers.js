@@ -30,6 +30,14 @@ const U = {
   swimPace: (sPer100m) => mmss(sPer100m * (units.swim_pace === 'yd' ? M_PER_YD : 1)) + (units.swim_pace === 'yd' ? '/100yd' : '/100m') };
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) if (k != null) e.append(k); return e; };
+// Where you were when a change reloaded the page (keepPlace in changes.js), used once: {tab, y, cal, all}.
+const PLACE = (() => {
+  try {
+    const p = JSON.parse(sessionStorage.getItem('training-dashboard-place') || 'null');
+    sessionStorage.removeItem('training-dashboard-place');
+    return p && Date.now() - p.at < 60000 ? p : {};
+  } catch { return {}; }
+})();
 const AS_OF = t(DATA.as_of);
 const MODEL = DATA.model || { k_ctl: 1 - Math.exp(-1 / 42), k_atl: 1 - Math.exp(-1 / 7) };   // trainingload/domain/load.py
 // How past sessions' scores used thresholds (Analysis 3.6+): each session uses the values in force on its day.

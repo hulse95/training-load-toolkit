@@ -157,7 +157,7 @@ function pbStep() {
       const tot = pbTotal(), r = pbRecent(), rests = PB_DAYS.filter((d) => pbDayHours(d) === 0).length;
       sum.replaceChildren(h('b', { textContent: `${fmtN(tot, 1)} h a week at most` }), ` · ${rests} rest day${rests === 1 ? '' : 's'}`,
         r != null ? ` · your last 4 weeks: ${fmtN(r, 1)} h a week` : '', r != null && tot > 1.6 * r && r > 0
-          ? h('div', { className: 'warn', textContent: 'That is a big step up from lately: the plan rises to it gradually, as fast as the approach allows.' }) : null,
+          ? h('div', { className: 'warn', textContent: 'That is a big step up from lately: the plan rises to it gradually, as fast as the approach allows.' }) : '',
         h('div', { className: 'hint', textContent: 'The plan rises to these hours over the weeks; recovery weeks and the taper have less.' }));
     };
     pbChanged = () => { for (const d of PB_DAYS) delete pb.days[d]; pbSave(); drawDays(); };
@@ -206,8 +206,8 @@ function pbDatesInfo(box) {
   const s = t(pb.start), e = t(g.date), weeks = Math.floor((e - s) / DAY / 7) + 1;
   const during = cal.filter((x) => x.t1 >= s && x.t <= e && !['race', 'test'].includes(x.type) || (x.t > s && x.t < e && ['race', 'test'].includes(x.type) && x.name !== g.name));
   box.replaceChildren(h('b', { textContent: `${weeks} weeks` }), ` · ${fmtD(s, { day: 'numeric', month: 'short' })} to ${fmtD(e, { day: 'numeric', month: 'short', year: 'numeric' })}`,
-    weeks < 6 ? h('div', { className: 'warn', textContent: 'Short: mostly the taper. Six weeks or more give room to build.' }) : weeks > 36 ? h('div', { className: 'warn', textContent: 'Long: Base fills the extra weeks. A shorter plan, then another, can adapt better.' }) : null,
-    during.length ? h('div', {}, 'Planned around: ', ...during.map((x, i) => [i ? ', ' : '', h('span', { textContent: `${x.name} (${x.type}, ${fmtD(x.t, { day: 'numeric', month: 'short' })}${x.t1 > x.t ? '–' + fmtD(x.t1, { day: 'numeric', month: 'short' }) : ''})` })]).flat()) : null);
+    weeks < 6 ? h('div', { className: 'warn', textContent: 'Short: mostly the taper. Six weeks or more give room to build.' }) : weeks > 36 ? h('div', { className: 'warn', textContent: 'Long: Base fills the extra weeks. A shorter plan, then another, can adapt better.' }) : '',
+    during.length ? h('div', {}, 'Planned around: ', ...during.map((x, i) => [i ? ', ' : '', h('span', { textContent: `${x.name} (${x.type}, ${fmtD(x.t, { day: 'numeric', month: 'short' })}${x.t1 > x.t ? '–' + fmtD(x.t1, { day: 'numeric', month: 'short' }) : ''})` })]).flat()) : '');   // '' and not null: replaceChildren and append write the word null
 }
 async function pbReview(out) {
   const body = pbBody(), asked = JSON.stringify(body);
@@ -258,7 +258,7 @@ function pbWeek(w, r, maxH, out) {
   table(list, ['Day', 'Session', 'h', 'TSS'], ss.map((s) => ({ cells: [fmtD(t(s.date), { weekday: 'short', day: 'numeric' }),
     h('div', {}, (s.key ? '★ ' : '') + s.session, s.yours ? h('span', { className: 'pill', textContent: 'yours' }) : null, s.structure && s.sport !== 'other' ? h('small', { className: 'pb-str', textContent: s.structure }) : null), fmtN(s.hours, 2), fmtN(s.planned_tss)] })), [2, 3]);
   d.append(ss.length ? list : h('p', { className: 'muted', textContent: 'No sessions.' }),
-    PHASE_KIND(w.phase) === 'taper' ? null : h('div', { className: 'pb-set' }, h('label', {}, 'Hours ', hours), h('label', {}, 'Kind of week ', kind), go,
+    PHASE_KIND(w.phase) === 'taper' ? '' : h('div', { className: 'pb-set' }, h('label', {}, 'Hours ', hours), h('label', {}, 'Kind of week ', kind), go,
       own ? h('button', { type: 'button', className: 'btn small', textContent: 'As the plan has it', onclick: () => set(null) }) : null));
   return d;
 }

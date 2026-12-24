@@ -116,9 +116,7 @@ def _apply(paths, todo, now, after, what, today):
         your_time.write(paths, after)
     except BaseException:   # Ctrl-C too
         for folder, rev in done:
-            for f in os.listdir(rev):
-                if f not in ('changes.json', revise.YOUR_TIME):
-                    shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+            revise.put_back(rev, folder)
             shutil.rmtree(rev, ignore_errors=True)
         raise
     return [rev for _, rev in done]

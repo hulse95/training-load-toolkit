@@ -5,6 +5,10 @@ operation changed, byte for byte, in history/<id>/: files/<name> as it was, and 
 of every file before and after it (None: not there). ops/undo.py puts them back. The files are the ones a backup
 calls the athlete's own: settings, events, links, corrections, reviews, your time and the plans.
 
+Leaving activities out, bringing them back and sessions added by hand change none of those files, but the manifest, which
+is never put back whole (it also lists the imports since). They are kept as `reverse` in change.json instead:
+{count, activities}, whether undoing makes these activities count again, or leaves them out (ADR 0083).
+
 The last KEEP changes are kept. Deleting a plan for good isn't: that is what it was asked to do.
 """
 import hashlib, os, re, shutil
@@ -32,10 +36,10 @@ def sha(data):
 
 
 def keep(paths, before, r):
-    """Store what the change r replaced. Returns its id, or None if it touched none of these files."""
+    """Store what the change r replaced. Returns its id, or None if there is nothing of it to undo."""
     after = snapshot(paths)
     touched = sorted(n for n in {**before, **after} if before.get(n) != after.get(n))
-    if not touched or r['op'] in NOT_KEPT:
+    if not (touched or r.get('reverse')) or r['op'] in NOT_KEPT:
         return None
     ids = _ids(paths)
     base = max([f'{clock.now():%Y-%m-%d_%H%M%S}', *(i[:17] for i in ids[-1:])])   # in order, even if the clock went back
@@ -52,7 +56,7 @@ def keep(paths, before, r):
         os.makedirs(folder, mode=0o700, exist_ok=True)
         files.write_json(os.path.join(folder, 'change.json'), dict(   # last: a folder without it isn't a kept change
             id=cid, at=clock.now().isoformat(timespec='seconds'), op=r['op'], via=changelog.front_end(), summary=r['summary'],
-            follow_up=r['follow_up'], undo_of=r.get('undo_of'),
+            follow_up=r['follow_up'], undo_of=r.get('undo_of'), reverse=r.get('reverse'),
             files={name: dict(before=sha(before.get(name)), after=sha(after.get(name))) for name in touched}))
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)

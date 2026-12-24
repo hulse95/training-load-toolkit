@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from trainingload.ops import changes, result
 from trainingload.platform import clock, files, plan_folders
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import DataError, ToolkitError
 
 
 def span(folder):
@@ -20,7 +20,7 @@ def span(folder):
     path = os.path.join(folder, 'plan_schedule.csv')
     try:
         days = [date.fromisoformat(r['date']) for r in files.read_csv(path) if r.get('date')] if os.path.exists(path) else []
-    except (KeyError, ValueError):
+    except (KeyError, ValueError, ToolkitError):
         return None
     return (min(days), max(days)) if days else None
 

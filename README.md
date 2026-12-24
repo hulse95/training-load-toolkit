@@ -223,7 +223,7 @@ first: it has your notes and any illness or injury you recorded. To restore the 
 
 ```bash
 tl activities add yesterday --sport strength --minutes 45 --rpe 7 --time 18:30
-tl activities remove manual:2026-12-14-1830              # take it out again (tl data unforget brings it back)
+tl activities remove manual:2026-12-14-1830              # take it out again (tl undo brings it back)
 ```
 
 It is stored like an import, from the source `manual`, counts in the analysis and matches your plan. Each command

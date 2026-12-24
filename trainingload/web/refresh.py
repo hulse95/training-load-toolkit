@@ -11,8 +11,8 @@ KEEP = 200   # lines
 class Host:
     """The connectors' side of a refresh with nobody at a terminal: messages are kept, and there is no clipboard, browser
     or download to wait for."""
-    def __init__(self, say):
-        self.say = say
+    def __init__(self, say, step=None):
+        self.say, self.step = say, step or say   # step: what a longer job is doing now (cli/analyse.py)
 
     def copy(self, text):
         return False

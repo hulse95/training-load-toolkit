@@ -10,9 +10,10 @@ from trainingload.athlete import config, event_links, events
 from trainingload.domain import thresholds as thr
 from trainingload.ingestion import health as data_health
 from trainingload.ingestion.health import item
+from trainingload.plan import revise
 from trainingload.ops import checks, pending, personal_calendar, plan, queries
-from trainingload.platform import clock, files
-from trainingload.platform.errors import DataError
+from trainingload.platform import clock, files, plan_folders
+from trainingload.platform.errors import ConfigError, DataError, ToolkitError
 from trainingload.platform.paths import unused_names
 
 EST_SHARE_NOTE = 0.25        # mention flat-rate TSS when at least this share of sessions use it
@@ -27,7 +28,7 @@ def report(p, any_data, latest, cfg=None, connectors=None):
     for key, note in (connectors or {}).items():
         out += [item(note[0], key, note[1], note[2])] if note else []
         out += data_health.last_pull(p, key)
-    out += data_health.old_names(man) + _events(p, cfg)
+    out += data_health.old_names(man) + _settings(p, any_data) + _events(p, cfg) + _plan_files(p)
     out += data_health.to_trim(man) + data_health.incomplete(man) + data_health.left_out(p, man, any_data)
     out += _calendar(p) + (_running(p) + _clashes(p, latest) + _outlook(p, latest) if latest else [])
     waiting = pending.Pending(p).list()
@@ -42,6 +43,27 @@ def unreflected(p, run):
     used = set(runs.Run(run).meta.get('extracts_in_master') or [])
     now = data_health.active_ids(p)
     return [x for x in now if x not in used], sorted(used - set(now))
+
+
+def _settings(p, any_data):
+    """config.json that can't be read: status and the dashboard go on without it, with thresholds that aren't yours."""
+    try:
+        config.load_config(p)
+    except ConfigError as e:
+        return [item('warn', 'config', '; '.join([str(e), *e.details[:2]]), 'correct config.json')] if any_data else []
+    return []
+
+
+def _plan_files(p):
+    """A plan in force (or ahead) whose own files can't be read: it shows as no plan, or a part of one."""
+    out = []
+    for folder in plan_folders.ahead(p, clock.today(p)):
+        try:
+            plan.check_files(p, folder)
+        except ToolkitError as e:
+            out.append(item('warn', 'plan', f'{os.path.basename(folder)}: {e}',
+                            'tl plan undo puts back the last good version' if revise.revisions(folder) else 'correct that file'))
+    return out
 
 
 def _calendar(p):

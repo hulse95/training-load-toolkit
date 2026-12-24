@@ -2,7 +2,7 @@
 const CAL_KEY = 'tl-cal-view';
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 let calView = (() => { try { return localStorage.getItem(CAL_KEY) === 'month' ? 'month' : 'week'; } catch (e) { return 'week'; } })();
-let calAnchor = AS_OF;
+let calAnchor = PLACE.cal ?? AS_OF;
 const monthStart = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
 function plannedOn(ms) {
   const src = planAt(ms);

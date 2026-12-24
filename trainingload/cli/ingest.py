@@ -44,6 +44,7 @@ import argparse, json, os, sys
 
 from trainingload.cli import term
 from trainingload.ingestion import lifecycle, service
+from trainingload.ops import activities
 from trainingload.ops.checks import BACKUP_OP
 from trainingload.athlete import config
 from trainingload.platform import changelog, files, paths as paths_mod
@@ -188,14 +189,14 @@ def cmd_forget(p, a):
         if not uids:
             print('Nothing to forget.')
             return
-    r = lifecycle.forget(p, uids, a.reason or ('deleted at source' if a.deleted else ''))
+    r = activities.forget(p, uids, a.reason or ('deleted at source' if a.deleted else ''), apply=True)['done']
     print(f"Forgot {len(r['forgotten'])} activities" + (f" ({len(r['already'])} already forgotten)" if r['already'] else '')
-          + f". Master rebuilt: {r['activities']} activities. Undo: tl data unforget <uid>")
+          + f". Master rebuilt: {r['activities']} activities. Undo: tl undo, or tl data unforget <uid>")
 
 
 def cmd_unforget(p, a):
-    r = lifecycle.unforget(p, a.uid)
-    print(f"Restored {len(r['restored'])} activities. Master rebuilt: {r['activities']} activities.")
+    r = activities.bring_back(p, list(dict.fromkeys(a.uid)), apply=True)
+    print(f"Restored {len(r['changes'])} activities. Master rebuilt: {r['activities']} activities.")
 
 
 def cmd_backup(p, a):

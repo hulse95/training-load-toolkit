@@ -26,6 +26,23 @@ class Store(unittest.TestCase):
         service.rebuild(self.t.paths)   # and a rebuild puts it right
         self.assertEqual(sorted(master.load(self.t.paths).activities), ['garmin:1'])
 
+    def test_a_damaged_master_file_says_what_to_do_and_a_damaged_cache_is_made_again(self):
+        def cut(folder, end):
+            for f in os.listdir(folder):
+                if f.endswith(end) and f != 'master_meta.json':
+                    with files.atomic_write(os.path.join(folder, f), 'wb') as out:
+                        out.write(b'[{"uid": "g\xe9')
+        cut(self.t.paths.master, '.json')
+        with self.assertRaisesRegex(DataError, 'tl data rebuild'):
+            master.load(self.t.paths)
+        cut(os.path.join(self.t.paths.raw, 'cache'), '.json')
+        service.rebuild(self.t.paths)
+        cut(self.t.paths.master, 'sleep.csv')
+        with self.assertRaisesRegex(DataError, 'tl data rebuild'):
+            master.load(self.t.paths)
+        service.rebuild(self.t.paths)
+        self.assertEqual(sorted(master.load(self.t.paths).activities), ['garmin:1'])
+
     def test_extract_folders_are_for_their_owner_only(self):
         eid, dest = extracts.store(self.t.paths, self.t.write('b.json', bundle([activity('garmin:2')])), '2026-01-06-07-00')
         self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(dest)).st_mode), 0o700)

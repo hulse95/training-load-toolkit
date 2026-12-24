@@ -10,7 +10,7 @@ const CHECKS = {   // order on the page: name, and what it means
   speed: ['Impossible speed', 'Often a wrong distance or time, or a sport recorded as another.'],
   guess: ['Scored by a guess', 'No usable heart rate or power, so the load is a flat rate per hour. Fine for most treks and trips; correct one you remember as harder or easier.'],
 };
-const ROWS_SHOWN = 5;
+const ROWS_SHOWN = 5, shownAll = new Set(PLACE.all || []);   // the groups shown whole: kept when a change reloads the page
 const live = () => typeof LIVE !== 'undefined' && LIVE;
 const cmd = (text) => h('code', { textContent: text });
 const btn = (label, go, primary) => { const b = h('button', { type: 'button', className: 'btn' + (primary ? ' primary' : ''), textContent: label }); b.addEventListener('click', go); return b; };
@@ -82,9 +82,9 @@ function findingGroups(F, old) {
 }
 function groupCard(g, again) {   // again: the group before was of the same type, and said what it means
   const [name, why] = CHECKS[g.check] || [g.check, ''], n = g.list.length;
-  const cards = g.list.map((f) => findingCard(f, g.fresh.has(f.id))), rest = cards.slice(ROWS_SHOWN);
+  const cards = g.list.map((f) => findingCard(f, g.fresh.has(f.id))), key = g.check + ':' + g.sport, rest = shownAll.has(key) ? [] : cards.slice(ROWS_SHOWN);
   for (const c of rest) c.hidden = true;
-  const all = rest.length ? btn(`Show all ${n}`, () => { for (const c of rest) c.hidden = false; all.remove(); }) : null;
+  const all = rest.length ? btn(`Show all ${n}`, () => { shownAll.add(key); for (const c of rest) c.hidden = false; all.remove(); }) : null;
   return h('div', { className: 'rv-group' }, h('div', { className: 'act-head' }, statusBadge('warning', name + (g.sport ? `: ${g.sport}` : '')), h('span', { className: 'muted', textContent: `${n} to look at` }),
     live() && n > 1 ? btn(`All ${n} are fine`, () => openFine(g.list)) : null), again ? null : h('p', { className: 'muted', textContent: why }), ...cards, all);
 }

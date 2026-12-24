@@ -114,7 +114,7 @@ def _json_adapter_for(path):
         else:
             with open(path, encoding='utf-8') as f:
                 raw = json.load(f)
-    except (UnicodeDecodeError, ValueError, OSError, EOFError):
+    except (UnicodeDecodeError, ValueError, OSError, EOFError, RecursionError):
         return None
     raw = {'activities': raw} if isinstance(raw, list) else raw
     key = detect(raw) if isinstance(raw, dict) else None

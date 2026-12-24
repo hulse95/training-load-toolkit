@@ -26,7 +26,7 @@ const TOOLS = [
   ['Power meters', [
     ['Calibrate one to the other', 'from rides recorded on both', 'tl power calibrate <device> --against <device>', () => openCalibrate()]]],
   ['Changes', [
-    ['Undo a change', 'to events, thresholds, corrections or a plan', 'tl undo', () => openUndoChange()],
+    ['Undo a change', 'to events, thresholds, corrections, a plan, or which activities count', 'tl undo', () => openUndoChange()],
     ['Waiting for your yes', 'what an assistant proposed', 'tl changes pending', () => openPending()]]],
 ];
 function openCalibrate() {

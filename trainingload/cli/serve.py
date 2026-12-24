@@ -82,7 +82,7 @@ def cmd_tools(p, a, host):
 def cmd_serve(p, a, host):
     """The dashboard as a local web app (ADR 0028). Runs until Ctrl-C or its window is closed."""
     run = latest_run(p)
-    app = web_server.App(p, follow_up(p, host), log=host.say, on_refresh=lambda web: from_dashboard(p, web))
+    app = web_server.App(p, lambda r: follow_up(p, app.host())(r), log=host.say, on_refresh=lambda web: from_dashboard(p, web))
     try:
         srv, port = web_server.make_server(app, a.port)
     except (OSError, OverflowError) as e:

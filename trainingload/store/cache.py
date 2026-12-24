@@ -21,7 +21,10 @@ def key(extract_sha, adapter, options, code_version):
 
 def get(paths, k):
     """(bundle, adapter_key, warnings, options) or None."""
-    hit = files.read_json(os.path.join(_dir(paths), f'{k}.json'))
+    try:
+        hit = files.read_json(os.path.join(_dir(paths), f'{k}.json'))
+    except ValueError:   # cut short or damaged: converted again
+        return None
     return tuple(hit) if hit else None
 
 

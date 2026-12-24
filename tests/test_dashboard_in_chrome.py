@@ -237,10 +237,33 @@ class Page(unittest.TestCase):
                 {id:'c2',at:'2026-12-22T10:00:00',summary:'Added race Y',undone:true,undo_of:null},{id:'c1',at:'2026-12-22T09:00:00',summary:'Added race X',undone:false,undo_of:null}]}})}):f(u,o);
             $('#tab-data').click(); $$('button').find(b=>b.textContent.includes('Undo a change')).click(); await wait(150);
             const sel=$('#tl-dlg [name=change]'), out={opts:[...sel.options].map(o=>o.value), auto:__sent.at(-1)};
-            sel.value='c1'; button('Preview').click(); await wait(50); out.sent=__sent.at(-1); return out""", live=True)
+            sel.value='c1'; sel.dispatchEvent(new Event('input',{bubbles:true})); await wait(50); out.sent=__sent.at(-1); return out""", live=True)
         self.assertEqual(got['opts'], ['', 'c1'])
         self.assertFalse(got['auto'].get('apply'))
         self.assertEqual(got['sent']['change'], 'c1')
+
+    PLACE = "[$('#tabs [aria-selected=true]').dataset.tab, Math.round(scrollY), txt('#cal-title')]"
+
+    def test_a_change_reloads_the_page_where_you_were(self):
+        # the probe runs again on the page reloaded by Apply: the first time it leaves what it saw, the second it answers
+        got = self.run_js("""const at=()=>PLACE, was=sessionStorage.getItem('was'); await wait(120); if(was) return [JSON.parse(was), at(), sessionStorage.length];
+            const start=txt('#cal-title'); $('#tab-plan').click(); $('#cal-next').click(); await wait(30); scrollTo(0,200); await wait(30);
+            sessionStorage.setItem('was',JSON.stringify([start, at()]));
+            window.fetch=async(u,o)=>{const b=JSON.parse(o.body); return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:!!b.apply,preview:'k'}})}};
+            menu('Undo'); await wait(50); button('Apply').click(); await wait(100000)""".replace('PLACE', self.PLACE), live=True)
+        (start, was), now, kept = got
+        self.assertEqual((was[0], was[1] > 100, now), ('plan', True, was))
+        self.assertNotEqual(was[2], start)
+        self.assertEqual(kept, 1)   # used once
+
+    def test_an_old_place_is_no_use(self):
+        put = lambda age: self.page.replace('<head>', "<head><script>sessionStorage.setItem('training-dashboard-place',JSON.stringify("
+                                            f"{{at:Date.now()-{age},tab:'plan',y:300,cal:null,all:[]}}))</script>", 1)
+        self.assertEqual([self.run_js('await wait(120); return ' + self.PLACE, page=put(age))[:2] for age in (0, 120000)], [['plan', 300], ['today', 0]])
+
+    def test_no_page_says_null(self):
+        got = self.run_js("""const bad=[]; for(const b of $$('#tabs button')){b.click(); await wait(40); const m=$('.main').innerText.match(/.{0,40}(null|undefined|NaN).{0,20}/); if(m) bad.push([b.dataset.tab,m[0]])} return bad""", live=True)
+        self.assertEqual(got, [])
 
     def test_a_form_shows_on_every_page_it_opens_from(self):
         got = self.run_js("""const out=[]; for(const b of $$('#tabs button')){b.click(); menu('Add an event'); await wait(50);
@@ -551,7 +574,8 @@ class Page(unittest.TestCase):
 
     def test_the_plan_builder_asks_step_by_step_then_makes_the_plan_it_showed(self):
         got = self.run_js("""localStorage.clear(); $('.pb-create').click(); await wait(50);
-            const D=$('#pb-dlg'), next=()=>$$('#pb-dlg .tl-acts button').at(-1), steps=[];
+            const D=$('#pb-dlg'), next=()=>$$('#pb-dlg .tl-acts button').at(-1), steps=[], odd=new Set();
+            new MutationObserver(()=>{const m=D.textContent.match(/.{0,40}(null|undefined|NaN)/); if(m) odd.add(m[0])}).observe(D,{childList:true,subtree:true});
             const step=()=>$('#pb-dlg [aria-current=step]').textContent;
             D.querySelector('input[value=ftp]').click(); await wait(20);
             next().click(); await wait(20); steps.push([step(), txt('#pb-dlg .status')]);     // no FTP yet: stays
@@ -581,8 +605,9 @@ class Page(unittest.TestCase):
             $('.pb-keep input').click(); await wait(100); seen.keep=[__sent[0].keep_mine, __sent.at(-1).keep_mine]; __sent.splice(0,__sent.length-1);
             next().click(); await wait(100);
             const kept=JSON.parse(localStorage.getItem('training-dashboard-plan-builder'));
-            return {steps, info, total, review, sent:__sent, kept:kept && kept.equipment, marked, seen}""", live=True, page=self.no_plan)
+            return {steps, info, total, review, sent:__sent, kept:kept && kept.equipment, marked, seen, odd:[...odd]}""", live=True, page=self.no_plan)
         self.assertIsInstance(got, dict, got)
+        self.assertEqual(got['odd'], [])   # nothing drawn at any step says null
         self.assertEqual(got['steps'][0], ['Goal', 'The FTP to reach, in watts.'])
         self.assertEqual(got['steps'][1][0], 'Dates')
         self.assertEqual(got['steps'][2], ['Dates', 'When is the goal? Give it a date.'])
@@ -919,6 +944,12 @@ class ChangeForm(unittest.TestCase):
                         + "button('Apply').click();await wait(50);return{sent,text:txt('#tl-dlg .tl-out')}", live=True)
         self.assertEqual([x.get('expect') for x in r['sent']], [None, 'key1', 'key2'])
         self.assertIn('New preview', r['text'])
+
+    def test_it_says_what_a_long_change_is_doing(self):
+        r = self.run_js("""window.fetch=async(u,o)=>{const b=JSON.parse(o.body); if(u.endsWith('progress'))return{json:async()=>({ok:true,result:{running:true,seconds:7,step:'Drawing the charts'}})};
+            if(b.apply) await wait(2500); return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false,preview:'k'}})}};
+            menu('Undo'); await wait(50); button('Apply').click(); await wait(1300); const said=txt('#tl-dlg .status'); await wait(2500); return [said, txt('#tl-dlg .status')]""", live=True)
+        self.assertEqual(r, ['Drawing the charts… 7 s', ''])
 
     def test_a_saved_change_whose_analysis_failed_cannot_be_applied_again(self):
         r = self.run_js(self.REPLY.replace('DONE', 'true').replace('EXTRA', "{follow_up_error:'x'}")

@@ -4,6 +4,7 @@ Moves, skips, adds and edits go through plan/revise.write, as tl plan adapt does
 are kept in the plan's revisions/<date>_<n>/ with changes.json, the changed rows are pinned with why ("Changed
 <date>: ..."), and the schedule is projected again. A new plan is built by plan/build from a plan.json written here.
 """
+import contextlib
 import os
 import re
 import shutil
@@ -16,7 +17,7 @@ from trainingload.athlete import availability as your_time, config, events as ev
 from trainingload.dashboard import actions as gather
 from trainingload.domain import actions as rules
 from trainingload.platform import clock, files, plan_folders
-from trainingload.platform.errors import DataError
+from trainingload.platform.errors import DataError, ToolkitError
 from trainingload.domain import load, realism, thresholds as thr
 from trainingload.plan import adapt as adapt_mod, build, demand, guard, library, periodise, place, revise, strength as strength_mod, workout as workout_mod
 
@@ -870,9 +871,30 @@ def _diff(old, new, workouts=False):
     return out
 
 
+def check_files(paths, folder):
+    """Raises if the plan's own files can't be read (cut short, saved in another encoding, emptied)."""
+    if not _plan(paths, folder, None)[4]:
+        raise DataError('sessions.csv has no sessions.')
+
+
+def _plan_or_damaged(paths, folder, today):
+    """_plan(), and None; or, if its files can't be read but a kept version can, what that version says of the plan,
+    no sessions, and why they can't: tl plan undo is the way back, so it can't need the files it puts back."""
+    folder = os.path.abspath(folder) if folder else revise.find_plan(paths, today)
+    try:
+        return *_plan(paths, folder, today), None
+    except ToolkitError as e:
+        revs = revise.revisions(folder) if folder else []
+        for rev in revs:
+            with contextlib.suppress(ToolkitError):
+                meta = build.read_plan_json(rev['path'])
+                return folder, meta, date.fromisoformat(meta['start']), [], [], str(e)
+        raise
+
+
 def revisions(paths, folder=None, today=None):
     """(the plan folder's name, its kept versions newest first) for tl plan undo --list."""
-    folder = _plan(paths, folder, today or clock.today(paths))[0]
+    folder = _plan_or_damaged(paths, folder, today or clock.today(paths))[0]
     return os.path.basename(folder), revise.revisions(folder)
 
 
@@ -881,7 +903,7 @@ def undo(paths, to=None, folder=None, apply=False, today=None):
     """Put back the plan as it was before its last change (or before revision `to`, from tl plan undo --list).
     The current version is kept as a revision, so an undo can be undone the same way."""
     today = today or clock.today(paths)
-    folder, meta, start, _records, sessions = _plan(paths, folder, today)
+    folder, meta, start, _records, sessions, damaged = _plan_or_damaged(paths, folder, today)
     revs = revise.revisions(folder)
     if not revs:
         raise DataError(f'{os.path.basename(folder)} has no earlier version: nothing has changed it yet.', code='not_found')
@@ -895,11 +917,11 @@ def undo(paths, to=None, folder=None, apply=False, today=None):
         raise DataError(f"That version of {os.path.basename(folder)} runs into {os.path.basename(later[1])}, which starts on "
                         f"{later[0]:%a %d %b}: plans run one after another, so it can't come back while that one is there.")
     diff = _diff(sessions, old, workouts=True)
-    inputs = _inputs_diff(folder, rev['path']) if os.path.exists(os.path.join(rev['path'], 'plan.json')) else []
+    inputs = _inputs_diff(folder, rev['path']) if not damaged and os.path.exists(os.path.join(rev['path'], 'plan.json')) else []
     what = (f"undoing {rev['summary'].rstrip('.')!r}" if rev['summary'] and not rev['undo_of']
             else f"redoing what {rev['undo_of']} undid" if rev['undo_of'] else f"the version kept as {rev['name']}")
     later = revs[:revs.index(rev)]
-    warnings = []
+    warnings = [f"The plan's files can't be read ({damaged}), so what changes can't be compared."] if damaged else []
     if later:
         warnings.append(f'{len(later)} later change(s) are undone with it: '
                         + '; '.join(r['summary'] or r['name'] for r in later[:5]) + '.')
@@ -972,7 +994,7 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply, dates=None
     try:
         for f in INPUT_FILES + ('sessions.csv', 'plan_targets.csv'):   # targets: a rebuild keeps the weeks before it
             if os.path.exists(os.path.join(folder, f)):
-                shutil.copy2(os.path.join(folder, f), os.path.join(work, f))
+                files.copy(os.path.join(folder, f), os.path.join(work, f))
         header = list(records[0]) if records else list(build.SESSION_COLUMNS)
         if 'pinned' not in header:
             header.append('pinned')
@@ -1019,7 +1041,7 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply, dates=None
             rev = revise.keep_version(folder, today, summary)
             try:
                 for f in os.listdir(work):
-                    shutil.copy2(os.path.join(work, f), os.path.join(folder, f))
+                    files.copy(os.path.join(work, f), os.path.join(folder, f))
                 for f in INPUT_FILES:
                     if os.path.exists(os.path.join(folder, f)) and not os.path.exists(os.path.join(work, f)):
                         os.remove(os.path.join(folder, f))
@@ -1040,9 +1062,7 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply, dates=None
 
 def _put_back(folder, rev, written):
     """The plan folder's files as revision rev kept them; files written that it didn't have go; then rev goes."""
-    for f in os.listdir(rev):
-        if f != 'changes.json':
-            shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+    revise.put_back(rev, folder)
     for f in written:
         if not os.path.exists(os.path.join(rev, f)) and os.path.exists(os.path.join(folder, f)):
             os.remove(os.path.join(folder, f))
@@ -1108,9 +1128,7 @@ def _end_plan(paths, folder, on, today, replaced_by=None):
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, meta, start)
         build.schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
     except BaseException:   # Ctrl-C too: put the plan back as it was, keep nothing of this attempt
-        for f in os.listdir(rev):
-            if f != 'changes.json':
-                shutil.copy2(os.path.join(rev, f), os.path.join(folder, f))
+        revise.put_back(rev, folder)
         shutil.rmtree(rev, ignore_errors=True)
         raise
     return rev
