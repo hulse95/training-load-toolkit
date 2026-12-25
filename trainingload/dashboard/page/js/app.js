@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlanPage(); renderToday(); renderInjuries(); renderCal(); renderYourTime(); renderMyCalendar(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlanPage(); renderToday(); renderInjuries(); renderConnections(); renderCal(); renderYourTime(); renderMyCalendar(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 const THEMES = [['light', 'Light', 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5'],
   ['dark', 'Dark', 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'], ['system', 'Same as the system', 'M3 5h18v11H3zM8 20h8M12 16v4']];
@@ -57,6 +57,7 @@ const ICONS = {
   'sec-corrections': 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   'sec-meters': 'M13 2L4 14h7l-1 8 9-12h-7z',
   'sec-guide': 'M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-4a3 3 0 0 0-2 1',
+  'sec-connections': 'M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   'sec-tools': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
 };
 // ---------------- tabs: six pages of one dashboard, a question each (ADR 0079): what to do now, what is ahead, is it working,
@@ -112,6 +113,7 @@ $('#tabs').replaceChildren(...tabButtons);
 buildPhoneBar(TABS, ICONS, (DATA.review || {}).findings?.length || 0, (k) => showTab(k));
 PHONE.addEventListener('change', () => showTab(curTab, false));   // a window made narrower or wider, a phone turned
 function showTab(name, top = true) {
+  if (layEditing && layFixed(name)) layEdit(false);
   syncTab(name);
   if (top) { history.replaceState(null, '', '#' + curTab); scrollTo(0, 0); }
   renderAll();   // a chart on a page that was hidden had no width to draw at
@@ -128,6 +130,8 @@ function syncTab(name) {
   sections = onTab(name);
   $('#canvas-empty').hidden = !layEditing || sections.length > 0;
   layFill();
+  $('#lay-btn').hidden = layFixed(name);
+  if (layFixed(name) && !layEditing) $('#lay-bar').hidden = true;   // a saved copy's note about it
   $('#range').hidden = !sections.some((s) => 'range' in s.dataset);   // the charts' date range: only for tiles that follow it
   $('#nav-list').replaceChildren(...sections.map((sec) => {
     const a = h('a', { href: '#' + sec.id, title: sec.dataset.nav });

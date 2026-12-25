@@ -24,8 +24,8 @@ class Catcher:
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')
                 self.end_headers()
-                self.wfile.write(PAGE.format('Done: you can close this tab and go back to the terminal.' if ok else
-                                             'Access was not approved. Go back to the terminal.').encode())
+                self.wfile.write(PAGE.format('Done: you can close this tab and go back.' if ok else
+                                             'Access was not approved. Go back and try again.').encode())
                 catcher._done.set()
 
             def log_message(self, *args):   # quiet: the CLI says what matters
@@ -42,6 +42,10 @@ class Catcher:
         """The redirect's query parameters (code, state, scope, or error), or None on timeout."""
         self._done.wait(timeout)
         return self.result
+
+    def stop(self):
+        """End the wait with nothing."""
+        self._done.set()
 
     def __exit__(self, *exc):
         self.server.shutdown()

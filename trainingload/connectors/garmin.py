@@ -81,6 +81,9 @@ connect_key = garmin_api.connect_key
 disconnect = garmin_api.disconnect
 check = garmin_api.check
 attention = garmin_api.attention
+has_key = garmin_api.has_key
+expires_on = garmin_api.expires_on
+access_token = garmin_api.access_token
 
 
 def pull(ctx):

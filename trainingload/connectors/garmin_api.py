@@ -157,7 +157,7 @@ def attention(today=None):
     if not exp or not has_key():
         return None
     left = (exp - (today or clock.today())).days
-    fix = f'create a new key at {KEY_PAGE}, then run tl connect garmin in your own terminal'
+    fix = f'create a new key at {KEY_PAGE}, then connect it under Connections (Data & tools, tl serve) or with tl connect garmin in your own terminal'
     if left < 0:
         return 'warn', f'the Garmin API key expired on {exp}: pulls will fail', fix
     if left <= WARN_DAYS:

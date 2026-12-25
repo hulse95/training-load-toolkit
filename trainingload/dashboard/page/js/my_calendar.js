@@ -89,7 +89,7 @@ function renderMyCalendar() {
   }
   if (!MC) { box.replaceChildren(h('p', { className: 'muted', textContent: MC_ERR || 'Reading your calendar…' })); return; }
   if (!MC.fetched) {
-    box.replaceChildren(h('p', { className: 'muted' }, 'No calendar is connected. In your own terminal, once: ', h('code', { textContent: 'tl connect google-calendar' }), ', then ', h('code', { textContent: 'tl pull google-calendar' }), '. It only reads; nothing affects training until you choose it here.'));
+    box.replaceChildren(h('p', { className: 'muted' }, 'No calendar has been read yet. Connect Google Calendar under Connections on Data & tools, then press Refresh. It only reads; nothing affects training until you choose it here.'));
     return;
   }
   const of = (s) => MC.items.filter((x) => x.state === s), redraw = renderMyCalendar, fresh = of('new').sort((a, b) => a.rank - b.rank);

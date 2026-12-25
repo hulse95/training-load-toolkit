@@ -807,7 +807,7 @@ class Page(unittest.TestCase):
         got = self.run_js("""$('#tab-plan').click(); await wait(20); return [$('#sec-mycal').hidden, $$('#nav-list .label').some(x=>x.textContent==='My calendar'), $$('#cal .cal-ev.mine').map(e=>e.textContent)]""", chosen)
         self.assertEqual(got, [True, False, ['Dinner']])
         empty = self.run_js("$('#tab-plan').click(); await wait(100); return txt('#mc-list')", live=True)
-        self.assertIn('tl connect google-calendar', empty)
+        self.assertIn('Connections', empty)
 
     def test_my_calendar_fits_a_phone(self):
         got = self.run_js(self.CALENDAR + """set(row('Dinner').querySelector('.mc-pick'),'limit'); row('Yoga').querySelector('summary').click(); await wait(30);
@@ -922,9 +922,20 @@ class Page(unittest.TestCase):
         self.assertEqual(got, [8, 6, 12])     # never as narrow as the fitness chart can't be
 
     def test_a_page_emptied_is_hidden_but_not_while_editing(self):
-        got = self.run_js(self.LAYOUT + """tab('log'); $('#lay-btn').click(); const p=bar('activities').querySelector('select'); p.value='today'; p.dispatchEvent(new Event('change'));
-            const out={empty:[$('#canvas-empty').hidden,$('#tab-log').hidden]}; $('#lay-done').click(); out.done=[$('#tab-log').hidden,$('#phone-bar [data-page=log]').hidden,$('#canvas-empty').hidden,$('#tabs [aria-selected=true]').dataset.tab,ids().at(-1)]; return out""", live=True)
-        self.assertEqual(got, dict(empty=[False, False], done=[True, True, True, 'today', 'activities']))
+        got = self.run_js(self.LAYOUT + """tab('health'); $('#lay-btn').click(); for(const id of ids()){const p=bar(id).querySelector('select'); p.value='today'; p.dispatchEvent(new Event('change'))}
+            const out={empty:[$('#canvas-empty').hidden,$('#tab-health').hidden]}; $('#lay-done').click(); out.done=[$('#tab-health').hidden,$('#phone-bar [data-page=health]').hidden,$('#canvas-empty').hidden,$('#tabs [aria-selected=true]').dataset.tab,ids().at(-1)]; return out""", live=True)
+        self.assertEqual(got, dict(empty=[False, False], done=[True, True, True, 'today', 'injuries']))
+
+    def test_the_log_and_the_tools_stay_as_they_are(self):
+        got = self.run_js(self.LAYOUT + """const out={button:['today','plan','progress','health','log','data'].map(k=>{tab(k); return !$('#lay-btn').hidden})};
+            tab('health'); $('#lay-btn').click(); out.pages=[...bar('hrv').querySelectorAll('option')].map(o=>o.value); out.bars=$$('#sec-tools>.mod-bar,#sec-activities>.mod-bar').length;
+            grab('hrv'); const r=box($('#tab-data')); over(r.left+5,r.top+5); await wait(800); out.held=$('#tabs [aria-selected=true]').dataset.tab; drop(r.left+5,r.top+5); out.dropped=[ids()[0],saved()];
+            tab('data'); out.left=[$('#lay-bar').hidden,$$('.mod-bar').length,$('#sec-tools').children[0].inert,$('#tabs [aria-selected=true]').dataset.tab]; return out""", live=True)
+        self.assertEqual(got, dict(button=[True] * 4 + [False] * 2, pages=['today', 'plan', 'progress', 'health'], bars=0, held='health', dropped=['hrv', None],
+                                   left=[True, 0, False, 'data']))
+        got = self.run_js(self.LAYOUT + "tab('data'); const d=ids(); tab('health'); return [d.slice(0,2), w('tools'), ids().includes('hrv'), ids().includes('tools')]", lambda d: d.update(
+            layout=dict(v=1, tabs=dict(data=['sec-tools', 'sec-hrv'], health=['sec-tools']), w={'sec-tools': 6})))   # one saved before
+        self.assertEqual(got, [['connections', 'tools'], 12, True, False])
 
     def test_a_saved_layout_is_used_and_what_it_cannot_say_is_left_out(self):
         seen = lambda saved, js: self.run_js(self.LAYOUT + js, lambda d: d.update(layout=saved))

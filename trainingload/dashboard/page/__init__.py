@@ -35,6 +35,7 @@ SCRIPTS = (
     'footer',        # coverage and provenance
     'review',        # Data & tools: findings, corrections, how to change the data
     'tools',         # the Tools page
+    'connections',   # the services to fetch from, connected here under tl serve (ADR 0094)
     'controls',      # range and units
     'calendar',      # the plan calendar
     'changes',       # forms that change things, under tl serve (ADR 0028)

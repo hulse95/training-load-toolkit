@@ -5,6 +5,8 @@ const LAY_SAVED = LIVE && 'layout' in window.TL ? window.TL.layout : DATA && DAT
 const MODS = [...document.querySelectorAll('#canvas > .mod')], modOf = new Map(MODS.map((m) => [m.id, m]));
 const HOME = MODS.map((m) => ({ id: m.id, tab: m.dataset.tab, cols: Number(m.dataset.cols), widths: m.dataset.widths.split(' ').map(Number) }));
 const homeOf = new Map(HOME.map((o) => [o.id, o])), LAY_TABS = [...new Set(HOME.map((o) => o.tab))];
+// pages to work on, not to arrange: their tiles stay as they are, and no other can be put there
+const layFixed = (k) => k === 'log' || k === 'data', layOwn = (id) => homeOf.has(id) && !layFixed(homeOf.get(id).tab);
 const WIDTH_NAMES = { 4: ['⅓', 'A third'], 6: ['½', 'Half'], 8: ['⅔', 'Two thirds'], 12: ['Full', 'Full width'] };
 const WIDE = matchMedia('(min-width: 1001px)');   // below it every tile is full width (styles.css)
 let layEditing = false, layUndo = [], layDirty = false;
@@ -15,9 +17,9 @@ let lay = (() => {
   if (!got || typeof got !== 'object') return out;
   if (got.tabs && typeof got.tabs === 'object') {
     out.tabs = {};
-    for (const k of LAY_TABS) out.tabs[k] = (Array.isArray(got.tabs[k]) ? got.tabs[k] : []).filter((id) => homeOf.has(id) && !seen.has(id) && seen.add(id));
+    for (const k of LAY_TABS) out.tabs[k] = (Array.isArray(got.tabs[k]) && !layFixed(k) ? got.tabs[k] : []).filter((id) => layOwn(id) && !seen.has(id) && seen.add(id));
   }
-  for (const [id, w] of Object.entries(got.w || {})) if (homeOf.has(id) && homeOf.get(id).widths.includes(w)) out.w[id] = w;
+  for (const [id, w] of Object.entries(got.w || {})) if (layOwn(id) && homeOf.get(id).widths.includes(w)) out.w[id] = w;
   return out;
 })();
 // every tile's id by page, in order. One the saved order lacks (a new version's) comes after its neighbour on its own page
@@ -149,7 +151,7 @@ function modBar(m) {
     }
     bar.append(seg);
   }
-  const pick = h('select', {}, ...LAY_TABS.map((k) => h('option', { value: k, textContent: pageName(k) })));
+  const pick = h('select', {}, ...LAY_TABS.filter((k) => !layFixed(k)).map((k) => h('option', { value: k, textContent: pageName(k) })));
   pick.addEventListener('change', () => {   // the tile leaves this page: go on from the one that takes its place
     const i = sections.indexOf(m);
     layMove(m.id, pick.value, null, false);
@@ -178,7 +180,7 @@ function layEdit(on) {
   if (on) layUndo = [];
   $('#canvas').classList.toggle('editing', on); $('#lay-bar').hidden = !on;
   $('#lay-btn').setAttribute('aria-pressed', String(on)); $('#lay-undo').disabled = true;
-  for (const m of MODS) {
+  for (const m of MODS.filter((x) => layOwn(x.id))) {
     m.querySelectorAll(':scope > .mod-bar, :scope > .mod-size').forEach((x) => x.remove());
     for (const c of m.children) c.inert = on;   // nothing inside a tile answers while it is being placed
     if (!on) continue;
@@ -232,7 +234,7 @@ function layDragTo(x, y) {
   if (page !== drag.page) {
     document.querySelectorAll('.lay-over').forEach((b) => b.classList.remove('lay-over'));
     clearTimeout(drag.dwell); drag.page = page;
-    if (page) {   // held on a page's name, that page opens, to choose the place on it
+    if (page && !layFixed(page.dataset.tab || page.dataset.page)) {   // held on a page's name, that page opens, to choose the place on it
       page.classList.add('lay-over');
       drag.dwell = setTimeout(() => { syncTab(page.dataset.tab || page.dataset.page); scrollTo(0, 0); drag.page = null; page.classList.remove('lay-over'); }, 700);
     }
@@ -255,7 +257,7 @@ function layDragEnd(drop) {
   document.querySelectorAll('.lay-over').forEach((b) => b.classList.remove('lay-over'));
   modOf.get(d.id).classList.remove('lifted');
   if (!d.on) return;
-  if (!drop) { syncTab(d.from); laySay('Not moved'); return; }
+  if (!drop || (d.page && layFixed(d.page.dataset.tab || d.page.dataset.page))) { syncTab(d.from); laySay('Not moved'); return; }
   if (d.page) layMove(d.id, d.page.dataset.tab || d.page.dataset.page, null, false);
   else layMove(d.id, curTab, d.to && d.to.ref && d.to.ref.id, d.to && d.to.after, d.to && d.to.widths);
 }

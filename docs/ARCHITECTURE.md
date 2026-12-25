@@ -356,6 +356,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.24 | 2026-12-25 | `domain/graded.py`: a run's normalised, hill-adjusted pace, measured into the sample store's index and used by `load.tss_for`; ADR 0091 |
 | 1.25 | 2026-12-25 | Activity fields `rated_effort` and `rated_feel`, read by `connectors/garmin_api.py` from each recent activity; ADR 0092 |
 | 1.26 | 2026-12-25 | A threshold's preview scores the sessions both ways: `compute.scored`, `effect.rescored`, `ingestion/samples.recorded`; ADR 0093 |
+| 1.27 | 2026-12-25 | Connecting services on the page: `cli/connections.py`, handed to `web/server.py` by `cli/serve.py`; `page/js/connections.js`; ADR 0094 |
 | 1.19 | 2026-12-24 | The dashboard's tiles and the athlete's own layout: `page/js/layout.js`, `athlete/dashboard_layout.py` owns `dashboard_layout.json`, `ops/layout.py`; ADR 0085 |
 | 1.18 | 2026-12-23 | Refresh and intervals on the page: `web/refresh.py` (one background job, its work handed in by `cli/serve.py`), `domain/intervals.py` (pure), `ops/queries.intervals`; ADR 0078 |
 | 1.17 | 2026-12-23 | Old data reviewed on the page: `domain/checks.source_ftp` and `domain/load.effect` (pure), `analysis/effect.py`, `ops/scoring.py`; ADR 0077 |

@@ -27,6 +27,8 @@ cards came in fixed pairs, so neither could be moved without the other.
   `dashboard.html` file can't write, so it shows the layout and says to use `tl serve`.
 - **The page decides what a layout may hold.** The file is checked for shape only; tiles and widths the page doesn't have are
   left out, and a file that can't be read gives the default, not an error. A tile the saved layout doesn't know, from a newer version, appears after its neighbour on its own page.
+- **The activity log and *Data & tools* are fixed** (since 2026-12-25): they are for finding a session and changing data, so there is
+  nothing to gain from arranging them, and a tool that has been moved is hard to find. A layout saved before is read without them.
 - **On a phone** tiles are one column: order and page can be changed, widths can't.
 
 ## Consequences

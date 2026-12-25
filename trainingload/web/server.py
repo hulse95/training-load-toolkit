@@ -11,6 +11,8 @@
        /api/refresh/state what it has said so far, and its result once it has finished
   POST /api/layout      how the athlete arranged the tiles (ADR 0085), saved as they do it; with "done": true the
                         dashboard file is drawn again with it
+  POST /api/connections/list, /state, /key, /app, /stop, /test, /disconnect, /calendars: the services to fetch from (ADR 0094);
+                        a key goes to the keychain and is in no reply, log or file
   POST /api/progress    how long the change being written has taken, and what it is doing now
   POST /api/pending     the changes proposed elsewhere (an assistant, tl) and waiting for a yes (ADR 0034);
        /api/pending/apply {"id": ...} writes one if its preview still holds, /api/pending/discard {"id": ...} drops it
@@ -54,9 +56,10 @@ def _same(given, token):
 
 
 class App:
-    def __init__(self, paths, on_change, log=lambda msg: None, today=None, on_refresh=None):
+    def __init__(self, paths, on_change, log=lambda msg: None, today=None, on_refresh=None, connections=None):
         self.paths, self.on_change, self.log, self.today = paths, on_change, log, today
         self.job = refresh.Job(on_refresh, log) if on_refresh else None
+        self.connections = connections   # cli/connections.py: this layer may not know the connectors
         self.token = secrets.token_urlsafe(24)
         self.busy = threading.Lock()
         self.doing = None   # (when the change being written began, what it is doing now), for the page to show
@@ -127,6 +130,18 @@ class App:
         finally:
             self.fit_busy.release()
 
+    def _connect(self, name, q):
+        """The services to fetch from. Whatever goes wrong, nothing that was sent is repeated: it may be a key."""
+        try:
+            if self.connections is None:
+                raise ToolkitError('Connecting is not available here: run tl connect.', code='not_found')
+            return 200, dict(ok=True, result=self.connections.run(name, q, self.busy))
+        except ToolkitError as e:
+            return 200, dict(ok=False, **e.as_dict())
+        except Exception as e:   # noqa: BLE001 - a bug: its type only, as its text could hold a key
+            self.log(f'connections/{name} failed: {type(e).__name__}')
+            return 500, dict(ok=False, code='internal', error=f'Something went wrong in tl serve ({type(e).__name__}).')
+
     def host(self):
         """The host for what runs after a change: its messages go to the log, its steps to the page (progress)."""
         return refresh.Host(self.log, self._step)
@@ -155,6 +170,8 @@ class App:
                 return 200, dict(ok=True, result=self._refresh() if name == 'refresh' else self.job.state())
             except ToolkitError as e:
                 return 200, dict(ok=False, **e.as_dict())
+        if name.startswith('connections/'):
+            return self._connect(name[len('connections/'):], q)
         if name == 'progress':
             return 200, dict(ok=True, result=self._progress())
         if name in fit.OPS:

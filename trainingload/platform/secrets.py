@@ -117,6 +117,20 @@ def store() -> Store:
     return Keyring(_keyring())
 
 
+def keeps() -> Optional[str]:
+    """The name of the store credentials would be kept in, or None when there is none here to keep them."""
+    s = store()
+    return None if isinstance(s, Off) or (isinstance(s, Keyring) and not s.kr) else s.name
+
+
+def redacted(text: str, *values: object) -> str:
+    """text without any of these credentials, for a message about them."""
+    for v in values:
+        if isinstance(v, str) and len(v.strip()) >= 4:
+            text = text.replace(v.strip(), '(hidden)')
+    return text
+
+
 def use(s: Optional[Store]) -> Optional[Store]:
     """Put another store in place (None: back to the default); returns the one it replaces."""
     global _chosen

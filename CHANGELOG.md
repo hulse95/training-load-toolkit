@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.82 · the activity log and Data & tools stay as they are
+- **Changed (dashboard):** *Edit layout* is for *Today*, *Plan*, *Progress* and *Health*. *Activity log* and *Data & tools* are pages to work on: their tiles can't be moved, and no others can be put there. Anything moved there before goes back to its own page.
+
+### Dashboard 1.81 · connect your services in the app (ADR 0094)
+- **Added (dashboard):** *Connections* on *Data & tools*: Garmin, Strava and Google Calendar, whether each is connected and when a key expires. Under `tl serve` you connect, test, replace and disconnect them there. Keys and secrets go only into the keychain: never a file, a log or a reply, and no assistant tool reaches them.
+
 ### Dashboard 1.80 · Assistant tools 1.18.2 · what a new threshold changes, before you say yes (ADR 0093)
 - **Added (dashboard, CLI, assistant):** the preview of a threshold says how many sessions already done it scores differently, their TSS before and after, and what that does to your fitness. It warns when sessions from before its date would change too, and says what to record first to keep them.
 - **Fixed (CLI):** `tl activities rescore` and corrections show their effect on fitness in the terminal too, not only on the page and with `--json`.

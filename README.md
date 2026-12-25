@@ -346,7 +346,10 @@ Sources can be mixed. A ride recorded by both Garmin and Strava is counted once,
 
 ### Garmin without the browser (Personal API key)
 
-Garmin lets you create a personal API key for your own data. Once, in your own terminal, run
+Under `tl serve`, *Data & tools → Connections* connects, tests and disconnects Garmin, Strava and Google Calendar in the
+dashboard (ADR 0094): what you paste goes to `tl serve` on this computer and into the keychain, and nowhere else.
+
+Garmin lets you create a personal API key for your own data. Use *Connections*, or once, in your own terminal, run
 `python3 scripts/tl.py connect garmin`. It opens Garmin Connect's **Personal API Key** page
 (connect.garmin.com/app/settings/personalApiToken): choose *Create Key*, accept the terms and pick an expiry (30 days to
 a year). Garmin shows the key once; paste it at the prompt (it isn't shown as you type). It is checked with Garmin and
@@ -363,7 +366,7 @@ Needs a Strava subscription: since June 2026 Strava only lets subscribers create
 Claude's Strava connector needs one too. Without one, request a new Strava export now and then (below); repeats
 and overlaps are handled.
 
-Once, in your own terminal, run `python3 scripts/tl.py connect strava`. It walks you through creating a free Strava API
+Use *Connections* (above), or once, in your own terminal, run `python3 scripts/tl.py connect strava`. It walks you through creating a free Strava API
 app (strava.com/settings/api, callback domain `127.0.0.1`), asks for its client ID and secret, and opens Strava to
 approve access. The credentials go into your keychain, never a file. From then on `tl refresh` (or `tl pull strava`)
 fetches new Strava activities with their per-second data (power, heart rate, cadence, speed, altitude and more). GPS maps, tracks and descriptions are left out.
@@ -380,7 +383,7 @@ Your own calendar can say which days you can't train. Nothing in it affects trai
 **Not yet tried with a real Google account** (December 2026): it is tested against a stand-in for Google. Google's pages
 don't say outright that a Personal mode app may read a calendar, so connecting is the step that could be refused.
 
-1. Once, in your own terminal, run `python3 scripts/tl.py connect google-calendar`. It opens Google's page to make an app
+1. Use *Connections* (above), or once, in your own terminal, run `python3 scripts/tl.py connect google-calendar`. It opens Google's page to make an app
    of your own in *Personal mode* (free, no review; only your account can use it), asks for its client ID and secret, opens
    Google to approve two read-only permissions, and asks which calendars to read. The credentials go into your keychain.
 2. `tl pull google-calendar`, or any `tl refresh`, reads the next six months: titles and times, never guests, notes or places.
