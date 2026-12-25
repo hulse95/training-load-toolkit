@@ -353,6 +353,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.21 | 2026-12-25 | Injury history: `athlete/injuries.py` owns `injuries.csv`, `ops/injuries.py`, `cli/injuries.py`, `page/js/injuries.js`; ADR 0087 |
 | 1.22 | 2026-12-25 | Training blocks (`page/js/blocks.js`, ADR 0088); heat and efficiency (`domain/heat.py`, `ef.csv` → `avg_temp_c`, `ef_cool`, ADR 0089) |
 | 1.23 | 2026-12-25 | Time in the heat (`heat.csv`, `metrics.json → heat`, `page/js/heat.js`) and `expected_temp_c` in `events.csv`; ADR 0090 |
+| 1.24 | 2026-12-25 | `domain/graded.py`: a run's normalised, hill-adjusted pace, measured into the sample store's index and used by `load.tss_for`; ADR 0091 |
 | 1.19 | 2026-12-24 | The dashboard's tiles and the athlete's own layout: `page/js/layout.js`, `athlete/dashboard_layout.py` owns `dashboard_layout.json`, `ops/layout.py`; ADR 0085 |
 | 1.18 | 2026-12-23 | Refresh and intervals on the page: `web/refresh.py` (one background job, its work handed in by `cli/serve.py`), `domain/intervals.py` (pure), `ops/queries.intervals`; ADR 0078 |
 | 1.17 | 2026-12-23 | Old data reviewed on the page: `domain/checks.source_ftp` and `domain/load.effect` (pure), `analysis/effect.py`, `ops/scoring.py`; ADR 0077 |

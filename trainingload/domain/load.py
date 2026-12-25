@@ -11,6 +11,8 @@ import math
 from typing import NamedTuple, Optional
 from datetime import timedelta
 
+from trainingload.domain.graded import speed_of
+
 CTL_DAYS, ATL_DAYS = 42, 7
 K_CTL = 1 - math.exp(-1 / CTL_DAYS)   # daily update weight
 K_ATL = 1 - math.exp(-1 / ATL_DAYS)
@@ -160,12 +162,14 @@ def pace_counts(a):
                 and (a.get('elev_gain_m') or 0) / (dist / 1000) <= PACE_MAX_CLIMB_M_PER_KM)
 
 
-def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False):
+def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False, graded=None):
     """TSS for one canonical activity, given th = {threshold field: value in force that day}. Returns a Score.
 
     Methods (TSS_METHODS), tried in order:
       manual the athlete's own TSS for the session (manual_tss: a correction or a manual activity, ADR 0036)
       rpe    the athlete's session RPE (rpe, 0-10) over its time, on the RPE_IF scale
+      pace   a run where pace counts (pace_counts), by its graded speed (graded: domain/graded.py's measure) against
+             run_threshold_pace, unless a power meter recorded it: a watch only estimates power, and drifts (ADR 0091)
       power  the source's own TSS (bike, run, swim; Garmin gives it only from power), unless it rests on a wrong FTP
              (source_ftp_wrong; not judged when ftp_known is False: ours is only back-filled; judged closely when
              ftp_own: the FTP is one the athlete set, ADR 0052)
@@ -182,6 +186,11 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False):
     if a.get('rpe') is not None:
         t, i_f = rpe_tss(secs, a['rpe'])
         return Score(t, 'rpe', (), i_f)
+    dist = a.get('distance_m') or 0
+    if group == 'run' and graded and th.get('run_threshold_pace') and pace_counts(a) and not a.get('power_meter'):
+        ran = min(secs, dist / graded['avg'])   # some watches count standing between repeats as moving
+        t, i_f = pace_tss(ran, speed_of(graded), 1000 / th['run_threshold_pace'])
+        return Score(t, 'pace', ('run_threshold_pace',), i_f)
     ftp_field = {'bike': 'ftp_w', 'run': 'run_ftp_w'}.get(group)
     if group in SOURCE_TSS_GROUPS and a.get('vendor_tss') and not a.get('_rescore') and not (
             ftp_field and tss_from_np and ftp_known and source_ftp_wrong(a, th.get(ftp_field), ftp_own)):
@@ -190,7 +199,6 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False):
         t, i_f = power_tss(a['np_w'], th[ftp_field], secs)
         if t is not None:
             return Score(t, 'np', (ftp_field,), i_f)
-    dist = a.get('distance_m') or 0
     if dist and secs:
         speed = dist / secs
         if (group == 'run' and th.get('run_threshold_pace') and pace_counts(a)):

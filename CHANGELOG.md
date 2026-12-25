@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.56 · runs scored by pace, not a watch's power estimate (ADR 0091)
+- **Fixed (analysis):** easy runs could score close to threshold, because a watch's estimated power for the same pace moves by 10% and more between runs. Flat runs with samples now score from normalised, hill-adjusted pace against the threshold pace; runs with a power meter, hilly runs and trail runs keep power. TSS, IF and CTL of past runs change.
+
 ### Analysis 3.55 · Dashboard 1.78 · Export 1.6.0 · Assistant tools 1.18.0 · time in the heat (ADR 0090)
 - **Added (analysis, dashboard):** *Time in the heat* on *Health*: hours of outdoor riding and running at 25 °C or more, with a guide to how adapted they leave most people. `heat.csv`; `metrics.json → heat`.
 - **Added (events):** `expected_temp_c`, in the event form, `tl events add|edit --expected-temp-c` and the assistant's event tools. Races and events says what it costs you at that temperature and when to start adapting. The plan doesn't change.
