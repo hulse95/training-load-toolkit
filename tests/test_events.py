@@ -410,7 +410,7 @@ class Command(unittest.TestCase):
             _, said = self.run_tl(r, ['events', 'link', eid, 'garmin:1', 'garmin:2'])   # shown, not written
             self.assertIn('Link garmin:1, garmin:2 to Sportive', said)
             self.assertFalse(os.path.exists(r.paths.event_links_file))
-            _, said = self.run_tl(r, ['events', 'link', eid, 'garmin:1', 'garmin:2', '--apply'])
+            _, said = self.run_tl(r, ['events', 'link', eid, 'garmin:1', 'garmin:2', '--apply', '--no-open'])
             self.assertIn('Linked garmin:1, garmin:2 to Sportive', said)
             out, _ = analyse.run_analysis(r.paths, date(2026, 3, 31))
             pairs = files.read_csv(os.path.join(out, 'event_activities.csv'))
@@ -421,7 +421,7 @@ class Command(unittest.TestCase):
             page = dashboard.read_events(out, {})
             self.assertEqual([s['uid'] for s in page[0]['sessions']], ['garmin:1', 'garmin:2'])
             self.assertTrue(page[0]['sessions'][0]['links'][0]['url'].startswith('https://connect.garmin.com/'))
-            _, said = self.run_tl(r, ['events', 'unlink', eid, '--apply'])
+            _, said = self.run_tl(r, ['events', 'unlink', eid, '--apply', '--no-open'])
             self.assertIn('matches its sessions itself again', said)
             out, _ = analyse.run_analysis(r.paths, date(2026, 3, 31))
             pairs = files.read_csv(os.path.join(out, 'event_activities.csv'))

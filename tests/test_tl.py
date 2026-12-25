@@ -5,7 +5,7 @@ from unittest import mock
 from tests.helpers import CONFIG, TempRoot, activity, bundle
 from trainingload import connectors
 from trainingload.cli import pull, tl
-from trainingload.cli.host import TerminalHost
+from trainingload.cli.host import TerminalHost, open_file
 from trainingload.cli import ingest as ingest_cli
 from trainingload.connectors import garmin, inbox
 from trainingload.ingestion import service
@@ -165,6 +165,11 @@ class HostWaitsForCompleteFiles(unittest.TestCase):
             self.assertFalse(h.open_url('https://example.com'))
         run.assert_not_called(); web.assert_not_called()
         self.assertIn('Open https://example.com', h.out.getvalue())
+
+    def test_the_suite_never_opens_a_file_on_screen(self):
+        with mock.patch('subprocess.run') as run, mock.patch('webbrowser.open') as web:
+            self.assertFalse(open_file('dashboard.html'))
+        run.assert_not_called(); web.assert_not_called()
 
     def test_no_open_gives_main_a_hands_off_host(self):
         with TempRoot() as r, mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': r.dir}), \

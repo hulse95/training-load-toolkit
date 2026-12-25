@@ -68,7 +68,10 @@ class TerminalHost:
 
 
 def open_file(path):
-    """Open a local file (the dashboard) with the system's default app; False if there's no way to."""
+    """Open a local file (the dashboard) with the system's default app; False if there's no way to, or
+    with TRAININGLOAD_OPEN=off (the test suite sets it)."""
+    if os.environ.get('TRAININGLOAD_OPEN') == 'off':
+        return False
     try:
         if sys.platform == 'darwin':
             return subprocess.run(['open', path], timeout=10, check=False).returncode == 0
