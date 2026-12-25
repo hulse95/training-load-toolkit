@@ -18,6 +18,7 @@ LOOK_DAYS = 84                  # a break that ended longer ago is no longer bro
 AROUND_DAYS, NEAR_BPM, LEAST = 56, 8, 3     # comparable: in the 8 weeks before, at a heart rate within 8 bpm, 3 at least
 FIRST, FIRST_LEAST = 3, 2       # the first sessions back that are compared, and the fewest that say anything
 SWINGS_LEAST, SWING, SMALLEST = 20, 0.10, 0.05   # the athlete's own swings from 20 comparisons on, else 10%; never under 5%
+SWINGS_DAYS = 730               # of the last two years
 SHARE, MOST = 0.5, 0.10         # of the change, taken for the threshold's; and the most suggested
 HELD = 0.97                     # of the threshold, held: it still stands
 
@@ -25,9 +26,11 @@ HELD = 0.97                     # of the threshold, held: it still stands
 def _change(points, i, rest):
     """How much less (-) or more was held for the heart rate from session i on than in comparable ones before it, or None."""
     got, last = [], points[i - 1]['date']
+    a = i
+    while a and (last - points[a - 1]['date']).days <= AROUND_DAYS:
+        a -= 1
     for p in points[i:i + FIRST]:
-        near = [q['v'] / (q['hr'] - rest) for q in points[:i] if (last - q['date']).days <= AROUND_DAYS
-                and abs(q['hr'] - p['hr']) <= NEAR_BPM and q['indoor'] == p['indoor']]
+        near = [q['v'] / (q['hr'] - rest) for q in points[a:i] if abs(q['hr'] - p['hr']) <= NEAR_BPM and q['indoor'] == p['indoor']]
         if len(near) >= LEAST:
             got.append(p['v'] / (p['hr'] - rest) / median(near) - 1)
     return (median(got), len(got)) if len(got) >= FIRST_LEAST else None
@@ -35,7 +38,8 @@ def _change(points, i, rest):
 
 def _swing(points, until, rest):
     """How far the change goes from one week to the next without a break: 19 in 20 are smaller."""
-    seen = [abs(c[0]) for i in range(LEAST, until) if (points[i]['date'] - points[i - 1]['date']).days < BREAK_DAYS
+    first = next((i for i, p in enumerate(points) if (points[until]['date'] - p['date']).days <= SWINGS_DAYS), 0)
+    seen = [abs(c[0]) for i in range(max(LEAST, first), until) if (points[i]['date'] - points[i - 1]['date']).days < BREAK_DAYS
             and (c := _change(points, i, rest))]
     return max(SMALLEST, sorted(seen)[int(0.95 * len(seen))]) if len(seen) >= SWINGS_LEAST else SWING
 

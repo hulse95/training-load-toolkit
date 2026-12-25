@@ -152,7 +152,7 @@ TOOLS = [
          'threshold, CSS) and weigh-in, with its status (overdue, due, soon, planned, ok), the day it is due and the '
          'best day for it (the end of a recovery week), when it was last measured and how, how to do it the same way '
          'each time, and how to record the result. A threshold estimated from all-out efforts needs no test. '
-         'Kind threshold: a hard session suggests a new value (values, why); propose it with propose_threshold only if they want it.',
+         'Kind threshold: a hard session suggests a new value (values, why; temporary: propose it as temporary); kind in_doubt: a break came after it was measured. Propose a value with propose_threshold only if they want it.',
          'read', run=_read(lambda ai, a, t: actions.listing(ai.paths, t))),
     Tool('get_strength', 'Strength exercises and maxes',
          'Every strength exercise by id (for exercises and maxes in the propose tools), with its equipment, whether a '
@@ -187,7 +187,8 @@ TOOLS = [
          'Sessions from that date are rescored when applied, and older ones too where nothing earlier is recorded: tell '
          'the user how many change (rescored), what it does to fitness (effect) and the warnings. Writes nothing: '
          'returns a change_id.',
-         'propose', {'from': DATE, **THRESHOLD_FIELDS}, run=_propose('thresholds.set')),
+         'propose', {'from': DATE, **THRESHOLD_FIELDS, 'temporary': {'type': 'boolean', 'description': 'True for a value that stands in until a test, such as '
+                     'the temporary one get_actions suggests after a break: it is used, but the test stays due'}}, run=_propose('thresholds.set')),
     Tool('propose_zones', 'Propose setting the training zones',
          "Preview setting one sport's zones by a method from get_zones, or by the athlete's own limits (method own, with tops). "
          "Past sessions' time in zones and planned targets follow; no session's TSS changes. Show the zones before and after "

@@ -43,6 +43,11 @@ class Flow(unittest.TestCase):
     def tearDown(self):
         self.t.__exit__(None, None, None)
 
+    def test_a_threshold_can_be_proposed_as_temporary(self):
+        r, err = self.ai.call('propose_threshold', {'from': '2026-01-30', 'ftp_w': 235, 'temporary': True})
+        self.assertFalse(err, r)
+        self.assertIn('Temporary, until a test.', r['summary'])
+
     def test_propose_writes_nothing_and_apply_writes_exactly_that(self):
         r, err = self.ai.call('propose_add_event', {'name': 'Fondo', 'start': '2027-04-17', 'type': 'race', 'priority': 'A'})
         self.assertFalse(err)

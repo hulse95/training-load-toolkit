@@ -5,9 +5,9 @@ from datetime import date
 
 from trainingload.analysis import effect, runs
 from trainingload.athlete import config, config_checks
-from trainingload.domain import thresholds as domain_thresholds
+from trainingload.domain import thresholds as domain_thresholds, zone_methods
 from trainingload.ingestion import samples
-from trainingload.ops import changes, result
+from trainingload.ops import changes, planned_targets, result
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError, ToolkitError
 
@@ -30,8 +30,11 @@ def set_(paths, start, values, temporary=False, apply=False):
         more, warnings = _rescored(paths, new, str(start), values)
         if back := _date_back(paths, str(start), values):
             more['date_back'] = back
+    planned = _targets(paths, new, values)
     if apply:
-        config.write_raw(paths, new)
+        planned_targets.write(paths, planned, new)
+    if planned['texts']:
+        warnings.append(planned_targets.said(planned))
     shown = lambda e: ', '.join(f'{k} {v}' for k, v in e.items() if k not in ('from', 'temporary'))
     vals = shown(after or {}) or 'nothing (entry removed)'
     if 'ftp_w' in values and values['ftp_w'] is not None:
@@ -39,7 +42,8 @@ def set_(paths, start, values, temporary=False, apply=False):
     return result('thresholds.set', f"{'Recorded' if apply else 'Record'} thresholds from {start}: {vals}."
                   + (f' (was {shown(before)})' if before else '') + (' Temporary, until a test.' if temporary else ''),
                   changes=[dict(before=before, after=after)], warnings=warnings, applied=apply,
-                  written=[config.file_path(paths)] if apply else [], follow_up=['analyse'], **more)
+                  written=[config.file_path(paths), *planned['files']] if apply else [], follow_up=['analyse'],
+                  planned=planned['texts'], **more)
 
 
 def _rescored(paths, new, start, values) -> tuple[dict, list]:
@@ -66,6 +70,29 @@ def _rescored(paths, new, start, values) -> tuple[dict, list]:
                      f'about as they are, record the old value first: {shown} from {first}.')
         warnings.append(text)
     return dict(rescored=out, effect=eff), warnings
+
+
+def _targets(paths, new, values):
+    """The planned sessions ahead, with targets from the thresholds in force today once `new` (the config) counts (ADR 0100)."""
+    try:
+        th = runs.latest(paths).metrics.get('thresholds') or {}
+    except DataError:   # no analysis yet, so no targets from one
+        return dict(texts=0, files={})
+    today, cfg = clock.today(paths), config.raw(paths)
+
+    def in_force(c):
+        out = dict(th)
+        for f in values:
+            entries = [e for e in (c.get('thresholds') or {}).get('history') or [] if e.get(f) and e['from'] <= str(today)]
+            if entries:
+                out[f] = domain_thresholds.value(f, max(entries, key=lambda e: e['from'])[f])
+        return out
+    limits = lambda x: {**x, 'zone_limits': zone_methods.limits(cfg.get('zones'), x)}
+    was, now = in_force(cfg), in_force(new)
+    if now == was:   # dated ahead, or older than one that counts
+        return dict(texts=0, files={})
+    earlier = [dict(was, **{f: e[1]}) for f in values for e in (th.get('history') or {}).get(f) or []]   # a text may be older than the last change
+    return planned_targets.renew(paths, [limits(x) for x in (was, *earlier)], limits(now), today)
 
 
 def _date_back(paths, start, values):

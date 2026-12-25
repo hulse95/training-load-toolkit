@@ -108,7 +108,7 @@ class Parse(unittest.TestCase):
 
     def test_dates(self):
         for text, want, unsure in (('Date: 2026-03-14', '2026-03-14', 0), ('14th of March 2026', '2026-03-14', 0), ('03/14/2026', '2026-03-14', 0), ('04.03.2026', '2026-03-04', 1),
-                                   ('Printed 1 April 2026\nTest: 14 March 2026', '2026-03-14', 0), ('Tested on 14 March\n2026', '2026-03-14', 0), ('Tested in March\n5, 2026', '2026-03-05', 0), ('DOB 14 March 2001', None, 0), ('31/02/2026', None, 0)):
+                                   ('Printed 1 April 2026\nTest: 14 March 2026', '2026-03-14', 0), ('Tested on 14 March\n2026', '2026-03-14', 0), ('Tested in March\n5, 2026', '2026-03-05', 0), ('DOB 14 March 2001', None, 0), ('Next test: 9 June 2026\n14 March 2026', '2026-03-14', 0), ('Follow-up session 9 June 2026', None, 0), ('31/02/2026', None, 0)):
             got = parse(text)
             self.assertEqual((got['values'].get('date'), len(got['notes'])), (want, unsure), text)
 
@@ -152,6 +152,18 @@ class Read(unittest.TestCase):
         with mock.patch.object(ocr.sys, 'platform', 'darwin'), mock.patch.object(ocr.subprocess, 'run', run):
             self.assertEqual(ocr.read(self.PDF, '../../x.sh'), [['LT2'], ['LT2  240', 'x']])   # the name given is never a path
         self.assertFalse(os.path.exists(os.path.dirname(seen[0])))
+
+    def test_a_report_too_long_to_read_whole_is_refused(self):
+        mac = '{"pages":[{"text":"LT2","words":[]}],"more":3}'
+        for platform, long, fits in (('darwin', mac, mac.replace('3', '0')), ('linux', 'LT2\f' * 21, 'LT2\f' * 20)):
+            for out, refused in ((long, True), (fits, False)):
+                run = lambda args, out=out, **kw: subprocess.CompletedProcess(args, 0, out, '')
+                with mock.patch.object(ocr.sys, 'platform', platform), mock.patch.object(ocr.shutil, 'which', lambda x: '/bin/' + x), mock.patch.object(ocr.subprocess, 'run', run):
+                    if refused:
+                        with self.assertRaisesRegex(DataError, 'more than 20 pages'):
+                            ocr.read(self.PDF)
+                    else:
+                        self.assertIn('LT2', ocr.read(self.PDF)[0])
 
     def test_without_the_commands_it_says_what_is_missing(self):
         with mock.patch.object(ocr.sys, 'platform', 'linux'), mock.patch.object(ocr.shutil, 'which', lambda x: None), self.assertRaises(ToolkitError) as e:

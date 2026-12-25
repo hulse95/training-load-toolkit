@@ -1,17 +1,16 @@
 """How the training zones are set, per sport and by power, pace or heart rate (config.json -> zones, ADR 0095). The preview
 has the zones before and after side by side, and what the new ones do to the time in zones of the sessions already done.
 Applying it also writes the new targets into the planned sessions ahead. Nobody's TSS changes: that comes from thresholds."""
-import copy, os
+import copy
 from datetime import timedelta
 
 from trainingload.analysis import compute, runs
 from trainingload.athlete import config, config_checks
-from trainingload.domain import thresholds as thr, zone_methods as zm
+from trainingload.domain import zone_methods as zm
 from trainingload.domain.zones import ZONES
 from trainingload.ingestion import samples
-from trainingload.ops import changes, result
-from trainingload.plan import build, library, revise, workout
-from trainingload.platform import clock, files, plan_folders
+from trainingload.ops import changes, planned_targets, result
+from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError, ToolkitError
 
 SPORT_WORDS = {'bike': 'cycling', 'run': 'running', 'other': 'other sports'}
@@ -81,15 +80,14 @@ def set_(paths, sport, channel, method, max_hr=None, tops=None, apply=False, tod
     if mine == was:
         return result('zones.set', f'Nothing to change: {label} already has these zones.')
     more, warnings = ({}, []) if apply else _time(paths, was, mine, sport, channel, today)
-    planned = _retarget(paths, was, mine, today, apply)
+    planned = planned_targets.renew(paths, [{**th, 'zone_limits': zm.limits(was, th)}], {**th, 'zone_limits': zm.limits(mine, th)}, today)
     if apply:
-        config.write_raw(paths, new)
+        planned_targets.write(paths, planned, new)
     if planned['texts']:
-        n = planned['texts']
-        warnings.append(f"{n} planned session{'s' if n > 1 else ''} from today {'have' if n > 1 else 'has'} new targets.")
+        warnings.append(planned_targets.said(planned))
     return result('zones.set', f"Set the zones for {label}: {after['name']}.",
                   changes=[dict(before=before, after=after)], warnings=warnings, applied=apply,
-                  written=([config.file_path(paths)] + planned['files']) if apply else [], follow_up=['analyse'],
+                  written=[config.file_path(paths), *planned['files']] if apply else [], follow_up=['analyse'],
                   zones=dict(channel=channel, rows=zm.rows(before['tops'], after['tops'])), planned=planned['texts'], **more)
 
 
@@ -115,42 +113,6 @@ def _time(paths, was, mine, sport, channel, today) -> tuple[dict, list]:
     total = lambda zs: {k: round(sum(z['minutes'][k] for z in zs if z['date'] > since)) for k in ZONES}
     moved = sum(1 for a, b in zip(old, now) if a['minutes'] != b['minutes'])
     return dict(time=dict(days=DAYS, sessions=moved, before=total(old), after=total(now))), []
-
-
-def _retarget(paths, was, mine, today, write):
-    """Planned sessions from today whose written targets are the zones' as they were, with the new ones: {texts: how many,
-    files}. One whose text says something else (written by hand) is left."""
-    out: dict = dict(texts=0, files=[])
-    th = _thresholds(paths)
-    in_force = revise.find_plan(paths, today)
-    for folder in dict.fromkeys([*([in_force] if in_force else []), *plan_folders.ahead(paths, today)]):
-        path = os.path.join(folder, 'sessions.csv')
-        if not os.path.exists(path):
-            continue
-        rows, n = files.read_csv(path), 0
-        if not rows or not {'steps', 'structure', 'date'} <= set(rows[0]):
-            continue
-        meta = build.read_plan_json(folder)
-        base = {**th, **(meta.get('working_values') or {})}
-        if base.get('run_threshold_pace'):
-            base['run_threshold_pace'] = thr.seconds(base['run_threshold_pace'])
-        olds, news = (dict(base, zone_limits=zm.limits(c, th)) for c in (was, mine))
-        for r in rows:
-            if (r['date'] or '') < str(today) or not r['steps'] or r.get('sport') not in ('bike', 'run', 'swim', 'other'):
-                continue
-            try:
-                steps = workout.decode(r['steps'])
-                old, now = library.render(r['sport'], steps, olds), library.render(r['sport'], steps, news)
-            except (DataError, KeyError, TypeError, ValueError):   # a strength session, or a damaged cell (tl plan reports it)
-                continue
-            if r['structure'] == old != now:
-                r['structure'], n = now, n + 1
-        if n:
-            out['texts'] += n
-            out['files'].append(path)
-            if write:
-                files.write_csv(path, list(rows[0]), [[r[c] for c in rows[0]] for r in rows])
-    return out
 
 
 def shown(channel, limits):

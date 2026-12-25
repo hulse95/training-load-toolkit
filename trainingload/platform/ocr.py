@@ -56,7 +56,7 @@ def read(data, name='The file'):
         with files.atomic_write(path, 'wb') as f:
             f.write(data)
         try:
-            pages = _mac(path, name) if sys.platform == 'darwin' else _commands(path, ext)
+            pages = _mac(path, name) if sys.platform == 'darwin' else _commands(path, ext, name)
         except subprocess.TimeoutExpired:
             raise DataError(f'{name} took more than {SECONDS} seconds to read. Try only the pages with the results.') from None
     ways = [[ln for text, _ in pages for ln in _lines(text)], [ln for _, words in pages for ln in rows(words)]]
@@ -72,17 +72,26 @@ def _mac(path, name):
         raise ToolkitError(f"{name}: this Mac's text recognition didn't answer. Fill in the results by hand instead.") from None
     if got.get('error'):
         raise DataError(f'{name} needs a password. Save a copy without one.' if got['error'] == 'locked' else f"{name}: the PDF can't be read. It may be damaged.")
+    if got.get('more'):
+        raise _too_long(name)
     return [(p['text'], p['words'] or []) for p in got['pages']]
 
 
-def _commands(path, ext):
+def _too_long(name):
+    """Not read in part without a word: the results may be on the last page."""
+    return DataError(f'{name} has more than {MAX_PAGES} pages, the most that can be read. Save the ones with the results as a PDF of their own.')
+
+
+def _commands(path, ext, name):
     tool = 'pdftotext' if ext == '.pdf' else 'tesseract'
     found = shutil.which(tool)
     if not found:
         raise ToolkitError(f'Reading {"a PDF" if ext == ".pdf" else "a picture"} on this computer needs the {tool} command '
                            f'({"poppler-utils" if ext == ".pdf" else "tesseract-ocr"} on most Linux systems). Or fill in the results by hand.')
-    args = [found, '-layout', '-l', str(MAX_PAGES), path, '-'] if ext == '.pdf' else [found, path, '-', '--psm', '6']
+    args = [found, '-layout', '-l', str(MAX_PAGES + 1), path, '-'] if ext == '.pdf' else [found, path, '-', '--psm', '6']
     r = subprocess.run(args, capture_output=True, text=True, errors='replace', timeout=SECONDS, check=False)
+    if ext == '.pdf' and r.stdout.count('\f') > MAX_PAGES:   # pdftotext ends each page with one
+        raise _too_long(name)
     return [(r.stdout, [])]
 
 

@@ -72,6 +72,13 @@ class Find(unittest.TestCase):
         self.assertGreater(c['swing_pct'], 12)
         self.assertFalse(c['clear'])
 
+    def test_swings_of_long_ago_dont_count(self):
+        pts = points(riding(first=-1100), drop=0.12)
+        for i, p in enumerate(pts):
+            if p['date'] < day(-800):
+                p['v'] *= 1 + 0.3 * (-1) ** (i // 4)
+        self.assertEqual(find(pts=pts)[0]['check']['swing_pct'], 5)
+
     def test_other_heart_rates_and_indoors_arent_compared(self):
         for change in (dict(hr=150), dict(indoor=True)):
             pts = [dict(p, **change) if p['date'] >= BACK else p for p in points(riding(), drop=0.12)]

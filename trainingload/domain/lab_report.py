@@ -221,7 +221,7 @@ def _thresholds(lines, text, f):
 def _date(lines, text, f, notes):
     found = []
     for i, s in enumerate(text):
-        if re.search(r'birth|\bdob\b|\bborn\b', s):
+        if re.search(r'birth|\bdob\b|\bborn\b|\bnext\b|\bre-?test|follow.?up', s):
             continue
         split = re.search(rf'\b(?:{"|".join(MONTHS)})[a-z]*\.?$|\bdate\s*:?$', s) and i + 1 < len(text)   # over two lines
         for d, unsure in _dates(f'{s} {text[i + 1]}' if split else s):

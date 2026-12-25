@@ -120,26 +120,79 @@ class Setting(unittest.TestCase):
             with self.assertRaises(DataError, msg=q):
                 self.set(**q)
 
-    def test_planned_targets_follow_and_undo_brings_them_back(self):
+    def planned(self, *texts, **meta):
+        """A plan with an easy hour a day from 30 January (TODAY is 1 February) and these texts; the path of its sessions."""
         folder = os.path.join(self.p.plans, '2026_01_26 mine')
         os.makedirs(folder)
-        files.write_json(os.path.join(folder, 'plan.json'), dict(start='2026-01-26', sport='bike'))
+        files.write_json(os.path.join(folder, 'plan.json'), dict(start='2026-01-26', sport='bike', **meta))
         files.write_text(os.path.join(folder, 'plan_schedule.csv'), 'date\n')
-        steps = [(60, 'z2', '')]
-        row = lambda day, text: ['1', day[-2:], day, 'bike', 'Easy', '1', '50', text, workout.encode(steps)]
-        old = library.render('bike', steps, dict(ftp_w=250))
         path = os.path.join(folder, 'sessions.csv')
         files.write_csv(path, ['week', 'day', 'date', 'sport', 'session', 'hours', 'planned_tss', 'structure', 'steps'],
-                        [row('2026-01-30', old), row('2026-02-03', old), row('2026-02-04', 'As I feel')])
+                        [['1', day[-2:], day, 'bike', 'Easy', '1', '50', text, workout.encode([(60, 'z2', '')])]
+                         for day, text in zip(('2026-01-30', '2026-02-03', '2026-02-04', '2026-02-05'), texts)])
+        return path
+
+    @staticmethod
+    def easy(ftp_w):
+        return library.render('bike', [(60, 'z2', '')], dict(ftp_w=ftp_w))
+
+    def texts(self, path):
+        return [x['structure'] for x in files.read_csv(path)]
+
+    def test_planned_targets_follow_and_undo_brings_them_back(self):
+        old = self.easy(250)
+        path = self.planned(old, old, 'As I feel')
         was = files.read_text(path)
         q = dict(self.OWN, tops=['150', '200', '230', '265', '305'])
         r = self.set(**q)
         self.assertEqual((r['planned'], files.read_text(path)), (1, was))
         self.set(apply=True, **q)
-        self.assertEqual([x['structure'] for x in files.read_csv(path)], [old, '1h 150-200 W', 'As I feel'])   # not the past, not their own words
+        self.assertEqual(self.texts(path), [old, '1h 150-200 W', 'As I feel'])   # not the past, not their own words
         commands.call(self.p, 'changes.undo', {'apply': True}, today=TODAY)
         self.assertEqual(files.read_text(path), was)
         self.assertNotIn('zones', config.raw(self.p))
+
+    def ftp(self, start, w, apply=False):
+        return commands.call(self.p, 'thresholds.set', {'from': start, 'ftp_w': w, 'apply': apply}, today=TODAY)
+
+    def test_planned_targets_follow_a_threshold_too(self):
+        old = self.easy(250)
+        path = self.planned(old, old, 'As I feel')
+        was = files.read_text(path)
+        r = self.ftp('2026-01-31', 200)
+        self.assertEqual((r['planned'], files.read_text(path)), (1, was))
+        self.assertIn('1 planned session from today has new targets.', r['warnings'])
+        self.assertIn(path, self.ftp('2026-01-31', 200, apply=True)['written'])
+        self.assertEqual(self.texts(path), [old, self.easy(200), 'As I feel'])
+        self.assertNotEqual(self.easy(200), old)
+        commands.call(self.p, 'changes.undo', {'apply': True}, today=TODAY)
+        self.assertEqual(files.read_text(path), was)
+
+    def test_if_the_setting_cant_be_saved_the_targets_stay_too(self):
+        path = self.planned(self.easy(250), self.easy(250))
+        was, cfg = files.read_text(path), files.read_text(self.p.config_file)
+        for change in (lambda: self.ftp('2026-01-31', 200, apply=True), lambda: self.set(apply=True, **dict(self.OWN, tops=['150', '200', '230', '265', '305']))):
+            with mock.patch.object(config, 'write_raw', side_effect=OSError('disk full')), self.assertRaises(OSError):
+                change()
+            self.assertEqual((files.read_text(path), files.read_text(self.p.config_file)), (was, cfg))
+
+    def test_a_threshold_not_in_force_today_changes_no_target(self):
+        self.planned(self.easy(250), self.easy(250))
+        self.assertEqual([self.ftp(d, 200)['planned'] for d in ('2026-02-03', '2025-11-01')], [0, 0])   # dated ahead; before the one that counts
+
+    def test_a_plans_own_working_threshold_counts_first(self):
+        path = self.planned(self.easy(230), self.easy(230), working=dict(ftp_w=230))
+        self.assertEqual(self.ftp('2026-01-31', 200, apply=True)['planned'], 0)
+        self.assertEqual(self.texts(path), [self.easy(230)] * 2)
+
+    def test_a_text_from_an_earlier_threshold_is_brought_up_to_date(self):
+        path = self.planned(self.easy(250), self.easy(250))
+        cfg = config.raw(self.p)
+        cfg['thresholds']['history'].append({'from': '2026-01-20', 'ftp_w': 240})   # recorded before texts followed
+        config.write_raw(self.p, cfg)
+        self.analysed()
+        self.assertEqual(self.ftp('2026-01-31', 200, apply=True)['planned'], 1)
+        self.assertEqual(self.texts(path)[1], self.easy(200))
 
     def test_the_list_has_the_zones_and_the_methods(self):
         got = op_zones.listing(self.p)

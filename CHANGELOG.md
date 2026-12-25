@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.62 · Assistant tools 1.20.0 · planned targets follow a threshold (ADR 0100), and a review
+- **Changed (CLI, dashboard, assistant):** recording a threshold also gives the planned sessions from today their new watts or paces, undone with it. Before, only rebuilding the plan did.
+- **Fixed:** if a threshold or the zones can't be saved, the planned targets stay as they were too.
+- **Fixed (assistant):** a temporary threshold can be proposed as one; it would have counted as a test.
+- **Fixed (lab reports):** one of more than 20 pages is refused, not read in part; the date of a next test isn't taken for the test's.
+- **Changed (analysis):** your usual swings (ADR 0099) are those of the last two years, which also keeps a long history fast.
+
 ### Analysis 3.61 · Dashboard 1.86 · thresholds after a break (ADR 0099)
 - **Added (analysis, dashboard, CLI):** an FTP or threshold pace measured before 14 days off the sport, or a month at half its usual load, is marked as not confirmed, with the sessions scored by it (`metrics.json → thresholds.in_doubt`), until a test, a new value or a hard session near it.
 - **Added:** when the first sessions back took a clearly higher heart rate than usual, a temporary value is offered (`tl thresholds set … --temporary`). It leaves the test due.
