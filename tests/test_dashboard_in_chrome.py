@@ -12,6 +12,8 @@ from trainingload.platform.paths import Paths
 
 CHROME = next((p for p in (shutil.which('google-chrome'), shutil.which('chromium'), shutil.which('chromium-browser'),
                            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if p and os.path.exists(p)), None)
+if os.environ.get('TRAININGLOAD_PAGE_TESTS') == 'off':   # CI runs these on one Python only
+    CHROME = None
 DATA = re.compile(r'const DATA = (\{.*?\});\n')
 
 

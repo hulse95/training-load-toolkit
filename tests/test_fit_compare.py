@@ -160,9 +160,10 @@ class Report(unittest.TestCase):
         self.assertNotIn('<!--', compare_report.page(r).split('const FC_RESULT', 1)[1].split('</script>', 1)[0])
         self.assertIn('<title>Devices compared: Zwift, Edge 840</title>', page)
 
-    @unittest.skipUnless(shutil.which('google-chrome') or os.path.exists('/Applications/Google Chrome.app'), 'needs Chrome')
     def test_chrome_draws_the_charts_and_tables(self):
         from tests.test_dashboard_in_chrome import CHROME
+        if not CHROME:
+            self.skipTest('needs Chrome')
         tmp = tempfile.mkdtemp(prefix='trainingload-test-')
         try:
             path = os.path.join(tmp, 'r.html')

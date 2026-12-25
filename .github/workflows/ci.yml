@@ -10,8 +10,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # the official Python image, from Amazon's public copy (Docker Hub limits GitHub's downloads): runner images drop end-of-life versions so the oldest supported version stays testable
-    container: public.ecr.aws/docker/library/python:${{ matrix.python }}-slim
+    # Python is the one GitHub keeps on its machines, or its own download of it: no image from a registry, as those limit
+    # GitHub's downloads and failed runs. setup-python still has versions the machines have dropped
     strategy:
       fail-fast: false            # report every version, not just the first failure
       matrix:
@@ -22,18 +22,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
       - run: pip install -e ".[documents]"
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
-      # tests/test_dashboard_in_chrome.py loads the dashboard in headless Chrome and skips without one. Once is enough:
-      # the page doesn't depend on the Python version.
-      - name: Chromium, for the page tests
+      # tests/test_dashboard_in_chrome.py loads the dashboard in the machine's Chrome. Once is enough: the page doesn't
+      # depend on the Python version. The newest Python must have it, or those tests would skip unseen.
+      - name: Chrome, for the page tests
         if: matrix.python == '3.15'
-        run: |
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium > /dev/null
-          chromium --version
+        run: google-chrome --version
       - name: Tests
         if: matrix.python != '3.15'
+        env:
+          TRAININGLOAD_PAGE_TESTS: 'off'
         run: python -W error::ResourceWarning -m unittest discover -s tests -t . -v
       # The newest Python also measures coverage: one line on the run's summary page, so a slow slide shows, and a
       # floor (pyproject.toml, fail_under) that fails only on a real drop. Version pinned in pyproject.toml.
@@ -57,24 +60,30 @@ jobs:
   # Every dependency is optional: the whole suite with only the standard library installed, so nothing comes to need one.
   standard-library:
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/python:3.15-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.15'
       - run: "! python -c 'import pypdf'"
       - run: python -W error::ResourceWarning -m unittest discover -s tests -t .
+        env:
+          TRAININGLOAD_PAGE_TESTS: 'off'
       - run: python scripts/tl.py --help > /dev/null
 
   # The package as someone else would install it: complete (the page, the pull script), with a tl command that asks where
   # the data is rather than putting it among Python's packages.
   package:
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/python:3.11-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.11'
       - run: pip install .
       - name: The installed command, away from the checkout
         run: |
@@ -88,11 +97,13 @@ jobs:
   # dependencies. Settings and versions in pyproject.toml.
   static:
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/python:3.15-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.15'
       - run: pip install --group dev
       - name: Lint (ruff)
         run: ruff check trainingload tools scripts tests
