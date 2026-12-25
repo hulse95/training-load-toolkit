@@ -17,7 +17,7 @@ Version 1.18 · adapted from the Ultra Router Architecture Principles (v1.7) for
    where the system has no keychain command. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
    lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator. The
-   training zones live in `domain/zones.py`, shared by the plan builder and the analysis.
+   training zones live in `domain/zones.py` (the methods to set them by in `domain/zone_methods.py`), shared by the plan builder and the analysis.
    Config validation lives in `athlete/config_checks.py`, events in `athlete/events.py` (`events.csv`) and `athlete/event_links.py` (`event_activities.csv`), and the folder
    layout in `platform/paths.py`. Docs describe the
    code; if they disagree, the code wins and the docs get fixed.
@@ -356,6 +356,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.24 | 2026-12-25 | `domain/graded.py`: a run's normalised, hill-adjusted pace, measured into the sample store's index and used by `load.tss_for`; ADR 0091 |
 | 1.25 | 2026-12-25 | Activity fields `rated_effort` and `rated_feel`, read by `connectors/garmin_api.py` from each recent activity; ADR 0092 |
 | 1.26 | 2026-12-25 | A threshold's preview scores the sessions both ways: `compute.scored`, `effect.rescored`, `ingestion/samples.recorded`; ADR 0093 |
+| 1.28 | 2026-12-25 | Zones by a method you choose: `domain/zone_methods.py`, `ops/zones.py`; ADR 0095 |
 | 1.27 | 2026-12-25 | Connecting services on the page: `cli/connections.py`, handed to `web/server.py` by `cli/serve.py`; `page/js/connections.js`; ADR 0094 |
 | 1.19 | 2026-12-24 | The dashboard's tiles and the athlete's own layout: `page/js/layout.js`, `athlete/dashboard_layout.py` owns `dashboard_layout.json`, `ops/layout.py`; ADR 0085 |
 | 1.18 | 2026-12-23 | Refresh and intervals on the page: `web/refresh.py` (one background job, its work handed in by `cli/serve.py`), `domain/intervals.py` (pure), `ops/queries.intervals`; ADR 0078 |

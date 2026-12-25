@@ -52,7 +52,7 @@ def _plan(paths, folder, today):
     if not os.path.exists(path):
         raise DataError(f'No sessions.csv in {folder}: run tl plan on it first.')
     records = files.read_csv(path)
-    return folder, meta, start, records, [revise.normalise(r, start, meta) for r in records]
+    return folder, meta, start, records, [revise.normalise(r, start, meta, _limits(paths)) for r in records]
 
 
 def _pick(sessions, day, slot):
@@ -270,6 +270,11 @@ def strength_session(paths, day, exercises, stage='max'):
         raise DataError(f'{day:%a %d %b}: {e}.')
 
 
+def _limits(paths):
+    """The athlete's own zone limits (ADR 0095), as the latest analysis has them; None: the standard ones."""
+    return _thresholds(paths, {}).get('zone_limits')
+
+
 def _thresholds(paths, meta):
     """The thresholds a plan's sessions are written for: the latest analysis's, with the plan's own over them."""
     run_dir = runs.latest_run(paths)
@@ -288,10 +293,10 @@ def written_workout(paths, meta, sport, text):
     z = s['zones']
     hard = z.get('z5', 0) + z.get('z6', 0) >= 5 or sum(z.get(x, 0) for x in ('z4', 'z5', 'z6')) >= 8 or z.get('z3', 0) >= 20
     return dict(steps=steps, structure=s['structure'], zones=z, hours=s['hours'], planned_tss=s['planned_tss'], template='',
-                session=_workout_name(sport, steps), key=hard)
+                session=_workout_name(sport, steps, th.get('zone_limits')), key=hard)
 
 
-def _workout_name(sport, steps):
+def _workout_name(sport, steps, limits=None):
     """'Threshold 4x8 min': its hardest repeat, else its hardest step, else an endurance session of its time."""
     names, rank = demand.ZONE_NAMES, demand.ZONES.index
     best: tuple = ('z1', 0, 0)
@@ -299,8 +304,8 @@ def _workout_name(sport, steps):
         n, inner = (s[1], s[2]) if s[0] == 'repeat' else (1, [s])
         while inner[0][0] == 'repeat':
             n, inner = n * inner[0][1], inner[0][2]
-        m, target, _ = max((x for x in inner if x[0] != 'repeat'), key=lambda x: rank(library.zone_of(sport, x[1])))
-        z = library.zone_of(sport, target)
+        m, target, _ = max((x for x in inner if x[0] != 'repeat'), key=lambda x: rank(library.zone_of(sport, x[1], limits)))
+        z = library.zone_of(sport, target, limits)
         if (rank(z), n * m) > (rank(best[0]), best[1] * best[2]):
             best = (z, n, m)
     z, n, m = best
@@ -911,7 +916,7 @@ def undo(paths, to=None, folder=None, apply=False, today=None):
     if rev is None:
         raise DataError(f"No revision {to!r} in {os.path.basename(folder)}; it has: "
                         + ', '.join(r['name'] for r in revs[:10]), code='not_found')
-    old = [revise.normalise(r, start, meta) for r in files.read_csv(os.path.join(rev['path'], 'sessions.csv'))]
+    old = [revise.normalise(r, start, meta, _limits(paths)) for r in files.read_csv(os.path.join(rev['path'], 'sessions.csv'))]
     later = next(((on, f) for on, f in plan_folders.dated(paths) if on > start), None)
     if later and any(x['date'] >= later[0] for x in old):
         raise DataError(f"That version of {os.path.basename(folder)} runs into {os.path.basename(later[1])}, which starts on "
@@ -1013,10 +1018,10 @@ def _regenerate(paths, folder, today, change_inputs, op, what, apply, dates=None
         files.write_csv(os.path.join(work, 'sessions.csv'), out_header, [[r.get(c, '') for c in out_header] for r in rows])
         new_meta = build.read_plan_json(work)
         fitness = _fitness(paths, dict(new_meta, analysis_run=None), sessions,
-                           [revise.normalise(r, start, new_meta) for r in rows], s, today)
+                           [revise.normalise(r, start, new_meta, _limits(paths)) for r in rows], s, today)
         run_dir, hist, goal, _, gap_days, ctl0, atl0 = build.starting_state(paths, new_meta, start)
         build.schedule(work, new_meta, start, run_dir, hist, gap_days, ctl0, atl0, goal)
-        new = [revise.normalise(r, start, new_meta) for r in rows]
+        new = [revise.normalise(r, start, new_meta, _limits(paths)) for r in rows]
         diff = _diff([x for x in sessions if x['date'] >= today], [x for x in new if x['date'] >= today])
         weeks = []
         for wk in sorted({x['week'] for x in sessions + new if x['date'] >= today - timedelta(days=today.weekday())}):

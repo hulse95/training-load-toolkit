@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from trainingload import ops
 from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, injuries as op_injuries, personal_calendar as op_calendar, plan as op_plan, \
-    plans as op_plans, power as op_power, scoring as op_scoring, strength as op_strength, thresholds as op_thresholds, undo as op_undo
+    plans as op_plans, power as op_power, scoring as op_scoring, strength as op_strength, thresholds as op_thresholds, undo as op_undo, zones as op_zones
 from trainingload.athlete import config_checks, events as events_mod, injuries as injuries_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
@@ -141,6 +141,17 @@ def thresholds_set(paths, q, apply, today):
     if not values:
         raise DataError('Give at least one value, e.g. FTP.')
     return op_thresholds.set_(paths, _day(q.get('from') or 'today', today, 'from'), values, apply=apply)
+
+
+def zones_set(paths, q, apply, today):
+    """{"sport": bike|run|other, "by": power|speed|hr, "method", "max_hr"?, "tops"? (own limits: watts, paces or bpm)}"""
+    by = 'speed' if q.get('by') == 'pace' else str(q.get('by') or '')
+    tops = q.get('tops')
+    if tops is not None and not isinstance(tops, list):
+        raise DataError('tops: a list, the tops of zones 1 to 5')
+    return op_zones.set_(paths, str(q.get('sport') or ''), by, str(q.get('method') or ''),
+                         max_hr=_num(q['max_hr'], 'max_hr') if q.get('max_hr') not in (None, '') else None,
+                         tops=op_zones.parse_tops(by, tops) if tops else None, apply=apply, today=today)
 
 
 def _own_weeks(v, today):
@@ -420,7 +431,7 @@ OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'change
        'activities.leave_out': activities_leave_out, 'activities.bring_back': activities_bring_back,
        'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review, 'checks.reopen': checks_reopen,
        'power.calibrate': power_calibrate, 'power.uncalibrate': power_uncalibrate,
-       'injuries.add': injuries_add, 'injuries.edit': injuries_edit, 'injuries.remove': injuries_remove}
+       'injuries.add': injuries_add, 'injuries.edit': injuries_edit, 'injuries.remove': injuries_remove, 'zones.set': zones_set}
 
 
 def settled(name, q, today):

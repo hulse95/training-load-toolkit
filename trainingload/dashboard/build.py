@@ -11,13 +11,13 @@ from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported fo
 from trainingload.dashboard import actions as actions_mod, plan_files, review as review_mod, page
 from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_clashes, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
 from trainingload.domain.readiness import assess, label
-from trainingload.domain import dictionary, load, schema, thresholds as thr, zones
+from trainingload.domain import dictionary, load, schema, thresholds as thr, zone_methods, zones
 from trainingload.athlete import dashboard_layout, availability as your_time, config, events as events_mod, injuries as injuries_mod, personal_calendar
 from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.82'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.83'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -94,7 +94,7 @@ def activity_links(source_ids):
     return out
 
 
-def read_plan(plan_dir, as_of, goal_ctl):
+def read_plan(plan_dir, as_of, goal_ctl, limits=None):
     """(schedule rows, plan info), or ([], None) for a schedule with no rows (cut short: tl plan writes it again)."""
     plan = [dict(r, hours=num(r['hours']), planned_tss=num(r['planned_tss']), projected_ctl=num(r['projected_ctl']),
                  projected_tsb=num(r['projected_tsb']), week=int(r['week']))
@@ -109,7 +109,7 @@ def read_plan(plan_dir, as_of, goal_ctl):
     if ftp0 and 'ftp_w' not in working:
         working['ftp_w'] = int(ftp0.group(1))
     upcoming = [p for p in plan if p['date'] >= str(as_of)]
-    sessions = plan_sessions(plan_dir, pj, plan[0]['date']) or from_schedule(plan, pj.get('sport'))
+    sessions = plan_sessions(plan_dir, pj, plan[0]['date'], limits) or from_schedule(plan, pj.get('sport'))
     info = dict(folder=os.path.basename(plan_dir), working_ftp=working.get('ftp_w'), working=working,
                 sport=pj.get('sport') if isinstance(pj, dict) else None,
                 start=plan[0]['date'], end=plan[-1]['date'], weeks=plan[-1]['week'],
@@ -121,14 +121,14 @@ def read_plan(plan_dir, as_of, goal_ctl):
     return plan, info
 
 
-def later_plans(paths, as_of, current, goal_ctl):
+def later_plans(paths, as_of, current, goal_ctl, limits=None):
     """The plans dated after the one in force, each taking over on its folder's date (ADR 0062), for the calendar:
     from (that date), its schedule rows and its info as read_plan gives them, oldest first."""
     out = []
     for folder in ahead(paths, as_of):
         if folder == current:
             continue
-        rows, info = read_plan(folder, as_of, goal_ctl)
+        rows, info = read_plan(folder, as_of, goal_ctl, limits)
         if info:
             name = os.path.basename(folder)
             out.append(dict(info, rows=rows, **{'from': f'{name[:4]}-{name[5:7]}-{name[8:10]}'},
@@ -244,12 +244,13 @@ def build(paths, run_dir, current=True):
     s['sleep'] = [r for r in s['sleep'] if r[0] >= sleep_start]   # earlier nights: movement-only tracking, not comparable
 
     plan_dir = find_plan(paths, as_of)
-    plan, plan_info = read_plan(plan_dir, as_of, cfg['goal']['ctl']) if plan_dir else ([], None)
+    limits = (m.get('thresholds') or {}).get('zone_limits')
+    plan, plan_info = read_plan(plan_dir, as_of, cfg['goal']['ctl'], limits) if plan_dir else ([], None)
     if plan_info:
         mark_done(plan_dir, plan_info['sessions'], as_of, run.done(), run.zones())
     if plan_info and not plan_info['finished']:
         plan_info['outlook'] = plan_files.outlook(paths, plan_dir, plan, plan_info, m['thresholds'], cfg['goal'], as_of)
-    plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'])
+    plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'], limits)
     rules = cfg.get('readiness_rules', {})
     sig, worst, verdict, advice, zname = assess(m, cfg, s['rhr'])
     cal = read_events(run_dir, cfg)
@@ -294,7 +295,9 @@ def build(paths, run_dir, current=True):
         readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
         readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},
         tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,
-        zones=s['zones'], zone_names=zones.ZONE_NAMES, durability=s['durability'], heat=s['heat'], heat_now=m.get('heat'),
+        zones=s['zones'], zone_names=zones.ZONE_NAMES, zone_tables=zone_methods.tables(cfg.get('zones'), m['thresholds']),
+        zone_methods={ch: [[k, v['name'], bool(v.get('of'))] for k, v in x.items()] + [[zone_methods.OWN, zone_methods.OWN_NAME, False]]
+                      for ch, x in zone_methods.METHODS.items()}, durability=s['durability'], heat=s['heat'], heat_now=m.get('heat'),
         weight=s['weight'], weight_summary=m.get('weight'),
         sleep_summary=m.get('sleep'),
         ef_baseline=m['baseline']['ef_median'], rhr_baseline=(m.get('rhr') or {}).get('baseline_avg'),

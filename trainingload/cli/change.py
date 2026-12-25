@@ -10,7 +10,7 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import availability as op_availability, dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, plans as op_plans, \
-    power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo
+    power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo, zones as op_zones
 from trainingload.plan import strength as strength_mod
 from trainingload.athlete import config, config_checks
 from trainingload.platform import clock
@@ -112,6 +112,8 @@ def show_change(host, r, brief=False):
                 was = w.get('before')
                 host.say(f"  wk {w['week']:>2} {w['start']}  {w['phase'] + (' (recovery)' if w['recovery'] else ''):<20} "
                          f"{w['hours']:>5.1f} h {w['tss']:>4} TSS" + (f"   (was {was['hours']:g} h, {was['tss']} TSS)" if was else ''))
+        if r['op'] == 'zones.set':
+            _say_zones(r, host)
         if op_thresholds.rescored_text(r):
             host.say('  ' + op_thresholds.rescored_text(r))
         if r.get('effect'):
@@ -149,6 +151,39 @@ def cmd_event_change(p, a, host):
 
 
 THRESHOLD_ARGS = ('ftp_w', 'lthr', 'resting_hr', 'run_ftp_w', 'run_lthr', 'run_threshold_pace', 'swim_css')
+
+
+def _say_zones(r, host):
+    ch, mins = r['zones']['channel'], r.get('time') or {}
+    for x in r['zones']['rows']:
+        z = x['zone']
+        host.say(f"  {z.upper()} {x['name']:<16} {op_zones.shown(ch, x['before']):<24} -> {op_zones.shown(ch, x['after']):<24}"
+                 + (f"  {mins['before'][z]:>5} -> {mins['after'][z]:>5} min" if mins else ''))
+    if mins:
+        host.say(f"  The minutes are the last {mins['days']} days'; {mins['sessions']} sessions in all change. No session's TSS does.")
+
+
+def cmd_zones(p, a, host):
+    """tl zones: the training zones in force; tl zones set run hr --method max_hr --max-hr 190."""
+    if a.action == 'list':
+        r = op_zones.listing(p)
+        if a.json:
+            return emit_json(dict(ok=True, **r))
+        for z in r['zones']:
+            host.say(f"{op_zones.SPORT_WORDS[z['sport']].capitalize()} by {z['by']}: {z['name']}")
+            for x in z['rows']:
+                host.say(f"  {x['zone'].upper()} {x['name']:<16} {op_zones.shown(z['channel'], x['limits'])}")
+        for ch, ms in r['methods'].items():
+            host.say(f"Methods by {op_zones.BY_WORDS[ch]}: " + '; '.join(f"{m['id']} ({m['name']})" for m in ms))
+        return
+    if not (a.sport and a.by and (a.method or a.tops)):
+        raise DataError('Which zones, and how? e.g. tl zones set run hr --method max_hr --max-hr 190, or tl zones set bike power --tops 140,190,230,265,305')
+    by = 'speed' if a.by == 'pace' else a.by
+    tops = op_zones.parse_tops(by, a.tops.split(',')) if a.tops else None
+    if tops and a.method not in (None, 'own'):
+        raise DataError('Give --method or your own --tops, not both')
+    return run_change(p, a, host, lambda apply: op_zones.set_(p, a.sport, by, a.method or 'own', max_hr=_number(a.max_hr, 'max_hr') if a.max_hr else None,
+                                                              tops=tops, apply=apply))
 
 
 def cmd_thresholds(p, a, host):

@@ -34,7 +34,7 @@ def propose(paths, folder=None, apply=False):
     if not os.path.exists(path):
         raise DataError(f'No sessions.csv in {folder}: run tl plan on it first.')
     records = files.read_csv(path)
-    sessions = [normalise(r, start, meta) for r in records]
+    sessions = [normalise(r, start, meta, (m.get('thresholds') or {}).get('zone_limits')) for r in records]
     rhr = [[r['date'], _num(r.get('resting_hr'))] for r in run.rows('rhr')]
     _signals, level, verdict, advice, _zone = readiness_mod.assess(m, cfg, rhr)
     tsb = (m.get('now') or {}).get('tsb')
@@ -70,7 +70,7 @@ def _more_running(sessions, changes, acts, today):
     return [j['message'] for j in guard.run_jumps(adapt.apply(sessions, changes), done, today, until) if j['message'] not in before]
 
 
-def normalise(r, start, meta):
+def normalise(r, start, meta, limits=None):
     """A sessions.csv row as adapt.py reads it: dated, typed, with a family. Manual plans have no date or key column:
     the date comes from week and day, and a session of 75 TSS an hour or more counts as a key session."""
     try:
@@ -89,7 +89,7 @@ def normalise(r, start, meta):
     sport = r.get('sport') or meta.get('sport') or 'bike'
     return dict(date=d, slot=slot, week=week, day=periodise.DAYS[d.weekday()], sport=sport,
                 session=r.get('session') or '', name=r.get('session') or '', hours=hours, planned_tss=tss, key=key,
-                template=template, family=family, structure=r.get('structure') or '', zones=library.zone_minutes(sport, steps),
+                template=template, family=family, structure=r.get('structure') or '', zones=library.zone_minutes(sport, steps, limits),
                 steps=steps,
                 pinned=(r.get('pinned') or '') in ('1', 'yes', 'true'), why=r.get('why') or '', row=r,
                 adapted=(r.get('why') or '').startswith('Adapted '))

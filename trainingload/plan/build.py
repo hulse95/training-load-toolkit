@@ -21,7 +21,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.29'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.30'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -143,7 +143,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         zones={s: demand.zone_table(s, th) for s in sports if s in ('bike', 'run')},
         phases=phases, summary=plan['summary'], decisions=plan['decisions'], weeks=plan['weeks'])
     # sessions: placed on days, checked, then projected as any plan is
-    pinned = read_pinned(folder, rf or start)
+    pinned = read_pinned(folder, rf or start, th.get('zone_limits'))
     sessions, placing = place.plan_weeks(plan, prof, event, evs, avail, th, meta['approach'], meta['max_key_sessions'],
                                          meta['long_day'], pinned, state, strength=st, levels=levels,
                                          skipped=read_skipped(meta))
@@ -256,7 +256,7 @@ def _brief(s):
                 planned_tss=s['planned_tss'], key=bool(s.get('key')), structure=s.get('structure', ''), why=s.get('why', ''))
 
 
-def read_pinned(folder, start):
+def read_pinned(folder, start, limits=None):
     """The pinned rows of a generated sessions.csv, to keep on regenerating. A hand-written sessions.csv (no template
     column) is refused rather than replaced."""
     path = os.path.join(folder, 'sessions.csv')
@@ -283,7 +283,7 @@ def read_pinned(folder, start):
         out.append(dict(date=d, slot=int(r.get('slot') or 1), sport=sport, name=r['session'],
                         hours=hours, planned_tss=round(tss), key=(r.get('key') or '') in ('1', 'yes', 'true'),
                         template=r.get('template') or 'pinned', family='pinned', structure=r.get('structure') or '',
-                        zones=library.zone_minutes(sport, steps), steps=steps, why=r.get('why') or ''))
+                        zones=library.zone_minutes(sport, steps, limits), steps=steps, why=r.get('why') or ''))
     return out
 
 

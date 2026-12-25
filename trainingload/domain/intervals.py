@@ -25,20 +25,22 @@ NO = float('-inf')        # nowhere to begin: the effort wouldn't fit
 CHANNEL = {'power': 'power_w', 'speed': 'speed_mps', 'hr': 'hr_bpm'}
 
 
-def efforts(sport, steps, basis):
+def efforts(sport, steps, basis, limits=None):
     """[dict(seconds, lo, hi, rest)] of the hard steps in order, or []: bounds as fractions of the anchor (None: open), rest the
     planned seconds of easier steps after it."""
-    if not zones.work(zones.zone_minutes(sport, steps)):
+    if not zones.work(zones.zone_minutes(sport, steps, limits)):
         return []
     out: list = []
     for minutes, target in _in_order(steps):
-        zone, seconds = zones.zone_of(sport, target), round(minutes * 60)
+        zone, seconds = zones.zone_of(sport, target, limits), round(minutes * 60)
         if zone < zones.WORK_FROM:
             if out:
                 out[-1]['rest'] += seconds
             continue
         same = isinstance(target, tuple) and basis == zones.ANCHOR.get(sport)   # % of FTP says nothing about heart rate
-        lo, hi = target if same else zones.BOUNDS[basis][zone]   # zone_of is z3 or above here: lo is never open
+        lo, hi = target if same else zones.bounds(sport, basis, limits)[zone]   # zone_of is z3 or above here: lo is never open
+        if lo == float('inf'):   # a zone this method doesn't have: the one below, open above
+            lo, hi = zones.bounds(sport, basis, limits)['z5'][0], None
         out.append(dict(seconds=seconds, lo=lo, hi=hi, rest=0))
     return [e for e in out if e['seconds'] > 0]
 
@@ -151,13 +153,13 @@ def _short(part, level):
     return sum(v < level for v in zones.smooth(part, SHORT_OVER_S)) > SHORT * len(part)
 
 
-def measure(sport, steps, channels, basis, anchor):
+def measure(sport, steps, channels, basis, anchor, limits=None):
     """dict(basis, anchor, clear, extra, efforts) of a planned workout in a recording's channels, or None without hard steps, that
     channel, or room for them. Each effort: at (seconds in, pauses left out), seconds, lo and hi (the target in the basis's unit), avg, hr,
     in_s (seconds at the target or harder) and result: under, on, over, short (stopped early or broken up), or missed
     (left out; nothing else then). clear: whether they stand out from the rest. extra: how many of them are beyond the
     planned (looked for only when all of those were found and stand out)."""
-    wanted, time = efforts(sport, steps, basis), channels.get('time_s')
+    wanted, time = efforts(sport, steps, basis, limits), channels.get('time_s')
     raw = channels.get(CHANNEL[basis])
     if not wanted or not raw or not any(raw) or not anchor:
         return None

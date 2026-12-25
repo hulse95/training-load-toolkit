@@ -56,6 +56,8 @@ Thresholds
   tl power                   rides recorded on two power meters: do they agree? (ADR 0054)
   tl power calibrate [Zwift] [--against "Edge 840"] [--from D]   put one meter on the other's scale
   tl power uncalibrate <device> [--from D]   take a calibration out
+  tl zones                   your training zones, and the methods to set them by (config.json -> zones)
+  tl zones set run hr --method max_hr --max-hr 190      (or your own: tl zones set bike power --tops 140,190,230,265,305)
   tl strength                the exercise library and your strength maxes (config.json -> strength.history)
   tl availability [set 2027-01-14=off 2027-01-16..2027-01-17=1.5 --note "away"]
                              your time: days you can't train or have less time; the plans that hold them are rebuilt
@@ -101,7 +103,7 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli import fit as fit_cli, ingest as ingest_cli, plan as plan_cli, term
 from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as analyse
 from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_availability, cmd_plan_change, cmd_power, \
-    cmd_strength, cmd_thresholds, cmd_undo
+    cmd_strength, cmd_thresholds, cmd_undo, cmd_zones
 from trainingload.cli.calendar import cmd_calendar
 from trainingload.cli import injuries
 from trainingload.cli.check import cmd_check
@@ -224,6 +226,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'thresholds': {'list': set(), 'set': {'date', 'clear', *THRESHOLD_ARGS}},
     'power': {'list': set(), 'calibrate': {'device', 'against', 'date'}, 'uncalibrate': {'device', 'date'}},
     'strength': {'list': set(), 'set': {'date', 'values'}},
+    'zones': {'list': set(), 'set': {'sport', 'by', 'method', 'max_hr', 'tops'}},
     'availability': {'list': set(), 'set': {'values', 'note'}},
     'calendar': {'list': {'all'}, 'choose': {'values', 'first', 'last'}, 'ignore-rest': {'values'}, 'use': {'values'}},
     'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
@@ -458,7 +461,7 @@ def _event_and_activity_commands(sp):
 
 
 def _threshold_commands(sp):
-    """thresholds, strength"""
+    """thresholds, zones, strength"""
     th = sp.add_parser('thresholds', parents=[NO_OPEN, JSON, APPLY], help='list or record dated thresholds')
     th.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
     th.add_argument('--from', dest='date', metavar='DATE', help='the date the values hold from (default today)')
@@ -467,6 +470,15 @@ def _threshold_commands(sp):
     th.add_argument('--clear', action='append', choices=THRESHOLD_ARGS, metavar='FIELD',
                     help='remove this field from the entry dated --from')
     th.set_defaults(f=cmd_thresholds)
+
+    zo = sp.add_parser('zones', parents=[NO_OPEN, JSON, APPLY], help='your training zones, and how they are set')
+    zo.add_argument('action', nargs='?', choices=['list', 'set'], default='list')
+    zo.add_argument('sport', nargs='?', choices=['bike', 'run', 'other'])
+    zo.add_argument('by', nargs='?', choices=['power', 'pace', 'hr'])
+    zo.add_argument('--method', metavar='NAME', help='standard, friel, friel_run, coggan, max_hr, hr_reserve or own (tl zones lists them)')
+    zo.add_argument('--max-hr', metavar='BPM', help='your maximum heart rate, for max_hr and hr_reserve')
+    zo.add_argument('--tops', metavar='A,B,C,D,E', help='your own limits: the tops of zones 1 to 5 in watts, min:sec per km or bpm')
+    zo.set_defaults(f=cmd_zones)
 
     pw = sp.add_parser('power', parents=[NO_OPEN, JSON, APPLY], help='two power meters on one ride: compare, calibrate')
     pw.add_argument('action', nargs='?', choices=['list', 'calibrate', 'uncalibrate'], default='list')

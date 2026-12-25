@@ -58,18 +58,34 @@ def fraction(sport, target):
     return ZONE_FRACTION[kind][target]
 
 
-def zone_of(sport, target):
+def bounds(sport, kind, limits=None):
+    """{zone: (from, to)} as fractions of the anchor: the standard ones, or the athlete's (limits: thresholds ->
+    zone_limits, domain/zone_methods.py). A zone a method doesn't use starts at infinity."""
+    tops = ((limits or {}).get(sport if sport in ANCHOR else 'other') or {}).get(kind)
+    return with_tops(tops) if tops else BOUNDS[kind]
+
+
+def with_tops(tops):
+    out: dict = {}
+    lo = None
+    for z, top in zip(ZONES, [*tops, None]):
+        out[z] = (lo, top)
+        lo = float('inf') if top is None else top
+    return out
+
+
+def zone_of(sport, target, limits=None):
     if isinstance(target, str):
         return target
     f = fraction(sport, target)
-    bounds = BOUNDS[ANCHOR.get(sport, 'power')]
-    return next(z for z in ZONES if bounds[z][1] is None or f < bounds[z][1])
+    have = bounds(sport, ANCHOR.get(sport, 'power'), limits)
+    return next(z for z in ZONES if have[z][1] is None or f < have[z][1])
 
 
-def zone_minutes(sport, steps):
+def zone_minutes(sport, steps, limits=None):
     out: dict[Any, Any] = {}
     for m, target, _ in flat(steps):
-        z = zone_of(sport, target)
+        z = zone_of(sport, target, limits)
         out[z] = out.get(z, 0) + m
     return {z: round(v, 1) for z, v in out.items()}
 
@@ -173,9 +189,10 @@ def of(spread, channel, moving_s):
     return {v: (base or {}).get(v, 0) + still.get(v, 0) for v in {**(base or {}), **still}}
 
 
-def minutes_done(counts, anchor, kind):
-    """{zone: minutes} of one channel's spread against its anchor (FTP in W, threshold speed in m/s, LTHR)."""
-    tops = [anchor * BOUNDS[kind][z][1] for z in ZONES[:-1]]
+def minutes_done(counts, anchor, kind, tops=None):
+    """{zone: minutes} of one channel's spread against its anchor (FTP in W, threshold speed in m/s, LTHR). tops: the
+    athlete's own limits as fractions of it (domain/zone_methods.tops), else the standard ones."""
+    tops = [float('inf') if t is None else anchor * t for t in tops or [BOUNDS[kind][z][1] for z in ZONES[:-1]]]
     out = dict.fromkeys(ZONES, 0.0)
     for v, seconds in counts.items():
         out[ZONES[sum(float(v) >= top for top in tops)]] += seconds / 60

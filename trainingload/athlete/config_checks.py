@@ -11,6 +11,10 @@ ESTIMATED = ('ftp_w', 'run_ftp_w', 'resting_hr')   # domain.thresholds.ESTIMATED
 PACE_FIELDS = ('run_threshold_pace', 'swim_css')
 PACE_EG = {'run_threshold_pace': '4:30', 'swim_css': '1:45'}
 # what a dated threshold may be (a person, not a typo): watts, bpm, and paces in seconds (per km, per 100 m)
+# domain.zone_methods' CHANNELS and METHODS (athlete imports platform only; a test keeps them the same): True needs max_hr
+ZONE_CHANNELS = {'bike': ('power', 'hr'), 'run': ('speed', 'hr'), 'other': ('hr',)}
+ZONE_METHODS = {'power': {'standard': False}, 'speed': {'standard': False, 'friel': False},
+                'hr': {'standard': False, 'friel_run': False, 'coggan': False, 'max_hr': True, 'hr_reserve': True}}
 RANGES = {'ftp_w': (50, 700), 'run_ftp_w': (50, 800), 'lthr': (90, 230), 'run_lthr': (90, 230), 'resting_hr': (25, 120),
           'run_threshold_pace': (120, 720), 'swim_css': (45, 300)}
 READINESS_RULES = ('hrv_7d_min_ms', 'rhr_7d_max_bpm', 'rhr_single_day_max_bpm', 'tsb_min', 'sleep_7d_min_score',
@@ -93,7 +97,7 @@ def validate(cfg):
     """Returns the list of problems (empty = valid). cfg is the stripped config."""
     p = _Problems()
     for check in (_required, _goal, _days, _thresholds, _legacy_events, _power_curve_windows, _scoring_and_sources,
-                  _readiness_and_sleep, _connectors, _assistant_and_backup, _strength):
+                  _readiness_and_sleep, _connectors, _assistant_and_backup, _strength, _zones):
         check(p, cfg)
     return list(p)
 
@@ -297,6 +301,36 @@ def _assistant_and_backup(p, cfg):
     bd = cfg.get('backup_warn_days')   # ADR 0044
     if not (isinstance(bd, int) and not isinstance(bd, bool) and bd >= 0):
         p.append('backup_warn_days: expected a whole number of days (0 = never warn)')
+
+
+def _zones(p, cfg):
+    """How the zones are set (ADR 0095)."""
+    z = cfg.get('zones')
+    if z is None or not p.obj('zones', z):
+        return
+    for sport, by in z.items():
+        if sport not in ZONE_CHANNELS:
+            p.append(f"zones.{sport}: not one of {', '.join(ZONE_CHANNELS)}")
+        elif p.obj(f'zones.{sport}', by):
+            for ch, c in by.items():
+                where = f'zones.{sport}.{ch}'
+                if ch not in ZONE_CHANNELS[sport]:
+                    p.append(f"{where}: not one of {', '.join(ZONE_CHANNELS[sport])}")
+                elif p.obj(where, c):
+                    _zone_choice(p, where, ch, c)
+
+
+def _zone_choice(p, where, channel, c):
+    method, tops = c.get('method'), c.get('tops')
+    if method == 'own':
+        have = [t for t in tops if t is not None] if isinstance(tops, list) and len(tops) == 5 else []
+        if not (len(have) == 5 or (len(have) == 4 and tops[4] is None)) or not all(is_number(t) and t > 0 for t in have) \
+                or any(b <= a for a, b in zip(have, have[1:])):
+            p.append(f'{where}.tops: expected the tops of zones 1 to 5 as rising shares of the threshold (the fifth may be null)')
+    elif not isinstance(method, str) or method not in ZONE_METHODS[channel]:
+        p.append(f"{where}.method: expected one of {', '.join([*ZONE_METHODS[channel], 'own'])}")
+    elif ZONE_METHODS[channel][method] and not (is_number(c.get('max_hr')) and 100 <= c['max_hr'] <= 240):
+        p.append(f'{where}.max_hr: this method needs a maximum heart rate, 100 to 240')
 
 
 def _strength(p, cfg):

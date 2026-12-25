@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
-from trainingload.domain import checks, combine, heat, load, measures, metrics, power_meters, schema, thresholds as thr, zones
+from trainingload.domain import checks, combine, heat, load, measures, metrics, power_meters, schema, thresholds as thr, zone_methods, zones
 from trainingload.athlete import events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
@@ -289,7 +289,7 @@ def analyse(master, cfg, as_of, samples=None, scores_only=False):
         cal, rows, P, as_of, cfg.get('event_links') or [])
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight, cfg.get('test_protocol'))
     res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
-    res.zones = zone_rows(rows, th, samples or {})
+    res.zones = zone_rows(rows, th, samples or {}, cfg.get('zones'))
     res.durability = durability_rows(rows, samples or {})
     report['problems'] = list(cfg.get('activity_correction_problems') or []) + report['problems']
     res.corrections = report
@@ -739,10 +739,10 @@ def activity_rows(acts, th, group, tss_from_np, samples=None):
 ZONE_SHARE = 0.8   # another record's samples stand in for the kept one's when they cover this much of the session
 
 
-def zone_rows(rows, th, samples):
+def zone_rows(rows, th, samples, zones_cfg=None):
     """[dict(uid, date, sport, basis, anchor, minutes)]: minutes in each zone of every session with samples, by
-    the thresholds in force that day. Rides by power, runs by speed where pace says what the effort was
-    (load.pace_counts), either by heart rate otherwise, as every other sport is."""
+    the thresholds in force that day and the athlete's way of setting zones (config.json -> zones,
+    ADR 0095). Rides by power, runs by speed where pace says what the effort was (load.pace_counts), either by heart rate otherwise, as every other sport is."""
     out = []
     for r in rows:
         a, g = r['a'], r['group']
@@ -754,8 +754,9 @@ def zone_rows(rows, th, samples):
         for basis, anchor in (first, ('hr', lthr)):
             counts = _samples_of(a, basis, samples) if anchor else None
             if counts:
+                tops = zone_methods.tops(zones_cfg, g, basis, lthr, on('resting_hr'))
                 out.append(dict(uid=a['uid'], date=r['date'], sport=g, basis=basis, anchor=anchor,
-                                minutes=zones.minutes_done(counts, anchor, basis)))
+                                minutes=zones.minutes_done(counts, anchor, basis, tops)))
                 break
     return sorted(out, key=lambda z: (z['date'], z['uid']))
 
@@ -1012,6 +1013,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         as_of=str(as_of), thresholds=dict(
             ftp_w=th.ftp, lthr=th.lthr, resting_hr=th.rhr, source_extract=th.extract, sources=th.sources,
             **{f: th.values.get(f) for f in thr.FIELDS if f not in ('ftp_w', 'lthr', 'resting_hr')},
+            **({'zone_limits': mine} if (mine := zone_methods.limits(cfg.get('zones'), th.values)) else {}),
             # past sessions are scored with the thresholds in force on their day (ADR 0009)
             history={f: th.series[f].entries() for f in thr.FIELDS},
             # each field estimated (thresholds.estimate, used) or compared (thresholds.compare, shown only): the

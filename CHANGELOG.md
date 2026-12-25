@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.58 · Dashboard 1.83 · Plan builder 1.30 · Assistant tools 1.19.0 · choose how your zones are set (ADR 0095)
+- **Added (config, CLI, dashboard, assistant):** for each sport, by power, pace or heart rate: a published method (Friel's running heart rate and pace zones, Coggan's by heart rate, % of maximum heart rate, % of heart rate reserve) or your own limits. *Progress → Time in zones → Your zones*, `tl zones` and `tl zones set`; kept in `config.json → zones`. The preview has the zones before and after and the time in each.
+- **Changed (analysis, plan builder):** time in zones, past sessions included, planned targets and the interval check use them. No session's TSS changes, and without a choice everything is as before.
+
 ### Dashboard 1.82 · the activity log and Data & tools stay as they are
 - **Changed (dashboard):** *Edit layout* is for *Today*, *Plan*, *Progress* and *Health*. *Activity log* and *Data & tools* are pages to work on: their tiles can't be moved, and no others can be put there. Anything moved there before goes back to its own page.
 

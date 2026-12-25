@@ -8,6 +8,7 @@ const TOOLS = [
     ['Compare devices on one ride', '2 to 4 recordings, lined up and charted', 'tl fit compare <file> --with <file> --report', () => openFit('compare')]]],
   ['Record', [
     ['Record a threshold', 'after a test or race', 'tl thresholds set --ftp-w 260', () => openThresholds()],
+    ['Set my training zones', 'by a method, or your own limits', 'tl zones set run hr --method max_hr --max-hr 190', () => goZones()],
     ['Record strength maxes', 'kg, or a set to estimate them', 'tl strength set back_squat=100', () => openStrength()],
     ['Add an event', 'race, test, trip, illness', 'tl events add --name … --start …', () => openEventForm()],
     ['Add a session you did', 'that no device recorded', 'tl activities add yesterday --sport strength --minutes 45 --rpe 7', () => openAddDone()]]],

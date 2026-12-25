@@ -23,6 +23,7 @@ const zoneSport = (a) => (a.group === 'bike' || a.group === 'run' ? a.group : 'o
 function renderZones() {
   const withZ = LOG.filter(zoneRow);
   if (!withZ.length) return;   // no card then (app.js)
+  renderZoneSets();
   const sports = ['bike', 'run', 'other'].filter((s) => withZ.some((a) => zoneSport(a) === s));
   const g = sportSwitch($('#zn-sports'), 'zones', sports.length > 1 ? ['all', ...sports] : sports, renderZones, 'all'), all = g === 'all';
   const x0 = Math.max(lo(), firstDate) - 6 * DAY, x1 = weekEnd(AS_OF), weeks = new Map();
@@ -52,4 +53,59 @@ function renderZones() {
     } });
   table($('#zn-table'), ['Week of', ...ZKEYS.map(zoneName), 'Sessions'],
     sel.slice(-26).reverse().map((w) => [fmtD(w.t), ...w.z.map((v, i) => share ? fmtN(pct(w, i)) + '%' : durH(v / 60)), String(w.n)]), [1, 2, 3, 4, 5, 6, 7]);
+}
+// ---------------- how the zones are set (ADR 0095): each set in the athlete's units, and a form to choose another method or own limits
+const ZSET_SPORT = { bike: 'Cycling', run: 'Running', other: 'Other sports' }, ZSET_UNIT = { power: 'W', hr: 'bpm' };
+const zsetPace = (v) => `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}`;
+const zsetVal = (ch, v) => v == null ? '' : ch === 'speed' ? zsetPace(v) : String(v);
+function zsetRange(ch, r) {   // paces in the unit chosen for running
+  if (!r) return 'not used';
+  const [lo, hi] = r, pace = ch === 'speed', u = pace ? '' : ` ${ZSET_UNIT[ch]}`, v = (x) => pace ? U.runPace(x) : String(x);
+  if (pace) return lo == null ? `slower than ${v(hi)}` : hi == null ? `faster than ${v(lo)}` : `${v(lo).split('/')[0].trim()}–${v(hi)}`;
+  return lo == null ? `under ${v(hi)}${u}` : hi == null ? `${v(lo)}+${u}` : `${v(lo)}–${v(hi)}${u}`;
+}
+const zsetEdges = (tops) => ZKEYS.map((_, i) => i && tops[i - 1] == null ? null : [i ? tops[i - 1] : null, i < tops.length ? tops[i] : null]);
+const zsetTable = (heads, rows) => h('div', { className: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...heads.map((c) => h('th', { textContent: c })))),
+  h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((c) => h('td', { textContent: c })))))));
+function renderZoneSets() {
+  const sets = DATA.zone_tables || [];
+  $('#zn-set').hidden = !sets.length;
+  $('#zn-sets').replaceChildren(...sets.map((s) => h('div', { className: 'zn-one' }, h('h3', { textContent: `${ZSET_SPORT[s.sport]} by ${ZONE_BASIS[s.channel]}` }),
+    h('p', { className: 'desc', textContent: s.name + (s.max_hr ? `, from a maximum of ${s.max_hr} bpm` : '') + '.' }),
+    zsetTable(ZKEYS.map(zoneName), [zsetEdges(s.tops).map((r) => zsetRange(s.channel, r))]),
+    LIVE ? h('button', { type: 'button', className: 'btn small', textContent: 'Change', ariaLabel: `Change the zones for ${ZSET_SPORT[s.sport].toLowerCase()} by ${ZONE_BASIS[s.channel]}`, onclick: () => openZones(s) }) : null)),
+    h('p', { className: 'desc', textContent: 'They follow your thresholds. Changing them changes time in zones, past sessions too, and the targets of planned sessions; no session’s TSS changes.' }));
+}
+function goZones() {
+  if ($('#sec-zones').hidden) {   // no session has samples yet: the form without the card
+    const s = (DATA.zone_tables || [])[0];
+    if (s) openZones(s);
+    return;
+  }
+  goSection('sec-zones');
+  $('#zn-set').open = true;
+}
+function openZones(s) {
+  const pace = s.channel === 'speed', unit = pace ? 'min:sec /km' : ZSET_UNIT[s.channel];
+  const prep = (b) => {
+    const own = b.method === 'own', needs = (DATA.zone_methods[s.channel].find((m) => m[0] === b.method) || [])[2];
+    return { sport: s.sport, by: s.channel, method: b.method, ...(needs ? { max_hr: b.max_hr } : {}), ...(own ? { tops: [1, 2, 3, 4, 5].map((i) => b['top' + i]).filter(Boolean) } : {}) };
+  };
+  tlDialog({ title: `${ZSET_SPORT[s.sport]} zones by ${ZONE_BASIS[s.channel]}`, op: 'zones.set', prep,
+    intro: `Worked out from your threshold (${zsetVal(s.channel, s.anchor)} ${unit}), so they move when it does. The preview shows the zones before and after.`, fields: [
+      { name: 'method', label: 'Method', type: 'select', wide: true, value: s.method, options: DATA.zone_methods[s.channel].map(([id, name]) => [id, name]) },
+      ...(s.channel === 'hr' ? [{ name: 'max_hr', label: 'Maximum heart rate, bpm', type: 'number', value: s.max_hr || '', hint: 'The highest you have really seen, not 220 minus your age' }] : []),
+      ...[1, 2, 3, 4, 5].map((i) => ({ name: 'top' + i, label: `Z${i} up to, ${unit}`, type: pace ? 'text' : 'number', value: zsetVal(s.channel, s.tops[i - 1]),
+        ...(i === 5 && s.channel === 'hr' ? { hint: 'Blank: five zones' } : {}) }))] });
+  const form = $('#tl-dlg form'), method = form.elements.method, show = () => {
+    const needs = (DATA.zone_methods[s.channel].find((m) => m[0] === method.value) || [])[2];
+    for (const el of form.elements) if (el.name === 'max_hr') el.closest('label').hidden = !needs; else if (el.name.startsWith('top')) el.closest('label').hidden = method.value !== 'own';
+  };
+  method.addEventListener('change', show); show();
+}
+function zoneChange(r) {   // the preview: the zones before and after, and the time in each
+  const ch = r.zones.channel, m = r.time, out = [zsetTable(['Zone', 'Now', 'New', ...(m ? ['Time now', 'New time'] : [])], r.zones.rows.map((x) =>
+    [zoneName(x.zone), zsetRange(ch, x.before), zsetRange(ch, x.after), ...(m ? [durH(m.before[x.zone] / 60), durH(m.after[x.zone] / 60)] : [])]))];
+  if (m) out.push(h('div', { className: 'muted', textContent: `Time is the last ${m.days} days’. ${fmtN(m.sessions)} session${m.sessions === 1 ? '' : 's'} in all change; no session’s TSS does.` }));
+  return out;
 }

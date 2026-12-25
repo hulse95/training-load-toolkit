@@ -7,7 +7,7 @@ formats.py as Anthropic or OpenAI tool definitions, tl tools call from a shell.
 from dataclasses import dataclass, field
 
 from trainingload.assist import schema
-from trainingload.ops import actions, dates, documents, fit as op_fit, follow_up, pending as pending_mod, queries
+from trainingload.ops import actions, dates, documents, fit as op_fit, follow_up, pending as pending_mod, queries, zones as op_zones
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 
@@ -143,6 +143,10 @@ TOOLS = [
          'The thresholds in force (FTP, threshold HR, run threshold pace, ...) with where each came from, and the dated '
          'values the athlete recorded.',
          'read', run=_read(lambda ai, a, t: queries.thresholds(ai.paths))),
+    Tool('get_zones', 'Training zones',
+         'The training zones in force per sport, by power, pace (seconds per km) or heart rate, how each set is worked out, '
+         'and the methods the athlete can choose from.',
+         'read', run=_read(lambda ai, a, t: op_zones.listing(ai.paths))),
     Tool('get_actions', 'Tests and weigh-ins due',
          'What the athlete needs to measure for their goal and plan (ADR 0053): each threshold test (FTP, LTHR, run '
          'threshold, CSS) and weigh-in, with its status (overdue, due, soon, planned, ok), the day it is due and the '
@@ -183,6 +187,15 @@ TOOLS = [
          'the user how many change (rescored), what it does to fitness (effect) and the warnings. Writes nothing: '
          'returns a change_id.',
          'propose', {'from': DATE, **THRESHOLD_FIELDS}, run=_propose('thresholds.set')),
+    Tool('propose_zones', 'Propose setting the training zones',
+         "Preview setting one sport's zones by a method from get_zones, or by the athlete's own limits (method own, with tops). "
+         "Past sessions' time in zones and planned targets follow; no session's TSS changes. Show the zones before and after "
+         'and the time in each. max_hr is a heart rate really seen, never one worked out from age: ask. Writes nothing: '
+         'returns a change_id.',
+         'propose', {'sport': {'type': 'string', 'enum': ['bike', 'run', 'other']}, 'by': {'type': 'string', 'enum': ['power', 'pace', 'hr']},
+                     'method': {'type': 'string'}, 'max_hr': {'type': 'number', 'minimum': 100, 'maximum': 240},
+                     'tops': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The tops of zones 1 to 5 (or 1 to 4), in W, min:sec per km or bpm'}},
+         ('sport', 'by', 'method'), run=_propose('zones.set')),
     Tool('propose_move_session', 'Propose moving a session',
          'Preview moving one planned session to another day (today or later). Warns about two hard days together, '
          "a session a trip's or illness's limits rule out, or a day over its hours. Writes nothing: returns a change_id.",

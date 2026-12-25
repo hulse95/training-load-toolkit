@@ -100,3 +100,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0092](0092-ratings-from-garmin.md) | The athlete's ratings come from Garmin, and are shown, not scored | Accepted |
 | [0093](0093-threshold-preview.md) | A threshold's preview says which past sessions change | Accepted |
 | [0094](0094-connecting-on-the-page.md) | Services are connected on the page, and keys go only to the keychain | Accepted |
+| [0095](0095-zones-you-choose.md) | The training zones are set by a method you choose, or by your own limits | Accepted |

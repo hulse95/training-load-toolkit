@@ -165,7 +165,8 @@ def plan(paths, start=None, end=None, today=None):
     start, end = _range(start, end or max(monday, start) + timedelta(days=13), 14, today)
     meta = plan_build.read_plan_json(folder)
     p_start = date.fromisoformat(meta['start'])
-    rows = [revise.normalise(r, p_start, meta) for r in files.read_csv(os.path.join(folder, 'sessions.csv'))]
+    limits = (runs.latest(paths).metrics.get('thresholds') or {}).get('zone_limits') if runs.latest_run(paths) else None
+    rows = [revise.normalise(r, p_start, meta, limits) for r in files.read_csv(os.path.join(folder, 'sessions.csv'))]
     sched = {r['date']: r for r in files.read_csv(os.path.join(folder, 'plan_schedule.csv'))}
     sessions = [dict(date=str(s['date']), day=s['day'], slot=s['slot'], sport=s['sport'], session=s['session'],
                      hours=round(s['hours'], 2), planned_tss=round(s['planned_tss'] or 0), key=bool(s['key']),
@@ -256,7 +257,8 @@ def intervals(paths, uid, day, slot=1, today=None):
     ch = samples.channels(paths, dict.fromkeys([uid, *(row.get('source_ids') or '').split()]))
     if not zone or not ch:
         return dict(intervals=None, why='The recording has no second-by-second data here.')
-    got = intervals_mod.measure(s['sport'] or zone['sport'], steps, ch, zone['basis'], float(zone['anchor']))
+    got = intervals_mod.measure(s['sport'] or zone['sport'], steps, ch, zone['basis'], float(zone['anchor']),
+                                (run.metrics.get('thresholds') or {}).get('zone_limits'))
     return dict(intervals=got, why=None if got else 'The recording is too short for its efforts, or it has none.')
 
 

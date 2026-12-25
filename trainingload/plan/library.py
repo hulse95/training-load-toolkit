@@ -242,7 +242,7 @@ def _step(sport, step, th):
 
 def target_text(sport, target, th):
     zt = demand.zone_table(sport, th)
-    zone = zone_of(sport, target)
+    zone = zone_of(sport, target, th.get('zone_limits'))
     if sport == 'bike' and th.get('ftp_w'):
         if isinstance(target, tuple):
             return f"{round(th['ftp_w'] * target[0])}-{round(th['ftp_w'] * target[1])} W"
@@ -295,4 +295,4 @@ def retimed(name, was, now):
 def finish(sport, s, th):
     """A session with its derived fields: hours, planned_tss, zones, structure (text)."""
     return dict(s, sport=sport, hours=round(minutes(s['steps']) / 60, 2), planned_tss=planned_tss(sport, s['steps']),
-                zones=zone_minutes(sport, s['steps']), structure=render(sport, s['steps'], th))
+                zones=zone_minutes(sport, s['steps'], th.get('zone_limits')), structure=render(sport, s['steps'], th))

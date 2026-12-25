@@ -9,7 +9,7 @@ intensity. Zones are the same six buckets for every sport; each sport anchors th
 """
 from typing import Any
 
-from trainingload.domain.zones import BOUNDS, ZONE_IF, ZONE_IF_RUN, ZONE_NAMES, ZONES
+from trainingload.domain.zones import ZONE_IF, ZONE_IF_RUN, ZONE_NAMES, ZONES, bounds
 from trainingload.platform.errors import DataError
 
 # zone time fractions per phase (taper keeps the specific phase's intensity, with less volume)
@@ -109,17 +109,20 @@ def zone_table(sport, th):
     ftp = th.get('run_ftp_w') if sport == 'run' else th.get('ftp_w')
     lthr = (th.get('run_lthr') or th.get('lthr')) if sport == 'run' else th.get('lthr')
     pace = th.get('run_threshold_pace') if sport == 'run' else None
-    scale = lambda anchor, b: tuple(None if f is None else round(anchor * f) for f in b)
+    scale = lambda anchor, b: None if b[0] == float('inf') else tuple(None if f is None else round(anchor * f) for f in b)
+    mine = {k: bounds(sport, k, th.get('zone_limits')) for k in ('power', 'speed', 'hr')}
     out = {}
     for z in ZONES:
         row: dict[str, Any] = {'name': ZONE_NAMES[z]}
         if ftp:
-            row['watts'] = scale(ftp, BOUNDS['power'][z])
+            row['watts'] = scale(ftp, mine['power'][z])
         if pace:   # faster than threshold speed = a smaller number of seconds per km
-            lo, hi = BOUNDS['speed'][z]
+            lo, hi = mine['speed'][z]
             row['pace_s_per_km'] = (None if lo is None else round(pace / lo), None if hi is None else round(pace / hi))
         if lthr:
-            row['hr'] = scale(lthr, BOUNDS['hr'][z])
+            row['hr'] = scale(lthr, mine['hr'][z])
+            if row['hr'] is None:   # a method with five zones
+                del row['hr']
         out[z] = row
     return out
 

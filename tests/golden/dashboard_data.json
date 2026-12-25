@@ -8613,6 +8613,69 @@
   "home": null,
   "trips": []
  },
+ "zone_methods": {
+  "hr": [
+   [
+    "standard",
+    "Friel for cycling, % of threshold heart rate",
+    false
+   ],
+   [
+    "friel_run",
+    "Friel for running, % of threshold heart rate",
+    false
+   ],
+   [
+    "coggan",
+    "Coggan, % of threshold heart rate (five zones)",
+    false
+   ],
+   [
+    "max_hr",
+    "% of maximum heart rate (five zones, Garmin\u2019s usual ones)",
+    true
+   ],
+   [
+    "hr_reserve",
+    "% of heart rate reserve (Karvonen, five zones at 60, 70, 80 and 90%)",
+    true
+   ],
+   [
+    "own",
+    "My own limits",
+    false
+   ]
+  ],
+  "power": [
+   [
+    "standard",
+    "Coggan, % of FTP",
+    false
+   ],
+   [
+    "own",
+    "My own limits",
+    false
+   ]
+  ],
+  "speed": [
+   [
+    "standard",
+    "Standard, % of threshold pace",
+    false
+   ],
+   [
+    "friel",
+    "Friel, % of threshold pace",
+    false
+   ],
+   [
+    "own",
+    "My own limits",
+    false
+   ]
+  ]
+ },
  "zone_names": {
   "z1": "Recovery",
   "z2": "Endurance",
@@ -8621,5 +8684,67 @@
   "z5": "VO2max",
   "z6": "Anaerobic / sprint"
  },
+ "zone_tables": [
+  {
+   "anchor": 250,
+   "channel": "power",
+   "max_hr": null,
+   "method": "standard",
+   "name": "Coggan, % of FTP",
+   "sport": "bike",
+   "tops": [
+    138,
+    188,
+    225,
+    262,
+    300
+   ]
+  },
+  {
+   "anchor": 170,
+   "channel": "hr",
+   "max_hr": null,
+   "method": "standard",
+   "name": "Friel for cycling, % of threshold heart rate",
+   "sport": "bike",
+   "tops": [
+    138,
+    151,
+    158,
+    168,
+    180
+   ]
+  },
+  {
+   "anchor": 170,
+   "channel": "hr",
+   "max_hr": null,
+   "method": "standard",
+   "name": "Friel for cycling, % of threshold heart rate",
+   "sport": "run",
+   "tops": [
+    138,
+    151,
+    158,
+    168,
+    180
+   ]
+  },
+  {
+   "anchor": 170,
+   "channel": "hr",
+   "max_hr": null,
+   "method": "standard",
+   "name": "Friel for cycling, % of threshold heart rate",
+   "sport": "other",
+   "tops": [
+    138,
+    151,
+    158,
+    168,
+    180
+   ]
+  }
+ ],
  "zones": {}
 }

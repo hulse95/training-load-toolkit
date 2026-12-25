@@ -13,25 +13,25 @@ from trainingload.platform.numbers import to_float as num
 DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
 
 
-def _work(r, sport):
+def _work(r, sport, limits=None):
     """[zone, minutes]: the hard part of a planned session (zones.work), or None: an easy one, or without steps."""
     try:
-        w = zones.work(zones.zone_minutes(sport, [zones.step_from(x) for x in json.loads(r.get('steps') or '[]')]))
+        w = zones.work(zones.zone_minutes(sport, [zones.step_from(x) for x in json.loads(r.get('steps') or '[]')], limits))
     except (ValueError, TypeError, KeyError, AttributeError):   # tl plan reports a damaged cell
         return None
     return list(w) if w and sport in zones.ANCHOR else None
 
 
-def _top(r, sport):
+def _top(r, sport, limits=None):
     """The hardest zone with time in it that a planned session's steps reach, or None without steps."""
     try:
-        got = zones.zone_minutes(sport, [zones.step_from(x) for x in json.loads(r.get('steps') or '[]')])
+        got = zones.zone_minutes(sport, [zones.step_from(x) for x in json.loads(r.get('steps') or '[]')], limits)
     except (ValueError, TypeError, KeyError, AttributeError):   # tl plan reports a damaged cell
         return None
     return max((z for z in got if got[z]), default=None) if sport in zones.ANCHOR else None
 
 
-def plan_sessions(plan_dir, pj, first_day):
+def plan_sessions(plan_dir, pj, first_day, limits=None):
     """{date: [session]} from the plan's sessions.csv, for the fitness chart's day panel: each session's sport, name,
     hours, planned TSS, structure (generated or adapted sessions; a hand-written one has its name only), whether it's a
     key session, and why it's there. A row without a date is dated from plan.json's start, week and day. No file or an
@@ -58,7 +58,7 @@ def plan_sessions(plan_dir, pj, first_day):
         out.setdefault(d, []).append(dict(
             sport=r.get('sport') or pj.get('sport') or '', session=r.get('session') or '', hours=num(r.get('hours')),
             planned_tss=num(r.get('planned_tss')), structure=r.get('structure') or '', why=r.get('why') or '',
-            work=_work(r, r.get('sport') or pj.get('sport') or ''), top=_top(r, r.get('sport') or pj.get('sport') or ''),
+            work=_work(r, r.get('sport') or pj.get('sport') or '', limits), top=_top(r, r.get('sport') or pj.get('sport') or '', limits),
             key=(r.get('key') or '') in ('1', 'yes', 'true'), slot=int(r.get('slot') or 1) if str(r.get('slot') or '1').isdigit() else 1,
             **(dict(kind=kind) if kind else {})))
     for v in out.values():
