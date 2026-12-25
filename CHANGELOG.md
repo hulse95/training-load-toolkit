@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.54 · Dashboard 1.77 · Export 1.5.0 · training blocks and heat (ADR 0088, 0089)
+- **Added (dashboard):** *Training blocks* on *Progress*: riding hours, long rides and hard minutes in blocks of 6, 8 or 12 weeks beside your power or efficiency before and after. It claims a link only if it holds whichever week the blocks start in, and shows past blocks the size of your plan.
+- **Added (analysis, dashboard):** what heat costs your aerobic efficiency, per sport, measured from your own outdoor sessions, and a switch on *Aerobic efficiency* that takes it out. `ef.csv` gains `avg_temp_c` and `ef_cool`; `metrics.json → ef.<sport>.heat`. Goals, baselines, TSS and the plan are unchanged.
+
 ### Dashboard 1.76 · injury history (ADR 0087)
 - **Added (dashboard):** *Injury history* on *Health*: past and recurring injuries, what helps, and a reminder beside a planned session of a kind you say sets one off. It never changes the plan, readiness or load.
 - **Added (CLI, data):** `tl injuries [add | edit | remove]` and `injuries.csv`, in backups and full exports. No assistant tool reads it, the change log and an undo's preview don't say what an entry is, and `tl export --tables-only` leaves it out.

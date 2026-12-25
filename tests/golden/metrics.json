@@ -310,7 +310,8 @@
       ]
      ]
     }
-   }
+   },
+   "heat": null
   },
   "run": {
    "unit": "m/min per bpm",
@@ -353,7 +354,8 @@
      "2026-03-30",
      1.33
     ]
-   ]
+   ],
+   "heat": null
   }
  },
  "hrv_latest": {

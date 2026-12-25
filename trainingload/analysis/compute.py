@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
-from trainingload.domain import checks, combine, load, measures, metrics, power_meters, schema, thresholds as thr, zones
+from trainingload.domain import checks, combine, heat, load, measures, metrics, power_meters, schema, thresholds as thr, zones
 from trainingload.athlete import events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
@@ -90,6 +90,7 @@ class Result:
 
     zones: list = field(default_factory=list)               # time in zones per session (zone_rows, ADR 0072)
 
+    ef_heat: dict = field(default_factory=dict)            # sport group -> (heat's cost or None, [(temp, ef in the cool)]) (ADR 0089)
     durability: list = field(default_factory=list)          # long rides' second half against the first (durability_rows, ADR 0086)
 
     @property
@@ -268,6 +269,7 @@ def analyse(master, cfg, as_of, samples=None):
     ef_base = {g: [v for x, v, _ in e if blo <= x <= bhi] for g, e in ef.items()}
     ef_recent = {g: [(str(x), round(v, 2)) for x, v, _ in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
+    res.ef_heat = {g: ef_heat(rows, g) for g in ef}
     res.weight, res.weight_rows = weight, weight_rows
     res.doubles, res.doubtful, res.across = doubles, doubtful, across
     res.meters = [p for p in meters if p['date'] <= str(as_of)]
@@ -814,20 +816,42 @@ def weekly_totals(rows):
     return weekly
 
 
-def efficiency(rows, group):
-    """[(date, ef, setting)] for the group's steady, comparable sessions (EF_RULES); setting '' for runs."""
+def efficient(rows, group):
+    """[(row, ef, setting)]: the group's steady, comparable sessions (EF_RULES); setting '' for runs."""
     rule, out = EF_RULES[group], []
     for r in rows:
         if r['group'] != group or not r['hr'] or r['hours'] < rule['min_hours'] or r['type'] not in rule['sports']:
             continue
         if group == 'bike' and r['np']:
-            out.append((r['date'], r['np'] / r['hr'], setting(r['type'])))
+            out.append((r, r['np'] / r['hr'], setting(r['type'])))
         elif group == 'run':
             a = r['a']
             secs, dist = load.moving_seconds(a), a.get('distance_m')
             if secs and dist and (a.get('elev_gain_m') or 0) / (dist / 1000) <= load.PACE_MAX_CLIMB_M_PER_KM:
-                out.append((r['date'], dist / (secs / 60) / r['hr'], ''))
+                out.append((r, dist / (secs / 60) / r['hr'], ''))
     return out
+
+
+def efficiency(rows, group):
+    """[(date, ef, setting)] of efficient()."""
+    return [(r['date'], v, s) for r, v, s in efficient(rows, group)]
+
+
+def ef_heat(rows, group):
+    """(what heat costs this athlete, or None; [(temperature or None, ef as it would be in the cool, or None)], one for each of
+    efficiency()). Outdoor sessions only: a room's fan and still air are another matter (domain/heat.py, ADR 0089)."""
+    got = [(r, v, None if s == 'indoor' else r['a'].get('avg_temp_c')) for r, v, s in efficient(rows, group)]
+    effect = heat.fit([(r['date'].toordinal(), v, c, r['hours']) for r, v, c in got if c is not None])
+    return effect, [(c, heat.adjusted(v, c, effect) if effect and c is not None else None) for _, v, c in got]
+
+
+def heat_metrics(res, g, blo, bhi):
+    """metrics.json -> ef.<sport>.heat: what heat costs, and the baseline median (outdoor) with it taken out; None if not measurable."""
+    effect, cool = res.ef_heat[g]
+    if not effect:
+        return None
+    base = [v if c is None else c for (x, v, s), (_, c) in zip(res.ef[g], cool, strict=True) if s != 'indoor' and blo <= x <= bhi]
+    return dict(effect, baseline_median=round(statistics.median(base), 2) if base else None)
 
 
 def ef_by_setting(series, blo, bhi, as_of):
@@ -987,7 +1011,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         ef={g: dict(unit=EF_RULES[g]['unit'], sessions=len(res.ef[g]),
                     baseline_median=round(statistics.median(res.ef_base[g]), 2) if res.ef_base[g] else None,
                     recent=res.ef_recent[g],
-                    **({'by_setting': ef_by_setting(res.ef[g], blo, bhi, as_of)} if g == 'bike' else {})) for g in res.ef},
+                    **({'by_setting': ef_by_setting(res.ef[g], blo, bhi, as_of)} if g == 'bike' else {}), heat=heat_metrics(res, g, blo, bhi)) for g in res.ef},
         hrv_latest=dict(date=str(night[0]), weekly_avg=night[2], baseline=[night[3], night[4]],
                         source=hrv_row_src.get(night[0]), baseline_source=hrv_band_src.get(night[0])) if night else None,
         hrv_computed=dict(weekly_avg_days=hrv_nw, band_days=hrv_nb),

@@ -1,5 +1,5 @@
 {
- "version": "1.4.0",
+ "version": "1.5.0",
  "tables": {
   "training/activities.csv": [
    "uid",
@@ -75,7 +75,9 @@
    "date",
    "ef",
    "sport",
-   "setting"
+   "setting",
+   "avg_temp_c",
+   "ef_cool"
   ],
   "training/power_curve.csv": [
    "window",

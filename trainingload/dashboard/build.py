@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.76'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.77'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -32,7 +32,7 @@ def read_run(run_dir):
         # runs before Analysis 3.8 have one curve and one EF series, both cycling
         pc=[{'name': r['window'], 'values': [num(r[k]) for k in PC_COLS], 'sport': r.get('sport') or 'bike'}
             for r in rows('power_curve')],
-        ef=[[r['date'], num(r['ef']), r.get('sport') or 'bike', r.get('setting') or ''] for r in rows('ef')],   # setting: Analysis 3.23+
+        ef=[[r['date'], num(r['ef']), r.get('sport') or 'bike', r.get('setting') or '', num(r.get('avg_temp_c') or ''), num(r.get('ef_cool') or '')] for r in rows('ef')],   # setting: Analysis 3.23+; the heat's: 3.54+
         hrv=[[r['date'], num(r['last_night_avg']), num(r['weekly_avg']), num(r['baseline_low']), num(r['baseline_high'])]
              for r in rows('hrv')],
         rhr=[[r['date'], num(r['resting_hr'])] for r in rows('rhr')],

@@ -169,7 +169,7 @@
   </section>
 
   <section class="mod anchor" id="sec-ef" data-tab="progress" data-nav="Aerobic efficiency" data-cols="6" data-widths="4 6 8 12" data-range>
-    <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div id="ef-sports"></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
+    <div class="card" id="card-ef"><h2>Aerobic efficiency</h2><div class="segs"><div id="ef-sports"></div><div class="seg" id="ef-heat" role="group" aria-label="Efficiency shown" hidden><button type="button" data-cool="0">As measured</button><button type="button" data-cool="1">Heat taken out</button></div></div><p class="desc" id="ef-desc"></p><div class="legend" id="ef-legend"></div><div id="ef"></div></div>
   </section>
 
   <section class="mod anchor" id="sec-durability" data-tab="progress" data-nav="Durability" data-cols="6" data-widths="4 6 8 12" data-range>
@@ -180,6 +180,12 @@
   <section class="mod anchor" id="sec-drift" data-tab="progress" data-nav="Heart-rate drift" data-cols="6" data-widths="4 6 8 12" data-range>
     <div class="card"><h2>Heart-rate drift</h2><p class="desc" id="drift-desc"></p><div class="legend" id="drift-legend"></div><div id="drift"></div>
       <details><summary>View data table</summary><div class="scroll" id="drift-table"></div></details></div>
+  </section>
+
+  <section class="mod anchor" id="sec-blocks" data-tab="progress" data-nav="Training blocks" data-cols="12" data-widths="6 8 12">
+    <div class="card"><h2>Training blocks</h2><div class="segs"><div class="seg" id="blk-by" role="group" aria-label="What to compare"><button type="button" data-k="1200">20 min</button><button type="button" data-k="300">5 min</button><button type="button" data-k="ef">Efficiency</button></div><div class="seg" id="blk-len" role="group" aria-label="Length of a block"><button type="button" data-w="6">6 weeks</button><button type="button" data-w="8">8 weeks</button><button type="button" data-w="12">12 weeks</button></div></div>
+      <p class="desc" id="blk-desc"></p><p id="blk-says"></p><p id="blk-plan"></p><div class="legend" id="blk-legend"></div><div id="blk"></div>
+      <details><summary>View data table</summary><div class="scroll" id="blk-table"></div></details></div>
   </section>
 
   <section class="mod anchor" id="sec-hrv" data-tab="health" data-nav="Overnight HRV" data-cols="6" data-widths="4 6 8 12" data-range>

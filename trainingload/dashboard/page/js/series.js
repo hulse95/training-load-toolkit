@@ -17,7 +17,7 @@ const wt28 = wt.map((r) => { const w = wt.filter((q) => q[0] > r[0] - 28 * DAY &
 const wIdx = new Map(wt.map((r, i) => [r[0], [r[1], wt28[i][1], wt28[i][2]]]));
 const hrv = DATA.hrv.map((r) => [t(r[0]), r[1], r[2], r[3], r[4]]);
 const hIdx = new Map(hrv.map((r) => [r[0], r]));
-const ef = DATA.ef.map((r) => [t(r[0]), r[1], r[2] || 'bike', r[3] || '']);   // r[3]: outdoor or indoor (rides, ADR 0039)
+const ef = DATA.ef.map((r) => [t(r[0]), r[1], r[2] || 'bike', r[3] || '', r[4] ?? null, r[5] ?? r[1]]);   // r[3]: outdoor or indoor (rides, ADR 0039); r[4]: its temperature; r[5]: as it would be in the cool (ADR 0089)
 const weekly = DATA.weekly.map((w) => ({ t: t(w[0]), hours: w[1], tss: w[3], n: w[5],
   by: w[6] || { bike: [w[2], w[4]], other: [Math.max(0, w[1] - w[2]), null] } }));
 // sport groups (trainingload/domain/schema.GROUPS): display name and colour, in reporting order

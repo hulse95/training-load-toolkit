@@ -25,6 +25,7 @@ SCRIPTS = (
     'recovery',      # HRV, resting HR, weight, sleep
     'performance',   # efficiency, the power curve
     'durability',    # long rides: power when tired, and heart-rate drift (ADR 0086)
+    'blocks',        # training blocks, and what your power did next (ADR 0088)
     'meters',        # two power meters on one ride (ADR 0054)
     'events',        # races, events, benchmarks
     'actions',       # threshold tests and weigh-ins due (ADR 0053)

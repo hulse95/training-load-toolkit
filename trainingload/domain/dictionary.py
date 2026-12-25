@@ -78,6 +78,7 @@ COLUMNS = {
     'window': (S, '', 'The period the best efforts are taken from'),
     'ef': (N, '', "Aerobic efficiency: output per heartbeat (bike: watts per bpm). Compare only within one sport"),
     'setting': (S, '', 'indoor or outdoor (rides)'),
+    'ef_cool': (N, '', "Aerobic efficiency with what heat cost taken out, by the athlete's own sessions; blank without a temperature or a measurable effect"),
     # ---- load
     'tss': (N, 'TSS', 'Training load (Training Stress Score): an hour at threshold is 100'),
     'vendor_tss': (N, 'TSS', 'Training load as the source reports it'),

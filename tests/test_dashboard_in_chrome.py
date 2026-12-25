@@ -343,6 +343,47 @@ class Page(unittest.TestCase):
         got = self.run_js(look, lambda d: with_list(d, False), page=page)
         self.assertEqual((got['today'], got['seen']), (False, False))
 
+    def test_training_blocks_claim_only_a_link_that_holds(self):
+        def history(gain):   # 130 weeks, three rides each, in runs of big and small weeks; gain(week): the best 20 minutes that week
+            def change(d):
+                end = date.fromisoformat(d['as_of'])
+                a0 = next(a for a in d['recent'] if a['group'] == 'bike')
+                d['older'], d['zones'], d['plan_next'] = dict(cols=[], rows=[]), {}, []
+                d['recent'] = [dict(a0, uid=f'x{w}-{i}', start=str(end - timedelta(days=7 * w + i)) + ' 07:00', hours=hours(w) / 3, best_1200s_w=str(gain(w)), best_300s_w='300')
+                               for w in range(130) for i in range(3)]
+            return change
+        def hours(w):
+            return 6 + 9 * ((w // 11 * 7) % 5) / 4
+        def follows(w):      # better in the weeks after big ones, by the sum of the 12 before
+            return round(200 + 5 * sum(hours(w + j) for j in range(4, 12)) / 8)
+        look = """$('#tab-progress').click(); if($('#sec-blocks').hidden) return null; $('#blk-len [data-w="6"]').click(); const out={says:txt('#blk-says'),rows:$$('#blk-table tbody tr').length,first:txt('#blk-table tbody tr'),bars:$$('#blk svg rect').length>10};
+            $('#blk-by [data-k="300"]').click(); out.flat=txt('#blk-says'); return out"""
+        got = self.run_js(look, history(follows))
+        self.assertIn('Blocks with more riding hours', got['says'])
+        self.assertIn('were followed by a better best 20 min', got['says'])
+        self.assertNotIn('were followed', got['flat'])                         # the same 5 minutes throughout
+        self.assertTrue(got['bars'] and got['rows'] >= 20)
+        self.assertIn('under way', got['first'])
+        noise = self.run_js(look, history(lambda w: 220 + (w * 7919) % 41))
+        self.assertIn('No clear link between riding hours', noise['says'])
+        def short(d):
+            history(follows)(d)
+            d['recent'] = d['recent'][:60]
+        self.assertIn('Too few blocks', self.run_js(look, short)['says'])
+
+    def test_efficiency_with_what_heat_costs_taken_out(self):
+        def with_heat(d):
+            d['ef'] = [[d['as_of'], 1.5, 'bike', 'outdoor', 28.0, 1.59]]
+            d['ef_info']['bike'].update(heat=dict(pct_per_c=0.6, error=0.1, from_c=18, sessions=90, hot=40, baseline_median=1.62))
+        look = """$('#tab-progress').click(); const out={off:$('#ef-heat').hidden}; if(out.off) return out; const y=()=>$('#ef svg circle').getAttribute('cy'); out.text=txt('#ef-desc'); const a=y();
+            out.before=txt('#ef-legend'); $('#ef-heat [data-cool="1"]').click(); out.after=txt('#ef-legend'); out.on=$('#ef-heat [data-cool="1"]').getAttribute('aria-pressed'); return out"""
+        got = self.run_js(look, with_heat)
+        self.assertIn('each degree costs you about 0.6% (give or take 0.2), so at 28 °C about 6%', got['text'])
+        self.assertNotIn('1.62', got['before'])
+        self.assertIn('1.62', got['after'])
+        self.assertEqual(got['on'], 'true')
+        self.assertTrue(self.run_js(look)['off'])                              # nothing measurable: nothing offered
+
     def test_durability_and_drift_of_long_rides(self):
         day = lambda d, back: str(date.fromisoformat(d['as_of']) - timedelta(days=back))
         def rides(n):

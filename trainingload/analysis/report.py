@@ -12,7 +12,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.53'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.54'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -126,7 +126,8 @@ def write_data(res, out):
                     [[k] + [v[s] or '' for s in DUR] + [g] for g, pcs in res.pc.items() for k, v in pcs.items()])
     files.write_json(os.path.join(out, 'metrics.json'), res.metrics)
     files.write_csv(os.path.join(out, 'ef.csv'), COLUMNS['ef.csv'],
-                    sorted((x, round(v, 3), g, s) for g, e in res.ef.items() for x, v, s in e))
+                    sorted(((x, round(v, 3), g, s, '' if c is None else round(c, 1), '' if cool is None else round(cool, 3))
+                            for g, e in res.ef.items() for (x, v, s), (c, cool) in zip(e, res.ef_heat[g][1], strict=True)), key=lambda r: r[:4]))
     files.write_csv(os.path.join(out, 'hrv.csv'), COLUMNS['hrv.csv'],
                     [(h[0], *['' if v is None else v for v in h[1:]]) for h in res.hrv])
     files.write_csv(os.path.join(out, 'rhr.csv'), COLUMNS['rhr.csv'], res.rhr)
