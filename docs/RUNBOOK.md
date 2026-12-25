@@ -343,6 +343,8 @@ written back exactly as it was read; it was checked that way on several years of
 
   **Likely too high (ADR 0027):** whatever an FTP's basis, an all-out effort in the last 42 days implying one more than 3% lower is flagged (`metrics.json → thresholds.likely_high`, the summary, and a `tl status` warning). The fix is a dated `thresholds.history` entry from the effort's day, e.g. `{"from": "2026-12-12", "run_ftp_w": 390}`, which rescores sessions from then; nothing changes until you add it.
 
+  **Suggested (ADR 0098):** a hard, long enough stretch of a run or ride (20, 30 or 60 minutes) that implies another threshold pace, FTP or threshold heart rate is offered among the actions (`metrics.json → thresholds.suggested`): preview it, or *Not now* (`tl check ok <id>`; `tl check reopen <id>` takes that back). Only for a threshold you recorded or a source gave, from sessions after it began. Nothing changes until you apply.
+
   `metrics.json → thresholds.scored_with` counts which basis each scored session used, and `thresholds.history` lists every value; the run summary and the dashboard's Provenance say the same. A large back-filled count means older scores rest on today's values: dated test results in `history` fix that most reliably.
 
 ## The dashboard

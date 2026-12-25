@@ -4,7 +4,7 @@ import os
 from collections import Counter
 from datetime import date, timedelta
 
-from trainingload.athlete import events as events_mod
+from trainingload.athlete import data_reviews, events as events_mod
 from trainingload.domain import actions as rules
 from trainingload.platform import files
 from trainingload.dashboard.plan_files import plan_json, plan_sessions
@@ -99,5 +99,6 @@ def gather(paths, m, cfg, cal, as_of):
     gaps = {g: [tuple(x) for x in v] for g, v in (m.get('sport_gaps') or {}).items()}
     out = rules.tests(as_of, m.get('measured') or {}, values, sports, c, goal, gaps, cfg.get('test_protocol'), goal_test)
     w = rules.weigh_in(as_of, goal, m.get('weight'))
-    return rules.sort(out + ([w] if w else []))
+    hints = rules.hint_actions(th.get('suggested'), data_reviews.read(paths) if th.get('suggested') else ())
+    return rules.sort(out + ([w] if w else []) + hints)
 

@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.60 · Dashboard 1.85 · Assistant tools 1.19.1 · a hard session suggests a new threshold (ADR 0098)
+- **Added (analysis, dashboard, CLI):** a run or ride whose best 20, 30 or 60 minutes imply another threshold pace, FTP or threshold heart rate is offered among the actions, with what it rests on, a preview and *Not now* (`metrics.json → thresholds.suggested`). Nothing changes until you apply it. A threshold workout never suggests a lower threshold.
+- **Changed (analysis):** the first analysis after the update measures the stored recordings once more.
+
 ### Analysis 3.59 · Dashboard 1.84 · lab tests (ADR 0096)
 - **Added (dashboard, CLI):** *Progress → Lab tests and VO2max* and `tl lab` keep what a laboratory measured, for cycling and running: VO2max, both thresholds, maximum heart rate, weight and its zones (`lab_tests.csv`). A test changes nothing until you use it as your thresholds or zones, through the usual previews. Assistants can't read it.
 - **Added (dashboard, CLI):** *+ From a report* and `tl lab read` read a report, a PDF or photos of it, on this computer and fill in the form. You check each value against the line it came from; only what you save is kept (ADR 0097).

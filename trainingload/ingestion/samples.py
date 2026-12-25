@@ -7,7 +7,7 @@ several imports has the samples fetched last. Position is never stored, nor powe
 """
 import csv, io, zipfile, zlib
 
-from trainingload.domain import combine, durability, graded, schema, zones
+from trainingload.domain import combine, durability, graded, schema, threshold_hints, zones
 from trainingload.ingestion import service, takeout
 from trainingload.platform import parallel, unpack
 from trainingload.sources import activity_files, strava_export
@@ -85,7 +85,7 @@ def _read(job):
         return None
 
 
-MEASURES = {'late': durability, 'graded': graded}   # what the index keeps of a recording beside its spread
+MEASURES = {'late': durability, 'graded': graded, 'hard': threshold_hints}   # what the index keeps of a recording beside its spread
 
 
 def _measure(job):
@@ -122,7 +122,7 @@ def _unsampled(paths, sampled):
 
 def sync(paths, progress=None):
     """Bring the store in step with the extracts in use. progress(done, total): imports read. Returns {uid: spread, with
-    'late' (domain/durability.py) and 'graded' (domain/graded.py) for the recordings that have them}."""
+    'late' (domain/durability.py), 'graded' (domain/graded.py) and 'hard' (domain/threshold_hints.py) for the recordings that have them}."""
     with lock.held(paths):
         man = extracts.load_manifest(paths)
         active = [e for e in extracts.active(man) if e.get('adapter') in (activity_files.KEY, strava_export.KEY)

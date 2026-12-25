@@ -226,10 +226,12 @@ def _races(m):
 
 def _thresholds(m):
     th, out = m.get('thresholds') or {}, []
+    hinted = {h['field'] for s in th.get('suggested') or [] for h in s['hints']}   # said among the actions (ADR 0098)
     for f, h in (th.get('likely_high') or {}).items():
+        if f in hinted:
+            continue
         out.append(item('warn', 'analysis', thr.high_text(f, h),
-                        f'after checking it, add {{"from": "{h["date"]}", "{f}": {h["suggest"]}}} to thresholds.history in '
-                        'config.json, then tl analyse (sessions from that date are rescored)'))
+                        f"after checking it, tl thresholds set --{f.replace('_', '-')} {h['suggest']} --from {h['date']} (a preview first)"))
     for f, c in (th.get('compared') or {}).items():
         if c.get('held') and c.get('in_use') and (th.get('sources') or {}).get(f) == 'estimate':   # not once a test took over
             out.append(item('info', 'analysis', f"{thr.LABELS[f]} estimate {c['estimate']:g} W is {thr.held_text(c['held'])}",

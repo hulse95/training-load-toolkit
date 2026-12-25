@@ -290,5 +290,45 @@ def weigh_in(today, goal, weight):
                 record='A Garmin Index scale, or enter it in Garmin Connect; tl refresh brings it in.', every_days=WEIGH_DAYS)
 
 
+HINT = {'ftp_w': 'FTP', 'lthr': 'threshold heart rate', 'run_threshold_pace': 'threshold pace', 'run_lthr': 'running threshold heart rate'}
+HINT_HOW = ('Preview it to see which sessions and zones change; nothing does until you apply it. Say not now if the {session} was '
+            'measured wrongly (GPS{belt}, a heart rate that jumped) or wasn\'t a fair one.')
+
+
+def _shown(field, v):
+    if field == 'run_threshold_pace':
+        return f'{int(round(v)) // 60}:{int(round(v)) % 60:02d} /km'
+    return f"{v:.0f} {'W' if field == 'ftp_w' else 'bpm'}"
+
+
+def hint_actions(suggested, done=()):
+    """An action for each session that says a threshold has moved (threshold_hints.find, ADR 0098), unless its id is in done."""
+    out = []
+    for s in suggested or []:
+        if s['id'] in done:
+            continue
+        run, day, why, values = s['sport'] == 'run', _d(s['date']), [], {}
+        for h in s['hints']:
+            f, new, was = h['field'], _shown(h['field'], h['value']), _shown(h['field'], h['was'])
+            values[f] = _shown(f, h['value']).split(' ')[0]
+            did = _shown('run_threshold_pace', 1000 / h['held']) if run else f"{h['held']:.0f} W"
+            if f in ('lthr', 'run_lthr'):
+                why.append(f"Your heart rate averaged {h['hr']} bpm over the last 20 minutes of a hard half hour, above your {HINT[f]} of {was}.")
+            elif h['higher']:
+                why.append(f"You held {did} for {h['s'] // 60} minutes at {h['hr']} bpm, which points to a {HINT[f]} of about {new}; yours is {was}.")
+            else:
+                why.append(f"You held {did} for {h['s'] // 60} minutes at {h['hr']} bpm, at or above your threshold heart rate, so your {HINT[f]} may be nearer {new} than {was}.")
+            if h['basis'] == 'source':
+                why.append(f'Your {HINT[f]} comes from your device now; recording one keeps yours from then on.')
+        first = s['hints'][0]
+        label = HINT[first['field']]
+        out.append(dict(id=s['id'], kind='threshold', field=first['field'], sport=s['sport'], label=f"New {label}: {_shown(first['field'], first['value'])}?",
+                        status='due', due=s['date'], day=None, planned=None, goal=False, why=' '.join(why),
+                        how=HINT_HOW.format(session='run' if run else 'ride', belt='' if run else ', a power meter not zeroed'),
+                        record='tl thresholds set ' + ' '.join(f"--{f.replace('_', '-')} {v}" for f, v in values.items()) + f" --from {day}",
+                        values=values, name=s['name']))
+    return out
+
+
 def sort(actions):
     return sorted(actions, key=lambda a: (ORDER.index(a['status']), a['due'] or '', a['id']))

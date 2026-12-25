@@ -169,6 +169,9 @@ action says when it's due, the best day (the end of a recovery week, never in a 
 race), how to do it the same way each time, and how to record the result. With `"weight_kg": 72` in `goal`, it also
 reminds you to weigh in a few mornings a week and shows the weekly average against the goal.
 
+A hard run or ride can also suggest a new threshold pace, FTP or threshold heart rate, with what it rests on: *Preview the
+change*, or *Not now*. Your thresholds and zones change only when you apply it (ADR 0098).
+
 `tl plan tests` puts the tests into your plan: an easy session on each test day becomes the test, and a test too close
 to another becomes threshold work. It previews first; `--apply` writes it. Set `"test_protocol": {"bike": "ramp"}` in
 `config.json` if you test with a ramp test rather than 20 minutes all-out (ADR 0053).

@@ -151,7 +151,8 @@ TOOLS = [
          'What the athlete needs to measure for their goal and plan (ADR 0053): each threshold test (FTP, LTHR, run '
          'threshold, CSS) and weigh-in, with its status (overdue, due, soon, planned, ok), the day it is due and the '
          'best day for it (the end of a recovery week), when it was last measured and how, how to do it the same way '
-         'each time, and how to record the result. A threshold estimated from all-out efforts needs no test.',
+         'each time, and how to record the result. A threshold estimated from all-out efforts needs no test. '
+         'Kind threshold: a hard session suggests a new value (values, why); propose it with propose_threshold only if they want it.',
          'read', run=_read(lambda ai, a, t: actions.listing(ai.paths, t))),
     Tool('get_strength', 'Strength exercises and maxes',
          'Every strength exercise by id (for exercises and maxes in the propose tools), with its equipment, whether a '

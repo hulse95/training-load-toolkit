@@ -50,10 +50,16 @@ def open_findings(paths, everything=False, today=None):
                 reviewed=len(found) - len(left))
 
 
+def _hints(paths):
+    """The thresholds a hard session suggests (ADR 0098) that were not turned down: marked the same way, with checks.review."""
+    done = data_reviews.read(paths)
+    return [s for s in (runs.latest(paths).metrics.get('thresholds') or {}).get('suggested') or [] if s['id'] not in done]
+
+
 @changes
 def review(paths, ids, note='', apply=False, today=None):
     """Mark findings as fine: they aren't raised again."""
-    have = {f['id']: f for f in open_findings(paths, everything=True, today=today)['findings']}
+    have = {f['id']: f for f in open_findings(paths, everything=True, today=today)['findings'] + _hints(paths)}
     ids = list(dict.fromkeys(ids))
     unknown = [i for i in ids if i not in have]
     if unknown or not ids:
@@ -61,9 +67,21 @@ def review(paths, ids, note='', apply=False, today=None):
     if apply:
         at = clock.now().isoformat(timespec='seconds')
         data_reviews.write(paths, {**data_reviews.read(paths), **{i: dict(id=i, note=note or '', at=at) for i in ids}})
-    return result('checks.review', f"{'Marked' if apply else 'Mark'} {len(ids)} finding(s) as fine{': ' + ', '.join(ids) if len(ids) < 4 else ''}.",
+    return result('checks.review', f"{'Marked' if apply else 'Mark'} {_things(ids)} as {_fine(ids)}{': ' + ', '.join(ids) if len(ids) < 4 else ''}.",
                   changes=[dict(before=have[i], after=None) for i in ids], applied=apply,
                   written=[data_reviews.file_path(paths)] if apply else [], follow_up=['dashboard'])
+
+
+def _things(ids):
+    return 'the suggested threshold' if _only_hints(ids) else f'{len(ids)} finding(s)'
+
+
+def _fine(ids):
+    return 'not wanted' if _only_hints(ids) else 'fine'
+
+
+def _only_hints(ids):
+    return len(ids) == 1 and ids[0].startswith('threshold:')
 
 
 @changes

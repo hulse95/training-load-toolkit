@@ -31,6 +31,8 @@ def listing(paths, today=None):
 def headline(a):
     """One line for an action: 'FTP test: due 11 Jan, planned for Mon 11 Jan (FTP ramp test)'."""
     when = date.fromisoformat(a['due'])
+    if a['kind'] == 'threshold':
+        return f"{a['label']} from your {'run' if a['sport'] == 'run' else 'ride'} on {when:%a %d %b}"
     day = date.fromisoformat(a['day']) if a.get('day') else None
     word = {'overdue': 'overdue since', 'due': 'due', 'soon': 'due', 'planned': 'due', 'ok': 'next due'}[a['status']]
     out = f"{a['label']}: {word} {when:%a %d %b}"

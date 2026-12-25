@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
-from trainingload.domain import checks, combine, heat, load, measures, metrics, power_meters, schema, thresholds as thr, zone_methods, zones
+from trainingload.domain import checks, combine, heat, load, measures, metrics, power_meters, schema, threshold_hints, thresholds as thr, zone_methods, zones
 from trainingload.athlete import events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
@@ -51,6 +51,7 @@ class Thresholds:
     efforts: dict = field(default_factory=dict)  # field -> [(date, NP, seconds)] for its likely_low check
     breaks: list = field(default_factory=list)   # [{start, end, name}]: breaks that restart FTP estimates (ADR 0027)
     high: dict = field(default_factory=dict)     # field -> the FTP in force, likely too high (thresholds.likely_high)
+    suggested: list = field(default_factory=list)   # thresholds a hard session says have moved (threshold_hints.find, ADR 0098)
     all_out: dict = field(default_factory=dict)  # field -> dates of all-out efforts (thresholds.all_out)
     ftp_settings: dict = field(default_factory=dict)   # the cycling FTP estimate's ride and setting (ftp_settings)
 
@@ -196,6 +197,17 @@ def hard_efforts(acts, group, g):
             for a in acts if group(a['sport']) == g and a.get('np_w')]
 
 
+def hint_efforts(acts, group, samples, as_of):
+    """The recent rides and runs with what threshold_hints.measure() found in their recordings."""
+    out = []
+    for a in acts:
+        day, g = d(a['start_local']), group(a['sport'])
+        found = next((x for u in [a['uid'], *a.get('merged_from', [])] if (x := (samples.get(u) or {}).get('hard'))), None)
+        if found and g in ('bike', 'run') and day > as_of - timedelta(days=threshold_hints.WINDOW_DAYS):
+            out.append(dict(date=day, sport=g, a=a, found=found))
+    return out
+
+
 def steady_runs(acts, group):
     """[(date, avg power, NP, avg HR, seconds)] for runs with power and heart rate (thresholds.hr_check)."""
     return [(d(a['start_local']), a.get('avg_power_w'), a.get('np_w'), a.get('avg_hr'), load.moving_seconds(a))
@@ -261,6 +273,7 @@ def analyse(master, cfg, as_of, samples=None, scores_only=False):
     rows = activity_rows(acts, th, group, cfg.get('tss_from_np', True), samples or {})
     if scores_only:
         return rows, th
+    th.suggested = threshold_hints.find(th.series, hint_efforts(acts, group, samples or {}, as_of), as_of)
     pmc = pmc_series(rows, as_of)
     P = {p['date']: p for p in pmc}
     weekly = weekly_totals(rows)
@@ -1040,6 +1053,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
                          for f in thr.FIELDS},
             # the FTP in force, likely too high: an all-out effort implies a lower one (ADR 0027)
             likely_high=th.high,
+            # thresholds a hard session says have moved, for the athlete to record or not (ADR 0098)
+            suggested=th.suggested,
             # runs scored from heart rate with the general (cycling) LTHR, for want of a run-specific threshold
             runs_on_general_lthr=sum(1 for r in rows if r['group'] == 'run' and 'lthr' in r['basis'])),
         now=dict(ctl=round(P[as_of]['ctl'], 1), atl=round(P[as_of]['atl'], 1), tsb=round(P[as_of]['tsb'], 1)),
