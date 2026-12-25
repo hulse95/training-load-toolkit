@@ -350,6 +350,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.14 | 2026-12-17 | `athlete`, a package for the athlete's own files, out of `platform`; `connectors`, `sources` and `store` may not import it; ADR 0047. Health checks out of the CLI: `ops/health.py`, `ingestion/health.py`. Rule 15 (function size); the toolkit is an installable package |
 | 1.15 | 2026-12-22 | The clock reads trips' time zones from `events.csv` (ADR 0065); `athlete/availability.py` owns `availability.csv` (ADR 0064); `fittools/compare` is held to rule 4. The document checked against the code |
 | 1.20 | 2026-12-25 | Long rides: `domain/durability.py` (pure), measured by `ingestion/samples.py` into the sample store's index; `page/js/durability.js`; ADR 0086 |
+| 1.21 | 2026-12-25 | Injury history: `athlete/injuries.py` owns `injuries.csv`, `ops/injuries.py`, `cli/injuries.py`, `page/js/injuries.js`; ADR 0087 |
 | 1.19 | 2026-12-24 | The dashboard's tiles and the athlete's own layout: `page/js/layout.js`, `athlete/dashboard_layout.py` owns `dashboard_layout.json`, `ops/layout.py`; ADR 0085 |
 | 1.18 | 2026-12-23 | Refresh and intervals on the page: `web/refresh.py` (one background job, its work handed in by `cli/serve.py`), `domain/intervals.py` (pure), `ops/queries.intervals`; ADR 0078 |
 | 1.17 | 2026-12-23 | Old data reviewed on the page: `domain/checks.source_ftp` and `domain/load.effect` (pure), `analysis/effect.py`, `ops/scoring.py`; ADR 0077 |

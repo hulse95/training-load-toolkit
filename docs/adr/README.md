@@ -92,3 +92,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0084](0084-no-chart-images.md) | No chart images: the dashboard draws the charts | Accepted |
 | [0085](0085-tiles-on-a-canvas.md) | Every card is a tile on a 12-column canvas that the athlete can move, resize and send to another page | Accepted |
 | [0086](0086-durability-and-drift.md) | Durability and heart-rate drift: how a long ride's second half compares with its first | Accepted |
+| [0087](0087-injury-history.md) | An injury history that reminds and never limits | Accepted |

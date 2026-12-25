@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.76 · injury history (ADR 0087)
+- **Added (dashboard):** *Injury history* on *Health*: past and recurring injuries, what helps, and a reminder beside a planned session of a kind you say sets one off. It never changes the plan, readiness or load.
+- **Added (CLI, data):** `tl injuries [add | edit | remove]` and `injuries.csv`, in backups and full exports. No assistant tool reads it, the change log and an undo's preview don't say what an entry is, and `tl export --tables-only` leaves it out.
+
 ### Analysis 3.53 · Dashboard 1.75 · Export 1.4 · durability and heart-rate drift (ADR 0086)
 - **Added (dashboard):** two tiles on *Progress*. *Durability*: the best 5 or 20 minutes after 1,500 kJ of riding beside the best while fresh, over 90 days. *Heart-rate drift*: how much less power each heartbeat gives in the second half of a steady long ride.
 - **Added (analysis):** `durability.csv`, a row per ride of 75 minutes or more with power; in an export too. The first analysis measures every stored recording once, so it takes a little longer.

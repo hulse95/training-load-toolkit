@@ -126,6 +126,10 @@ function tlResult(r) {
   } else if (r.op === 'changes.undo') {
     box.push(h('ul', {}, ...r.changes.map((c) => c.activity ? h('li', { textContent: `${c.activity}: ${c.before} → ${c.after}` }) : h('li', { textContent: c.file + (c.before == null ? ' comes back' : c.after == null ? ' goes away' : '') },
       c.before && c.after ? h('div', { className: 'muted tl-diff' }, ...c.before.map((x) => h('div', { textContent: '− ' + x })), ...c.after.map((x) => h('div', { textContent: '+ ' + x }))) : null))));
+  } else if (r.op.startsWith('injuries.') && r.changes[0]) {
+    const { before: b, after: a } = r.changes[0], say = (k, v) => k === 'sets_off' ? v.split(' ').map((x) => INJ_OFF[x] || x).join(', ') : k === 'status' ? (INJ_STATUS[v] || [0, v])[1] : v;
+    const names = { area: 'Where', side: 'Side', what: 'What', when: 'When', status: 'Now', sets_off: 'Remind before', helps: 'Helps', notes: 'Notes' };
+    box.push(h('ul', {}, ...Object.entries(names).filter(([k]) => a && b ? a[k] !== b[k] : (a || b)[k]).map(([k, name]) => h('li', { textContent: `${name}: ` + (a && b ? `${b[k] ? say(k, b[k]) : '(blank)'} → ${a[k] ? say(k, a[k]) : '(blank)'}` : say(k, (a || b)[k])) }))));
   } else if (r.op === 'events.edit' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
   }

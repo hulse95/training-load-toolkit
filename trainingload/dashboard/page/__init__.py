@@ -36,6 +36,7 @@ SCRIPTS = (
     'controls',      # range and units
     'calendar',      # the plan calendar
     'changes',       # forms that change things, under tl serve (ADR 0028)
+    'injuries',      # past and recurring injuries, and reminders (ADR 0087)
     'plan_page',     # the Plan page: your plan, its phases, every plan (ADR 0061)
     'your_time',     # the days you can't train or have less time for, on a calendar (ADR 0064)
     'my_calendar',   # the events of the athlete's own calendar, to choose from, under tl serve (ADR 0076)

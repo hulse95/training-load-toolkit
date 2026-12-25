@@ -258,6 +258,19 @@ What the athlete chose about the events of their own calendar (ADR 0076), one ro
 Data-check findings you've marked as fine (ADR 0044), one row each: `id` (as `tl check` shows it), `note` (why) and `at`
 (when). Delete a row, or run `tl check reopen <id>`, to have it raised again.
 
+## Injury history (`injuries.csv`)
+
+Past and recurring injuries (ADR 0087), one row each; they remind and never limit. Written by *Health → Injury history* and
+`tl injuries`, and yours to edit.
+
+| Column | Meaning |
+|---|---|
+| `id` | Its key; leave it blank in a row you add |
+| `area`, `side`, `what`, `when` | Where (required), `left`, `right` or `both`, what it was, and roughly when, in your words |
+| `status` | `resolved` (the default), `recurring` or `managing` |
+| `sets_off` | Kinds of planned session to be reminded before, separated by spaces: `run`, `long_run` (75 minutes or more), `hard_run`, `long_ride` (3 hours or more), `hard_ride`, `strength`, `swim` |
+| `helps`, `notes` | What helps, and anything else |
+
 ## Dashboard layout (`dashboard_layout.json`)
 
 How you arranged the dashboard's tiles (ADR 0085), written by *Edit layout* under `tl serve`. `tabs`: each page's tiles in

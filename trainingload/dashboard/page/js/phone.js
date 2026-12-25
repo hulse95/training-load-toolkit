@@ -47,7 +47,7 @@ function renderToday() {
   open.addEventListener('click', (ev) => { ev.preventDefault(); calView = 'week'; calAnchor = ms; goSection('sec-cal'); });
   host.replaceChildren(h('div', { className: 'sec-head' }, h('h2', { textContent: fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' }) }), open),
     ...(items.length ? items : [h('p', { className: 'muted', textContent: 'Nothing planned: a rest day.' })]),
-    h('p', { className: 'today-next' }, h('b', { textContent: 'Tomorrow ' }), next.join('; ') || 'rest'),
+    ...injToday(ms), h('p', { className: 'today-next' }, h('b', { textContent: 'Tomorrow ' }), next.join('; ') || 'rest'),
     ...(ms > AS_OF ? [h('p', { className: 'muted', textContent: `Your data is from ${fmtD(AS_OF, { weekday: 'short', day: 'numeric', month: 'short' })}.` })] : []));
 }
 

@@ -100,6 +100,10 @@ tl events remove <id>                                    # a duplicate or cancel
 Each shows what it will write and asks first (elsewhere, `--apply` writes), then runs the analysis again so the
 dashboard shows the change. Or edit the file yourself: start from `cp examples/events.example.csv data/events.csv`.
 
+**Old injuries.** *Injury history* on the *Health* page (or `tl injuries add --area ankle --what sprain --when 2012`) keeps
+a list of past and recurring injuries, with what helps. Tick the kinds of session that can set one off and the dashboard
+reminds you before them. It never changes your plan: an injury that limits you now is an event with limits.
+
 | Column | What to put |
 |---|---|
 | `id` | Leave blank: the toolkit fills it in, and it stays the event's key when you rename or re-date it. Or choose one, like `tcr11` |
@@ -216,7 +220,7 @@ Rides your watch scored on a wrong FTP can be scored on yours (`tl activities re
 sleep and recovery, second-by-second recordings, your own files, and the original FIT/GPX files, ready to upload elsewhere.
 Open `README.html` inside it first. It isn't encrypted, and the originals can hold GPS tracks: for a copy to share with a
 coach or an AI assistant, use `--tables-only`, and look through `your-files/`
-first: it has your notes and any illness or injury you recorded. To restore the toolkit itself, you need a backup, not an export.
+first: it has your notes and any illness or injury in your events (your *Injury history* is left out). To restore the toolkit itself, you need a backup, not an export.
 
 **A session your watch didn't record** (strength without starting it, a run with a flat battery):
 

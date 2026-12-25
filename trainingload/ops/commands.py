@@ -5,9 +5,9 @@ import math
 from datetime import timedelta
 
 from trainingload import ops
-from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, personal_calendar as op_calendar, plan as op_plan, \
+from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, injuries as op_injuries, personal_calendar as op_calendar, plan as op_plan, \
     plans as op_plans, power as op_power, scoring as op_scoring, strength as op_strength, thresholds as op_thresholds, undo as op_undo
-from trainingload.athlete import config_checks, events as events_mod
+from trainingload.athlete import config_checks, events as events_mod, injuries as injuries_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
 
@@ -107,6 +107,18 @@ def availability_set(paths, q, apply, today):
 
 def plan_tests(paths, q, apply, today):
     return op_plan.tests(paths, apply=apply, today=today)
+
+
+def injuries_add(paths, q, apply, today):
+    return op_injuries.add(paths, {k: q[k] for k in injuries_mod.EDITABLE if k in q}, apply=apply)
+
+
+def injuries_edit(paths, q, apply, today):
+    return op_injuries.edit(paths, q.get('id') or '', {k: q[k] for k in injuries_mod.EDITABLE if k in q}, apply=apply)
+
+
+def injuries_remove(paths, q, apply, today):
+    return op_injuries.remove(paths, q.get('id') or '', apply=apply)
 
 
 def events_remove(paths, q, apply, today):
@@ -407,7 +419,8 @@ OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'change
        'activities.add': activities_add, 'activities.remove': activities_remove, 'activities.rescore': activities_rescore,
        'activities.leave_out': activities_leave_out, 'activities.bring_back': activities_bring_back,
        'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review, 'checks.reopen': checks_reopen,
-       'power.calibrate': power_calibrate, 'power.uncalibrate': power_uncalibrate}
+       'power.calibrate': power_calibrate, 'power.uncalibrate': power_uncalibrate,
+       'injuries.add': injuries_add, 'injuries.edit': injuries_edit, 'injuries.remove': injuries_remove}
 
 
 def settled(name, q, today):
