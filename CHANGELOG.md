@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.59 · Dashboard 1.84 · lab tests (ADR 0096)
+- **Added (dashboard, CLI):** *Progress → Lab tests and VO2max* and `tl lab` keep what a laboratory measured, for cycling and running: VO2max, both thresholds, maximum heart rate, weight and its zones (`lab_tests.csv`). A test changes nothing until you use it as your thresholds or zones, through the usual previews. Assistants can't read it.
+- **Added (dashboard, CLI):** *+ From a report* and `tl lab read` read a report, a PDF or photos of it, on this computer and fill in the form. You check each value against the line it came from; only what you save is kept (ADR 0097).
+- **Added (analysis):** `metrics.json → vo2max`: Garmin's VO2max estimates, a point each time one changed. Shown beside the lab's, never used.
+
 ### Analysis 3.58 · Dashboard 1.83 · Plan builder 1.30 · Assistant tools 1.19.0 · choose how your zones are set (ADR 0095)
 - **Added (config, CLI, dashboard, assistant):** for each sport, by power, pace or heart rate: a published method (Friel's running heart rate and pace zones, Coggan's by heart rate, % of maximum heart rate, % of heart rate reserve) or your own limits. *Progress → Time in zones → Your zones*, `tl zones` and `tl zones set`; kept in `config.json → zones`. The preview has the zones before and after and the time in each.
 - **Changed (analysis, plan builder):** time in zones, past sessions included, planned targets and the interval check use them. No session's TSS changes, and without a choice everything is as before.

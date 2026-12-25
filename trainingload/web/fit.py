@@ -22,7 +22,8 @@ MAX_BODY = 72 << 20      # base64 makes 3 bytes 4; with room for the rest of the
 OPS = ('fit/tools', 'fit/info', 'fit/edit', 'fit/convert', 'fit/compare')
 
 
-def _files(q):
+def taken(q):
+    """[(bytes, name)] of the files the page sent."""
     given = q.get('files')
     if not isinstance(given, list) or not given:
         raise DataError('Choose a file first.')
@@ -78,7 +79,7 @@ def run(name, q):
     """The result of one request (a DataError for one the tools refuse)."""
     if name == 'fit/tools':
         return catalogue()
-    files = _files(q)
+    files = taken(q)
     (data, fname), others = files[0], files[1:]
     apply = q.get('apply', False)
     if not isinstance(apply, bool):

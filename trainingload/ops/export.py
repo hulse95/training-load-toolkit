@@ -17,7 +17,7 @@ VERSION is the layout's: a table or column added is a minor version, one renamed
 """
 import csv, hashlib, html, io, itertools, json, os
 
-from trainingload.athlete import injuries
+from trainingload.athlete import injuries, lab_tests
 from trainingload.analysis import runs
 from trainingload.domain import dictionary, measures
 from trainingload.ingestion import backup, takeout
@@ -45,7 +45,7 @@ PLACES = {
     'event_links_file': 'your-files/', 'activity_corrections_file': 'your-files/', 'data_reviews_file': 'your-files/',
     'availability_file': 'your-files/',
     'calendar_choices_file': 'your-files/', 'calendar_events_file': "left out: your calendar as last read; the calendar itself has it",
-    'injuries_file': 'your-files/ (not with --tables-only)',
+    'injuries_file': 'your-files/ (not with --tables-only)', 'lab_tests_file': 'your-files/ (not with --tables-only)',
     'dashboard_layout_file': 'your-files/', 'notes': 'your-files/',
     'documents': 'left out: files you put there yourself; copy the folder',
     'fit_files': 'left out: FIT files you put there to edit, and what the FIT tools wrote; copy the folder',
@@ -147,7 +147,7 @@ def export(paths, dest_dir, tables_only=False, now=None, progress=None):
             for table, (columns, rows) in sources.items():
                 pkg.table(table, f"sources/{table.removeprefix('source_')}.csv", columns, rows)
             for p, name in own:
-                if tables_only and p == injuries.file_path(paths):   # the copy to share (ADR 0087)
+                if tables_only and p in (injuries.file_path(paths), lab_tests.file_path(paths)):   # the copy to share (ADR 0087, 0096)
                     continue
                 pkg.add('your-files/' + name.replace(os.sep, '/'), files.read_bytes(p))
             if not tables_only:

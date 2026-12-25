@@ -978,6 +978,19 @@ def rhr_metrics(rhr, as_of, blo, bhi):
                 latest=[str(rhr[-1][0]), rhr[-1][1]])
 
 
+def vo2max_series(snapshots, as_of, tz=None):
+    """{sport: [[date, value]]}: the source's own VO2max estimates (Garmin), a point each time one changed. Shown, never used."""
+    out: dict = {}
+    when = lambda s: str(s.get('observed_at') or s.get('pulled_at') or '')
+    for s in sorted((s for s in snapshots if s.get('vendor') and when(s)), key=when):
+        day = thr.local_day(s.get('pulled_at') or s['observed_at'], tz)
+        for g, k in (('bike', 'vo2max_cycling'), ('run', 'vo2max_running')):
+            v = s['vendor'].get(k)
+            if v and day <= as_of and (g not in out or out[g][-1][1] != v):
+                out.setdefault(g, []).append([str(day), v])
+    return out
+
+
 def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
     as_of, rows, pmc, hrv, rhr, sleep, th = res.as_of, res.rows, res.pmc, res.hrv, res.rhr, res.sleep, res.th
     bw = cfg['baseline_window']
@@ -1049,6 +1062,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         last_28d=dict(hours=round(sum(r['hours'] for r in l28rows), 1), tss=round(sum(p['tss'] for p in l28)),
                       sessions=len(l28rows), ef_rides=res.ef_recent['bike'], hours_by_sport=by_sport(l28rows)),
         sports=sports(rows, as_of),
+        **({'vo2max': vo2} if (vo2 := vo2max_series(master.thresholds, as_of, _zone(cfg))) else {}),
         **({'zones': dict(last_28d=zone_totals(res))} if res.zones else {}),   # only with samples (ADR 0072)
         # when each threshold was last measured, and the breaks from each sport: what actions are due (ADR 0053)
         measured=measured(th, cfg, res.benchmarks), sport_gaps=sport_gaps(rows, as_of),

@@ -99,12 +99,13 @@ OWNERS = {'raw': 'trainingload.store', 'config_file': ('trainingload.athlete.con
           'calendar_events_file': 'trainingload.athlete.personal_calendar',
           'calendar_choices_file': 'trainingload.athlete.personal_calendar',
           'dashboard_layout_file': 'trainingload.athlete.dashboard_layout',
-          'injuries_file': 'trainingload.athlete.injuries'}
+          'injuries_file': 'trainingload.athlete.injuries',
+          'lab_tests_file': 'trainingload.athlete.lab_tests'}
 # rule 9: outbound network modules, and where they may be imported; local servers, and where
 OUTBOUND = {'urllib.request', 'http.client', 'socket', 'ssl', 'smtplib', 'ftplib', 'imaplib', 'poplib', 'xmlrpc.client',
             'requests', 'httpx', 'urllib3', 'aiohttp'}
 USER_FILES = ('config_file', 'config_file_before', 'events_file', 'event_links_file', 'activity_corrections_file', 'data_reviews_file',
-              'calendar_events_file', 'calendar_choices_file', 'dashboard_layout_file', 'injuries_file')
+              'calendar_events_file', 'calendar_choices_file', 'dashboard_layout_file', 'injuries_file', 'lab_tests_file')
 OUTBOUND_OWNERS = ('trainingload.connectors',)
 SERVERS = {'http.server', 'socketserver', 'xmlrpc.server'}
 SERVER_OWNERS = ('trainingload.web', 'trainingload.cli.oauth')

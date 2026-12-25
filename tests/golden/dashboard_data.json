@@ -2387,6 +2387,10 @@
   "list": [],
   "problems": 0
  },
+ "lab_tests": {
+  "list": [],
+  "problems": 0
+ },
  "layout": null,
  "markers": [
   {
@@ -8247,6 +8251,7 @@
   "pace": 0,
   "power": 0
  },
+ "vo2max": {},
  "weekly": [
   [
    "2025-12-29",

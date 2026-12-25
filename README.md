@@ -102,6 +102,8 @@ tl events remove <id>                                    # a duplicate or cancel
 Each shows what it will write and asks first (elsewhere, `--apply` writes), then runs the analysis again so the
 dashboard shows the change. Or edit the file yourself: start from `cp examples/events.example.csv data/events.csv`.
 
+**Lab tests.** *Lab tests and VO2max* on the *Progress* page (or `tl lab add --date 2026-03-14 --sport bike --vo2max 52 --lt2 240 --lt2-hr 168`) keeps what a laboratory measured: VO2max, both thresholds with their heart rates, maximum heart rate and its zones, for cycling and running. A test changes nothing by itself: *Use as thresholds* and *Use its zones* fill in the usual forms, which show what would change first. VO2max is charted beside Garmin's estimate. *+ From a report* (or `tl lab read report.pdf`) reads a PDF or photos of the report and fills in the form for you to check. It is read on your computer, by the Mac's own text recognition (on Linux, by `pdftotext` and `tesseract` if you have them); the report itself isn't kept. Assistants can't read the list, and `tl export --tables-only` leaves it out.
+
 **Old injuries.** *Injury history* on the *Health* page (or `tl injuries add --area ankle --what sprain --when 2012`) keeps
 a list of past and recurring injuries, with what helps. Tick the kinds of session that can set one off and the dashboard
 reminds you before them. It never changes your plan: an injury that limits you now is an event with limits.

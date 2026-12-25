@@ -131,6 +131,8 @@ function tlResult(r) {
   } else if (r.op === 'changes.undo') {
     box.push(h('ul', {}, ...r.changes.map((c) => c.activity ? h('li', { textContent: `${c.activity}: ${c.before} → ${c.after}` }) : h('li', { textContent: c.file + (c.before == null ? ' comes back' : c.after == null ? ' goes away' : '') },
       c.before && c.after ? h('div', { className: 'muted tl-diff' }, ...c.before.map((x) => h('div', { textContent: '− ' + x })), ...c.after.map((x) => h('div', { textContent: '+ ' + x }))) : null))));
+  } else if (r.op.startsWith('lab.') && r.changes[0]) {
+    box.push(labChange(r.changes[0]));
   } else if (r.op.startsWith('injuries.') && r.changes[0]) {
     const { before: b, after: a } = r.changes[0], say = (k, v) => k === 'sets_off' ? v.split(' ').map((x) => INJ_OFF[x] || x).join(', ') : k === 'status' ? (INJ_STATUS[v] || [0, v])[1] : v;
     const names = { area: 'Where', side: 'Side', what: 'What', when: 'When', status: 'Now', sets_off: 'Remind before', helps: 'Helps', notes: 'Notes' };

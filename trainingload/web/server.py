@@ -34,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
-from trainingload.ops import activities, commands, follow_up, layout, pending, personal_calendar, queries, undo as op_undo
+from trainingload.ops import activities, commands, follow_up, lab_report, layout, pending, personal_calendar, queries, undo as op_undo
 from trainingload.web import fit, refresh
 
 MAX_BODY = 64 * 1024
@@ -142,6 +142,20 @@ class App:
             self.log(f'connections/{name} failed: {type(e).__name__}')
             return 500, dict(ok=False, code='internal', error=f'Something went wrong in tl serve ({type(e).__name__}).')
 
+    def _report(self, q):
+        """A lab's report read into a form (ADR 0097), one at a time. Nothing is written, and the log never says what it held."""
+        if not self.fit_busy.acquire(blocking=False):
+            return 200, dict(ok=False, code='busy', error='Another file is still being read; try again in a moment.')
+        try:
+            return 200, dict(ok=True, result=lab_report.read(fit.taken(q)))
+        except ToolkitError as e:
+            return 200, dict(ok=False, **e.as_dict())
+        except Exception as e:   # noqa: BLE001 - an odd file: the form can still be filled in by hand
+            self.log(f'lab/read failed: {type(e).__name__}')
+            return 500, dict(ok=False, code='internal', error=f"The report couldn't be read ({type(e).__name__}). Fill in the results by hand instead.")
+        finally:
+            self.fit_busy.release()
+
     def host(self):
         """The host for what runs after a change: its messages go to the log, its steps to the page (progress)."""
         return refresh.Host(self.log, self._step)
@@ -174,6 +188,8 @@ class App:
             return self._connect(name[len('connections/'):], q)
         if name == 'progress':
             return 200, dict(ok=True, result=self._progress())
+        if name == 'lab/read':
+            return self._report(q)
         if name in fit.OPS:
             return self._fit(name, q)
         if name == 'layout':
@@ -293,7 +309,7 @@ def handler(app, port):
                 n = -1
             if n < 0:
                 return self._send(400, dict(ok=False, error='Bad Content-Length.'))
-            if n > (fit.MAX_BODY if self.path[len('/api/'):] in fit.OPS else MAX_BODY):
+            if n > (fit.MAX_BODY if self.path[len('/api/'):] in (*fit.OPS, 'lab/read') else MAX_BODY):
                 return self._send(413, dict(ok=False, error='Too large.'))
             try:
                 q = json.loads(self.rfile.read(n) or b'{}', parse_constant=_no_constant)

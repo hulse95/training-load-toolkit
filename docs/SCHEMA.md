@@ -272,6 +272,22 @@ Past and recurring injuries (ADR 0087), one row each; they remind and never limi
 | `sets_off` | Kinds of planned session to be reminded before, separated by spaces: `run`, `long_run` (75 minutes or more), `hard_run`, `long_ride` (3 hours or more), `hard_ride`, `strength`, `swim` |
 | `helps`, `notes` | What helps, and anything else |
 
+## Lab tests (`lab_tests.csv`)
+
+Tests done in a laboratory (ADR 0096), a row per test and sport. Written by *Progress → Lab tests and VO2max* and `tl lab`, and
+yours to edit. They change nothing by themselves. Every result is optional, but a row needs one.
+
+| Column | Meaning |
+|---|---|
+| `id` | Its key; leave it blank in a row you add |
+| `date`, `sport` | The day (`YYYY-MM-DD`), and `bike` or `run` (both required) |
+| `lab`, `notes` | Who did it, and anything else |
+| `vo2max`, `weight_kg`, `max_hr` | In ml/kg/min, kg and bpm |
+| `lt1`, `lt1_hr` | The first (aerobic) threshold, LT1 or VT1: watts for cycling, min:sec per km for running; and the heart rate there |
+| `lt2`, `lt2_hr` | The second (anaerobic) threshold, LT2 or VT2 |
+| `threshold` | The FTP or threshold pace the lab gave, if any |
+| `zones`, `zones_hr` | The tops of its zones 1 to 4 or 5, separated by spaces, in watts or paces, and in bpm |
+
 ## Dashboard layout (`dashboard_layout.json`)
 
 How you arranged the dashboard's tiles (ADR 0085), written by *Edit layout* under `tl serve`. `tabs`: each page's tiles in

@@ -59,7 +59,7 @@ def show_change(host, r, brief=False):
             if c.get('what'):   # a plan's settings or availability
                 host.say('  ' + ', '.join(f"{k}: {op_plan.show_value(b[k] if b[k] is not None else '(none)')} -> "
                                           f"{op_plan.show_value(af[k] if af[k] is not None else '(none)')}" for k in af))
-            elif r['op'].startswith('injuries.'):
+            elif r['op'].startswith(('injuries.', 'lab.')):
                 for k in (af or b):
                     x, y = (b or {}).get(k) or '', (af or {}).get(k) or ''
                     if k != 'id' and (x != y or not (b and af)) and (x or y):

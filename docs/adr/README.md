@@ -101,3 +101,5 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0093](0093-threshold-preview.md) | A threshold's preview says which past sessions change | Accepted |
 | [0094](0094-connecting-on-the-page.md) | Services are connected on the page, and keys go only to the keychain | Accepted |
 | [0095](0095-zones-you-choose.md) | The training zones are set by a method you choose, or by your own limits | Accepted |
+| [0096](0096-lab-tests.md) | Lab tests are a record, used only through the usual previews | Accepted |
+| [0097](0097-reading-a-labs-report.md) | A lab's report is read on this computer, and only its results are kept | Accepted |

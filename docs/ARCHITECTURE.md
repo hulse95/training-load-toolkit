@@ -65,10 +65,10 @@ trainingload/
 │                 edit, summary, structure, compare, edits/, tools, formats/, service (pure, on bytes) + run      of its own
 │                 (reads the file, writes a new one).
 │                 cli, web and ops import it; ingest keeps platform/fit (ADR 0051)
-├── athlete/      the athlete's own files: config, events, event links, corrections, data reviews, your time, dashboard layout    settings
+├── athlete/      the athlete's own files: config, events, event links, corrections, data reviews, your time, lab tests, dashboard layout    settings
 │                 (ADR 0047, 0064)
 └── platform/     paths, errors, file helpers, the FIT reader, worker processes, the clock,     infrastructure
-                  the change log, the secrets store
+                  the change log, the secrets store, text recognition (ocr)
 ```
 
 ### Layering inside a context
@@ -356,6 +356,8 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.24 | 2026-12-25 | `domain/graded.py`: a run's normalised, hill-adjusted pace, measured into the sample store's index and used by `load.tss_for`; ADR 0091 |
 | 1.25 | 2026-12-25 | Activity fields `rated_effort` and `rated_feel`, read by `connectors/garmin_api.py` from each recent activity; ADR 0092 |
 | 1.26 | 2026-12-25 | A threshold's preview scores the sessions both ways: `compute.scored`, `effect.rescored`, `ingestion/samples.recorded`; ADR 0093 |
+| 1.30 | 2026-12-25 | Reading a lab's report: `platform/ocr.py`, `domain/lab_report.py`, `ops/lab_report.py`, `/api/lab/read`; ADR 0097 |
+| 1.29 | 2026-12-25 | Lab tests: `athlete/lab_tests.py` (`lab_tests.csv`), `ops/lab_tests.py`, `cli/lab.py`, `page/js/lab.js`; ADR 0096 |
 | 1.28 | 2026-12-25 | Zones by a method you choose: `domain/zone_methods.py`, `ops/zones.py`; ADR 0095 |
 | 1.27 | 2026-12-25 | Connecting services on the page: `cli/connections.py`, handed to `web/server.py` by `cli/serve.py`; `page/js/connections.js`; ADR 0094 |
 | 1.19 | 2026-12-24 | The dashboard's tiles and the athlete's own layout: `page/js/layout.js`, `athlete/dashboard_layout.py` owns `dashboard_layout.json`, `ops/layout.py`; ADR 0085 |

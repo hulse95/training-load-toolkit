@@ -8,7 +8,7 @@ An undo is a change like any other: it is kept too, and undoing it by its id red
 """
 import contextlib, difflib, os
 
-from trainingload.athlete import injuries
+from trainingload.athlete import injuries, lab_tests
 from trainingload.ingestion import lifecycle
 from trainingload.ops import changes, history, result
 from trainingload.platform import changelog, files
@@ -87,8 +87,9 @@ def _lines(data):
 
 def _diff(name, now, old):
     """What putting `old` back does to a file: {file, before, after}, the lines that differ."""
-    if name == injuries.NAME:   # an assistant may ask for the preview of an undo: health notes are not in it (ADR 0087)
-        hidden = ['(your injury list: what differs is not shown)']
+    private = {injuries.NAME: 'your injury list', lab_tests.NAME: 'your lab tests'}
+    if name in private:   # an assistant may ask for the preview of an undo: health notes are not in it (ADR 0087, 0096)
+        hidden = [f'({private[name]}: what differs is not shown)']
         return dict(file=name, before=None if now is None else hidden, after=None if old is None else hidden)
     gone: list[str] = []
     back: list[str] = []

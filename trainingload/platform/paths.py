@@ -6,7 +6,7 @@ trainingload.athlete.config may use config_file (and the clock, for the time zon
 event_links its event_links_file), only trainingload.athlete.activity_corrections may use activity_corrections_file, and
 only trainingload.athlete.data_reviews may use data_reviews_file, and only trainingload.athlete.availability may use
 availability_file, and only trainingload.athlete.dashboard_layout may use dashboard_layout_file, only
-trainingload.athlete.injuries injuries_file:
+trainingload.athlete.injuries injuries_file, and only trainingload.athlete.lab_tests lab_tests_file:
 tools/check_architecture.py enforces them.
 """
 import os
@@ -111,6 +111,10 @@ class Paths:
     @property
     def injuries_file(self): return os.path.join(self.root, 'injuries.csv')
 
+    # ---- tests done in a laboratory (ADR 0096): owned by trainingload.athlete.lab_tests
+    @property
+    def lab_tests_file(self): return os.path.join(self.root, 'lab_tests.csv')
+
     # ---- how the athlete arranged the dashboard (ADR 0085): owned by trainingload.athlete.dashboard_layout
     @property
     def dashboard_layout_file(self): return os.path.join(self.root, 'dashboard_layout.json')
@@ -162,6 +166,6 @@ def _holds(folder):
     """Which of the athlete's files and folders are in this folder."""
     p = Paths(folder)
     return [os.path.relpath(x, folder) for x in (p.raw, p.runs, p.plans, p.config_file, p.events_file, p.event_links_file,
-                                                 p.activity_corrections_file, p.data_reviews_file, p.availability_file, p.calendar_choices_file, p.dashboard_layout_file, p.injuries_file,
+                                                 p.activity_corrections_file, p.data_reviews_file, p.availability_file, p.calendar_choices_file, p.dashboard_layout_file, p.injuries_file, p.lab_tests_file,
                                                  p.change_log)
             if os.path.exists(x)]
