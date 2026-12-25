@@ -54,7 +54,8 @@ class ThresholdPreview(unittest.TestCase):
             self.assertAlmostEqual(a, fit_was[day], delta=0.11)
             self.assertAlmostEqual(b, fit_now[day], delta=0.11)
         self.assertIn('6 sessions from before 2026-11-13 would change too', r['warnings'][0])
-        self.assertIn('4:00 from 2026-10-02', r['warnings'][0])
+        self.assertIn('4:00/km from 2026-10-02', r['warnings'][0])
+        self.assertRegex(r['summary'], r'run_threshold_pace \d:\d\d/km')   # the page shows it in the unit chosen
 
     def test_recording_the_old_value_first_keeps_them_as_the_warning_says(self):
         self.call('2026-10-02', run_threshold_pace='4:00', apply=True)

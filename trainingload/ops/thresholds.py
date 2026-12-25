@@ -35,7 +35,8 @@ def set_(paths, start, values, temporary=False, apply=False):
         planned_targets.write(paths, planned, new)
     if planned['texts']:
         warnings.append(planned_targets.said(planned))
-    shown = lambda e: ', '.join(f'{k} {v}' for k, v in e.items() if k not in ('from', 'temporary'))
+    unit = lambda k, v: '/km' if k == 'run_threshold_pace' and ':' in str(v) and '/' not in str(v) else ''
+    shown = lambda e: ', '.join(f'{k} {v}{unit(k, v)}' for k, v in e.items() if k not in ('from', 'temporary'))
     vals = shown(after or {}) or 'nothing (entry removed)'
     if 'ftp_w' in values and values['ftp_w'] is not None:
         warnings.append('Update the FTP in Zwift or on your bike computer as well, so workouts there use it.')
@@ -65,7 +66,7 @@ def _rescored(paths, new, start, values) -> tuple[dict, list]:
         n = out['earlier']
         text = f"{n} session{'s' if n > 1 else ''} from before {start} would change too."
         for f, (value, first) in borrowed.items():
-            shown = f'{int(round(value)) // 60}:{int(round(value)) % 60:02d}' if f in config_checks.PACE_FIELDS else f'{value:g}'
+            shown = f'{int(round(value)) // 60}:{int(round(value)) % 60:02d}{"/100m" if f == "swim_css" else "/km"}' if f in config_checks.PACE_FIELDS else f'{value:g}'
             text += (f' They have no {NAMES[f]} recorded for their own day, so they use the earliest one there is. To keep them '
                      f'about as they are, record the old value first: {shown} from {first}.')
         warnings.append(text)

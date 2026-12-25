@@ -17,10 +17,10 @@ function inDoubt(a) {
 }
 function hintButtons(a) {   // a threshold a hard session suggests (ADR 0098): look at it, or turn it down
   if (typeof LIVE === 'undefined' || !LIVE) return null;
-  const F = { ftp_w: ['FTP, W', 'number'], lthr: ['Threshold heart rate, bpm', 'number'], run_threshold_pace: ['Run threshold pace, min:sec /km', 'text'], run_lthr: ['Run threshold heart rate, bpm', 'number'] };
+  const F = { ftp_w: ['FTP, W', 'number'], lthr: ['Threshold heart rate, bpm', 'number'], run_threshold_pace: ['Run threshold pace', 'pace'], run_lthr: ['Run threshold heart rate, bpm', 'number'] };
   return h('div', { className: 'inj-row' },
     a.kind === 'in_doubt' ? '' : h('button', { type: 'button', className: 'btn small', textContent: 'Preview the change', onclick: () => tlDialog({ title: a.temporary ? 'Use a temporary threshold' : 'Record the new threshold', op: 'thresholds.set', auto: true, extra: a.temporary ? { temporary: true } : {},
-      intro: a.why + ' Change or clear anything before you apply it.',
+      intro: U.text(a.why) + ' Change or clear anything before you apply it.',
       fields: [{ name: 'from', label: 'From', type: 'date', value: a.due, required: true }, ...Object.entries(a.values).map(([k, v]) => ({ name: k, label: F[k][0], type: F[k][1], value: v }))] }) }),
     h('button', { type: 'button', className: 'btn small', textContent: 'Not now', onclick: () => tlDialog({ title: 'Leave the threshold as it is', op: 'checks.review', auto: true, extra: { ids: [a.id] },
       intro: a.kind === 'in_doubt' ? 'This note won’t come back until the threshold is measured again or you have another break. A temporary value may still be suggested, if your next sessions point to one.' : 'This suggestion won’t come back. A later session can still give a new one.' }) }));
@@ -31,10 +31,10 @@ function renderActions() {
   const rows = A.map((a) => {
     const hint = a.kind === 'threshold', doubt = a.kind === 'in_doubt', [lv, word] = hint ? ['neutral', 'Suggested'] : doubt ? ['neutral', 'Unconfirmed'] : ACT_LEVEL[a.status] || ACT_LEVEL.ok;
     const more = h('details', {}, h('summary', { textContent: 'How' }), h('p', { textContent: a.how }),
-      a.record ? h('p', { className: 'muted' }, 'Record it: ', h('code', { textContent: a.record })) : null);
+      a.record ? h('p', { className: 'muted' }, 'Record it: ', h('code', { textContent: a.record }), units.run_pace === 'mi' && a.record.includes('run-threshold-pace') ? ' (this command takes min:sec per km)' : '') : null);
     return h('div', { className: 'act ' + a.status },
-      h('div', { className: 'act-head' }, statusBadge(lv, word), h('strong', { textContent: a.label }), a.goal ? h('span', { className: 'pill', textContent: 'goal' }) : null),
-      h('div', { textContent: doubt || a.temporary ? `Since ${actDay(a.due)}` : hint ? `From your ${a.sport === 'run' ? 'run' : 'ride'} on ${actDay(a.due)}${a.name ? ': ' + a.name : ''}` : actWhen(a) }), testClash(a), h('div', { className: 'muted', textContent: a.why }),
+      h('div', { className: 'act-head' }, statusBadge(lv, word), h('strong', { textContent: U.text(a.label) }), a.goal ? h('span', { className: 'pill', textContent: 'goal' }) : null),
+      h('div', { textContent: doubt || a.temporary ? `Since ${actDay(a.due)}` : hint ? `From your ${a.sport === 'run' ? 'run' : 'ride'} on ${actDay(a.due)}${a.name ? ': ' + a.name : ''}` : actWhen(a) }), testClash(a), h('div', { className: 'muted', textContent: U.text(a.why) }),
       a.status === 'ok' ? null : more, hint || doubt ? hintButtons(a) : null);
   });
   const todo = A.some((a) => a.kind === 'test' && ['overdue', 'due', 'soon', 'ok'].includes(a.status));

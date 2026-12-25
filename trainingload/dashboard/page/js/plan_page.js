@@ -111,7 +111,7 @@ function goalOutlook(o) {
   if (!o || !(o.check || o.notes.length)) return null;
   const c = o.check;
   return h('div', { className: 'pb-goal ' + (c ? c.level.replace(' ', '-') : 'ambitious') }, h('b', { textContent: c ? GOAL_LEVEL[c.level] : 'Worth knowing' }),
-    c ? h('span', { textContent: c.text }) : null, ...o.notes.map((n) => h('span', { textContent: n })));
+    c ? h('span', { textContent: U.text(c.text) }) : null, ...o.notes.map((n) => h('span', { textContent: n })));
 }
 function openRebuild() {
   tlDialog({ title: 'Rebuild the plan', intro: 'Builds the plan again from this week: from your fitness and recent training now, for its goal, with its settings, availability and pinned sessions. The weeks before this one stay; nothing is written until you apply it.', op: 'plan.rebuild', auto: true });
@@ -153,7 +153,7 @@ function renderPlanPage() {
   if (!PLANS.length) { $('#plans-list').replaceChildren(h('p', { className: 'muted', textContent: 'No plans yet.' })); return; }
   table($('#plans-list'), ['Plan', 'Status', 'Dates', 'Weeks', 'Goal', 'Hours', 'How', ...(LIVE ? [''] : [])],
     PLANS.map((p) => ({ cls: p.status === 'current' ? 'today' : '', cells: [planTitle(p), STATUS_WORD[p.status] + (p.ended && p.replaced_by ? ` · ${p.status === 'past' ? 'ended' : 'ends'} ${dShort(p.ended)}` : ''), `${dShort(p.start)} – ${dShort(p.end, true)}`, String(p.weeks),
-      p.goal ? `${p.goal.name}${p.goal.target ? ' · ' + p.goal.target : ''}` : '–', fmtN(p.hours), settingsLine(p.settings),
+      p.goal ? `${p.goal.name}${p.goal.target ? ' · ' + U.text(p.goal.target) : ''}` : '–', fmtN(p.hours), settingsLine(p.settings),
       ...(LIVE ? [planBtn('Archive', () => tlDialog({ title: 'Archive a plan', intro: 'Takes the plan off the dashboard and out of force. It is kept whole, and can be brought back.', op: 'plan.archive', extra: { plan: p.folder }, auto: true }))] : [])] })), [3, 5]);
 }
 function planBtn(text, onclick) { return h('button', { type: 'button', className: 'btn small', textContent: text, onclick }); }
@@ -161,7 +161,7 @@ function planBtn(text, onclick) { return h('button', { type: 'button', className
 function planCard(at, show, cur, next) {
   const P = (show === cur && DATA.plan_info) || {}, tests = (P.tests || []).map((x) => dShort(x.date)).join(', ');
   $(`${at}-title`).textContent = planTitle(show) + (show === cur ? (P.finished ? ' · finished' : '') : ' · starts ' + dShort(show.start));
-  $(`${at}-desc`).textContent = [show.goal ? `For ${show.goal.name}${show.goal.target ? ' (' + show.goal.target + ')' : ''}, ${dShort(show.goal.start, true)}` : null,
+  $(`${at}-desc`).textContent = [show.goal ? `For ${show.goal.name}${show.goal.target ? ' (' + U.text(show.goal.target) + ')' : ''}, ${dShort(show.goal.start, true)}` : null,
     `${show.weeks} weeks, ${dShort(show.start)} – ${dShort(show.end, true)}`, settingsLine(show.settings),
     show.until ? `in force until ${dShort(show.until)}, when ${next ? planTitle(next) : 'the next plan'} takes over` : null,
     show.ended ? `ends ${dShort(show.ended)}` + (show.replaced_by ? `, when ${next ? planTitle(next) : show.replaced_by} takes over` : '') : null,

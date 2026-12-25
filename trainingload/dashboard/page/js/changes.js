@@ -51,6 +51,11 @@ function tlField(f) {
   if (f.type === 'checks') return h('label', { className: 'wide' }, f.label, h('div', { className: 'checks' }, ...f.options.map(([v, lab]) =>
     h('label', {}, h('input', { type: 'checkbox', name: f.name, value: v, checked: (f.value || []).includes(v) }), ' ' + lab))));
   if (f.type === 'workout') return workoutField(f);
+  if (f.type === 'pace') {   // running: U.paceOut and paceIn (tlCollect)
+    const i = h('input', { type: 'text', name: f.name, value: U.paceOut(f.value ?? ''), placeholder: U.paceOut(f.placeholder || '') });
+    i.dataset.pace = '1';
+    return h('label', { className: f.wide ? 'wide' : '' }, `${f.label}, min:sec ${U.runPaceUnit()}`, i, f.hint ? h('span', { className: 'hint', textContent: f.hint }) : '');
+  }
   const el = f.type === 'select'
     ? h('select', { name: f.name }, ...f.options.map(([v, lab]) => h('option', { value: v, textContent: lab, selected: String(f.value ?? '') === v })))
     : h('input', { type: f.type || 'text', name: f.name, value: f.value ?? '', placeholder: f.placeholder || '', step: f.step || 'any', min: f.min || '' });
@@ -77,7 +82,7 @@ function tlCollect(form) {
   for (const el of form.elements) {
     if (!el.name) continue;
     if (el.type === 'checkbox') { (out[el.name] = out[el.name] || []); if (el.checked) out[el.name].push(el.value); }
-    else out[el.name] = el.value.trim();
+    else out[el.name] = el.dataset.pace ? U.paceIn(el.value.trim()) : el.value.trim();
   }
   return out;
 }
@@ -86,12 +91,12 @@ function tlSaved(r, out, status, dlg) {
   const ok = h('button', { type: 'button', className: 'btn primary', textContent: 'Close' });
   ok.addEventListener('click', reloadHere);
   dlg.oncancel = null; status.textContent = '';
-  out.replaceChildren(h('div', { className: 'sum', textContent: r.summary }), h('div', { className: 'err', textContent: r.warnings[0] }));
+  out.replaceChildren(h('div', { className: 'sum', textContent: U.text(r.summary) }), h('div', { className: 'err', textContent: r.warnings[0] }));
   status.parentElement.replaceChildren(status, ok);
 }
 function tlResult(r) {
-  const box = [h('div', { className: 'sum', textContent: r.summary })];
-  if (r.warnings.length) box.push(h('ul', {}, ...r.warnings.map((w) => h('li', { className: 'warn', textContent: w }))));
+  const box = [h('div', { className: 'sum', textContent: U.text(r.summary) })];
+  if (r.warnings.length) box.push(h('ul', {}, ...r.warnings.map((w) => h('li', { className: 'warn', textContent: U.text(w) }))));
   if (r.rescored) {
     const x = r.rescored, day = (d) => fmtD(t(d));
     box.push(h('div', { className: 'rv-effect', textContent: x.sessions ? `${x.sessions} session${x.sessions > 1 ? 's' : ''} scored differently (${x.first === x.last ? day(x.first) : `${day(x.first)} to ${day(x.last)}`}): ${fmtN(x.tss_before)} → ${fmtN(x.tss_after)} TSS.` : 'No session already done is scored differently.' }));
@@ -233,7 +238,7 @@ function openThresholds() {
     { name: 'from', label: 'From', type: 'date', value: isoDay(TODAY_MS), required: true },
     { name: 'ftp_w', label: 'FTP, W', type: 'number', placeholder: th.ftp_w ? `now ${th.ftp_w}` : '' },
     { name: 'lthr', label: 'Threshold HR (LTHR), bpm', type: 'number', placeholder: th.lthr ? `now ${th.lthr}` : '' },
-    { name: 'run_threshold_pace', label: 'Run threshold pace, min:sec /km', placeholder: th.run_threshold_pace ? `now ${U.runPace(th.run_threshold_pace)}` : '4:20' },
+    { name: 'run_threshold_pace', label: 'Run threshold pace', type: 'pace', placeholder: th.run_threshold_pace ? `now ${mmss(th.run_threshold_pace)}` : '4:20' },
     { name: 'run_ftp_w', label: 'Run FTP, W', type: 'number', placeholder: th.run_ftp_w ? `now ${th.run_ftp_w}` : '' },
     { name: 'resting_hr', label: 'Resting HR, bpm', type: 'number', placeholder: th.resting_hr ? `now ${th.resting_hr}` : '' }] });
 }

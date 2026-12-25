@@ -18,6 +18,7 @@ let units = { ...METRIC };
 try { const saved = JSON.parse(localStorage.getItem(UNITS_KEY) || '{}'); for (const k in METRIC) if (UNIT_CHOICES[k][1].some(([v]) => v === saved[k])) units[k] = saved[k]; } catch (e) {}
 const KM_PER_MI = 1.609344, FT_PER_M = 3.28084, M_PER_YD = 0.9144;
 const mmss = (s) => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const paceBy = (text, k) => { const [m, s] = text.split(':'); return mmss((+m * 60 + +s) * k); };
 const U = {
   distUnit: () => units.distance,
   dist: (km, d = 1) => km === '' || km == null || Number.isNaN(Number(km)) ? '–' : fmtN(Number(km) / (units.distance === 'mi' ? KM_PER_MI : 1), d),
@@ -27,7 +28,15 @@ const U = {
   runPaceUnit: () => units.run_pace === 'mi' ? '/mi' : '/km',
   runPaceV: (sPerKm) => mmss(sPerKm * (units.run_pace === 'mi' ? KM_PER_MI : 1)),
   runPace: (sPerKm) => U.runPaceV(sPerKm) + U.runPaceUnit(),
-  swimPace: (sPer100m) => mmss(sPer100m * (units.swim_pace === 'yd' ? M_PER_YD : 1)) + (units.swim_pace === 'yd' ? '/100yd' : '/100m') };
+  swimPace: (sPer100m) => mmss(sPer100m * (units.swim_pace === 'yd' ? M_PER_YD : 1)) + (units.swim_pace === 'yd' ? '/100yd' : '/100m'),
+  // text written per km or per 100 m ('5:10-4:45/km'), in the units chosen
+  text: (s) => String(s ?? '').replace(/(\d{1,2}:\d\d)((?:\s*[-–]\s*)(\d{1,2}:\d\d))?(\s*)\/\s?(km|100\s?m)\b/g, (all, a, rest, b, gap, per) => {
+    const run = per === 'km', to = run ? units.run_pace === 'mi' && KM_PER_MI : units.swim_pace === 'yd' && M_PER_YD;
+    return to ? paceBy(a, to) + (b ? rest.replace(b, paceBy(b, to)) : '') + gap + (run ? '/mi' : '/100yd') : all;
+  }),
+  // running paces in a form: shown and typed in the unit chosen, kept per km. One typed with its unit ('4:20/km') is taken as that
+  paceOut: (v) => units.run_pace === 'mi' ? String(v ?? '').replace(/\d{1,2}:\d\d/g, (x) => paceBy(x, KM_PER_MI)) : v,
+  paceIn: (v) => String(v ?? '').replace(/(\d{1,2}:\d\d)(?!\d)(?:\s*\/\s*(km|mi)\b)?/g, (all, x, per) => (per || units.run_pace) === 'mi' ? paceBy(x, 1 / KM_PER_MI) : x) };
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) if (k != null) e.append(k); return e; };
 // Where you were when a change reloaded the page (keepPlace in changes.js), used once: {tab, y, cal, all}.

@@ -80,7 +80,7 @@ function renderEvents() {
       }
       const result = e.result || (e.status === 'dnf' ? 'DNF' : e.status === 'dns' ? 'DNS' : e.status === 'finished' ? 'finished' : '');
       const cells = [date, whenText(e), name, e.type, e.type === 'race' ? priBadge(e.priority) : '', e.sport ? (e.sport === 'multi' ? 'multisport' : sportName(e.sport)) : '',
-        dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', e.target || '', result || (e.t <= AS_OF && (e.type === 'race' || e.type === 'test') && !e.act_n ? 'no session found' : ''),
+        dist ? U.dist(dist, dist >= 100 ? 0 : 1) : '–', elev ? U.elev(elev) : '–', U.text(e.target), result || (e.t <= AS_OF && (e.type === 'race' || e.type === 'test') && !e.act_n ? 'no session found' : ''),
         sessCell(e), e.act_tss != null ? fmtN(e.act_tss) : '–',
         f ? `${fmtN(f.ctl)} / ${f.tsb != null ? (f.tsb > 0 ? '+' : '') + fmtN(f.tsb) : '–'}${f.plan ? ' (plan)' : ''}` : '–'];
       return h('tr', { className: cls }, ...cells.map((c, i) => c instanceof Node ? h('td', { className: num.includes(i) ? 'n' : i === 1 ? 'when' : '' }, c)

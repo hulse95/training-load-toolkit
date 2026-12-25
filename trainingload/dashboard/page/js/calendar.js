@@ -116,7 +116,7 @@ function stepItems(text, sep) {
     return [st ? h('li', { className: 'timed' }, h('b', { textContent: st[1] }), ' ', h('span', { textContent: keepNote(st[2]) })) : h('li', { textContent: keepNote(part) })];
   });
 }
-const stepList = (text) => h('ul', { className: 'steps' }, ...stepItems(text, ' · '));
+const stepList = (text) => h('ul', { className: 'steps' }, ...stepItems(U.text(text), ' · '));
 // why a session is there, on one line until it is clicked
 function calWhy(text) {
   const b = h('button', { type: 'button', className: 'sub why', textContent: text, title: 'Show the whole note' });
@@ -137,7 +137,7 @@ function clashNote(s, ms) {
 }
 function calItem(o, full, ms) {
   const s = o.s, g = groupOf(s.sport);
-  const it = h('div', { className: 'cal-it', title: [s.session, s.structure, s.why].filter(Boolean).join('\n') });
+  const it = h('div', { className: 'cal-it', title: [s.session, U.text(s.structure), s.why].filter(Boolean).join('\n') });
   it.style.setProperty('--c', sportColor(g));
   const st = o.st ? didMark(o, ms, full) : '';
   it.append(h('div', { className: 'nm' }, h('span', { textContent: s.session }), !full && s.key ? keyTag() : '', st),

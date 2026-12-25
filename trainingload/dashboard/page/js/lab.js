@@ -15,8 +15,8 @@ function labChange(c) {   // a preview's list: every result, or what differs
     h('li', { textContent: `${name}: ` + (a && b ? `${one(b, k, say)} → ${one(a, k, say)}` : one(a || b, k, say)) })));
 }
 function labDialog(e, sport, found) {   // found: what a report said, to check
-  const v = e || (found || {}).values || {}, from = (k, hint) => found && found.lines[k] ? `Read from: “${found.lines[k]}”` : hint, run = sport === 'run', at = run ? 'min:sec /km' : 'W', num = (name, label) => ({ name, label, type: 'number', value: v[name], hint: from(name) });
-  const by = (name, label, hint) => ({ name, label: `${label}, ${at}`, type: run ? 'text' : 'number', value: v[name], hint: from(name, hint) });
+  const v = e || (found || {}).values || {}, from = (k, hint) => found && found.lines[k] ? `Read from: “${found.lines[k]}”` : hint, run = sport === 'run', num = (name, label) => ({ name, label, type: 'number', value: v[name], hint: from(name) });
+  const by = (name, label, hint) => ({ name, label: label + (run ? '' : ', W'), type: run ? 'pace' : 'number', value: v[name], hint: from(name, hint) });
   tlDialog({ title: e ? `Edit ${labName(e)}` : `Add a ${LAB_SPORT[sport].toLowerCase()} lab test`, op: e ? 'lab.edit' : 'lab.add', extra: { sport, ...(e ? { id: e.id } : {}) },
     intro: found ? 'Check each value against your report, and fill in what is missing. Only what you save here is kept, not the report.' : 'Fill in what your report has and leave the rest blank. It changes nothing else until you use it.', fields: [
       { name: 'date', label: 'Date', type: 'date', value: v.date, required: true, hint: from('date') }, { name: 'lab', label: 'Lab', value: v.lab },
@@ -24,7 +24,7 @@ function labDialog(e, sport, found) {   // found: what a report said, to check
       by('lt1', 'First threshold', 'LT1 or VT1, aerobic'), num('lt1_hr', 'Heart rate there, bpm'),
       by('lt2', 'Second threshold', 'LT2 or VT2, anaerobic'), num('lt2_hr', 'Heart rate there, bpm'),
       by('threshold', run ? 'Threshold pace' : 'FTP', 'Only if the lab gave one'), num('weight_kg', 'Weight, kg'),
-      { name: 'zones', label: `Its zones end at, ${at}`, value: v.zones, wide: true, placeholder: run ? '5:50 5:10 4:45 4:25' : '150 200 235 270', hint: from('zones', 'The top of zones 1 to 4, or 1 to 5 if it has six') },
+      { name: 'zones', label: 'Its zones end at' + (run ? '' : ', W'), type: run ? 'pace' : 'text', value: v.zones, wide: true, placeholder: run ? '5:50 5:10 4:45 4:25' : '150 200 235 270', hint: from('zones', 'The top of zones 1 to 4, or 1 to 5 if it has six') },
       { name: 'zones_hr', label: 'Its heart rate zones end at, bpm', value: v.zones_hr, wide: true, placeholder: '130 148 160 172', hint: from('zones_hr') },
       { name: 'notes', label: 'Notes', value: v.notes, wide: true }] });
   if (found && found.notes.length) $('#tl-dlg .intro').after(h('ul', { className: 'tl-out lab-notes' }, ...found.notes.map((n) => h('li', { className: 'warn', textContent: n }))));
@@ -58,7 +58,7 @@ function labThresholds(e) {
   const run = e.sport === 'run';
   tlDialog({ title: 'Use as my thresholds', op: 'thresholds.set', intro: `From your ${LAB_SPORT[e.sport].toLowerCase()} test${e.threshold ? '' : ', with the second threshold as your ' + (run ? 'threshold pace' : 'FTP')}. Change anything before you preview it.`, fields: [
     { name: 'from', label: 'From', type: 'date', value: e.date, required: true },
-    run ? { name: 'run_threshold_pace', label: 'Run threshold pace, min:sec /km', value: e.threshold || e.lt2 } : { name: 'ftp_w', label: 'FTP, W', type: 'number', value: e.threshold || e.lt2 },
+    run ? { name: 'run_threshold_pace', label: 'Run threshold pace', type: 'pace', value: e.threshold || e.lt2 } : { name: 'ftp_w', label: 'FTP, W', type: 'number', value: e.threshold || e.lt2 },
     { name: run ? 'run_lthr' : 'lthr', label: 'Threshold heart rate, bpm', type: 'number', value: e.lt2_hr }] });
 }
 function labZones(e, field) {

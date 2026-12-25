@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.87 · running paces in your unit everywhere
+- **Fixed (dashboard):** with min/mi chosen, suggested thresholds, the targets of planned runs, previews and the pace fields of forms still used min/km. They follow the setting now; what is saved stays per km.
+
 ### Analysis 3.62 · Assistant tools 1.20.0 · planned targets follow a threshold (ADR 0100), and a review
 - **Changed (CLI, dashboard, assistant):** recording a threshold also gives the planned sessions from today their new watts or paces, undone with it. Before, only rebuilding the plan did.
 - **Fixed:** if a threshold or the zones can't be saved, the planned targets stay as they were too.

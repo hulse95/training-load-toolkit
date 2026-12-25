@@ -86,16 +86,16 @@ function goZones() {
   $('#zn-set').open = true;
 }
 function openZones(s) {
-  const pace = s.channel === 'speed', unit = pace ? 'min:sec /km' : ZSET_UNIT[s.channel];
+  const pace = s.channel === 'speed', unit = ZSET_UNIT[s.channel];
   const prep = (b) => {
     const own = b.method === 'own', needs = (DATA.zone_methods[s.channel].find((m) => m[0] === b.method) || [])[2];
     return { sport: s.sport, by: s.channel, method: b.method, ...(needs ? { max_hr: b.max_hr } : {}), ...(own ? { tops: [1, 2, 3, 4, 5].map((i) => b['top' + i]).filter(Boolean) } : {}) };
   };
   tlDialog({ title: `${ZSET_SPORT[s.sport]} zones by ${ZONE_BASIS[s.channel]}`, op: 'zones.set', prep,
-    intro: `Worked out from your threshold (${zsetVal(s.channel, s.anchor)} ${unit}), so they move when it does. The preview shows the zones before and after.`, fields: [
+    intro: `Worked out from your threshold (${pace ? U.runPace(s.anchor) : `${s.anchor} ${unit}`}), so they move when it does. The preview shows the zones before and after.`, fields: [
       { name: 'method', label: 'Method', type: 'select', wide: true, value: s.method, options: DATA.zone_methods[s.channel].map(([id, name]) => [id, name]) },
       ...(s.channel === 'hr' ? [{ name: 'max_hr', label: 'Maximum heart rate, bpm', type: 'number', value: s.max_hr || '', hint: 'The highest you have really seen, not 220 minus your age' }] : []),
-      ...[1, 2, 3, 4, 5].map((i) => ({ name: 'top' + i, label: `Z${i} up to, ${unit}`, type: pace ? 'text' : 'number', value: zsetVal(s.channel, s.tops[i - 1]),
+      ...[1, 2, 3, 4, 5].map((i) => ({ name: 'top' + i, label: `Z${i} up to` + (pace ? '' : `, ${unit}`), type: pace ? 'pace' : 'number', value: zsetVal(s.channel, s.tops[i - 1]),
         ...(i === 5 && s.channel === 'hr' ? { hint: 'Blank: five zones' } : {}) }))] });
   const form = $('#tl-dlg form'), method = form.elements.method, show = () => {
     const needs = (DATA.zone_methods[s.channel].find((m) => m[0] === method.value) || [])[2];

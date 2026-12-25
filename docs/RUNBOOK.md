@@ -397,7 +397,7 @@ The header (title, range buttons, theme) stays locked at the top while you scrol
 
 The range buttons (6W … All) scope every chart, and reset the performance chart's zoom. Hover any chart for exact values. The sun, moon and screen buttons choose the light or dark theme, or the system's; it is dark until you choose, and the choice is kept in the browser. Each chart has its legend, and the weekly and power tables sit under "View data table".
 
-**Display units** are set at the bottom of the page: distance and speed (km, km/h or mi, mph), elevation (m or ft), running pace (min/km or min/mi) and swimming pace (per 100 m or 100 yd), or all at once. They change only the display; the data and every run file stay metric. The choice is kept in the browser, so it applies to every dashboard you open there. Efficiency (EF) keeps its own units, so a trend stays comparable across settings.
+**Display units** are set at the bottom of the page: distance and speed (km, km/h or mi, mph), elevation (m or ft), running pace (min/km or min/mi) and swimming pace (per 100 m or 100 yd), or all at once. Running paces follow it everywhere, the targets of planned sessions and what you type in a form too (except a workout's steps and what `tl` prints, which are per km). They change only the display; the data and every run file stay metric. The choice is kept in the browser, so it applies to every dashboard you open there. Efficiency (EF) keeps its own units, so a trend stays comparable across settings.
 
 The dashboard contains health information, so keep it local. It is git-ignored.
 

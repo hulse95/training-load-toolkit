@@ -10,7 +10,7 @@ const PB_APPROACH = [
   ['demanding', 'Demanding', 'Up to about 6.5 a week. For experienced athletes who recover well and have the time.'],
   ['aggressive', 'Aggressive', 'Up to about 8 a week. A short runway to an important goal; the most risk of fatigue, illness or injury.']];
 const PB_GOALS = [['event', 'A race or test you have', 'one of your events'], ['race', 'A new race', 'add it here: name, date, distance, the time you are after'],
-  ['ftp', 'Raise my FTP', 'to a number of watts by a date'], ['pace', 'Faster threshold pace', 'running, per km, by a date'], ['fitness', 'General fitness', 'build steadily to a date, no race']];
+  ['ftp', 'Raise my FTP', 'to a number of watts by a date'], ['pace', 'Faster threshold pace', 'running, by a date'], ['fitness', 'General fitness', 'build steadily to a date, no race']];
 const paceText = (s) => s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '';
 const pbGoals = () => cal.filter((e) => ['race', 'test'].includes(e.type) && e.t > TODAY_MS && e.status !== 'dns' && !e.legacy)
   .sort((a, b) => (a.priority || 'Z').localeCompare(b.priority || 'Z') || a.t - b.t);
@@ -32,7 +32,7 @@ const pbTotal = () => PB_DAYS.reduce((s, d) => s + pbDayHours(d), 0);
 function pbGoal() {   // {name, date, sport} of the goal as answered so far
   if (pb.goal === 'event') { const e = cal.find((x) => x.id === pb.event_id); return e ? { name: e.name, date: e.start, sport: e.sport } : null; }
   if (pb.goal === 'race') return pb.race.name && pb.race.start ? { name: pb.race.name, date: pb.race.start, sport: pb.race.sport } : null;
-  const name = pb.goal === 'ftp' ? `FTP ${pb.goal_value || '?'} W` : pb.goal === 'pace' ? `threshold pace ${pb.goal_value || '?'}/km` : 'General fitness';
+  const name = pb.goal === 'ftp' ? `FTP ${pb.goal_value || '?'} W` : pb.goal === 'pace' ? U.text(`threshold pace ${pb.goal_value || '?'}/km`) : 'General fitness';
   return pb.end ? { name, date: pb.end, sport: pb.goal === 'pace' ? 'run' : pb.goal === 'ftp' ? 'bike' : pb.sports[0] } : null;
 }
 function pbRecommend() {
@@ -49,7 +49,7 @@ function pbCheck(step) {   // what stops a step, or ''
     if (pb.goal === 'race' && (!pb.race.name || !pb.race.start)) return 'Give the race a name and a date.';
     if (pb.goal === 'race' && t(pb.race.start) <= TODAY_MS) return 'The race is in the past.';
     if (pb.goal === 'ftp' && !(+pb.goal_value >= 50 && +pb.goal_value <= 600)) return 'The FTP to reach, in watts.';
-    if (pb.goal === 'pace' && !/^\d{1,2}:[0-5]\d$/.test(String(pb.goal_value).trim())) return 'The pace to reach, m:ss per km (e.g. 4:05).';
+    if (pb.goal === 'pace' && !/^\d{1,2}:[0-5]\d$/.test(String(pb.goal_value).trim())) return `The pace to reach, m:ss per ${units.run_pace} (e.g. ${U.paceOut('4:05')}).`;
   }
   if (k === 'dates') {
     if (!g) return 'When is the goal? Give it a date.';
@@ -110,7 +110,7 @@ function pbStep() {
         pbField('Distance (km)', pbInput(() => pb.race.distance_km, (v) => { pb.race.distance_km = v; }, { type: 'number', min: 0, step: 'any' })),
         pbField('Time you are after', pbInput(() => pb.race.target, (v) => { pb.race.target = v; }, { placeholder: 'e.g. 5:30:00, or finish' }), 'kept with the race and shown beside its result')]
       : pb.goal === 'ftp' ? [pbField('FTP to reach (W)', pbInput(() => pb.goal_value, (v) => { pb.goal_value = v; }, { type: 'number', min: 50, max: 600 }), th.ftp_w ? `now ${th.ftp_w} W` : '')]
-      : pb.goal === 'pace' ? [pbField('Threshold pace to reach (per km)', pbInput(() => pb.goal_value, (v) => { pb.goal_value = v; }, { placeholder: 'm:ss' }), th.run_threshold_pace ? `now ${paceText(th.run_threshold_pace)}` : '')]
+      : pb.goal === 'pace' ? [pbField(`Threshold pace to reach (per ${units.run_pace})`, pbInput(() => U.paceOut(pb.goal_value), (v) => { pb.goal_value = U.paceIn(v); }, { placeholder: 'm:ss' }), th.run_threshold_pace ? `now ${U.runPaceV(th.run_threshold_pace)}` : '')]
       : [h('p', { className: 'hint', textContent: 'The plan builds steady fitness to the date you choose next, with a few hours of steady work as the target.' })];
     return [h('p', { className: 'intro', textContent: 'What is the plan for? A plan counts back from its goal: the taper before it, then the specific work, the build and the base.' }),
       pbChoice('pb-goal', opts, () => pb.goal, (v) => { pb.goal = v; if (v === 'pace' && !/:/.test(pb.goal_value)) pb.goal_value = ''; if (v === 'ftp' && /:/.test(pb.goal_value)) pb.goal_value = ''; }),
@@ -139,7 +139,7 @@ function pbStep() {
       h('div', { className: 'tl-form' }, h('label', { className: 'wide' }, 'Sports', checks),
         g && g.sport !== 'run' ? h('label', { className: 'wide' }, h('span', { className: 'checks' }, h('label', {}, rm, ' A little easy running every week, for bone health')), h('span', { className: 'hint', textContent: 'two short runs a week in Base, one later (ADR 0031)' })) : null,
         pbField('FTP (W)', pbInput(() => pb.ftp_w, (v) => { pb.ftp_w = v; }, { type: 'number', min: 50, max: 600 })),
-        pbField('Threshold pace (per km)', pbInput(() => pb.pace, (v) => { pb.pace = v; }, { placeholder: 'm:ss' })))];
+        pbField(`Threshold pace (per ${units.run_pace})`, pbInput(() => U.paceOut(pb.pace), (v) => { pb.pace = U.paceIn(v); }, { placeholder: 'm:ss' })))];
   }
   if (k === 'schedule') {
     const grid = h('div', { className: 'pb-days' }), sum = h('div', { className: 'pb-info' });
@@ -224,8 +224,8 @@ async function pbReview(out) {
   keep.addEventListener('change', () => { pb.keep_mine = keep.checked; pbSave(); pbReview(out); });
   const tot = (k) => r.weeks.reduce((a, w) => a + w[k], 0);
   out.replaceChildren(...[
-    h('p', { className: 'sum', textContent: r.summary }),
-    r.goal_check ? h('div', { className: 'pb-goal ' + r.goal_check.level.replace(' ', '-') }, h('b', { textContent: GOAL_LEVEL[r.goal_check.level] }), h('span', { textContent: r.goal_check.text })) : null,
+    h('p', { className: 'sum', textContent: U.text(r.summary) }),
+    r.goal_check ? h('div', { className: 'pb-goal ' + r.goal_check.level.replace(' ', '-') }, h('b', { textContent: GOAL_LEVEL[r.goal_check.level] }), h('span', { textContent: U.text(r.goal_check.text) })) : null,
     phaseBar(r.phases, ends, { name: r.event.name, start: r.event.start }),
     h('p', { className: 'hint', textContent: `Peak ${fmtN(maxH, 1)} h. Fitness (CTL) ${fmtN(r.start_ctl)} now → ${r.ctl_at_event != null ? fmtN(r.ctl_at_event) : '?'} on the goal day${r.goal_ctl ? ` (your goal CTL is ${r.goal_ctl}${r.goal_ctl_date ? ', reached ' + day(r.goal_ctl_date) : ''})` : ''}.` }),
     b ? h('div', { className: 'pb-cmp' }, h('h3', { textContent: `Against ${b.plans.map((f) => f.replace(/^\d{4}_\d{2}_\d{2} /, '')).join(' and ')}` }),
@@ -233,7 +233,7 @@ async function pbReview(out) {
         ['Hours from ' + day(r.weeks[0].start), fmtN(b.hours), fmtN(tot('hours'))], ['TSS', fmtN(b.tss), fmtN(tot('tss'))],
         ['Fitness (CTL) on the goal day', b.ctl_at_event != null ? fmtN(b.ctl_at_event) : '–', r.ctl_at_event != null ? fmtN(r.ctl_at_event) : '–']].map((cells) => ({ cells })), [1, 2]); return d; })(),
       r.own.sessions ? h('label', { className: 'pb-keep' }, keep, ` Keep the ${r.own.sessions} session${r.own.sessions === 1 ? '' : 's'} you added, moved or edited there, and the weeks you set`) : null) : null,
-    warn.length ? h('div', {}, h('h3', { textContent: 'Worth knowing' }), h('ul', {}, ...warn.map((w) => h('li', { textContent: w })))) : null,
+    warn.length ? h('div', {}, h('h3', { textContent: 'Worth knowing' }), h('ul', {}, ...warn.map((w) => h('li', { textContent: U.text(w) })))) : null,
     h('h3', { textContent: 'Every week' }), h('p', { className: 'hint', textContent: 'Open a week to see its sessions, or to make it easier or give it other hours.' }),
     h('div', { className: 'pb-wks' }, ...r.weeks.map((w) => pbWeek(w, r, maxH, out)))].filter(Boolean));
   pbButtons();
@@ -256,7 +256,7 @@ function pbWeek(w, r, maxH, out) {
     if (hours.reportValidity()) set(Object.keys(v).length ? v : null); } });
   const list = h('div', { className: 'scroll' });
   table(list, ['Day', 'Session', 'h', 'TSS'], ss.map((s) => ({ cells: [fmtD(t(s.date), { weekday: 'short', day: 'numeric' }),
-    h('div', {}, (s.key ? '★ ' : '') + s.session, s.yours ? h('span', { className: 'pill', textContent: 'yours' }) : null, s.structure && s.sport !== 'other' ? h('small', { className: 'pb-str', textContent: s.structure }) : null), fmtN(s.hours, 2), fmtN(s.planned_tss)] })), [2, 3]);
+    h('div', {}, (s.key ? '★ ' : '') + s.session, s.yours ? h('span', { className: 'pill', textContent: 'yours' }) : null, s.structure && s.sport !== 'other' ? h('small', { className: 'pb-str', textContent: U.text(s.structure) }) : null), fmtN(s.hours, 2), fmtN(s.planned_tss)] })), [2, 3]);
   d.append(ss.length ? list : h('p', { className: 'muted', textContent: 'No sessions.' }),
     PHASE_KIND(w.phase) === 'taper' ? '' : h('div', { className: 'pb-set' }, h('label', {}, 'Hours ', hours), h('label', {}, 'Kind of week ', kind), go,
       own ? h('button', { type: 'button', className: 'btn small', textContent: 'As the plan has it', onclick: () => set(null) }) : null));
