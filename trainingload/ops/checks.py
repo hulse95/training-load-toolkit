@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 
 from trainingload.analysis import runs
-from trainingload.domain import checks
+from trainingload.domain import actions, checks
 from trainingload.ops import changes, result
 from trainingload.athlete import data_reviews
 from trainingload.platform import changelog, clock
@@ -51,9 +51,10 @@ def open_findings(paths, everything=False, today=None):
 
 
 def _hints(paths):
-    """The thresholds a hard session suggests (ADR 0098) that were not turned down: marked the same way, with checks.review."""
+    """The thresholds a hard session suggests or a break puts in doubt (ADR 0098, 0099) that were not turned down: marked the same way, with checks.review."""
     done = data_reviews.read(paths)
-    return [s for s in (runs.latest(paths).metrics.get('thresholds') or {}).get('suggested') or [] if s['id'] not in done]
+    th = runs.latest(paths).metrics.get('thresholds') or {}
+    return [s for s in (th.get('suggested') or []) + [dict(x, id=actions.doubt_id(x)) for x in th.get('in_doubt') or []] if s['id'] not in done]
 
 
 @changes
@@ -73,11 +74,11 @@ def review(paths, ids, note='', apply=False, today=None):
 
 
 def _things(ids):
-    return 'the suggested threshold' if _only_hints(ids) else f'{len(ids)} finding(s)'
+    return 'the threshold note' if _only_hints(ids) else f'{len(ids)} finding(s)'
 
 
 def _fine(ids):
-    return 'not wanted' if _only_hints(ids) else 'fine'
+    return 'seen' if _only_hints(ids) else 'fine'
 
 
 def _only_hints(ids):

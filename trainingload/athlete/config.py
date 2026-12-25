@@ -173,10 +173,11 @@ def prepare_strength(paths, start, values):
     return new, before, (dict(entry) if len(entry) > 1 else None), problems
 
 
-def prepare_threshold(paths, start, values):
+def prepare_threshold(paths, start, values, temporary=False):
     """The config with thresholds.history holding `values` from `start` (a date): an entry already dated `start` is
     updated (a value of None removes that field), else one is added in date order. Returns (new raw config, entry
-    before, entry after, problems). Writes nothing."""
+    before, entry after, problems). temporary: they stand in until a test (the entry's "temporary" names them,
+    ADR 0099). Writes nothing."""
     new = copy.deepcopy(raw(paths))
     th = new.setdefault('thresholds', {})
     if not isinstance(th, dict):
@@ -198,10 +199,24 @@ def prepare_threshold(paths, start, values):
             entry.pop(k, None)
         else:
             entry[k] = v
+    kept = entry.pop('temporary', None)
+    names = [k for k in (kept if isinstance(kept, list) else []) if k in entry and k not in values]
+    names += [k for k, v in values.items() if temporary and v is not None]
+    if names:
+        entry['temporary'] = names
     if len(entry) == 1:   # nothing left but the date
         hist.remove(entry)
     problems = config_checks.validate({**DEFAULTS, **_strip(new)})
     return new, before, (dict(entry) if len(entry) > 1 else None), problems
+
+
+def temporary_since(cfg):
+    """{field: the day its latest temporary value starts} (thresholds.history, ADR 0099)."""
+    out: dict = {}
+    for e in cfg['thresholds'].get('history') or []:
+        for f in e.get('temporary') or []:
+            out[f] = max(out.get(f, ''), e['from'])
+    return out
 
 
 def with_thresholds(cfg, new):

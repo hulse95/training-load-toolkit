@@ -154,6 +154,12 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, fol
   const show = (res) => {
     if (!res.ok) { out.replaceChildren(h('div', { className: 'err', textContent: res.error }), ...(res.details ? [h('ul', {}, ...res.details.map((d) => h('li', { textContent: d })))] : [])); apply.hidden = true; return; }
     out.replaceChildren(...tlResult(res.result));
+    const back = res.result.date_back, from = form.elements.from;   // a value after a break could hold from the first day back (ADR 0099)
+    if (back && from && !res.result.applied) {
+      const n = back.sessions, what = back.sport === 'bike' ? 'ride' : 'run';
+      out.append(h('div', { className: 'date-back' }, h('p', { textContent: `${n} ${what}${n > 1 ? 's' : ''} since your break ${n > 1 ? 'are' : 'is'} still scored with the value before it.` }),
+        h('button', { type: 'button', className: 'btn small', textContent: `Use it from ${fmtD(t(back.from), { day: 'numeric', month: 'short' })}, your first day back`, onclick: () => { from.value = back.from; edits++; apply.hidden = true; run(); } })));
+    }
     if (res.result.note) out.prepend(h('div', { className: 'err', textContent: res.result.note }));
     expect = res.result.preview;
     apply.hidden = !res.result.changes.length || res.result.applied;

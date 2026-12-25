@@ -152,7 +152,7 @@ def thresholds_set(paths, q, apply, today):
             values[k] = str(q[k]).strip() if k in config_checks.PACE_FIELDS else _num(q[k], k)
     if not values:
         raise DataError('Give at least one value, e.g. FTP.')
-    return op_thresholds.set_(paths, _day(q.get('from') or 'today', today, 'from'), values, apply=apply)
+    return op_thresholds.set_(paths, _day(q.get('from') or 'today', today, 'from'), values, temporary=q.get('temporary') is True, apply=apply)
 
 
 def zones_set(paths, q, apply, today):

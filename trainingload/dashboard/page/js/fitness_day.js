@@ -21,6 +21,7 @@ function renderDayPanel() {
         h('div', { className: 'dp-row' }, h('span', { textContent: a.name }),
           h('span', { className: 'muted', textContent: [a.start.slice(11, 16), durH(a.hours), Number(a.km) ? `${U.dist(Number(a.km), 1)} ${U.distUnit()}` : ''].filter(Boolean).join(' · ') }),
           (a.links || []).length ? srcLinks(a.links) : '',
+          inDoubt(a) ? h('span', { className: 'muted', textContent: inDoubt(a) }) : '',
           h('span', { className: 'tss', textContent: `${fmtN(Number(a.tss) || 0)} TSS` }))))));
       const go = h('a', { href: '#sec-activities', textContent: 'show this week in the activity log' });
       go.addEventListener('click', (ev) => { ev.preventDefault(); showWeek(weekOf(ms)); });

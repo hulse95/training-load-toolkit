@@ -189,6 +189,9 @@ def _threshold_history(p, th):
         fields = [k for k in THRESHOLD_FIELDS if k in e]
         if not fields:
             p.append(f'{where}: needs at least one of {", ".join(THRESHOLD_FIELDS)}')
+        temp = e.get('temporary', [])
+        if not isinstance(temp, list) or any(k not in fields for k in temp):
+            p.append(f'{where}.temporary: expected a list of fields this entry has, e.g. ["ftp_w"]')
         p.extend(f'{where}.{k}: expected a number' for k in fields if k not in PACE_FIELDS and not is_number(e[k]))
         p.extend(f'{where}.{k}: expected a pace like "{PACE_EG[k]}"' for k in fields if k in PACE_FIELDS and not _pace(e[k]))
         for k in fields:

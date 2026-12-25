@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.61 · Dashboard 1.86 · thresholds after a break (ADR 0099)
+- **Added (analysis, dashboard, CLI):** an FTP or threshold pace measured before 14 days off the sport, or a month at half its usual load, is marked as not confirmed, with the sessions scored by it (`metrics.json → thresholds.in_doubt`), until a test, a new value or a hard session near it.
+- **Added:** when the first sessions back took a clearly higher heart rate than usual, a temporary value is offered (`tl thresholds set … --temporary`). It leaves the test due.
+- **Added:** recording a lower value after a break offers to date it from your first day back, so the sessions between are rescored too.
+- **Fixed (tests):** two tests of the suggested thresholds were never run.
+
 ### Analysis 3.60 · Dashboard 1.85 · Assistant tools 1.19.1 · a hard session suggests a new threshold (ADR 0098)
 - **Added (analysis, dashboard, CLI):** a run or ride whose best 20, 30 or 60 minutes imply another threshold pace, FTP or threshold heart rate is offered among the actions, with what it rests on, a preview and *Not now* (`metrics.json → thresholds.suggested`). Nothing changes until you apply it. A threshold workout never suggests a lower threshold.
 - **Changed (analysis):** the first analysis after the update measures the stored recordings once more.

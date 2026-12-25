@@ -3,22 +3,23 @@ date is scored with it at the next analysis; the dashboard shows which value eac
 sessions already done change, and what that does to fitness (ADR 0093)."""
 from datetime import date
 
-from trainingload.analysis import effect
+from trainingload.analysis import effect, runs
 from trainingload.athlete import config, config_checks
+from trainingload.domain import thresholds as domain_thresholds
 from trainingload.ingestion import samples
 from trainingload.ops import changes, result
 from trainingload.platform import clock
-from trainingload.platform.errors import ConfigError, ToolkitError
+from trainingload.platform.errors import ConfigError, DataError, ToolkitError
 
 NAMES = {'ftp_w': 'FTP', 'lthr': 'threshold heart rate', 'resting_hr': 'resting heart rate', 'run_ftp_w': 'run FTP',
          'run_lthr': 'run threshold heart rate', 'run_threshold_pace': 'run threshold pace', 'swim_css': 'swim threshold pace'}
 
 
 @changes
-def set_(paths, start, values, apply=False):
+def set_(paths, start, values, temporary=False, apply=False):
     """start: a date (YYYY-MM-DD); values: {field: value}, e.g. {"ftp_w": 280}; a value of None removes that field
-    from the entry dated `start`."""
-    new, before, after, problems = config.prepare_threshold(paths, str(start), values)
+    from the entry dated `start`. temporary: until a test (ADR 0099)."""
+    new, before, after, problems = config.prepare_threshold(paths, str(start), values, temporary)
     if problems:
         raise ConfigError(f'The threshold has {len(problems)} problem(s):', problems)
     if before == after:
@@ -27,13 +28,16 @@ def set_(paths, start, values, apply=False):
     warnings: list = []
     if not apply:   # once applied, the analysis that follows says
         more, warnings = _rescored(paths, new, str(start), values)
+        if back := _date_back(paths, str(start), values):
+            more['date_back'] = back
     if apply:
         config.write_raw(paths, new)
-    vals = ', '.join(f'{k} {v}' for k, v in (after or {}).items() if k != 'from') or 'nothing (entry removed)'
+    shown = lambda e: ', '.join(f'{k} {v}' for k, v in e.items() if k not in ('from', 'temporary'))
+    vals = shown(after or {}) or 'nothing (entry removed)'
     if 'ftp_w' in values and values['ftp_w'] is not None:
         warnings.append('Update the FTP in Zwift or on your bike computer as well, so workouts there use it.')
     return result('thresholds.set', f"{'Recorded' if apply else 'Record'} thresholds from {start}: {vals}."
-                  + (f" (was {', '.join(f'{k} {v}' for k, v in before.items() if k != 'from')})" if before else ''),
+                  + (f' (was {shown(before)})' if before else '') + (' Temporary, until a test.' if temporary else ''),
                   changes=[dict(before=before, after=after)], warnings=warnings, applied=apply,
                   written=[config.file_path(paths)] if apply else [], follow_up=['analyse'], **more)
 
@@ -62,6 +66,34 @@ def _rescored(paths, new, start, values) -> tuple[dict, list]:
                      f'about as they are, record the old value first: {shown} from {first}.')
         warnings.append(text)
     return dict(rescored=out, effect=eff), warnings
+
+
+def _date_back(paths, start, values):
+    """dict(from, sessions, sport) when a value lower than the one a break put in doubt could hold from the first day back: the
+    sessions between are scored with the old one (ADR 0099). Else None."""
+    try:
+        rows = (runs.latest(paths).metrics.get('thresholds') or {}).get('in_doubt') or []
+    except DataError:   # no analysis yet
+        return None
+    for x in rows:
+        new = domain_thresholds.value(x['field'], values.get(x['field']))
+        n = sum(day < start for day in x['dates'])
+        if x['kind'] != 'off' or not new or start <= x['since'] or not n:
+            continue
+        lower = new > x['value'] if x['field'] in config_checks.PACE_FIELDS else new < x['value']
+        if lower or x['temporary']:
+            return {'from': x['since'], 'sessions': n, 'sport': x['sport']}
+    return None
+
+
+def date_back_text(r):
+    """A preview's `date_back` in a line, for the terminal ('' without one)."""
+    x = r.get('date_back')
+    if not x:
+        return ''
+    n, what = x['sessions'], 'ride' if x['sport'] == 'bike' else 'run'
+    return (f"{n} {what}{'s' if n > 1 else ''} since your break {'are' if n > 1 else 'is'} still scored with the value before it. To score "
+            f"{'them' if n > 1 else 'it'} with this one, use --from {x['from']} instead.")
 
 
 def rescored_text(r):

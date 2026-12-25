@@ -108,7 +108,12 @@ class Find(unittest.TestCase):
         self.assertIn('comes from your device', actions.hint_actions(H.find(series('source'), [e], DAY))[0]['why'])
 
 
-class Analysis(TempRoot):
+class Analysis(unittest.TestCase):
+    def setUp(self):
+        root = TempRoot(CONFIG).__enter__()
+        self.addCleanup(root.__exit__, None, None, None)
+        self.paths = root.paths
+
     CFG = dict(CONFIG, thresholds={'lthr': 168, 'resting_hr': 50, 'ftp_override_w': None, 'history': [{'from': '2027-01-01', 'run_lthr': 172, 'run_threshold_pace': '4:10'}]})
 
     def test_it_is_in_the_metrics_and_changes_no_score(self):
@@ -125,7 +130,7 @@ class Analysis(TempRoot):
         run = mock.Mock(metrics=dict(thresholds=dict(suggested=[dict(id='threshold:run:2027-02-10')])))
         with mock.patch.object(checks.runs, 'latest', lambda p: run), mock.patch.object(checks, 'open_findings', lambda *a, **k: dict(findings=[])):
             r = checks.review(self.paths, ['threshold:run:2027-02-10'], apply=True)
-            self.assertIn('the suggested threshold as not wanted', r['summary'])
+            self.assertIn('the threshold note as seen', r['summary'])
             self.assertIn('threshold:run:2027-02-10', data_reviews.read(self.paths))
             with self.assertRaises(DataError):   # turned down already
                 checks.review(self.paths, ['threshold:run:2027-02-10'])

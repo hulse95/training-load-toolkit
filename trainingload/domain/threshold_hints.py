@@ -105,7 +105,7 @@ def _since(series, as_of):
     return value, basis, max(entry.start, as_of - timedelta(days=WINDOW_DAYS))
 
 
-def _stretches(e, kind):
+def stretches(e, kind):
     """[(seconds, held, heart rate, evenness)] of an effort: speeds in m/s, or power on the scale its meter is calibrated to."""
     k = (e['a'].get('_calibrated') or 1) if kind == 'power' else 1
     return [(int(d), v * k, hr, even) for d, (v, hr, even) in ((e['found'] or {}).get(kind) or {}).items()]
@@ -115,7 +115,7 @@ def _effort_hint(field, now, efforts, kind, lthr):
     """The one suggestion for a threshold pace or power: dict(field, value, was, basis, higher, e, s, held, hr), or None."""
     value, basis, since = now
     mine = 1000 / value if kind == 'pace' else value
-    sure = [(e, d, v, hr, even) for e in efforts if e['date'] > since for d, v, hr, even in _stretches(e, kind)
+    sure = [(e, d, v, hr, even) for e in efforts if e['date'] > since for d, v, hr, even in stretches(e, kind)
             if hr and HARD_HR * lthr <= hr <= HR_MOST * lthr and v * SHARE[d] <= (1 + MOST) * mine]
     if not sure:
         return None
@@ -141,7 +141,7 @@ def _hr_hint(field, now, efforts, kind, threshold):
     if not threshold:
         return None
     mine = 1000 / threshold if kind == 'pace' else threshold
-    got = [(hr, e, v) for e in efforts if e['date'] > since and not _hot(e) for d, v, hr, even in _stretches(e, kind)
+    got = [(hr, e, v) for e in efforts if e['date'] > since and not _hot(e) for d, v, hr, even in stretches(e, kind)
            if d == 1800 and hr and even >= EVEN and v >= NEAR * mine and value + HR_MARGIN <= hr <= HR_MOST * value]
     if not got:
         return None

@@ -84,7 +84,7 @@ function activityColumns() {
     { id: 'pace', label: 'Pace / speed', group: 'Session', on: true, num: true, cell: paceCell, sort: speed },
     number('elev', `Elev ${U.elevUnit()}`, 'Session', plain('elev_m'), (v) => U.elev(v), { on: true, desc: 'Climbing' }),
     number('tss', 'TSS', 'Load', (a) => cellNum(a.tss), (v) => fmtN(v), { on: true, desc: 'Training load' }),
-    text('method', 'Method', 'Load', 'tss_method', { on: true, desc: 'How the TSS was worked out' }),
+    text('method', 'Method', 'Load', 'tss_method', { on: true, cell: (a) => (a.tss_method || '–') + (inDoubt(a) ? ' · ' + inDoubt(a) : ''), desc: 'How the TSS was worked out' }),
     number('rated_effort', 'Effort', 'Load', plain('rated_effort'), (v) => `${fmtN(v, v % 1 ? 1 : 0)}/10`, { on: true, desc: 'How hard you rated it, in Garmin. It doesn’t change the TSS' }),
     { id: 'rated_feel', label: 'Feel', group: 'Load', on: true, cell: (a) => feelWord(a) || '–', sort: plain('rated_feel'), desc: 'How you felt, as you rated it in Garmin' },
     number('np', 'NP', 'Power', plain('np'), (v) => v, { on: true, desc: 'Normalised power (W)' }),

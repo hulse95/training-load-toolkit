@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
-from trainingload.domain import checks, combine, heat, load, measures, metrics, power_meters, schema, threshold_hints, thresholds as thr, zone_methods, zones
-from trainingload.athlete import events as events_mod
+from trainingload.domain import checks, combine, graded, heat, load, measures, metrics, power_meters, schema, threshold_breaks, threshold_hints, thresholds as thr, zone_methods, zones
+from trainingload.athlete import config, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
 
@@ -52,6 +52,7 @@ class Thresholds:
     breaks: list = field(default_factory=list)   # [{start, end, name}]: breaks that restart FTP estimates (ADR 0027)
     high: dict = field(default_factory=dict)     # field -> the FTP in force, likely too high (thresholds.likely_high)
     suggested: list = field(default_factory=list)   # thresholds a hard session says have moved (threshold_hints.find, ADR 0098)
+    in_doubt: list = field(default_factory=list)    # thresholds a break has put in doubt (threshold_breaks.find, ADR 0099)
     all_out: dict = field(default_factory=dict)  # field -> dates of all-out efforts (thresholds.all_out)
     ftp_settings: dict = field(default_factory=dict)   # the cycling FTP estimate's ride and setting (ftp_settings)
 
@@ -197,13 +198,13 @@ def hard_efforts(acts, group, g):
             for a in acts if group(a['sport']) == g and a.get('np_w')]
 
 
-def hint_efforts(acts, group, samples, as_of):
+def hint_efforts(acts, group, samples, as_of, days=threshold_hints.WINDOW_DAYS):
     """The recent rides and runs with what threshold_hints.measure() found in their recordings."""
     out = []
     for a in acts:
         day, g = d(a['start_local']), group(a['sport'])
         found = next((x for u in [a['uid'], *a.get('merged_from', [])] if (x := (samples.get(u) or {}).get('hard'))), None)
-        if found and g in ('bike', 'run') and day > as_of - timedelta(days=threshold_hints.WINDOW_DAYS):
+        if found and g in ('bike', 'run') and day > as_of - timedelta(days=days):
             out.append(dict(date=day, sport=g, a=a, found=found))
     return out
 
@@ -306,6 +307,7 @@ def analyse(master, cfg, as_of, samples=None, scores_only=False):
     res.durability = durability_rows(rows, samples or {})
     report['problems'] = list(cfg.get('activity_correction_problems') or []) + report['problems']
     res.corrections = report
+    th.in_doubt = in_doubt(res, cfg, hint_efforts(acts, group, samples or {}, as_of, threshold_breaks.LOOK_DAYS + threshold_breaks.LESS_DAYS), samples or {})
     res.metrics = headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb)
     return res
 
@@ -672,11 +674,12 @@ def measured(th, cfg, bench):
     (thresholds.history), a test event, an all-out effort an estimate in use rests on, or a new value from a source.
     {field: {date, how, value}}, fields with none left out."""
     cands = collections.defaultdict(list)
+    stand_in = {(f, e['from']) for e in cfg['thresholds'].get('history') or [] for f in e.get('temporary') or []}   # no measurement (ADR 0099)
     for f in thr.FIELDS:
         for basis, entries in th.series[f].layers:
             if basis == 'config':
                 # the same value set again (a test backdated, then confirmed) was measured when last set
-                cands[f] += [(max(e.start, e.last or e.start), 'set by you', e.value) for e in entries]
+                cands[f] += [(max(e.start, e.last or e.start), 'set by you', e.value) for e in entries if (f, str(e.start)) not in stand_in]
             elif basis == 'source':
                 cands[f] += [(e.start, f'from {e.source or "a source"}', e.value) for e in entries]
     used = cfg['thresholds'].get('estimate') or []
@@ -706,6 +709,39 @@ def sport_gaps(rows, as_of, days=365, least=14):
         if spans:
             out[g] = spans
     return out
+
+
+def heart_points(rows, samples, lthr):
+    """What threshold_breaks compares: each easy session's power or graded speed and the heart rate it took. Not in the heat, and none
+    under 20 minutes."""
+    out = []
+    for r in rows:
+        a, hr = r['a'], r['a'].get('avg_hr')
+        if r['group'] not in ('bike', 'run') or not hr or hr > 0.95 * lthr[r['group']] or r['hours'] < 1 / 3 or (a.get('avg_temp_c') or 0) >= heat.WARM_C:
+            continue
+        g = _graded(a, samples) if r['type'] in schema.EF_RUN_SPORTS else None
+        v = a.get('np_w') if r['group'] == 'bike' else graded.speed_of(g) if g else None
+        if v:
+            out.append((r['group'], dict(date=r['date'], v=v, hr=hr, indoor=r['type'] in INDOOR_SPORTS)))
+    return out
+
+
+def in_doubt(res, cfg, efforts, samples):
+    """The thresholds a break or a month of little training has put in doubt (threshold_breaks.find)."""
+    th, rows, as_of = res.th, res.rows, res.as_of
+    gaps, points = sport_gaps(rows, as_of), heart_points(rows, samples, dict(bike=th.lthr, run=th.values.get('run_lthr') or th.lthr))
+    sports = {}
+    for g in ('bike', 'run'):
+        tss: dict = defaultdict(float)
+        for r in rows:
+            if r['group'] == g:
+                tss[r['date']] += r['tss']
+        by = 'ftp_w' if g == 'bike' else 'run_threshold_pace'
+        sports[g] = dict(tss=tss, scored=[r['date'] for r in rows if r['group'] == g and by in r['basis']], gaps=[(d(a), d(b)) for a, b in gaps.get(g, ())], efforts=[e for e in efforts if e['sport'] == g],
+                         points=[p for k, p in points if k == g])
+    given = {h['field']: d(s['date']) for s in th.suggested for h in s['hints']}
+    return threshold_breaks.find(th.series, sports, {f: d(x['date']) for f, x in measured(th, cfg, res.benchmarks).items()},
+                                 {f: d(x) for f, x in config.temporary_since(cfg).items()}, given, th.rhr, as_of)
 
 
 def to_come(e):
@@ -1053,8 +1089,8 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
                          for f in thr.FIELDS},
             # the FTP in force, likely too high: an all-out effort implies a lower one (ADR 0027)
             likely_high=th.high,
-            # thresholds a hard session says have moved, for the athlete to record or not (ADR 0098)
-            suggested=th.suggested,
+            suggested=th.suggested,   # a hard session says it has moved, for the athlete to record or not (ADR 0098)
+            in_doubt=th.in_doubt,     # measured before a break or a month of little training, and not since (ADR 0099)
             # runs scored from heart rate with the general (cycling) LTHR, for want of a run-specific threshold
             runs_on_general_lthr=sum(1 for r in rows if r['group'] == 'run' and 'lthr' in r['basis'])),
         now=dict(ctl=round(P[as_of]['ctl'], 1), atl=round(P[as_of]['atl'], 1), tsb=round(P[as_of]['tsb'], 1)),

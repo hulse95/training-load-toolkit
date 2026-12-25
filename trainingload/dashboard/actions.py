@@ -99,6 +99,7 @@ def gather(paths, m, cfg, cal, as_of):
     gaps = {g: [tuple(x) for x in v] for g, v in (m.get('sport_gaps') or {}).items()}
     out = rules.tests(as_of, m.get('measured') or {}, values, sports, c, goal, gaps, cfg.get('test_protocol'), goal_test)
     w = rules.weigh_in(as_of, goal, m.get('weight'))
-    hints = rules.hint_actions(th.get('suggested'), data_reviews.read(paths) if th.get('suggested') else ())
+    done = data_reviews.read(paths) if th.get('suggested') or th.get('in_doubt') else {}
+    hints = rules.hint_actions(th.get('suggested'), done) + rules.doubt_actions(th.get('in_doubt'), done)
     return rules.sort(out + ([w] if w else []) + hints)
 

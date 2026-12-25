@@ -330,5 +330,41 @@ def hint_actions(suggested, done=()):
     return out
 
 
+def doubt_id(x):
+    """Its id among the actions: a temporary value is another question than the doubt alone, turned down by itself."""
+    return x['id'] + (':value' if x['value_then'] else '')
+
+
+def doubt_actions(rows, done=()):
+    """An action for each threshold a break has put in doubt (threshold_breaks.find, ADR 0099): a temporary value to preview (kind
+    threshold), or where there is none only that it is in doubt (kind in_doubt). Not those whose doubt_id is in done."""
+    out = []
+    for x in rows or []:
+        if doubt_id(x) in done:
+            continue
+        run, f, n, c = x['sport'] == 'run', x['field'], len(x['dates']), x['check']
+        what, sport, name = 'run' if run else 'ride', 'running' if run else 'cycling', HINT[x['field']]
+        days = (_d(x['end']) - _d(x['start'])).days + 1
+        why = [f"Your {name} of {_shown(f, x['value'])} {'is a temporary value: it ' if x['temporary'] else ''}has not been tested since "
+               + (f'{days} days without {sport}, up to {_d(x["end"]):%-d %b}.' if x['kind'] == 'off' else f'your {sport} fell to half its usual load or less.')
+               + f" {n} {what}{'s' if n > 1 else ''} since then {'are' if n > 1 else 'is'} scored with it."]
+        newest = f"{'first' if x['kind'] == 'off' else 'latest'} {c['sessions']} {what}s{' back' if x['kind'] == 'off' else ''}" if c else ''
+        if c and c['clear']:
+            why.append(f"Your {newest} took a higher heart rate: {-c['pct']:.0f}% less {'speed' if run else 'power'} for the same effort, "
+                       f"more than your usual swings of {c['swing_pct']:.0f}%.")
+        elif c:
+            why.append(f"Your heart rate on your {newest} was within its usual swings, so there is no sign of a big change.")
+        then = x['value_then']
+        value = _shown(f, then).split(' ')[0] if then else None
+        if then:
+            why.append('The value suggested takes half of that, as part of it passes within a week or two of training.')
+        out.append(dict(id=doubt_id(x), kind='threshold' if then else 'in_doubt', field=f, sport=x['sport'], status='due' if then else 'soon', due=x['value_from'] if then else x['since'],
+                        label=f'Temporary {name}: {_shown(f, then)}?' if then else f"{name[0].upper() + name[1:]} {_shown(f, x['value'])}: not confirmed",
+                        day=None, planned=None, goal=False, why=' '.join(why), temporary=bool(then), values={f: value} if then else {}, name='',
+                        how=f'A test settles it, and so does a hard {what} held near it.' + (f' Record the result from the first day back to score the {what}s since then with it.' if x['kind'] == 'off' else ''),
+                        record=f"tl thresholds set --{f.replace('_', '-')} {value or '<value>'} --from {x['value_from'] if then else x['since'] if x['kind'] == 'off' else '<date>'}" + (' --temporary' if then else '')))
+    return out
+
+
 def sort(actions):
     return sorted(actions, key=lambda a: (ORDER.index(a['status']), a['due'] or '', a['id']))

@@ -104,3 +104,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0096](0096-lab-tests.md) | Lab tests are a record, used only through the usual previews | Accepted |
 | [0097](0097-reading-a-labs-report.md) | A lab's report is read on this computer, and only its results are kept | Accepted |
 | [0098](0098-suggested-thresholds.md) | A hard session suggests a new threshold; the athlete records it | Accepted |
+| [0099](0099-thresholds-after-a-break.md) | A break puts a threshold in doubt; the first sessions back and a test settle it | Accepted |

@@ -172,6 +172,10 @@ reminds you to weigh in a few mornings a week and shows the weekly average again
 A hard run or ride can also suggest a new threshold pace, FTP or threshold heart rate, with what it rests on: *Preview the
 change*, or *Not now*. Your thresholds and zones change only when you apply it (ADR 0098).
 
+After two weeks or more off a sport, or a month of much less of it, its threshold is marked as not confirmed, with the
+sessions scored by it. If your first sessions back show a clear drop, a temporary value is offered; and when you test, you
+can date the result back to your first day back, so the sessions between are scored right (ADR 0099).
+
 `tl plan tests` puts the tests into your plan: an easy session on each test day becomes the test, and a test too close
 to another becomes threshold work. It previews first; `--apply` writes it. Set `"test_protocol": {"bike": "ramp"}` in
 `config.json` if you test with a ramp test rather than 20 minutes all-out (ADR 0053).

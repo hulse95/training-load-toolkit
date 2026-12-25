@@ -345,6 +345,8 @@ written back exactly as it was read; it was checked that way on several years of
 
   **Suggested (ADR 0098):** a hard, long enough stretch of a run or ride (20, 30 or 60 minutes) that implies another threshold pace, FTP or threshold heart rate is offered among the actions (`metrics.json → thresholds.suggested`): preview it, or *Not now* (`tl check ok <id>`; `tl check reopen <id>` takes that back). Only for a threshold you recorded or a source gave, from sessions after it began. Nothing changes until you apply.
 
+  **After a break (ADR 0099):** a threshold last measured before 14 days or more without its sport, or a month at half its usual load, is *not confirmed* (`metrics.json → thresholds.in_doubt`) until a test, a new value or a hard session near it. If your first sessions back took a clearly higher heart rate, a temporary value is offered (`tl thresholds set … --temporary`, `"temporary": ["ftp_w"]` in the entry), which leaves the test due. Recording the test then offers to date it back to your first day back, so the sessions between are rescored.
+
   `metrics.json → thresholds.scored_with` counts which basis each scored session used, and `thresholds.history` lists every value; the run summary and the dashboard's Provenance say the same. A large back-filled count means older scores rest on today's values: dated test results in `history` fix that most reliably.
 
 ## The dashboard

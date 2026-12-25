@@ -227,7 +227,7 @@ INJURY_FIELDS = injuries.injuries.EDITABLE
 LAB_FIELDS = lab.lab_tests.EDITABLE
 _PLAN_SETTINGS = {'hours', 'approach', 'sports', 'long_day', 'no_run_minimum', 'strength', 'equipment'}
 TAKES: dict[str, dict[str, set[str]]] = {
-    'thresholds': {'list': set(), 'set': {'date', 'clear', *THRESHOLD_ARGS}},
+    'thresholds': {'list': set(), 'set': {'date', 'clear', 'temporary', *THRESHOLD_ARGS}},
     'power': {'list': set(), 'calibrate': {'device', 'against', 'date'}, 'uncalibrate': {'device', 'date'}},
     'strength': {'list': set(), 'set': {'date', 'values'}},
     'zones': {'list': set(), 'set': {'sport', 'by', 'method', 'max_hr', 'tops'}},
@@ -475,6 +475,7 @@ def _threshold_commands(sp):
         th.add_argument('--' + f.replace('_', '-'), dest=f, metavar='PACE' if f in config_checks.PACE_FIELDS else 'N')
     th.add_argument('--clear', action='append', choices=THRESHOLD_ARGS, metavar='FIELD',
                     help='remove this field from the entry dated --from')
+    th.add_argument('--temporary', action='store_true', help='it stands in until a test, e.g. after a break')
     th.set_defaults(f=cmd_thresholds)
 
     zo = sp.add_parser('zones', parents=[NO_OPEN, JSON, APPLY], help='your training zones, and how they are set')

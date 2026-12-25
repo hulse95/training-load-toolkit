@@ -116,6 +116,8 @@ def show_change(host, r, brief=False):
             _say_zones(r, host)
         if op_thresholds.rescored_text(r):
             host.say('  ' + op_thresholds.rescored_text(r))
+        if op_thresholds.date_back_text(r):
+            host.say('  ' + op_thresholds.date_back_text(r))
         if r.get('effect'):
             e = r['effect']
             host.say(f"  Fitness (CTL) on {e['day']}, where it changes most: {e['before']} -> {e['after']}. "
@@ -194,7 +196,8 @@ def cmd_thresholds(p, a, host):
         if not hist:
             host.say('No dated thresholds recorded yet: tl thresholds set --ftp-w 280 records one from today.')
         for e in hist:
-            host.say(f"  from {e.get('from')}: " + ', '.join(f'{k} {v}' for k, v in e.items() if k != 'from'))
+            host.say(f"  from {e.get('from')}: " + ', '.join(f'{k} {v}' + (' (temporary)' if k in (e.get('temporary') or []) else '') for k, v in e.items()
+                                                                if k not in ('from', 'temporary')))
         return
     values = {}
     for k in THRESHOLD_ARGS:
@@ -206,7 +209,7 @@ def cmd_thresholds(p, a, host):
     if not values:
         raise DataError('Which value? e.g. tl thresholds set --ftp-w 280 (or --lthr, --run-threshold-pace 4:20, ...)')
     start = op_dates.parse(a.date or 'today', clock.today(p))
-    return run_change(p, a, host, lambda apply: op_thresholds.set_(p, start, values, apply=apply))
+    return run_change(p, a, host, lambda apply: op_thresholds.set_(p, start, values, temporary=a.temporary, apply=apply))
 
 
 def cmd_power(p, a, host):

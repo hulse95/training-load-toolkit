@@ -10,27 +10,32 @@ function testClash(a) {   // a test planned for today on a day that isn't green
   const s = a.status === 'planned' && t(a.day) === TODAY_MS && TODAY_MS === AS_OF && plannedOn(TODAY_MS).find((x) => x.clash && x.clash.about === 'test');
   return s ? h('div', { className: 'clash', textContent: '! ' + s.clash.text }) : null;
 }
+// "not confirmed" for a session scored with a threshold a break has put in doubt (ADR 0099), else ''
+function inDoubt(a) {
+  const x = ((DATA.thresholds || {}).in_doubt || []).find((d) => d.sport === a.group && a.start.slice(0, 10) >= d.since && d.dates.includes(a.start.slice(0, 10)));
+  return x ? `${x.sport === 'bike' ? 'FTP' : 'threshold pace'} not confirmed` : '';
+}
 function hintButtons(a) {   // a threshold a hard session suggests (ADR 0098): look at it, or turn it down
   if (typeof LIVE === 'undefined' || !LIVE) return null;
   const F = { ftp_w: ['FTP, W', 'number'], lthr: ['Threshold heart rate, bpm', 'number'], run_threshold_pace: ['Run threshold pace, min:sec /km', 'text'], run_lthr: ['Run threshold heart rate, bpm', 'number'] };
   return h('div', { className: 'inj-row' },
-    h('button', { type: 'button', className: 'btn small', textContent: 'Preview the change', onclick: () => tlDialog({ title: 'Record the new threshold', op: 'thresholds.set', auto: true,
+    a.kind === 'in_doubt' ? '' : h('button', { type: 'button', className: 'btn small', textContent: 'Preview the change', onclick: () => tlDialog({ title: a.temporary ? 'Use a temporary threshold' : 'Record the new threshold', op: 'thresholds.set', auto: true, extra: a.temporary ? { temporary: true } : {},
       intro: a.why + ' Change or clear anything before you apply it.',
       fields: [{ name: 'from', label: 'From', type: 'date', value: a.due, required: true }, ...Object.entries(a.values).map(([k, v]) => ({ name: k, label: F[k][0], type: F[k][1], value: v }))] }) }),
     h('button', { type: 'button', className: 'btn small', textContent: 'Not now', onclick: () => tlDialog({ title: 'Leave the threshold as it is', op: 'checks.review', auto: true, extra: { ids: [a.id] },
-      intro: 'This suggestion won’t come back. A later session can still give a new one.' }) }));
+      intro: a.kind === 'in_doubt' ? 'This note won’t come back until the threshold is measured again or you have another break. A temporary value may still be suggested, if your next sessions point to one.' : 'This suggestion won’t come back. A later session can still give a new one.' }) }));
 }
 function renderActions() {
   const A = DATA.actions || [];
   if (!A.length) return;
   const rows = A.map((a) => {
-    const hint = a.kind === 'threshold', [lv, word] = hint ? ['neutral', 'Suggested'] : ACT_LEVEL[a.status] || ACT_LEVEL.ok;
+    const hint = a.kind === 'threshold', doubt = a.kind === 'in_doubt', [lv, word] = hint ? ['neutral', 'Suggested'] : doubt ? ['neutral', 'Unconfirmed'] : ACT_LEVEL[a.status] || ACT_LEVEL.ok;
     const more = h('details', {}, h('summary', { textContent: 'How' }), h('p', { textContent: a.how }),
       a.record ? h('p', { className: 'muted' }, 'Record it: ', h('code', { textContent: a.record })) : null);
     return h('div', { className: 'act ' + a.status },
       h('div', { className: 'act-head' }, statusBadge(lv, word), h('strong', { textContent: a.label }), a.goal ? h('span', { className: 'pill', textContent: 'goal' }) : null),
-      h('div', { textContent: hint ? `From your ${a.sport === 'run' ? 'run' : 'ride'} on ${actDay(a.due)}${a.name ? ': ' + a.name : ''}` : actWhen(a) }), testClash(a), h('div', { className: 'muted', textContent: a.why }),
-      a.status === 'ok' ? null : more, hint ? hintButtons(a) : null);
+      h('div', { textContent: doubt || a.temporary ? `Since ${actDay(a.due)}` : hint ? `From your ${a.sport === 'run' ? 'run' : 'ride'} on ${actDay(a.due)}${a.name ? ': ' + a.name : ''}` : actWhen(a) }), testClash(a), h('div', { className: 'muted', textContent: a.why }),
+      a.status === 'ok' ? null : more, hint || doubt ? hintButtons(a) : null);
   });
   const todo = A.some((a) => a.kind === 'test' && ['overdue', 'due', 'soon', 'ok'].includes(a.status));
   const btn = typeof LIVE !== 'undefined' && LIVE && todo && DATA.plan_info
