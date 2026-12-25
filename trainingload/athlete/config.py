@@ -204,6 +204,11 @@ def prepare_threshold(paths, start, values):
     return new, before, (dict(entry) if len(entry) > 1 else None), problems
 
 
+def with_thresholds(cfg, new):
+    """A loaded config (load()) with the thresholds of a raw one not written yet, to see what they would do."""
+    return {**cfg, 'thresholds': _strip(new).get('thresholds') or {}}
+
+
 def problems_of(new):
     """What config_checks finds wrong with a raw config about to be written (comments stripped, defaults filled)."""
     return config_checks.validate({**DEFAULTS, **_strip(new)})

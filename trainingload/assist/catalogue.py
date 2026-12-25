@@ -179,7 +179,9 @@ TOOLS = [
          'propose', {'id': {'type': 'string'}}, ('id',), run=_propose('events.remove')),
     Tool('propose_threshold', 'Propose recording a threshold',
          'Preview recording new threshold values from a date (default today), e.g. after an FTP test or a race. '
-         'Sessions from that date are rescored when applied. Writes nothing: returns a change_id.',
+         'Sessions from that date are rescored when applied, and older ones too where nothing earlier is recorded: tell '
+         'the user how many change (rescored), what it does to fitness (effect) and the warnings. Writes nothing: '
+         'returns a change_id.',
          'propose', {'from': DATE, **THRESHOLD_FIELDS}, run=_propose('thresholds.set')),
     Tool('propose_move_session', 'Propose moving a session',
          'Preview moving one planned session to another day (today or later). Warns about two hard days together, '

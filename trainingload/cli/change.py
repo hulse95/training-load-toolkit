@@ -112,6 +112,12 @@ def show_change(host, r, brief=False):
                 was = w.get('before')
                 host.say(f"  wk {w['week']:>2} {w['start']}  {w['phase'] + (' (recovery)' if w['recovery'] else ''):<20} "
                          f"{w['hours']:>5.1f} h {w['tss']:>4} TSS" + (f"   (was {was['hours']:g} h, {was['tss']} TSS)" if was else ''))
+        if op_thresholds.rescored_text(r):
+            host.say('  ' + op_thresholds.rescored_text(r))
+        if r.get('effect'):
+            e = r['effect']
+            host.say(f"  Fitness (CTL) on {e['day']}, where it changes most: {e['before']} -> {e['after']}. "
+                     f"Today: {e['now_before']} -> {e['now_after']}.")
     for w in r['warnings']:
         host.say(f'  ! {w}')
     for f in r['written']:

@@ -92,6 +92,10 @@ function tlSaved(r, out, status, dlg) {
 function tlResult(r) {
   const box = [h('div', { className: 'sum', textContent: r.summary })];
   if (r.warnings.length) box.push(h('ul', {}, ...r.warnings.map((w) => h('li', { className: 'warn', textContent: w }))));
+  if (r.rescored) {
+    const x = r.rescored, day = (d) => fmtD(t(d));
+    box.push(h('div', { className: 'rv-effect', textContent: x.sessions ? `${x.sessions} session${x.sessions > 1 ? 's' : ''} scored differently (${x.first === x.last ? day(x.first) : `${day(x.first)} to ${day(x.last)}`}): ${fmtN(x.tss_before)} → ${fmtN(x.tss_after)} TSS.` : 'No session already done is scored differently.' }));
+  }
   if (r.effect) box.push(h('div', { className: 'rv-effect', textContent: effectText(r.effect) }));
   if (r.op === 'activities.rescore') {
     box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: `${c.name}: ${c.before} → ${c.after} TSS` }))));

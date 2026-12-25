@@ -159,7 +159,7 @@ by hand. Any event can have them, a test or a camp as well as a race.
 Thresholds go stale as you get fitter, and your goal needs measuring along the way. `tl actions` lists what is due
 (the dashboard's *Actions* card shows the same): an FTP test every 8 weeks in Base and 6 in Build and Specific, a run
 threshold test every 8, LTHR and swim CSS every 12, and after two weeks or more off the sport, a week after you're
-back. A threshold counts as measured by a test, a value you set with `tl thresholds set`, an all-out effort your
+back. Before you record a new value, the preview says how many past sessions it rescores and what that does to your fitness. A threshold counts as measured by a test, a value you set with `tl thresholds set`, an all-out effort your
 estimate rests on, or a new value from your device, so hard rides that keep an estimate fresh mean no test. Each
 action says when it's due, the best day (the end of a recovery week, never in a taper or the 10 days before an A
 race), how to do it the same way each time, and how to record the result. With `"weight_kg": 72` in `goal`, it also

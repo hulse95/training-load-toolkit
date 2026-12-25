@@ -157,6 +157,18 @@ def sync(paths, progress=None):
         return {uid: dict(a['spread'], **{k: a[k] for k in MEASURES if len(a[k]) > 1}) for uid, a in acts.items()}
 
 
+def held(paths):
+    """What the last sync() gave, from the store as it stands: for a preview, which writes nothing."""
+    return {uid: dict(a['spread'], **{k: a[k] for k in MEASURES if len(a.get(k) or {}) > 1})
+            for uid, a in (streams.index(paths).get('activities') or {}).items()}
+
+
+def recorded(paths):
+    """(the master, held()): the sessions as they are, for the operations that score them for a preview (ADR 0093)."""
+    master.require_current(paths)
+    return master.load(paths), held(paths)
+
+
 def _drop(acts, gone):
     """Take the forgotten activities out. True if there were any."""
     had = gone & set(acts)

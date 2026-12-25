@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.80 · Assistant tools 1.18.2 · what a new threshold changes, before you say yes (ADR 0093)
+- **Added (dashboard, CLI, assistant):** the preview of a threshold says how many sessions already done it scores differently, their TSS before and after, and what that does to your fitness. It warns when sessions from before its date would change too, and says what to record first to keep them.
+- **Fixed (CLI):** `tl activities rescore` and corrections show their effect on fitness in the terminal too, not only on the page and with `--json`.
+
 ### Analysis 3.57 · Dashboard 1.79 · Export 1.7.0 · Assistant tools 1.18.1 · how hard it felt, from Garmin (ADR 0092)
 - **Added (Garmin):** with an API key, each pull reads your own rating of the last 7 days' sessions (Self Evaluation on the watch, or added in Garmin Connect): `rated_effort` and `rated_feel`. They don't change the TSS.
 - **Added (dashboard):** *Effort* and *Feel* columns in the activity log, and your rating in the plan calendar's session pop-up. `tl activities --json` and the assistant's `get_activities` have them too.

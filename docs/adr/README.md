@@ -98,3 +98,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0090](0090-heat-exposure.md) | Time in the heat, a guide to adaptation, and an event's expected temperature | Accepted |
 | [0091](0091-runs-by-graded-pace.md) | Flat runs are scored by graded pace, not a watch's power | Accepted |
 | [0092](0092-ratings-from-garmin.md) | The athlete's ratings come from Garmin, and are shown, not scored | Accepted |
+| [0093](0093-threshold-preview.md) | A threshold's preview says which past sessions change | Accepted |

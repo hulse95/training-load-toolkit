@@ -208,7 +208,12 @@ def daily_rows(master, cfg, name):
 
 
 # ---------------------------------------------------------------- the analysis
-def analyse(master, cfg, as_of, samples=None):
+def scored(master, cfg, as_of, samples=None):
+    """(the sessions as analyse() scores them, the thresholds): a quarter of its work, for a preview (analysis/effect.py)."""
+    return analyse(master, cfg, as_of, samples, scores_only=True)
+
+
+def analyse(master, cfg, as_of, samples=None, scores_only=False):
     """samples: {uid: its recording's spread} (ingestion/samples.py), for time in zones; None: not known."""
     groups = cfg.get('sport_groups') or {}
     def group(sport): return schema.sport_group(sport, groups)
@@ -254,6 +259,8 @@ def analyse(master, cfg, as_of, samples=None):
                                                                how['run_ftp_w']))) if h}
 
     rows = activity_rows(acts, th, group, cfg.get('tss_from_np', True), samples or {})
+    if scores_only:
+        return rows, th
     pmc = pmc_series(rows, as_of)
     P = {p['date']: p for p in pmc}
     weekly = weekly_totals(rows)
