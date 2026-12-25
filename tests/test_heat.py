@@ -45,6 +45,29 @@ class Fit(unittest.TestCase):
         self.assertAlmostEqual(heat.adjusted(1.5, 28, e), 1.5 * math.exp(0.06))
 
 
+class Exposure(unittest.TestCase):
+    D0 = date(2026, 6, 1)
+
+    def after(self, hours, until=None):
+        return heat.exposure({self.D0 + timedelta(days=i): h for i, h in enumerate(hours) if h}, self.D0 + timedelta(days=until or len(hours) - 1))
+
+    def test_ten_days_adapt_most_of_the_way_and_it_fades(self):
+        self.assertAlmostEqual(self.after([1.5] * 5)[-1][2], 0.67, places=2)
+        ten = self.after([1.5] * 10, until=9 + 14)
+        self.assertGreater(ten[9][2], 0.85)
+        self.assertAlmostEqual(ten[-1][2] / ten[9][2], 0.975 ** 14, places=6)
+
+    def test_a_short_session_counts_for_its_share_and_a_long_one_for_a_day(self):
+        self.assertEqual(self.after([5])[0][2], self.after([1])[0][2])
+        self.assertAlmostEqual(self.after([0.5])[0][2], 0.1)
+
+    def test_days_with_neither_are_left_out(self):
+        self.assertEqual(self.after([]), [])
+        got = self.after([1], until=400)
+        self.assertLess(len(got), 200)
+        self.assertTrue(all(h or a >= heat.TRACE for _, h, a in got))
+
+
 class Analysis(unittest.TestCase):
     def run_it(self, cost, indoor=False):
         acts = []
@@ -70,6 +93,23 @@ class Analysis(unittest.TestCase):
         for ef, rows in (self.run_it(0), self.run_it(0.6, indoor=True)):
             self.assertIsNone(ef['heat'])
             self.assertEqual({r['ef_cool'] for r in rows}, {''})
+
+
+    def test_only_outdoor_rides_and_runs_count_as_time_in_the_heat(self):
+        hot = dict(avg_temp_c=30.0, avg_hr=130)
+        acts = [activity('garmin:1', '2026-01-02 09:00:00', 'ride', 2.0, **hot), activity('garmin:2', '2026-01-02 17:00:00', 'run', 0.5, **hot),
+                activity('garmin:3', '2026-01-03 09:00:00', 'indoor_ride', 1.0, **hot), activity('garmin:4', '2026-01-03 12:00:00', 'strength', 1.0, **hot),
+                activity('garmin:5', '2026-01-04 09:00:00', 'ride', 1.0, avg_temp_c=20.0), activity('garmin:6', '2026-01-05 09:00:00', 'ride', 1.0)]
+        with TempRoot() as t:
+            service.ingest(t.paths, t.write('a.json', bundle(acts)))
+            out, res = analyse.run_analysis(t.paths, date(2026, 1, 5))
+            m = res.metrics['heat']
+            self.assertEqual((m['days_14'], m['hours_14'], m['last'], m['unknown_14']), (1, 2.5, '2026-01-02', 1))
+            with open(os.path.join(out, 'heat.csv')) as f:
+                self.assertEqual([r['warm_hours'] for r in csv.DictReader(f)], ['2.5', '0.0', '0.0', '0.0'])
+        with TempRoot() as t:   # never warm: nothing to show
+            service.ingest(t.paths, t.write('a.json', bundle(acts[-2:])))
+            self.assertNotIn('heat', analyse.run_analysis(t.paths, date(2026, 1, 5))[1].metrics)
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.errors import ConfigError
 
 COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
-           'status', 'notes', 'discipline', 'duration_h', 'limits', 'timezone']
+           'status', 'notes', 'discipline', 'duration_h', 'limits', 'timezone', 'expected_temp_c']
 REQUIRED = ('name', 'start', 'type')
 TYPES = ('race', 'camp', 'block', 'travel', 'holiday', 'illness', 'injury', 'medical', 'test', 'other')
 SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'holiday': 'block', 'other': 'block',   # shaded on the charts
@@ -32,7 +32,8 @@ SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'holiday': 'b
 PRIORITIES = ('A', 'B', 'C')        # TrainingPeaks: A = the goal you peak for, B = short taper, C = train through
 STATUSES = ('finished', 'dnf', 'dns')
 SPORTS = ('bike', 'run', 'swim', 'low', 'other', 'multi')   # schema groups, plus multi (triathlon, adventure race)
-NUMBERS = ('distance_km', 'elevation_m', 'duration_h')
+NUMBERS = ('distance_km', 'elevation_m', 'duration_h', 'expected_temp_c')
+TEMPS = (-40, 55)   # an expected_temp_c outside these isn't degrees Celsius
 # discipline: what a race demands, for the plan generator (plan/demand.py holds a profile for each; ADR 0024)
 DISCIPLINES = ('crit', 'road_race', 'time_trial', 'hill_climb', 'gran_fondo', 'gravel', 'mtb_xc', 'ultra_bike',
                '5k', '10k', 'half', 'marathon', 'trail', 'ultra_run')
@@ -138,6 +139,8 @@ def check(rows, where='events.csv', lines=None):
                 bad(f'{k}: expected a number or blank, got {e[k]!r}' + (' (a point for decimals and no commas: 42.195, 1200)' if ',' in e[k] else ''))
             else:
                 e[k] = _number(e[k])
+        if e['expected_temp_c'] is not None and not TEMPS[0] <= (_number(e['expected_temp_c']) or 0) <= TEMPS[1]:
+            bad(f'expected_temp_c: degrees Celsius, got {e["expected_temp_c"]:g}')
         out.append(e)
     seen = {}
     for e in out:   # ids: the given one, else derived; a repeat of a given id is a problem, of a derived one gets -2, -3
@@ -211,11 +214,11 @@ def from_config(cfg):
     if 'legacy_events' in cfg:
         return list(cfg['legacy_events'])
     out = [dict({c: '' for c in COLUMNS}, id=derived_id(e['start'], e.get('name') or ''), name=e.get('name') or '', start=e['start'], end=e.get('end') or e['start'],
-                type=e.get('kind') if e.get('kind') in TYPES else 'block', distance_km=None, elevation_m=None, duration_h=None,
+                type=e.get('kind') if e.get('kind') in TYPES else 'block', distance_km=None, elevation_m=None, duration_h=None, expected_temp_c=None,
                 _limits={}, legacy='events')
            for e in cfg.get('events') or [] if e.get('start')]
     out += [dict({c: '' for c in COLUMNS}, id=derived_id(m['date'], m.get('name') or ''), name=m.get('name') or '', start=m['date'], end=m['date'], type='other',
-                 distance_km=None, elevation_m=None, duration_h=None, _limits={}, legacy='markers')
+                 distance_km=None, elevation_m=None, duration_h=None, expected_temp_c=None, _limits={}, legacy='markers')
             for m in cfg.get('markers') or [] if m.get('date')]
     return out
 

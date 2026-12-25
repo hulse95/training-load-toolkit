@@ -42,6 +42,7 @@ const ICONS = {
   'sec-hrv': 'M3 12h4l2-5 4 10 2-5h6',
   'sec-rhr': 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10zM8 12h2l1.5-2.5L13 14l1-2h2',
   'sec-sleepscore': 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7l5.6-.7z',
+  'sec-heat': 'M12 4v9M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z',
   'sec-blocks': 'M4 20V10h4v10M10 20V5h4v15M16 20v-7h4v7',
   'sec-durability': 'M4 5v15h16M7 8l5 2 3 4 5 3',
   'sec-drift': 'M4 18l6-2 5-5 5-7M4 20h16M8 6h.01M12 4h.01',
@@ -80,6 +81,7 @@ function applyCaps() {
   show('#sec-sleep', CAPS.sleep); show('#sec-sleepscore', CAPS.sleep && CAPS.sleep_score);
   show('#sec-power', CAPS.power); show('#sec-ef', CAPS.ef); show('#sec-meters', !!(((DATA.power_meters || {}).sessions || []).length || (DATA.power_meters || {}).calibrated));
   show('#sec-durability', durRides.some((r) => r.tired[300])); show('#sec-drift', durRides.some((r) => r.drift != null));
+  show('#sec-heat', !!DATA.heat_now && heatDays.size > 0);
   show('#sec-blocks', blocksOf(blkWeeks, blkOut).filter((b) => b.before || b.after).length > 1);
   show('#sec-injuries', LIVE || !!INJ.length || !!(DATA.injuries || {}).problems);
   show('#sec-cal', !!(DATA.plan_info || (DATA.plan_next || []).length));

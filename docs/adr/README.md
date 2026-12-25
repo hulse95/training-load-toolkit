@@ -95,3 +95,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0087](0087-injury-history.md) | An injury history that reminds and never limits | Accepted |
 | [0088](0088-training-blocks.md) | Training blocks beside what came after, and a pattern only if it holds | Accepted |
 | [0089](0089-heat-and-efficiency.md) | What heat costs, measured from the athlete's own sessions | Accepted |
+| [0090](0090-heat-exposure.md) | Time in the heat, a guide to adaptation, and an event's expected temperature | Accepted |

@@ -104,6 +104,7 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .act { border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; font-size: 13.5px; }
 .act-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #blk-says, #blk-plan { font-size: 13.5px; margin: 6px 0; max-width: 95ch; }
+.ev-heat { display: block; color: var(--ink2); font-size: 12.5px; white-space: normal; }
 .inj-note { color: var(--ink2); font-size: 13px; } .inj-row { display: flex; gap: 6px; margin-top: 4px; } #inj-soon h3 { font-size: 13.5px; margin: 14px 0 4px; } #inj-soon ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
 .act .pill { font-size: 11px; border: 1px solid var(--ring); border-radius: 999px; padding: 0 7px; color: var(--ink2); }
 .act details p { margin: 4px 0; }

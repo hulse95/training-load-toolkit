@@ -115,7 +115,7 @@ class ConfigIntegration(unittest.TestCase):
         with TempRoot() as r:
             self.assertEqual(events.import_legacy(r.paths, config.load_config(r.paths)), [])
             with open(r.paths.events_file, encoding='utf-8-sig') as f:
-                self.assertEqual(f.read().strip(), 'id,' + HEAD.strip() + ',discipline,duration_h,limits,timezone')
+                self.assertEqual(f.read().strip(), 'id,' + HEAD.strip() + ',discipline,duration_h,limits,timezone,expected_temp_c')
 
 
 def ev(**kw):
@@ -362,6 +362,16 @@ class SourceRaceTags(unittest.TestCase):
         self.assertTrue(strava_api.activity(dict(s, workout_type=1))['race'])
         self.assertIs(strava_api.activity(dict(s, workout_type=3))['race'], False)
         self.assertNotIn('race', strava_api.activity(s))
+
+
+class ExpectedTemperature(unittest.TestCase):
+    def test_degrees_celsius_or_blank(self):
+        row = dict(name='Fondo', start='2027-07-04', type='race')
+        for given, want in (('31.5', 31.5), ('', None), ('-5', -5.0), ('0', 0.0)):
+            got, problems = events.check([dict(row, expected_temp_c=given)])
+            self.assertEqual((got[0]['expected_temp_c'], problems), (want, []))
+        for wrong in ('88', '-60', 'hot'):
+            self.assertRegex(events.check([dict(row, expected_temp_c=wrong)])[1][0], 'expected_temp_c')
 
 
 class Command(unittest.TestCase):

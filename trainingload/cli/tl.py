@@ -433,6 +433,7 @@ def _event_and_activity_commands(sp):
                               'limits': 'e.g. only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01',
                               'timezone': "a trip's: the zone you are in those days (America/Los_Angeles); "
                                           "today and file times follow it",
+                              'expected_temp_c': 'the air temperature expected on the day, degrees Celsius',
                               'priority': 'A (the goal), B or C'}.get(f))
     ev.set_defaults(f=cmd_events)
 

@@ -1,5 +1,5 @@
 {
- "version": "1.5.0",
+ "version": "1.6.0",
  "tables": {
   "training/activities.csv": [
    "uid",
@@ -145,7 +145,8 @@
    "act_hours",
    "act_km",
    "act_elev_m",
-   "act_tss"
+   "act_tss",
+   "expected_temp_c"
   ],
   "training/event_activities.csv": [
    "event_id",
@@ -186,6 +187,11 @@
    "np_half2",
    "hr_half1",
    "hr_half2"
+  ],
+  "training/heat_exposure.csv": [
+   "date",
+   "warm_hours",
+   "heat_adapted"
   ],
   "sources/activities.csv": [
    "uid",

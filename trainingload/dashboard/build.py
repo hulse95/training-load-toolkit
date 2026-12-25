@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.77'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.78'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -47,6 +47,7 @@ def read_run(run_dir):
         zones={u: [z['basis'], *(num(f'{v:g}') for v in z['minutes'].values())] for u, z in runs.Run(run_dir).zones().items()},
         # long rides (Analysis 3.53+, ADR 0086), in runs.DURABILITY_COLUMNS' order
         durability=[[r['uid'], r['date'], r['setting'], *(num(r[c]) for c in runs.DURABILITY_COLUMNS[3:])] for r in rows('durability')],
+        heat=[[r['date'], num(r['warm_hours']), num(r['heat_adapted'])] for r in rows('heat')],
     )
 
 
@@ -192,7 +193,7 @@ def read_events(run_dir, cfg):
     out = []
     for r in run.rows('events'):
         e = dict(r)
-        for k in ('distance_km', 'elevation_m', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before', 'act_n',
+        for k in ('expected_temp_c', 'distance_km', 'elevation_m', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before', 'act_n',
                   'act_hours', 'act_km', 'act_elev_m', 'act_tss'):
             e[k] = num(e.get(k))
         if pairs is None:   # Analysis 3.10: the event's uids (and merged duplicates') in one column
@@ -293,7 +294,7 @@ def build(paths, run_dir, current=True):
         readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
         readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},
         tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,
-        zones=s['zones'], zone_names=zones.ZONE_NAMES, durability=s['durability'],
+        zones=s['zones'], zone_names=zones.ZONE_NAMES, durability=s['durability'], heat=s['heat'], heat_now=m.get('heat'),
         weight=s['weight'], weight_summary=m.get('weight'),
         sleep_summary=m.get('sleep'),
         ef_baseline=m['baseline']['ef_median'], rhr_baseline=(m.get('rhr') or {}).get('baseline_avg'),

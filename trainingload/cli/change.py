@@ -119,7 +119,7 @@ def show_change(host, r, brief=False):
 
 
 EVENT_FIELDS = ('name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
-                'duration_h', 'target', 'result', 'status', 'notes', 'limits', 'timezone')
+                'duration_h', 'target', 'result', 'status', 'notes', 'limits', 'timezone', 'expected_temp_c')
 
 
 def cmd_event_change(p, a, host):

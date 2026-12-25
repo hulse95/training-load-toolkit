@@ -5,6 +5,7 @@ In the heat the heart also pumps blood to the skin, so the same power costs more
 fitness out, and its length is allowed for, as long sessions are less efficient and are often the hot ones.
 """
 import bisect, math
+from datetime import timedelta
 
 FROM_C = 18          # below this, temperature costs nothing worth measuring
 AROUND_DAYS = 45     # a session is compared with those this many days either side
@@ -12,6 +13,13 @@ NEIGHBOURS = 4       # and needs this many of them
 HOT_LEAST = 20       # sessions above FROM_C it takes to measure
 SURE = 2.5           # the effect has to be this many times its own standard error
 MOST_PCT = 2.0       # % per degree: more than this isn't heat
+
+# exposure (ADR 0090): a guide from published averages, not a measurement of this athlete
+WARM_C = 25          # a session averaging this much at the device counts as time in the heat
+FULL_H = 1.0         # an hour of it makes a heat day; less counts for its share
+GAIN = 0.2           # a heat day closes this much of what is left to adapt: 5 days two thirds, 10 days nine tenths
+FADE = 0.025         # a day without heat loses this share of it (Daanen, Racinais and Periard 2018)
+TRACE = 0.01         # less than this is none
 
 
 def over(temp_c):
@@ -54,3 +62,19 @@ def fit(sessions):
 def adjusted(value, temp_c, effect):
     """The efficiency as it would have been in the cool."""
     return value * math.exp(effect['pct_per_c'] / 100 * over(temp_c))
+
+
+def exposure(warm, until):
+    """warm: {date: hours in the heat}. [(date, hours, adapted 0-1)] from the first of them, days with neither left out."""
+    out: list[tuple] = []
+    if not warm:
+        return out
+    day, a = min(warm), 0.0
+    while day <= until:
+        h = warm.get(day, 0.0)
+        share = min(1.0, h / FULL_H)
+        a += share * GAIN * (1 - a) - (1 - share) * FADE * a
+        if h or a >= TRACE:
+            out.append((day, h, a))
+        day += timedelta(days=1)
+    return out

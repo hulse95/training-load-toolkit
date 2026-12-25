@@ -371,6 +371,24 @@ class Page(unittest.TestCase):
             d['recent'] = d['recent'][:60]
         self.assertIn('Too few blocks', self.run_js(look, short)['says'])
 
+    def test_time_in_the_heat_and_what_a_hot_event_costs(self):
+        def hot(d):
+            end, day = date.fromisoformat(d['as_of']), lambda n: str(date.fromisoformat(d['as_of']) + timedelta(days=n))
+            d['heat'] = [[str(end - timedelta(days=i)), 1.5, 0.6 - i / 20] for i in range(6)][::-1]
+            d['heat_now'] = dict(warm_c=25, days_14=6, hours_14=9.0, adapted=0.6, adapted_week_ago=0.1, last=d['as_of'], unknown_14=2)
+            d['ef_info']['bike'].update(heat=dict(pct_per_c=0.6, error=0.1, from_c=18, sessions=90, hot=40, baseline_median=1.62))
+            blank = dict(d['calendar'][0], sessions=[], result='', status='', notes='', type='race', sport='bike')
+            d['calendar'] = [dict(blank, id='a', name='Far', start=day(60), end=day(60), expected_temp_c=30), dict(blank, id='b', name='Near', start=day(5), end=day(5), expected_temp_c=28),
+                             dict(blank, id='c', name='Cool', start=day(9), end=day(9), expected_temp_c=12), dict(blank, id='d', name='Blank', start=day(8), end=day(8), expected_temp_c=None)]
+        got = self.run_js("""$('#tab-health').click(); const out={seen:!$('#sec-heat').hidden,text:txt('#heat-desc'),bars:$$('#heat svg rect').length>5}; out.ev=$$('.ev-heat').map(x=>x.textContent); return out""", hot)
+        self.assertTrue(got['seen'] and got['bars'])
+        self.assertIn('Last 14 days: 6 heat days, 9.0 h. That would leave most people partly adapted, building. 2 outdoor sessions', got['text'])
+        near, cool, far = sorted(got['ev'], key=lambda x: ('28' not in x, '12' not in x))
+        self.assertEqual(near, '28 °C expected · about 6% less power for the same heart rate, so start easier · you are partly adapted now, going by your training')
+        self.assertEqual(cool, '12 °C expected')
+        self.assertRegex(far, r'^30 °C expected · about 7% less power .* · to adapt, train in the heat most days from \d+ \w+$')
+        self.assertFalse(self.run_js("return !$('#sec-heat').hidden", lambda d: d.update(heat=[], heat_now=None)))
+
     def test_efficiency_with_what_heat_costs_taken_out(self):
         def with_heat(d):
             d['ef'] = [[d['as_of'], 1.5, 'bike', 'outdoor', 28.0, 1.59]]

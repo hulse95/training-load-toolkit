@@ -72,6 +72,7 @@ function renderEvents() {
       const f = formIn(e), dist = e.distance_km ?? e.act_km, elev = e.elevation_m ?? e.act_elev_m;
       const date = fmtD(e.t, { day: 'numeric', month: 'short', year: 'numeric' }) + (e.t1 > e.t ? ' – ' + fmtD(e.t1, { day: 'numeric', month: 'short' }) : '');
       const name = h('span', { textContent: e.name }); if (e.notes) name.title = e.notes;
+      const warm = heatForEvent(e); if (warm) name.append(h('span', { className: 'ev-heat', textContent: warm }));
       if (LIVE && !e.legacy) {
         const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Edit', title: `Edit ${e.name}` }); b.addEventListener('click', () => openEventForm(e));
         const x = h('button', { type: 'button', className: 'tl-ed', textContent: 'Remove', title: `Remove ${e.name}` }); x.addEventListener('click', () => openRemoveEvent(e));

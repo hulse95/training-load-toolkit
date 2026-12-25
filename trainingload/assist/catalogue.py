@@ -34,6 +34,7 @@ EVENT_FIELDS = {
     'distance_km': {'type': 'number'},
     'elevation_m': {'type': 'number'},
     'duration_h': {'type': 'number', 'description': 'Races: expected hours'},
+    'expected_temp_c': {'type': 'number', 'description': 'The air temperature expected on the day, degrees Celsius'},
     'target': {'type': 'string'},
     'result': {'type': 'string', 'description': 'e.g. a finish time'},
     'status': {'type': 'string', 'enum': ['finished', 'dnf', 'dns', '']},
@@ -169,7 +170,7 @@ TOOLS = [
     Tool('propose_edit_event', 'Propose changing an event',
          "Preview changing some fields of an event (by id, from get_events); null clears a field. The id "
          "never changes. Writes nothing: returns a change_id.",
-         'propose', {'id': {'type': 'string'}, **_clearable(EVENT_FIELDS, 'distance_km', 'elevation_m', 'duration_h')}, ('id',), run=_propose('events.edit')),
+         'propose', {'id': {'type': 'string'}, **_clearable(EVENT_FIELDS, 'distance_km', 'elevation_m', 'duration_h', 'expected_temp_c')}, ('id',), run=_propose('events.edit')),
     Tool('propose_remove_event', 'Propose removing an event',
          'Preview deleting an event (by id, from get_events), e.g. a duplicate or a cancelled trip, with its links to '
          'activities. The preview warns if a plan has it as its goal or it has a result. Writes nothing: returns a '

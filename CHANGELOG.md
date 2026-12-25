@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.55 · Dashboard 1.78 · Export 1.6.0 · Assistant tools 1.18.0 · time in the heat (ADR 0090)
+- **Added (analysis, dashboard):** *Time in the heat* on *Health*: hours of outdoor riding and running at 25 °C or more, with a guide to how adapted they leave most people. `heat.csv`; `metrics.json → heat`.
+- **Added (events):** `expected_temp_c`, in the event form, `tl events add|edit --expected-temp-c` and the assistant's event tools. Races and events says what it costs you at that temperature and when to start adapting. The plan doesn't change.
+
 ### Analysis 3.54 · Dashboard 1.77 · Export 1.5.0 · training blocks and heat (ADR 0088, 0089)
 - **Added (dashboard):** *Training blocks* on *Progress*: riding hours, long rides and hard minutes in blocks of 6, 8 or 12 weeks beside your power or efficiency before and after. It claims a link only if it holds whichever week the blocks start in, and shows past blocks the size of your plan.
 - **Added (analysis, dashboard):** what heat costs your aerobic efficiency, per sport, measured from your own outdoor sessions, and a switch on *Aerobic efficiency* that takes it out. `ef.csv` gains `avg_temp_c` and `ef_cool`; `metrics.json → ef.<sport>.heat`. Goals, baselines, TSS and the plan are unchanged.

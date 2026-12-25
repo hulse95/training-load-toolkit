@@ -192,6 +192,7 @@ function eventFields(e = {}) {
     { name: 'sport', label: 'Sport', type: 'select', value: e.sport || '', options: sportOpts },
     { name: 'distance_km', label: 'Distance, km', type: 'number', value: e.distance_km ?? '' },
     { name: 'duration_h', label: 'Expected hours (races)', type: 'number', value: e.duration_h ?? '' },
+    { name: 'expected_temp_c', label: 'Expected temperature, °C', type: 'number', value: e.expected_temp_c ?? '', hint: 'The air’s, at the warmest part you’ll be out in' },
     { name: 'limits', label: 'Limits', value: e.limits || '', hint: 'Trips and illness: only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01' },
     { name: 'notes', label: 'Notes', value: e.notes || '', wide: true },
   ];

@@ -186,7 +186,7 @@ def events(paths):
     """Every event in events.csv: id, name, dates, type, race details and limits, and any problems in the file."""
     evs, problems = events_mod.read(paths)
     keep = ('id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
-            'duration_h', 'target', 'result', 'status', 'limits', 'notes')
+            'duration_h', 'target', 'result', 'status', 'limits', 'notes', 'expected_temp_c')
     return dict(events=[{k: e[k] for k in keep if e.get(k) not in (None, '')} for e in evs], problems=problems)
 
 

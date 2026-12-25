@@ -12,7 +12,7 @@ function renderCharts() {
   if (CAPS.sleep) renderSleep();
   if (CAPS.ef) renderEF();
   if (CAPS.power) renderPC();
-  renderDurability(); renderDrift(); renderBlocks();
+  renderDurability(); renderDrift(); renderBlocks(); renderHeat();
 }
 function renderUnits() {
   const setUnits = (u) => { units = { ...u }; try { localStorage.setItem(UNITS_KEY, JSON.stringify(units)); } catch (e) {} renderAll(); };

@@ -91,6 +91,7 @@ class Result:
     zones: list = field(default_factory=list)               # time in zones per session (zone_rows, ADR 0072)
 
     ef_heat: dict = field(default_factory=dict)            # sport group -> (heat's cost or None, [(temp, ef in the cool)]) (ADR 0089)
+    heat: list = field(default_factory=list)                # days in the heat: [(date, hours, adapted 0-1)] (ADR 0090)
     durability: list = field(default_factory=list)          # long rides' second half against the first (durability_rows, ADR 0086)
 
     @property
@@ -270,6 +271,7 @@ def analyse(master, cfg, as_of, samples=None):
     ef_recent = {g: [(str(x), round(v, 2)) for x, v, _ in e if x > as_of - timedelta(days=28)] for g, e in ef.items()}
     res = Result(as_of, th, acts, len(acts_all), merges, rows, pmc, weekly, pc, ef, ef_base, ef_recent, hrv, rhr, sleep, {})
     res.ef_heat = {g: ef_heat(rows, g) for g in ef}
+    res.heat = heat.exposure(warm_hours(rows), as_of)
     res.weight, res.weight_rows = weight, weight_rows
     res.doubles, res.doubtful, res.across = doubles, doubtful, across
     res.meters = [p for p in meters if p['date'] <= str(as_of)]
@@ -845,6 +847,32 @@ def ef_heat(rows, group):
     return effect, [(c, heat.adjusted(v, c, effect) if effect and c is not None else None) for _, v, c in got]
 
 
+def _outside(r):
+    return r['group'] in EF_RULES and r['type'] not in {*INDOOR_SPORTS, 'treadmill_run', 'virtual_run'}
+
+
+def warm_hours(rows):
+    """{date: hours of the outdoor rides and runs that averaged heat.WARM_C or more}. Not other sports: a watch worn still
+    reads the wrist."""
+    out: dict = defaultdict(float)
+    for r in rows:
+        if _outside(r) and (r['a'].get('avg_temp_c') or 0) >= heat.WARM_C:
+            out[r['date']] += r['hours']
+    return dict(out)
+
+
+def exposure_metrics(res):
+    """metrics.json -> heat: time in the heat over the last 14 days, how adapted that leaves the average athlete, now and a week
+    ago (0-1), and the outdoor sessions of those days that have no temperature; None without a day of it."""
+    if not res.heat:
+        return None
+    since, at = res.as_of - timedelta(days=14), {x: a for x, _, a in res.heat}
+    last = [h for x, h, _ in res.heat if x > since and h]
+    return dict(warm_c=heat.WARM_C, days_14=len(last), hours_14=round(sum(last), 1), adapted=round(at.get(res.as_of, 0), 2),
+                adapted_week_ago=round(at.get(res.as_of - timedelta(days=7), 0), 2), last=str(max(x for x, h, _ in res.heat if h)),
+                unknown_14=sum(1 for r in res.rows if r['date'] > since and _outside(r) and r['a'].get('avg_temp_c') is None))
+
+
 def heat_metrics(res, g, blo, bhi):
     """metrics.json -> ef.<sport>.heat: what heat costs, and the baseline median (outdoor) with it taken out; None if not measurable."""
     effect, cool = res.ef_heat[g]
@@ -1012,6 +1040,7 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
                     baseline_median=round(statistics.median(res.ef_base[g]), 2) if res.ef_base[g] else None,
                     recent=res.ef_recent[g],
                     **({'by_setting': ef_by_setting(res.ef[g], blo, bhi, as_of)} if g == 'bike' else {}), heat=heat_metrics(res, g, blo, bhi)) for g in res.ef},
+        **({'heat': exposure_metrics(res)} if res.heat else {}),   # only with a day in the heat (ADR 0090)
         hrv_latest=dict(date=str(night[0]), weekly_avg=night[2], baseline=[night[3], night[4]],
                         source=hrv_row_src.get(night[0]), baseline_source=hrv_band_src.get(night[0])) if night else None,
         hrv_computed=dict(weekly_avg_days=hrv_nw, band_days=hrv_nb),

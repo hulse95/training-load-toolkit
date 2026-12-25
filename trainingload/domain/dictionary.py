@@ -78,6 +78,9 @@ COLUMNS = {
     'window': (S, '', 'The period the best efforts are taken from'),
     'ef': (N, '', "Aerobic efficiency: output per heartbeat (bike: watts per bpm). Compare only within one sport"),
     'setting': (S, '', 'indoor or outdoor (rides)'),
+    'warm_hours': (N, 'h', 'Outdoor rides and runs that averaged 25 degC or more at the device'),
+    'heat_adapted': (N, '', 'How adapted to heat those days leave the average athlete, 0 to 1: a guide from published averages, not a measurement'),
+    'expected_temp_c': (N, 'degC', 'The air temperature you expect on the day'),
     'ef_cool': (N, '', "Aerobic efficiency with what heat cost taken out, by the athlete's own sessions; blank without a temperature or a measurable effect"),
     # ---- load
     'tss': (N, 'TSS', 'Training load (Training Stress Score): an hour at threshold is 100'),
@@ -209,6 +212,7 @@ TABLES = {
     'events': ('Races and other events', 'One row per event you recorded, with your form going in and what you did.', ['id']),
     'event_activities': ('Activities of each event', 'One row per event and activity.', ['event_id', 'uid']),
     'data_checks': ('Data checks', 'One row per thing that looked wrong in the data.', ['id']),
+    'heat_exposure': ('Time in the heat', 'One row per day with outdoor riding or running in the heat, or with some adaptation to it left.', ['date']),
     'time_in_zones': ('Time in zones', 'One row per session with second-by-second samples: the minutes in each training zone.', ['uid']),
     'durability': ('Durability and heart-rate drift', 'One row per ride of 75 minutes or more with second-by-second power: its best efforts fresh and tired, and its drift.', ['uid']),
     'source_activities': ('Activities, from every source', "One row per activity per source: the same ride from Garmin and Strava is two rows.", ['uid']),

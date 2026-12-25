@@ -54,7 +54,8 @@ OPTIONAL_COLUMNS = {   # added later; older runs lack them and readers fall back
 # user's events.csv columns, then what the data says about it (athlete/events.py, compute.event_results).
 EVENT_COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target',
                  'result', 'status', 'notes', 'days_to_go', 'ctl_before', 'atl_before', 'tsb_before',
-                 'act_n', 'act_hours', 'act_km', 'act_elev_m', 'act_tss']
+                 'act_n', 'act_hours', 'act_km', 'act_elev_m', 'act_tss',
+                 'expected_temp_c']   # Analysis 3.55+ (ADR 0090)
 # activities.csv (Analysis 3.11+): one row per session analysed, keyed by uid. source_ids: the uid and those of
 # duplicates from other sources merged into it (each has a web page, schema.activity_url).
 ACTIVITY_COLUMNS = ['uid', 'start', 'name', 'type', 'sport', 'hours', 'moving_hours', 'km', 'elev_m', 'tss',
@@ -79,6 +80,8 @@ ZONE_COLUMNS = ['uid', 'date', 'sport', 'basis', 'anchor', *(f'{z}_min' for z in
 # before 1,000 kJ; tired: after 1,500 kJ; blank without such an effort. The drift and its halves: steady rides only
 DURABILITY_COLUMNS = ['uid', 'date', 'setting', 'work_kj', 'fresh_300s_w', 'tired_300s_w', 'fresh_1200s_w', 'tired_1200s_w',
                       'drift_pct', 'np_half1', 'np_half2', 'hr_half1', 'hr_half2']
+# heat.csv (Analysis 3.55+, ADR 0090): the days with time in the heat, or with some adaptation left
+HEAT_COLUMNS = ['date', 'warm_hours', 'heat_adapted']
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
@@ -90,6 +93,7 @@ TABLES = {   # name -> file: every table a reader may ask for (rule 14: only tra
     **{k: f'{k}.csv' for k in measures.DAILY}, 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
     'events': 'events.csv', 'activities': 'activities.csv', 'event_links': 'event_activities.csv',
     'checks': 'data_checks.csv', 'zones': 'zones.csv', 'durability': 'durability.csv',
+    'heat': 'heat.csv',
 }
 CONFIG_USED = 'config_used.json'
 

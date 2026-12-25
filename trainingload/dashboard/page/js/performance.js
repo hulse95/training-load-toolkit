@@ -3,8 +3,9 @@ let efCool = false;
 const heatOf = (g) => ((DATA.ef_info || {})[g] || {}).heat || null;
 const efHeatButtons = document.querySelectorAll('#ef-heat button');
 efHeatButtons.forEach((b) => b.addEventListener('click', () => { efCool = b.dataset.cool === '1'; renderEF(); }));
+const heatCost = (heat, c) => 100 * (1 - Math.exp(-heat.pct_per_c / 100 * Math.max(0, c - heat.from_c)));   // % of efficiency lost at c degrees
 function heatText(heat, g) {
-  const cost = 100 * (1 - Math.exp(-heat.pct_per_c / 100 * (28 - heat.from_c))), temp = (c) => (g === 'run' ? `${c} °C on your watch` : `${c} °C on your bike computer`);
+  const cost = heatCost(heat, 28), temp = (c) => (g === 'run' ? `${c} °C on your watch` : `${c} °C on your bike computer`);
   return ` Heat: above ${temp(heat.from_c)}, each degree costs you about ${fmtN(heat.pct_per_c, 1)}% (give or take ${fmtN(2 * heat.error, 1)}), so at 28 °C about ${fmtN(cost)}%. Measured from ${heat.hot} of your warm sessions against those around them.`;
 }
 function renderEF() {
