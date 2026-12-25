@@ -59,8 +59,8 @@ def read(paths):
         return [], []
     try:
         rd = csv.DictReader(io.StringIO(files.read_user_text(paths.injuries_file)))
-    except ConfigError as e:
-        return [], [str(e)]
+    except ConfigError as err:
+        return [], [str(err)]
     if not {'id', 'area'} <= set(rd.fieldnames or ()):
         return [], [f"{NAME}: the first line must name the columns ({','.join(COLUMNS)})"]
     out: list[dict] = []
