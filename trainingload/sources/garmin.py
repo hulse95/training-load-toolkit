@@ -124,6 +124,14 @@ def streams(st):
     return out if len({len(v) for v in out.values()}) == 1 else None
 
 
+def rating(a):
+    """The athlete's own rating of the session (the connector's, ADR 0092): {rated_effort 0-10, rated_feel 1-5}, those given.
+    Garmin keeps effort as 10 to 100 and feel as 0 (very weak) to 100 (very strong) in quarters."""
+    ok = lambda v, least: isinstance(v, (int, float)) and not isinstance(v, bool) and least <= v <= 100
+    rpe, feel = a.get('directWorkoutRpe'), a.get('directWorkoutFeel')
+    return {**({'rated_effort': round(rpe / 10, 1)} if ok(rpe, 1) else {}), **({'rated_feel': round(feel / 25) + 1} if ok(feel, 0) else {})}
+
+
 def activity(a, st=None, device=None):
     tk = a['activityType']['typeKey']
     device = device if isinstance(device, dict) else {}
@@ -144,7 +152,7 @@ def activity(a, st=None, device=None):
         device=devices.name(device['manufacturer'], device.get('product')) if device.get('manufacturer') else None,
         power_meter=devices.meter(device.get('power')) if a.get('avgPower') else None,
         power_meter_id=(device.get('power') or {}).get('id') if a.get('avgPower') else None,
-        **recording.temperature(st),
+        **recording.temperature(st), **rating(a),
         streams=streams(st),   # API pulls: power samples where Garmin gave no power curve (domain.metrics fills it)
     )
     return {k: v for k, v in out.items() if v is not None}

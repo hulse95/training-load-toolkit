@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.57 · Dashboard 1.79 · Export 1.7.0 · Assistant tools 1.18.1 · how hard it felt, from Garmin (ADR 0092)
+- **Added (Garmin):** with an API key, each pull reads your own rating of the last 7 days' sessions (Self Evaluation on the watch, or added in Garmin Connect): `rated_effort` and `rated_feel`. They don't change the TSS.
+- **Added (dashboard):** *Effort* and *Feel* columns in the activity log, and your rating in the plan calendar's session pop-up. `tl activities --json` and the assistant's `get_activities` have them too.
+
 ### Analysis 3.56 · runs scored by pace, not a watch's power estimate (ADR 0091)
 - **Fixed (analysis):** easy runs could score close to threshold, because a watch's estimated power for the same pace moves by 10% and more between runs. Flat runs with samples now score from normalised, hill-adjusted pace against the threshold pace; runs with a power meter, hilly runs and trail runs keep power. TSS, IF and CTL of past runs change.
 

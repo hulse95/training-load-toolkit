@@ -1,5 +1,5 @@
 {
- "version": "1.6.0",
+ "version": "1.7.0",
  "tables": {
   "training/activities.csv": [
    "uid",
@@ -32,6 +32,8 @@
    "vendor_tss",
    "calories",
    "rpe",
+   "rated_effort",
+   "rated_feel",
    "manual_tss",
    "power_meter_id",
    "avg_temp_c",
@@ -218,6 +220,8 @@
    "calories",
    "race",
    "rpe",
+   "rated_effort",
+   "rated_feel",
    "manual_tss",
    "recorded",
    "device",

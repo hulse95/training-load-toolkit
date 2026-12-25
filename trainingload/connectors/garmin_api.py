@@ -48,6 +48,9 @@ LOCATION = re.compile(r'latitude|longitude|polyline|^locationname$', re.I)   # w
 #                                                                                   a home address)
 NOT_OFFERED = (403, 404, 405)   # Garmin doesn't offer this path to a personal key
 FIT_PATH = '/download-service/files/activity/{id}'   # the original file, zipped
+RATING_PATH = '/activity-service/activity/{id}'   # the athlete's rating is only here, not in the activity list
+RATINGS = ('directWorkoutRpe', 'directWorkoutFeel')   # all that is kept of it
+RATING_DAYS = 7           # each pull asks again about sessions this recent: a rating can be given or changed later
 TRANCHE = 50              # FIT downloads in an everyday pull (settings: tranche): new activities, then older ones
 REFUSALS = 3              # this many files refused (403) and none given: the key can't have any, so stop asking
 BACKFILL_TRANCHE = 400    # per tranche of tl pull garmin --backfill (settings: backfill_tranche)
@@ -468,6 +471,25 @@ class Pull:
         del done[:-KEEP_FIT_IDS]
         return self.left
 
+    def ratings(self, acts, today):
+        """Put the athlete's own rating (effort, feel) on each recent activity that has one."""
+        since, refused = _d(today - timedelta(days=RATING_DAYS)), 0
+        for a in acts:
+            if (a.get('startTimeLocal') or '')[:10] < since:
+                continue
+            try:
+                j = self.api.get(RATING_PATH.format(id=a['activityId']))
+            except NotOffered as e:
+                refused += e.args[0] != 404
+                if refused >= REFUSALS:   # not for this key
+                    return
+                continue
+            except CallFailed as err:
+                self.failed.append(dict(path=f"rating/{a['activityId']}", error=str(err)))
+                continue
+            got = j.get('summaryDTO') if isinstance(j, dict) else None
+            a.update({k: got[k] for k in RATINGS if got.get(k) is not None} if isinstance(got, dict) else {})
+
     def first(self, paths):
         for p in paths:
             try:
@@ -542,6 +564,7 @@ def pull(window, state, today=None, tranche=TRANCHE, backfill=False):
                 start = window.get(f'{name}_since')
                 daily[name] = p.dataset(name, datetime.strptime(start, '%Y-%m-%d').date() if start else today, today)
             profile = p.profile(daily['weight'])
+            p.ratings(acts, today)
         if not state.get('samples_complete'):
             older = p.older_pending({str(a['activityId']) for a in acts}) if since else []
             if older is None:   # the list failed: new activities still get theirs, and history is not done

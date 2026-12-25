@@ -50,6 +50,7 @@ function didBody(o, ms) {
       did.score != null && ratio ? ` · ${ratio}` : ''),
     h('table', {}, h('thead', {}, h('tr', {}, ...['', 'Planned', 'Done', 'Match'].map((x) => h('th', { textContent: x })))), h('tbody', {}, ...rows),
       did.score == null ? '' : h('tfoot', {}, h('tr', {}, h('th', { textContent: 'Kept to the session', colSpan: 3 }), h('td', { textContent: did.score + '%' })))),
+    ratingText(a) ? h('div', { className: 'did-felt', textContent: `You rated it: ${ratingText(a)}` }) : '',
     o.work && o.work.hr ? h('div', { className: 'muted', textContent: 'Hard minutes by heart rate, which lags: not in the match.' }) : ''];
 }
 function openDid(btn, o, ms, pinned) {

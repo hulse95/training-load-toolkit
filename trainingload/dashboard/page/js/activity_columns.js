@@ -21,6 +21,10 @@ const FIELD_LABELS = { max_hr: ['Max HR', 'Heart rate'], hr_close_10min: ['Closi
   power_meter_id: ['Meter ID', 'Power'], avg_temp_c: ['Avg temp °C', 'Session'], max_temp_c: ['Max temp °C', 'Session'],
   sport_raw: ['Source type', 'Recording'], best_5s_w: ['Best 5 s', 'Power'], best_60s_w: ['Best 1 min', 'Power'],
   best_300s_w: ['Best 5 min', 'Power'], best_1200s_w: ['Best 20 min', 'Power'] };
+const FEEL = ['Very weak', 'Weak', 'Normal', 'Strong', 'Very strong'];   // rated_feel 1-5 (ADR 0092)
+const feelWord = (a) => FEEL[cellNum(a.rated_feel) - 1] || null;
+// 'Effort 4 out of 10 · felt strong', of what was rated; '' without a rating
+const ratingText = (a) => [cellNum(a.rated_effort) ? `Effort ${fmtN(cellNum(a.rated_effort), cellNum(a.rated_effort) % 1 ? 1 : 0)} out of 10` : '', feelWord(a) ? `felt ${feelWord(a).toLowerCase()}` : ''].filter(Boolean).join(' · ');
 const cellNum = (v) => { const n = Number(v); return v === '' || v == null || Number.isNaN(n) ? null : n; };
 
 // A column for a stored field from its dictionary entry alone
@@ -81,6 +85,8 @@ function activityColumns() {
     number('elev', `Elev ${U.elevUnit()}`, 'Session', plain('elev_m'), (v) => U.elev(v), { on: true, desc: 'Climbing' }),
     number('tss', 'TSS', 'Load', (a) => cellNum(a.tss), (v) => fmtN(v), { on: true, desc: 'Training load' }),
     text('method', 'Method', 'Load', 'tss_method', { on: true, desc: 'How the TSS was worked out' }),
+    number('rated_effort', 'Effort', 'Load', plain('rated_effort'), (v) => `${fmtN(v, v % 1 ? 1 : 0)}/10`, { on: true, desc: 'How hard you rated it, in Garmin. It doesn’t change the TSS' }),
+    { id: 'rated_feel', label: 'Feel', group: 'Load', on: true, cell: (a) => feelWord(a) || '–', sort: plain('rated_feel'), desc: 'How you felt, as you rated it in Garmin' },
     number('np', 'NP', 'Power', plain('np'), (v) => v, { on: true, desc: 'Normalised power (W)' }),
     number('avgp', 'Avg power', 'Power', plain('avg_power'), (v) => v, { desc: 'Average power (W)' }),
     number('vi', 'VI', 'Power', (a) => ratio(a.np, a.avg_power), (v) => v.toFixed(2), { desc: 'Variability index: NP against average power' }),
@@ -95,7 +101,7 @@ function activityColumns() {
     { id: 'rec', label: 'Recorded', group: 'Recording', cell: (a) => (a.recorded ? a.recorded.split(' ').map((k) => REC[k] || k).join(', ') : '–'), sort: (a) => (a.recorded ? a.recorded.split(' ').length : null), desc: 'The data its samples hold' },
     { id: 'src', label: 'Source', group: 'Recording', on: true, cell: sourceCell, sort: (a) => a.source || null, desc: 'Where it came from, with links' }];
   const last = cols.length - 3;   // the fields with no line of their own: before Device, Recorded and Source
-  cols.splice(last, 0, ...Object.entries(DATA.activity_fields || {}).map(([id, f]) => fieldColumn(id, f)));
+  cols.splice(last, 0, ...Object.entries(DATA.activity_fields || {}).filter(([id]) => !cols.some((c) => c.id === id)).map(([id, f]) => fieldColumn(id, f)));
   return cols;
 }
 const hasData = (c) => c.lock || LOG.some((a) => c.sort(a) != null);

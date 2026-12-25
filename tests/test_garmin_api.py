@@ -1,11 +1,12 @@
 """The Garmin Personal API connector against a fake Garmin: the key in a fake keychain, tokens never stored, the same
 uids as the browser pull, fallback paths for daily data, retries, expiry warnings, and tl connect garmin."""
-import contextlib, http.client, io, json, os, unittest, urllib.error, urllib.parse, zipfile
+import contextlib, gzip, http.client, io, json, os, unittest, urllib.error, urllib.parse, zipfile
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 from tests.helpers import activity, bundle, fit_file, TempRoot
 from trainingload import sources
+from trainingload.sources import garmin as garmin_adapter
 from trainingload.cli import tl
 from trainingload.ops import health
 from trainingload.cli import pull as pull_cli
@@ -51,6 +52,7 @@ class FakeGarmin:
         self.acts, self.web_paths, self.token_status = acts, web_paths, token_status
         self.fail_first = dict(fail_first or {})   # path fragment -> statuses to return first
         self.calls, self.tokens = [], 0
+        self.ratings = {}   # activity id -> its page's summary, or the status it answers with; others 404
         self.fits = {}   # activity id -> bytes of its original file (zipped FIT); others 404
 
     def __call__(self, method, url, headers, timeout=60):
@@ -69,6 +71,9 @@ class FakeGarmin:
         if p.startswith('/download-service/files/activity/'):
             blob = self.fits.get(p.rsplit('/', 1)[1])
             return (200, blob, {}) if blob is not None else (404, b'', {})
+        if p.startswith('/activity-service/activity/'):
+            got = self.ratings.get(p.rsplit('/', 1)[1])
+            return (got, b'', {}) if isinstance(got, int) else (200, json.dumps({'summaryDTO': dict(got, startLatitude=51.2), 'locationName': 'Hometown'}).encode(), {}) if got is not None else (404, b'', {})
         if p.endswith('/activities/search/activities'):
             acts = getattr(self, 'window_only', None) if 'startDate' in q else None
             acts = self.acts if acts is None else acts
@@ -502,6 +507,38 @@ FIT = zipped(fit_file(datetime(2026, 1, 1, 7, tzinfo=timezone.utc), [250] * 1300
 
 def ago(n):
     return str(TODAY - timedelta(days=n))
+
+
+class Ratings(unittest.TestCase):
+    TODAY = date(2026, 3, 20)
+
+    def pull(self, fake):
+        with keychain(), fake_garmin(fake):
+            r = garmin_api.pull({'since': '2026-03-01'}, {'samples_complete': True}, today=self.TODAY)
+        with (gzip.open if r['path'].endswith('.gz') else open)(r['path'], 'rt') as f:
+            return json.load(f), r
+
+    def test_recent_sessions_get_the_athletes_rating_and_nothing_else_of_the_page(self):
+        fake = FakeGarmin([act(1, '2026-03-19'), act(2, '2026-03-18'), act(3, '2026-03-17'), act(4, '2026-03-02')])
+        fake.ratings = {'1': dict(directWorkoutRpe=70, directWorkoutFeel=0), '2': dict(duration=5), '4': dict(directWorkoutRpe=50)}
+        raw, _ = self.pull(fake)
+        self.assertNotIn('51.2', json.dumps(raw['activities']))
+        self.assertNotIn('Hometown', json.dumps(raw))
+        got = [(a['source_id'], a.get('rated_effort'), a.get('rated_feel'), a.get('rpe')) for a in garmin_adapter.to_canonical(raw)['activities']]
+        self.assertEqual(sorted(got), [('1', 7, 1, None), ('2', None, None, None), ('3', None, None, None), ('4', None, None, None)])
+        self.assertNotIn('/activity-service/activity/4', [c[1] for c in fake.calls])   # more than a week ago
+
+    def test_a_key_without_them_stops_asking_and_the_pull_goes_on(self):
+        fake = FakeGarmin([act(i, '2026-03-19') for i in range(1, 7)])
+        fake.ratings = {str(i): 403 for i in range(1, 7)}
+        raw, r = self.pull(fake)
+        self.assertEqual(sum(c[1].startswith('/activity-service/') for c in fake.calls), garmin_api.REFUSALS)
+        self.assertEqual((len(raw['activities']), r['stopped']), (6, ''))
+
+    def test_only_real_ratings_are_read(self):
+        self.assertEqual(garmin_adapter.rating(dict(directWorkoutRpe=40, directWorkoutFeel=75)), dict(rated_effort=4, rated_feel=4))
+        for wrong in (dict(directWorkoutRpe=0), dict(directWorkoutRpe=255, directWorkoutFeel=255), dict(directWorkoutRpe=True, directWorkoutFeel='75'), {}):
+            self.assertEqual(garmin_adapter.rating(wrong), {})
 
 
 class FlakyGarmin(FakeGarmin):

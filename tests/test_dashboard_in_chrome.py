@@ -964,6 +964,20 @@ class Page(unittest.TestCase):
         self.assertEqual(shown[:2], [True, False])
         self.assertIn('tl check ok speed:garmin:1', shown[2])
 
+    def test_how_hard_it_felt_is_beside_the_load_once_something_is_rated(self):
+        def rated(d):
+            day, a = d['as_of'], next(x for x in d['recent'] if x['group'] == 'bike')
+            a.update(start=day + ' 07:00', hours='1.0', tss='50', rated_effort='6', rated_feel='2')
+            row = dict(sport='bike', hours=1, planned_tss=50, structure='', why='', work=None, key=False, slot=1)
+            d['plan_info']['sessions'] = {day: [dict(row, session='Easy ride', did=dict(result='done', score=99, uid=a['uid'], parts=dict(time=99, tss=99)))]}
+            d['plan_info']['start'] = day
+        js = """$('#tab-log').click(); const heads=$$('#recent th').map(x=>x.textContent.replace(/[▲▼]/,'').trim()), at=(n)=>heads.indexOf(n);
+            const out={effort:heads.filter(x=>x==='Effort').length,feel:at('Feel')>=0};
+            if(at('Effort')>=0){ const cells=$$('#recent tbody tr').map(r=>[r.children[at('Effort')].textContent,r.children[at('Feel')].textContent]); out.rated=cells.filter(c=>c[0]!=='–'); }
+            const b=$('#cal button.st'); if(b){ b.click(); out.pop=txt('.did-felt'); } return out"""
+        self.assertEqual(self.run_js(js, rated), dict(effort=1, feel=True, rated=[['6/10', 'Weak']], pop='You rated it: Effort 6 out of 10 · felt weak'))
+        self.assertEqual(self.run_js(js.split("const b=")[0] + 'return out'), dict(effort=0, feel=False))
+
     def test_the_activity_columns_are_chosen_in_the_browser(self):
         def some(d):
             d['recent'][0].update(max_hr='181', best_300s_w='300', new_field_s='5400')

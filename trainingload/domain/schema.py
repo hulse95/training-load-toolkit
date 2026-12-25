@@ -45,6 +45,8 @@ ACTIVITY_FIELDS = {
     'calories':         (float, False),
     'race':             (bool,  False),  # true when the source marks it as a race (Garmin event type, Strava workout type)
     'rpe':              (float, False),  # the athlete's session RPE, 0-10: scores the session when no TSS is given (ADR 0036)
+    'rated_effort':     (float, False),  # how hard the athlete rated it at the source, 0-10: shown, never scored (ADR 0092)
+    'rated_feel':       (float, False),  # and how they felt: 1 very weak, 2 weak, 3 normal, 4 strong, 5 very strong
     'manual_tss':       (float, False),  # the athlete's own TSS for the session: scores it ahead of everything (ADR 0036)
     'recorded':         (list,  False),  # the data types its samples hold, from RECORDED (ADR 0043)
     'device':           (str,   False),  # the model it was recorded on, never a serial number (ADR 0043)

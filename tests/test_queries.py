@@ -20,7 +20,7 @@ from trainingload.web import server
 
 AS_OF = date(2026, 12, 2)
 SUMMARY_FIELDS = {'uid', 'start', 'name', 'sport', 'type', 'hours', 'km', 'elevation_m', 'tss', 'np_w', 'avg_hr',
-                  'intensity_factor', 'race', 'tss_method', 'corrected'}
+                  'intensity_factor', 'race', 'rated_effort', 'rated_feel', 'tss_method', 'corrected'}
 
 
 class Queries(unittest.TestCase):

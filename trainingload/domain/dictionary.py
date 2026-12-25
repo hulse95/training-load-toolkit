@@ -85,6 +85,8 @@ COLUMNS = {
     # ---- load
     'tss': (N, 'TSS', 'Training load (Training Stress Score): an hour at threshold is 100'),
     'vendor_tss': (N, 'TSS', 'Training load as the source reports it'),
+    'rated_effort': (N, '', 'How hard you rated the session at the source, from 1 to 10 (Garmin: perceived effort). It does not change the load'),
+    'rated_feel': (N, '', 'How you felt, as rated at the source: 1 very weak, 2 weak, 3 normal, 4 strong, 5 very strong'),
     'tss_method': (S, '', 'How the load was worked out: power or np, pace, hr (heart rate), rpe, manual, or est (a flat rate per hour)'),
     'ctl_fitness': (N, 'TSS/day', 'Fitness: chronic training load, a 42-day weighted average of daily load'),
     'atl_fatigue': (N, 'TSS/day', 'Fatigue: acute training load, a 7-day weighted average of daily load'),
