@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.53 · Dashboard 1.75 · Export 1.4 · durability and heart-rate drift (ADR 0086)
+- **Added (dashboard):** two tiles on *Progress*. *Durability*: the best 5 or 20 minutes after 1,500 kJ of riding beside the best while fresh, over 90 days. *Heart-rate drift*: how much less power each heartbeat gives in the second half of a steady long ride.
+- **Added (analysis):** `durability.csv`, a row per ride of 75 minutes or more with power; in an export too. The first analysis measures every stored recording once, so it takes a little longer.
+
 ### Dashboard 1.74 · tiles you can move (ADR 0085)
 - **Added (dashboard):** *Edit layout*: drag a tile to another place, beside another tile, or onto a page's name to send it there, and set its width (a third, half, two thirds or full) by its buttons or its right edge. Buttons and the arrow keys do all of it without dragging. With *Undo*, *Reset page* and *Reset all*. Changing the layout needs `tl serve`.
 - **Added (data):** `dashboard_layout.json` in the data folder keeps the athlete's own layout, in backups and exports too; without it, the default layout applies.

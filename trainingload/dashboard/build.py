@@ -17,7 +17,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.74'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.75'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -45,6 +45,8 @@ def read_run(run_dir):
         activities=rows('activities'),
         # time in zones (Analysis 3.44+, ADR 0072): uid -> [basis, minutes in z1 to z6]
         zones={u: [z['basis'], *(num(f'{v:g}') for v in z['minutes'].values())] for u, z in runs.Run(run_dir).zones().items()},
+        # long rides (Analysis 3.53+, ADR 0086), in runs.DURABILITY_COLUMNS' order
+        durability=[[r['uid'], r['date'], r['setting'], *(num(r[c]) for c in runs.DURABILITY_COLUMNS[3:])] for r in rows('durability')],
     )
 
 
@@ -285,7 +287,7 @@ def build(paths, run_dir, current=True):
         readiness=dict(verdict=verdict, advice=advice, level=worst, signals=sig),
         readiness_rules={k: v for k, v in rules.items() if not k.startswith('_')},
         tiles=tiles, daily=daily, weekly=s['weekly'], power_curve=pc, ef=s['ef'], hrv=hrv, rhr=rhr, sleep=sleep,
-        zones=s['zones'], zone_names=zones.ZONE_NAMES,
+        zones=s['zones'], zone_names=zones.ZONE_NAMES, durability=s['durability'],
         weight=s['weight'], weight_summary=m.get('weight'),
         sleep_summary=m.get('sleep'),
         ef_baseline=m['baseline']['ef_median'], rhr_baseline=(m.get('rhr') or {}).get('baseline_avg'),

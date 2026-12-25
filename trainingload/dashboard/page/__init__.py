@@ -24,6 +24,7 @@ SCRIPTS = (
     'zones',         # time in zones by week, planned work against done (ADR 0072)
     'recovery',      # HRV, resting HR, weight, sleep
     'performance',   # efficiency, the power curve
+    'durability',    # long rides: power when tired, and heart-rate drift (ADR 0086)
     'meters',        # two power meters on one ride (ADR 0054)
     'events',        # races, events, benchmarks
     'actions',       # threshold tests and weigh-ins due (ADR 0053)

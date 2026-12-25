@@ -90,6 +90,8 @@ class Result:
 
     zones: list = field(default_factory=list)               # time in zones per session (zone_rows, ADR 0072)
 
+    durability: list = field(default_factory=list)          # long rides' second half against the first (durability_rows, ADR 0086)
+
     @property
     def by_date(self):
         return {p['date']: p for p in self.pmc}
@@ -277,6 +279,7 @@ def analyse(master, cfg, as_of, samples=None):
     res.benchmarks = benchmarks(res.events, res.event_links, rows, th, weight, cfg.get('test_protocol'))
     res.link_problems = list(cfg.get('event_link_problems') or []) + res.link_problems
     res.zones = zone_rows(rows, th, samples or {})
+    res.durability = durability_rows(rows, samples or {})
     report['problems'] = list(cfg.get('activity_correction_problems') or []) + report['problems']
     res.corrections = report
     res.metrics = headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb)
@@ -747,6 +750,28 @@ def _samples_of(a, channel, samples):
     least = ZONE_SHARE * moving
     return next((c for u in a.get('merged_from', []) for c in [zones.of(samples.get(u), channel, moving)]
                  if c and sum(c.values()) >= least), None)
+
+
+STEADY_HALVES = 0.10   # drift is judged where the halves' power is this close: an easier second half looks like drift too
+
+
+def durability_rows(rows, samples):
+    """[dict(uid, date, setting, kj, best {seconds: [fresh, tired]}, drift or None)] of every ride long enough with power
+    (domain/durability.py), on the trusted meter's scale. drift: only where both halves were ridden alike."""
+    out = []
+    for r in rows:
+        a = r['a']
+        if r['group'] != 'bike':
+            continue
+        least = ZONE_SHARE * load.moving_seconds(a)
+        m = next((x for u in [a['uid'], *a.get('merged_from', [])] for x in [(samples.get(u) or {}).get('late')] if x and x['s'] >= least), None)
+        if not m:
+            continue
+        k, d = a.get('_calibrated', 1), m['drift']
+        out.append(dict(uid=a['uid'], date=r['date'], setting=setting(r['type']), kj=round(m['kj'] * k),
+                        best={int(s): [v and round(v * k) for v in pair] for s, pair in m['best'].items()},
+                        drift=dict(d, np=[round(v * k) for v in d['np']]) if d and abs(d['np'][1] / d['np'][0] - 1) <= STEADY_HALVES else None))
+    return sorted(out, key=lambda x: (x['date'], x['uid']))
 
 
 def zone_totals(res, days=28):

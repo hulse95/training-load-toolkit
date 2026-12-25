@@ -125,6 +125,13 @@ def smooth(values, seconds):
             for i in range(n)]
 
 
+def standing(power, speed, n):
+    """([whether each second is spent standing still], whether to doubt it): when the speed says that of most of the
+    recording it may be the speed that is wrong (a trainer). power, speed: a value a second, or None."""
+    still = [bool(speed) and (v or 0) <= STILL_MPS and not (power and power[i]) for i, v in enumerate(speed or [0] * n)]
+    return still, bool(speed) and sum((v or 0) > STILL_MPS for v in speed or ()) < n / 2
+
+
 def spread(ch):
     """{'power': {watts: seconds}, 'speed': {m/s: seconds}, 'hr': {bpm: seconds}} (keys as text, for JSON) of one
     recording's channels: time_s, power_w, speed_mps, hr_bpm, equal lengths, any missing. Time standing still is left
@@ -135,8 +142,7 @@ def spread(ch):
     have = {k: per_second(ch[k], time) for k in ('power_w', 'speed_mps', 'hr_bpm') if any(ch.get(k) or ())}
     power, speed, hr = (have.get(k) for k in ('power_w', 'speed_mps', 'hr_bpm'))
     n = max(map(len, have.values()), default=0)
-    still = [bool(speed) and (v or 0) <= STILL_MPS and not (power and power[i]) for i, v in enumerate(speed or [0] * n)]
-    unsure = bool(speed) and sum((v or 0) > STILL_MPS for v in speed or ()) < n / 2
+    still, unsure = standing(power, speed, n)
     out: dict[str, Any] = {}
 
     def count(name, values, key):

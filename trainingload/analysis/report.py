@@ -8,11 +8,11 @@ from datetime import timedelta
 
 from trainingload.analysis.compute import DUR, LBL, SLEEP_COLS, SPORTS_WINDOW_DAYS, to_come
 from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS, EVENT_COLUMNS, EVENT_LINK_COLUMNS, OTHER_GROUPS, RUN_FORMAT, SESSION_FIELDS, SESSION_PEAKS,
-                                       WEIGHT_COLUMNS, ZONE_COLUMNS)
+                                       WEIGHT_COLUMNS, DURABILITY_COLUMNS, ZONE_COLUMNS)
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.52'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.53'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: the source\'s own TSS '
@@ -158,6 +158,10 @@ def write_data(res, out):
     files.write_csv(os.path.join(out, 'zones.csv'), ZONE_COLUMNS,
                     [[z['uid'], z['date'], z['sport'], z['basis'], round(z['anchor'], 2), *(round(v, 1) for v in z['minutes'].values())]
                      for z in res.zones])
+    files.write_csv(os.path.join(out, 'durability.csv'), DURABILITY_COLUMNS,
+                    [[d['uid'], d['date'], d['setting'], d['kj'], *(_plain(v) for sec in (300, 1200) for v in d['best'][sec]),
+                      *([d['drift']['pct'], *d['drift']['np'], *d['drift']['hr']] if d['drift'] else [''] * 5)]
+                     for d in res.durability])
     files.write_csv(os.path.join(out, 'event_activities.csv'), EVENT_LINK_COLUMNS, res.event_links)
 
 

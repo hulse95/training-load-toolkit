@@ -325,6 +325,30 @@ class Page(unittest.TestCase):
                 self.assertGreater(last, plot * 0.9)   # this week's bar is there
                 self.assertLessEqual(last, plot)
 
+    def test_durability_and_drift_of_long_rides(self):
+        day = lambda d, back: str(date.fromisoformat(d['as_of']) - timedelta(days=back))
+        def rides(n):
+            def change(d):   # uid, date, setting, kJ, 5 min fresh and tired, 20 min fresh and tired, drift, halves
+                rows = [['a', day(d, 40), 'outdoor', 2000, 320, 280, 260, 230, 3.0, 200, 198, 140, 143], ['b', day(d, 30), 'outdoor', 1900, 310, 290, 270, 240, 8.0, 200, 190, 140, 146],
+                        ['c', day(d, 5), 'indoor', 1800, 300, 270, 250, 243, 4.0, 210, 205, 141, 144], ['e', day(d, 3), 'outdoor', 900, 330, None, 280, None, None, None, None, None, None]]
+                d['durability'] = rows[4 - n:] if n else []
+                for a in d['recent']:
+                    a.update(best_300s_w='', best_1200s_w='')
+                if n == 4:
+                    next(a for a in d['recent'] if a['group'] == 'bike').update(start=day(d, 2) + ' 07:00', best_1200s_w='290')   # a short, hard ride
+            return change
+        look = """$('#tab-progress').click(); const on=['durability','drift'].map(k=>!$('#sec-'+k).hidden); if(!on[0]) return on; const line=()=>$$('#dur svg path').length, out={dur:txt('#dur-desc'),drift:txt('#drift-desc'),dots:$$('#drift svg circle').length,
+            rows:$$('#dur-table tbody tr').length,on}; $('#dur-by [data-s="300"]').click(); out.five=txt('#dur-desc'); return out"""
+        got = self.run_js(look, rides(4))
+        self.assertIn('Now: 290 W fresh and 243 W tired (84%).', got['dur'])
+        self.assertIn('Now: 330 W fresh and 290 W tired (88%).', got['five'])
+        self.assertIn('Middle of the last 90 days: 4.0%.', got['drift'])
+        self.assertEqual((got['dots'], got['rows'], got['on']), (3, 3, [True, True]))
+        few = self.run_js(look, rides(3))                       # two rides went far enough: no comparison is made of them
+        self.assertIn('Too few long rides', few['dur'])
+        self.assertIn('Too few steady rides', few['drift'])
+        self.assertEqual(self.run_js(look, rides(0)), [False, False])
+
     def test_time_in_zones_in_hours_or_as_a_share_of_the_week(self):
         def with_zones(d):
             d['zones'] = {a['uid']: ['power', 20, 30, 5, 30, 8, 7] for a in d['recent'] if a['group'] == 'bike'}

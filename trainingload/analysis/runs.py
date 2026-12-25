@@ -75,6 +75,10 @@ CHECK_COLUMNS = ['id', 'check', 'date', 'uids', 'message']
 # zones.csv (Analysis 3.44+, ADR 0072): one row per session with samples (3.52+; rides and runs before); basis: power, speed or hr; anchor: the
 # FTP (W), threshold speed (m/s) or LTHR its zones are fractions of. Optional like the tables above
 ZONE_COLUMNS = ['uid', 'date', 'sport', 'basis', 'anchor', *(f'{z}_min' for z in ZONES)]
+# durability.csv (Analysis 3.53+, ADR 0086): one row per ride of 75 minutes or more with power, second by second. fresh: started
+# before 1,000 kJ; tired: after 1,500 kJ; blank without such an effort. The drift and its halves: steady rides only
+DURABILITY_COLUMNS = ['uid', 'date', 'setting', 'work_kj', 'fresh_300s_w', 'tired_300s_w', 'fresh_1200s_w', 'tired_1200s_w',
+                      'drift_pct', 'np_half1', 'np_half2', 'hr_half1', 'hr_half2']
 METRICS_KEYS = ('as_of', 'thresholds', 'now', 'goal', 'gap_to_goal_ctl', 'baseline', 'last_28d', 'last_session',
                 'tss_method_counts')
 OTHER_FILES = ('metrics.json', 'run_meta.json', 'config_used.json')
@@ -85,7 +89,7 @@ TABLES = {   # name -> file: every table a reader may ask for (rule 14: only tra
     'daily': 'daily_load.csv', 'weekly': 'weekly_summary.csv', 'ef': 'ef.csv',
     **{k: f'{k}.csv' for k in measures.DAILY}, 'recent': 'recent_activities.csv', 'power_curve': 'power_curve.csv',
     'events': 'events.csv', 'activities': 'activities.csv', 'event_links': 'event_activities.csv',
-    'checks': 'data_checks.csv', 'zones': 'zones.csv',
+    'checks': 'data_checks.csv', 'zones': 'zones.csv', 'durability': 'durability.csv',
 }
 CONFIG_USED = 'config_used.json'
 

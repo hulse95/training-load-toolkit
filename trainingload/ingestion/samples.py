@@ -7,7 +7,7 @@ several imports has the samples fetched last. Position is never stored, nor powe
 """
 import csv, io, zipfile, zlib
 
-from trainingload.domain import combine, schema, zones
+from trainingload.domain import combine, durability, schema, zones
 from trainingload.ingestion import service, takeout
 from trainingload.platform import parallel, unpack
 from trainingload.sources import activity_files, strava_export
@@ -17,6 +17,7 @@ VERSION = 2            # of what is stored and of the spread: another one makes 
 KEEP = ('time_s', 'power_w', 'hr_bpm', 'speed_mps', 'cadence_rpm', 'distance_m', 'altitude_m', 'temp_c')
 DECIMALS = {'speed_mps': 3, 'distance_m': 1, 'altitude_m': 1}
 PARALLEL_MIN = 8       # fewer imports than this are read here: starting worker processes would cost more
+MEASURE_MIN = 64       # and fewer recordings to measure
 DAMAGED = (OSError, ValueError, KeyError, TypeError, AttributeError, EOFError, zipfile.BadZipFile, zlib.error)
 
 
@@ -84,6 +85,25 @@ def _read(job):
         return None
 
 
+def _measure(job):
+    """In a worker: how one stored recording's second half compares with its first, or None."""
+    paths, uid = job
+    try:
+        return durability.measure(streams.read(paths, uid) or {})
+    except DAMAGED:
+        return None
+
+
+def _late(paths, ix):
+    """Measure the recordings not measured yet, from the store: no import is read again for it. True if there were any."""
+    acts = ix['activities']
+    todo = [u for u, a in acts.items() if a.get('late', {}).get('v') != durability.VERSION]
+    jobs = [(paths, u) for u in todo]
+    for uid, got in zip(todo, parallel.map_ordered(_measure, jobs, min_items=MEASURE_MIN, chunksize=16)):
+        acts[uid]['late'] = dict(v=durability.VERSION, **(got or {}))
+    return bool(todo)
+
+
 def _unsampled(paths, sampled):
     """The Strava activities of sessions no source has samples of."""
     kept, _ = combine.dedupe(list(master.load(paths).activities.values()))
@@ -96,7 +116,8 @@ def _unsampled(paths, sampled):
 
 
 def sync(paths, progress=None):
-    """Bring the store in step with the extracts in use. progress(done, total): imports read. Returns {uid: spread}."""
+    """Bring the store in step with the extracts in use. progress(done, total): imports read. Returns {uid: spread, with
+    'late' (domain/durability.py) for the recordings that have one}."""
     with lock.held(paths):
         man = extracts.load_manifest(paths)
         active = [e for e in extracts.active(man) if e.get('adapter') in (activity_files.KEY, strava_export.KEY)
@@ -123,10 +144,12 @@ def sync(paths, progress=None):
                 _take(paths, ix, asked, gone, progress)
         finally:
             streams.clear_staging(paths)
-        if todo or asked or changed:
+        measured = _late(paths, ix)
+        if todo or asked or changed or measured:
             streams.save_index(paths, ix)
+        if todo or asked or changed:
             streams.sweep(paths, acts)
-        return {uid: a['spread'] for uid, a in acts.items()}
+        return {uid: dict(a['spread'], late=a['late']) if a['late'].get('kj') else a['spread'] for uid, a in acts.items()}
 
 
 def _drop(acts, gone):

@@ -88,6 +88,17 @@ COLUMNS = {
     'ctl_end_of_week': (N, 'TSS/day', "Fitness at the week's end"),
     'basis': (S, '', 'What the zones are of: power, speed (running) or hr (heart rate, which lags on short efforts)'),
     'anchor': (N, '', 'The threshold they are fractions of that day: watts, metres per second or bpm, as the basis'),
+    # ---- long rides (ADR 0086)
+    'work_kj': (N, 'kJ', 'Work done on the pedals'),
+    'fresh_300s_w': (N, 'W', 'Best 5 minutes started before 1,000 kJ of work'),
+    'tired_300s_w': (N, 'W', 'Best 5 minutes started after 1,500 kJ of work'),
+    'fresh_1200s_w': (N, 'W', 'Best 20 minutes started before 1,000 kJ of work'),
+    'tired_1200s_w': (N, 'W', 'Best 20 minutes started after 1,500 kJ of work'),
+    'drift_pct': (N, '%', 'How much less power each heartbeat gave in the second half; steady rides only'),
+    'np_half1': (N, 'W', 'Normalised power of the first half, after a 10-minute warm-up'),
+    'np_half2': (N, 'W', 'Normalised power of the second half'),
+    'hr_half1': (N, 'bpm', 'Average heart rate of the first half, after a 10-minute warm-up'),
+    'hr_half2': (N, 'bpm', 'Average heart rate of the second half'),
     # ---- recovery
     'last_night_avg': (N, 'ms', "The night's average heart rate variability (Garmin: RMSSD)"),
     'weekly_avg': (N, 'ms', 'Seven-day average heart rate variability'),
@@ -198,6 +209,7 @@ TABLES = {
     'event_activities': ('Activities of each event', 'One row per event and activity.', ['event_id', 'uid']),
     'data_checks': ('Data checks', 'One row per thing that looked wrong in the data.', ['id']),
     'time_in_zones': ('Time in zones', 'One row per session with second-by-second samples: the minutes in each training zone.', ['uid']),
+    'durability': ('Durability and heart-rate drift', 'One row per ride of 75 minutes or more with second-by-second power: its best efforts fresh and tired, and its drift.', ['uid']),
     'source_activities': ('Activities, from every source', "One row per activity per source: the same ride from Garmin and Strava is two rows.", ['uid']),
     'source_power_curves': ('Best power per activity', 'One row per activity and length of effort.', ['uid', 'seconds']),
     **{f'source_{k}': (f'{m.title}, from every source', f'One row per {m.row.split()[0]} and source.', ['date', 'source'])
