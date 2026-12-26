@@ -8,6 +8,7 @@ What they share is here: the records as points, the laps, the sport. Pure: bytes
 import math, struct
 from datetime import datetime
 
+from trainingload.domain import schema
 from trainingload.fittools import profile as P, summary
 from trainingload.platform import fit
 from trainingload.platform.errors import DataError
@@ -113,7 +114,7 @@ def _decoder(base, scale, offset):
 
     def decode(data, endian='<'):
         if name == 'string':
-            text = data.split(b'\0', 1)[0].decode('utf-8', 'replace')
+            text = schema.clean_text(data.split(b'\0', 1)[0].decode('utf-8', 'replace'))
             return text or None
         if code is None or len(data) < width:
             return None

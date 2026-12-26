@@ -140,6 +140,20 @@ class Files(unittest.TestCase):
         _, key, errs, _, _ = self.load('l.json', json.dumps([activity()]))
         self.assertTrue(errs)   # a bare list matches no adapter unless it looks like one: rejected, not guessed
 
+    def test_control_characters_never_get_in(self):
+        """A name could otherwise recolour, retitle or rewrite the terminal it is printed in."""
+        import json
+        odd = activity(name='Hill\x1b[31m repeats\x07\n', device='Edge\x9b2J 1', sport_raw='caf\u00e9 \U0001f6b4')
+        night = dict(date='2026-01-05', quality='GOOD\x1b]0;x\x07')
+        b, _, errs, _, _ = self.load('c.json', json.dumps(bundle([odd], sleep=[night])))
+        self.assertEqual(errs, [])
+        a = b['activities'][0]
+        self.assertEqual((a['name'], a['device'], a['sport_raw']), ('Hill [31m repeats', 'Edge 2J 1', 'caf\u00e9 \U0001f6b4'))
+        self.assertEqual(b['sleep'][0]['quality'], 'GOOD ]0;x')
+        _, _, errs, _, _ = self.load('d.json', json.dumps(bundle([activity('garmin:1\x1b[2J')])))
+        self.assertIn("can't hold control characters", errs[0])
+        self.assertNotIn('\x1b', ' '.join(errs))
+
     def test_every_adapter_declares_its_contract(self):
         for m in sources.JSON_ADAPTERS.values():
             for attr in ('KEY', 'detect', 'validate_raw', 'to_canonical'):

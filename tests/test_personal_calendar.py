@@ -67,6 +67,10 @@ class Keys(unittest.TestCase):
         self.assertEqual(self.key(was), self.key(ev('a', '2027-01-15T19:00:00Z', '2027-01-15T22:00:00Z', 'Dinner, moved')))
         self.assertNotEqual(self.key(was), self.key(ev('b', '2027-01-14T18:00:00Z', '2027-01-14T21:00:00Z')))   # same time and title, another event
 
+    def test_a_title_has_no_control_characters(self):
+        e = ev('a', '2027-01-14T18:00:00Z', '2027-01-14T21:00:00Z', 'Din\x1b[2Jner\n late')
+        self.assertEqual(gc.event(e, 'tag')['title'], 'Din [2Jner late')
+
     def test_a_date_of_a_series_keeps_the_date_the_series_gave_it(self):
         was = ev('y_1', '2027-01-14T18:00:00Z', '2027-01-14T19:00:00Z', series='y')
         moved = ev('y_1', '2027-01-16T09:00:00Z', '2027-01-16T10:00:00Z', series='y', original='2027-01-14T18:00:00Z')

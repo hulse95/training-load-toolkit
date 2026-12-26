@@ -23,6 +23,14 @@ class RoundTrip(unittest.TestCase):
         self.assertSame(fit_file(T0, [200] * 30, [140] * 30))
         self.assertSame(fit_file(T0, [200] * 30, [140] * 30, device=(1, 3122)))
 
+    def test_text_is_shown_without_control_characters_and_written_back_as_it_was(self):
+        data = fit_activity().build()
+        named = codec.decode(data).first(P.FIELD_DESCRIPTION).get('field_name')
+        odd = data[:-2].replace(named.encode(), b'\x1b[2J' + named.encode()[4:])
+        odd += struct.pack('<H', fit.crc16(odd))
+        f = self.assertSame(odd)
+        self.assertEqual(f.first(P.FIELD_DESCRIPTION).get('field_name'), '[2J' + named[4:])
+
     def test_a_file_with_everything_a_device_writes(self):
         f = self.assertSame(fit_activity().build())
         self.assertEqual(sum(1 for m in f.messages(P.RECORD) if m.compressed), 63)

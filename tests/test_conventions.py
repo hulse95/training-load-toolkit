@@ -4,7 +4,7 @@ read only through analysis.runs. And the living docs' references to files."""
 import glob, importlib.util, os, re, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LIVING_DOCS = ['README.md', 'docs/RUNBOOK.md', 'docs/SCHEMA.md', 'CLAUDE.md', 'docs/ARCHITECTURE.md', 'docs/adr/README.md']
+LIVING_DOCS = ['README.md', 'docs/RUNBOOK.md', 'docs/SCHEMA.md', 'CLAUDE.md', 'docs/AGENT_TASKS.md', 'docs/ARCHITECTURE.md', 'docs/adr/README.md']
 # CHANGELOG.md and the ADRs are records of their time: a path they name may since have moved, and that is fine
 USER_FILES = {'scripts/config.json'}   # where the athlete's own settings once were (ADR 0048); never in the repo
 
@@ -130,6 +130,15 @@ class Rules(unittest.TestCase):
 
 
 class Docs(unittest.TestCase):
+    def test_the_agents_index_lists_every_section(self):
+        """CLAUDE.md names the sections of docs/AGENT_TASKS.md: one missing from it would never be read."""
+        with open(os.path.join(ROOT, 'CLAUDE.md'), encoding='utf-8') as f:
+            index = re.findall(r'^\| [^|]+ \| `([a-z-]+)` \| ', f.read(), re.M)
+        with open(os.path.join(ROOT, 'docs/AGENT_TASKS.md'), encoding='utf-8') as f:
+            sections = re.findall(r'^## (.+)$', f.read(), re.M)
+        self.assertEqual(index, sections)
+        self.assertEqual(len(set(index)), len(index))
+
     def test_living_docs_name_files_that_exist(self):
         bad = []
         for doc in LIVING_DOCS:

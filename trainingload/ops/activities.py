@@ -156,7 +156,7 @@ def _parse(fields):
             except ValueError as e:
                 problems.append(str(e))
         else:
-            out[k] = str(v).strip()
+            out[k] = schema.clean_text(str(v)).strip()
     if problems:
         raise DataError(f'The correction has {len(problems)} problem(s):', problems)
     return out
@@ -347,7 +347,8 @@ def add(paths, day, sport, minutes, rpe=None, tss=None, name='', time='12:00', n
     while f'{MANUAL}:{uid_id}' in acts or f'{MANUAL}:{uid_id}' in gone:
         n += 1
         uid_id = f'{base}-{n}'
-    bundle = _manual_bundle(uid_id, start, s, mins, (name or '').strip(), rpe, tss, note)
+    name = schema.clean_text(name or '').strip()
+    bundle = _manual_bundle(uid_id, start, s, mins, name, rpe, tss, note)
     errors, _ = schema.validate(bundle)
     if errors:
         raise DataError(f'The session has {len(errors)} problem(s):', errors)
@@ -363,7 +364,7 @@ def add(paths, day, sport, minutes, rpe=None, tss=None, name='', time='12:00', n
             warnings.append(f"{_describe(a)} was recorded at that time: if they overlap enough the analysis counts them "
                             'as one session (the recorded one, unless config.json source_priority puts manual first).')
     load = f'{tss:g} TSS' if tss is not None else f'RPE {rpe:g}' if rpe is not None else 'a flat rate for the sport'
-    what = f"{s} {mins:g} min on {d} at {start[11:16]}" + (f" ({name.strip()})" if name and name.strip() else '') + f", scored from {load}"
+    what = f"{s} {mins:g} min on {d} at {start[11:16]}" + (f' ({name})' if name else '') + f", scored from {load}"
     written = []
     if apply:
         work = tempfile.mkdtemp(prefix='tl-manual-')

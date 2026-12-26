@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Pipeline · no control characters from outside
+- **Fixed (pipeline, FIT tools, calendar):** control characters in an activity's name, a device's, a calendar title or a name you type are taken out, so they can't recolour or rewrite the terminal that prints them. An activity ID with one is refused. A FIT file's own bytes stay as they were. The next refresh or `tl data rebuild` reads the stored extracts once more.
+- **Changed (agents):** `CLAUDE.md` holds the rules and an index; the steps for each request are in `docs/AGENT_TASKS.md`, read when needed.
+
 ### Dashboard 1.87 · running paces in your unit everywhere
 - **Fixed (dashboard):** with min/mi chosen, suggested thresholds, the targets of planned runs, previews and the pace fields of forms still used min/km. They follow the setting now; what is saved stays per km.
 

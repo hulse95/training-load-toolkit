@@ -129,6 +129,21 @@ CLOCK = re.compile(r'^\d{2}:\d{2}:\d{2}$')
 MODES = (None, 'full', 'incremental')
 
 
+_CONTROL = re.compile(r'[\x00-\x1f\x7f-\x9f]+')   # ESC among them: a terminal reads what follows it as a command
+
+
+def clean_text(v):
+    """Text from outside (an activity's name, a device's, a calendar title) without control characters, on one line."""
+    return ' '.join(_CONTROL.sub(' ', v).split()) if isinstance(v, str) and _CONTROL.search(v) else v
+
+
+def clean_bundle(bundle):
+    """A valid bundle with every text in its activities and daily rows cleaned (clean_text)."""
+    tidy = lambda row: {k: clean_text(v) for k, v in row.items()}
+    return {**bundle, 'activities': [tidy(a) for a in bundle['activities']],
+            **{k: [tidy(r) for r in bundle[k]] for k in DAILY if bundle.get(k)}}
+
+
 def sport_group(sport, overrides=None):
     return (overrides or {}).get(sport) or SPORTS.get(sport, 'other')
 
@@ -224,7 +239,7 @@ def _check_activities(acts, meta, errs, warns):
     if len(uids) != len(set(uids)):
         errs.append(f'{len(uids) - len(set(uids))} duplicate activity uids inside bundle')
     bad = [(a.get('uid'), issues) for a in acts if (issues := _activity_issues(a, meta))]
-    errs.extend(f'activity {uid}: ' + '; '.join(issues) for uid, issues in bad[:5])
+    errs.extend(f'activity {clean_text(uid)}: ' + '; '.join(issues) for uid, issues in bad[:5])
     if len(bad) > 5:
         errs.append(f'... {len(bad) - 5} more invalid activities')
     unknown = sorted({a.get('sport_raw') or '?' for a in acts if a.get('sport') == 'unknown'})
@@ -251,6 +266,8 @@ def _activity_issues(a, meta):
         issues.append(f'wrong type for {wrong} (numbers must be JSON numbers, not strings)')
     if a.get('uid') != f"{a.get('source')}:{a.get('source_id')}":
         issues.append("uid must be '<source>:<source_id>'")
+    elif clean_text(a['uid']) != a['uid']:   # refused, not cleaned: it is what corrections and links refer to
+        issues.append("source_id can't hold control characters")
     elif meta.get('source') and a.get('source') != meta['source']:   # it would overwrite the other source's record
         issues.append(f"source {a.get('source')!r} must be the same as meta.source ({meta['source']!r})")
     below = [k for k in NOT_NEGATIVE if _is_num(a.get(k)) and a[k] < 0]
@@ -279,7 +296,7 @@ def _activity_issues(a, meta):
     if _is_num(a.get('manual_tss')) and not 0 <= a['manual_tss'] <= 1000:
         issues.append('manual_tss must be from 0 to 1000')
     if a.get('sport') and a['sport'] not in SPORTS:
-        issues.append(f"sport '{a['sport']}' is not canonical; use one of schema.SPORTS or 'unknown' "
+        issues.append(f"sport '{clean_text(a['sport'])}' is not canonical; use one of schema.SPORTS or 'unknown' "
                       "(keep the source's name in sport_raw)")
     return issues
 

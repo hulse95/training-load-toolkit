@@ -211,6 +211,7 @@ def _finish(bundle, key, errs, warns, options):
     e2, w2 = schema.validate(bundle)
     if e2:
         return None, key, errs + e2, warns + w2, options
+    bundle = schema.clean_bundle(bundle)
     # reduce any streams to summary fields; the master never stores samples (the extract keeps them)
-    bundle['activities'] = [metrics.derive_activity(dict(a)) for a in bundle['activities']]
+    bundle['activities'] = [metrics.derive_activity(a) for a in bundle['activities']]
     return bundle, key, errs, warns + w2, options

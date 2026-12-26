@@ -4,6 +4,7 @@ messages, developer fields, position, compressed timestamps) is written back exa
 import functools, math, struct
 from dataclasses import dataclass, field as dfield
 
+from trainingload.domain import schema
 from trainingload.fittools import profile
 
 
@@ -145,7 +146,7 @@ def _layout(d):
 
 
 def _text(b):
-    return b.split(b'\0', 1)[0].decode('utf-8', 'replace') or None
+    return schema.clean_text(b.split(b'\0', 1)[0].decode('utf-8', 'replace')) or None   # to show: written back from its bytes
 
 
 def _bytes(b):

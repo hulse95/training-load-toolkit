@@ -246,6 +246,14 @@ class Operations(unittest.TestCase):
         self.assertEqual(changelog.read(p)[-1]['op'], 'activities.remove')
         self.assertNotEqual(changelog.read(p)[-2]['op'], 'data.forget')   # recorded once
 
+    def test_a_name_given_has_no_control_characters(self):
+        p, odd = self.t.paths, 'Gym\x1b[2J'
+        r = commands.call(p, 'activities.add', dict(date='2026-01-19', sport='strength', minutes=45, name=odd), today=AS_OF)
+        self.assertIn('(Gym [2J)', r['summary'])
+        r = op_act.correct(p, 'garmin:51', {'name': odd}, today=AS_OF)
+        self.assertEqual(r['correction']['name'], 'Gym [2J')
+        self.assertNotIn('\x1b', r['summary'])
+
     def test_add_refuses_the_future_and_bad_values(self):
         with self.assertRaises(DataError) as e:
             op_act.add(self.t.paths, date(2026, 1, 21), 'run', 0, rpe=11, today=AS_OF)

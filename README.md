@@ -469,7 +469,7 @@ or two.
 |---|---|
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | The full workflow: first-time setup, the routine refresh, other sources, plans, the method behind every number, the dashboard, config, troubleshooting, and the Garmin endpoints used |
 | [`docs/SCHEMA.md`](docs/SCHEMA.md) | The canonical data format, what ingest checks, how sources are combined, and how to add a new source |
-| [`CLAUDE.md`](CLAUDE.md) | For AI agents (Claude Code reads it automatically): how to run a refresh, answer "how am I doing", bring in data from an MCP connector, and the rules for working on the code |
+| [`CLAUDE.md`](CLAUDE.md) | For AI agents (Claude Code reads it automatically): how to run a refresh, answer "how am I doing", bring in data from an MCP connector, and the rules for working on the code. [`docs/AGENT_TASKS.md`](docs/AGENT_TASKS.md) has the steps for each request |
 | [`CHANGELOG.md`](CHANGELOG.md) | Every change, by version. [Releases](../../releases) have upgrade notes |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/adr/`](docs/adr/) | How the code is organised, the rules CI enforces, and the decisions behind them |
 

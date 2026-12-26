@@ -15,6 +15,7 @@
 !/tools/
 !/docs/
 /docs/*
+!/docs/AGENT_TASKS.md
 !/docs/ARCHITECTURE.md
 !/docs/RUNBOOK.md
 !/docs/SCHEMA.md

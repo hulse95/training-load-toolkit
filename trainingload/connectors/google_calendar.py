@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from trainingload.connectors import net
 from trainingload.connectors.base import Pulled
-from trainingload.domain import calendar_events as ce
+from trainingload.domain import calendar_events as ce, schema
 from trainingload.platform import clock, secrets
 from trainingload.platform.errors import DataError
 
@@ -196,7 +196,7 @@ def calendars(token=None):
 
 
 def _title(text):
-    return ' '.join(str(text or '').split())[:TITLE] or '(no title)'
+    return ' '.join(schema.clean_text(str(text or '')).split())[:TITLE] or '(no title)'
 
 
 def _utc(v):
