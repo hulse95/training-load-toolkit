@@ -1,5 +1,6 @@
 """What a recording holds, and the riding its moving time leaves out (ADR 0043). Samples are dicts of equal-length
 lists under Strava's stream names ("time", "watts", "heartrate", "velocity_smooth", "distance", ...), None = no sample."""
+import statistics
 from typing import Any
 
 # stream name -> data type, in the order shown (schema.RECORDED)
@@ -12,7 +13,10 @@ JUMP_MIN_M = 100         # ...then moves on by this much between two samples...
 JUMP_MIN_MPS = 25.0      # ...faster than anyone rides: the signal came back, and the distance was covered meanwhile...
 TRAVEL_MPS = (1.0, 25.0)   # ...at a speed (over the whole stretch) that is neither a stop nor a position error
 LATE_START_MIN_S = 300   # a speed sensor that wakes late: no speed at all for this long from the start...
-SETTLE_S = 600           # a device takes about this long to go from the room's temperature to the ride's
+SETTLE_MOST_S = 1800     # a device or sensor from indoors has settled to the air outside by this long (ADR 0103)...
+SETTLED_OVER_S = 1200    # ...so what it reads in the time after that is what it settles at...
+SETTLED_C = 1.0          # ...and once a minute's average comes this close to it, the readings count
+SETTLE_LEAST_S = 1200    # a recording shorter than this can't show it
 LATE_HR_MARGIN = 5       # ...with a heart rate no more than this below the rest of the session (a wait is far lower)
 
 
@@ -23,14 +27,34 @@ def channels(samples):
     return [name for k, name in CHANNELS.items() if real(k, (samples or {}).get(k))] or None
 
 
+def settled_from(time, temp):
+    """Seconds into a recording from which its temperature is the air's: the first minute that averages within SETTLED_C
+    of what it settles at, and at most SETTLE_MOST_S or half the recording. 0 for a device that was outside already."""
+    most = min(SETTLE_MOST_S, (time[-1] - time[0]) / 2)
+    at = [(t - time[0], v) for t, v in zip(time, temp) if v is not None]
+    after = [v for t, v in at if most <= t <= most + SETTLED_OVER_S]
+    if not after:
+        return most
+    level = statistics.median(after)
+    minutes: dict[int, list] = {}
+    for t, v in at:
+        if t < most:
+            minutes.setdefault(int(t // 60), []).append(v)
+    return next((m * 60 for m, v in sorted(minutes.items()) if abs(statistics.mean(v) - level) <= SETTLED_C), most)
+
+
 def temperature(samples):
-    """{avg_temp_c, max_temp_c} at the device, or {} without. The first SETTLE_S are left out where at least as much
-    follows. It is the air around the device (higher in the sun), never the body's (ADR 0058)."""
+    """{avg_temp_c, max_temp_c} at the device, or {} without. The start is left out until it has settled, as it may have
+    come from indoors (settled_from); a recording under SETTLE_LEAST_S has none to give. It is the air around the device
+    (higher in the sun), never the body's (ADR 0058)."""
     s = samples or {}
     temp = s.get('temp') or []
     time = s.get('time') or []
-    if len(time) == len(temp) and time and None not in time and time[-1] - time[0] >= 2 * SETTLE_S:
-        temp = [v for t, v in zip(time, temp) if t - time[0] >= SETTLE_S]
+    if len(time) == len(temp) and time and None not in time:
+        if time[-1] - time[0] < SETTLE_LEAST_S:
+            return {}
+        start = time[0] + settled_from(time, temp)
+        temp = [v for t, v in zip(time, temp) if t >= start]
     got = [v for v in temp if v is not None]
     return dict(avg_temp_c=round(sum(got) / len(got), 1), max_temp_c=max(got)) if got else {}
 

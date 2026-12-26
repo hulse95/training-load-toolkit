@@ -47,7 +47,7 @@
   "avg_temp_c": [
    "number",
    "degC",
-   "Average temperature at the device, without the first 10 minutes"
+   "Average temperature at the device, from when it had settled to the air outside"
   ],
   "best_1200s_w": [
    "number",
@@ -97,7 +97,7 @@
   "max_temp_c": [
    "number",
    "degC",
-   "Highest temperature at the device, without the first 10 minutes"
+   "Highest temperature at the device, from when it had settled to the air outside"
   ],
   "power_meter_id": [
    "string",

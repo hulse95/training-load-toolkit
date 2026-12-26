@@ -1,6 +1,6 @@
 # 0058 · Keep each session's temperature, as context only
 
-**Status:** Accepted (2026-12-21). Builds on [0043](0043-what-a-recording-holds.md) and [0057](0057-choose-the-activity-columns.md).
+**Status:** Accepted (2026-12-21); the 10 minutes became as long as it takes in [0103](0103-until-the-temperature-settles.md). Builds on [0043](0043-what-a-recording-holds.md) and [0057](0057-choose-the-activity-columns.md).
 
 ## Context
 Bike computers and some watches record temperature. The toolkit noted that they had (`recorded`) but kept no value.

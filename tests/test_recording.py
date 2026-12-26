@@ -99,10 +99,21 @@ class Recorded(unittest.TestCase):
                          ['Edge 530', 'Edge 530', 'Garmin product 64999', 'Garmin', 'Zwift', None, None])
 
     def test_temperature_is_the_settled_one(self):
-        def of(n, **k):
-            return recording.temperature(dict(time=list(range(n)), temp=[25] * 600 + [12] * (n - 600), **k))
-        self.assertEqual(of(1300), dict(avg_temp_c=12, max_temp_c=12))
-        self.assertEqual(of(900), dict(avg_temp_c=20.7, max_temp_c=25))   # too short to leave any out
+        def of(minutes, temp_at):   # a sample every 5 s; temp_at(minute) is the reading
+            time = list(range(0, minutes * 60 + 1, 5))
+            return recording.temperature(dict(time=time, temp=[temp_at(t / 60) for t in time]))
+        settled = dict(avg_temp_c=12, max_temp_c=12)
+        for minutes, warm, room in ((90, 8, 25), (90, 25, 25), (90, 25, 2), (30, 14, 25)):   # 2: a cold garage, in summer
+            self.assertEqual(of(minutes, lambda m, w=warm, r=room: r if m < w else 12), settled)
+        self.assertEqual(of(90, lambda m: 25 if m < 35 else 12)['max_temp_c'], 25)   # no more than 30 minutes is left out
+        self.assertEqual(of(19, lambda m: 25 if m < 5 else 12), {})                  # too short to tell
+        cooling = of(90, lambda m: round(12 + 13 * 0.8 ** m))
+        self.assertTrue(cooling['max_temp_c'] <= 14 and cooling['avg_temp_c'] <= 12.1, cooling)
+        # outside from the start: every reading counts, and a hot spell later on does too
+        self.assertEqual(of(60, lambda m: 13 if m < 6 else 12), dict(avg_temp_c=12.1, max_temp_c=13))
+        self.assertEqual(of(90, lambda m: 20 if m > 70 else 12)['max_temp_c'], 20)
+        gap = recording.temperature(dict(time=[0, 60, 2400, 9000], temp=[25, 24, None, 12]))   # nothing to settle at: half is left out
+        self.assertEqual(gap, settled)
         self.assertEqual(recording.temperature(dict(temp=[None, 0, -2])), dict(avg_temp_c=-1, max_temp_c=0))   # 0 is a reading
         for none in (None, {}, dict(time=[0], temp=[None])):
             self.assertEqual(recording.temperature(none), {})
@@ -113,8 +124,8 @@ class Recorded(unittest.TestCase):
         for st in ({'temp': {'data': [10, 12]}}, [{'type': 'temp', 'data': [10, 12]}]):
             got = strava_api.activity(a, st)
             self.assertEqual({k: got[k] for k in want}, want)
-        raw = dict(activityId=1, startTimeLocal='2026-01-05 07:00:00', activityType={'typeKey': 'cycling'}, duration=2)
-        got = garmin.activity(raw, dict(time=[0, 1], temp=[10, 12]))
+        raw = dict(activityId=1, startTimeLocal='2026-01-05 07:00:00', activityType={'typeKey': 'cycling'}, duration=1400)
+        got = garmin.activity(raw, dict(time=[0, 700, 1400], temp=[30, 10, 12]))
         self.assertEqual({k: got[k] for k in want}, want)
 
     def test_the_power_sensor_is_found_among_a_files_devices(self):

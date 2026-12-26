@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.64 · Dashboard 1.89 · a temperature counts once it has settled (ADR 0103)
+- **Fixed (pipeline):** a sensor or bike computer brought from indoors no longer skews a session's temperature. Its readings count from when they first come within 1 °C of what they settle at, where the first 10 minutes were left out before, needed or not. At most 30 minutes or half the session is left out, and a session under 20 minutes gets no temperature, where all of it used to count. `tl data rebuild` applies it to past sessions.
+
 ### No platform is special (ADR 0102), in the same versions as below
 - **Fixed (analysis):** after a change of device, readings from the old one no longer count in what the new one is judged by. A missing HRV average or band, resting HR's weekly and 60-day averages, and sleep-score averages use one device's readings, so a watch that simply reads higher or lower no longer turns the readiness verdict. A baseline window measured by another device is shown with its name and changes nothing.
 - **Changed (dashboard):** every source is named the way its maker writes it (WHOOP, COROS), from one list, `domain/platforms.py`. The weigh-in and threshold-test advice, footer and hints no longer assume a Garmin.
