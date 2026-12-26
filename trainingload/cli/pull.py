@@ -201,7 +201,6 @@ def from_dashboard(p, host):
     keys, chosen = _keys(cfg)
     ingested, _, report = fetch(p, cfg, keys, chosen, host, unattended=True)
     out, new = analyse_if_needed(p, ingested, host)
-    s = run_summary(out)
     sources = []
     for k, r in report.items():
         if r.get('not_set_up'):   # nobody asked for it
@@ -210,6 +209,43 @@ def from_dashboard(p, host):
         sources.append(dict(name=connectors.get(k).NAME, ok=r['ok'], skipped=r.get('skipped'), error=r.get('error'),
                             came=[c for c in came if not c.startswith('nothing new')],
                             notes=[*(r.get('notes') or []), *(f"{x['file']} was left in the inbox: {x['why']}" for x in r.get('left_in_place') or [])]))
+    return _told(p, sources, out, new)
+
+
+def read_files(p, files_, host):
+    """Bring in files someone picked: [{name, ok, skipped, error, came, notes}], one for each. One that can't be read is
+    reported with the rest, as the others are in."""
+    ui, out = term.reporter_for(host), []
+    for path in files_:
+        name = os.path.basename(path.rstrip(os.sep))
+        r = dict(name=name, ok=True, skipped=None, error=None, came=[], notes=[])
+        out.append(r)
+        ui.say(f'Reading {name}')
+        try:
+            done = service.ingest(p, path, keep=True)
+        except service.AlreadyIngested as e:
+            r['skipped'] = str(e) if e.retired else 'You already have what it holds.'
+        except DataError as e:
+            r.update(ok=False, error=' '.join([str(e), *e.details[:3]]))
+        else:
+            came = merge_summary(done['merge'])
+            r['notes'] = done['warnings']
+            if came.startswith('nothing new'):
+                r['skipped'] = 'You already have what it holds.'
+            else:
+                r['came'] = [came]
+    return out
+
+
+def import_from_dashboard(p, files_, host):
+    """Files picked on the dashboard (tl serve, ADR 0105), read and then analysed: as from_dashboard reports a refresh."""
+    sources = read_files(p, files_, host)
+    out, new = analyse_if_needed(p, sum(bool(s['came']) for s in sources), host)
+    return _told(p, sources, out, new)
+
+
+def _told(p, sources, out, new):
+    s = run_summary(out)
     return dict(sources=sources, analysed=new, readiness=s['readiness']['verdict'], advice=s['readiness']['advice'],
                 ctl=s['ctl'], tsb=s['tsb'], findings=len(open_findings(p, today=clock.today(p))['findings']))
 

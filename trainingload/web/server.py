@@ -9,6 +9,7 @@
   POST /api/fit/...     the FIT tools on a file the page sends (web/fit.py): nothing is written, the browser saves
   POST /api/refresh     starts fetching and analysing new data in the background (ADR 0078), or joins one that runs;
        /api/refresh/state what it has said so far, and its result once it has finished
+  POST /api/import/file, /api/import   files to bring in, picked on the page (web/incoming.py, ADR 0105)
   POST /api/layout      how the athlete arranged the tiles (ADR 0085), saved as they do it; with "done": true the
                         dashboard file is drawn again with it
   POST /api/connections/list, /state, /key, /app, /stop, /test, /disconnect, /calendars: the services to fetch from (ADR 0094);
@@ -35,7 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from trainingload.platform import changelog, clock
 from trainingload.platform.errors import ToolkitError
 from trainingload.ops import activities, commands, follow_up, lab_report, layout, pending, personal_calendar, queries, undo as op_undo
-from trainingload.web import fit, refresh
+from trainingload.web import fit, incoming, refresh
 
 MAX_BODY = 64 * 1024
 IDLE_S = 20   # a connection that sends nothing for this long is closed
@@ -56,9 +57,10 @@ def _same(given, token):
 
 
 class App:
-    def __init__(self, paths, on_change, log=lambda msg: None, today=None, on_refresh=None, connections=None):
+    def __init__(self, paths, on_change, log=lambda msg: None, today=None, on_refresh=None, connections=None, on_import=None, import_folder=None):
         self.paths, self.on_change, self.log, self.today = paths, on_change, log, today
         self.job = refresh.Job(on_refresh, log) if on_refresh else None
+        self.on_import, self.incoming = on_import, incoming.Incoming(import_folder) if on_import else None   # (paths, host) -> result
         self.connections = connections   # cli/connections.py: this layer may not know the connectors
         self.token = secrets.token_urlsafe(24)
         self.busy = threading.Lock()
@@ -178,7 +180,45 @@ class App:
             self.job.start(self.busy.release)
         return self.job.state()
 
+    def receive(self, name, size, stream, modified):
+        """(HTTP status, reply, whether the body was read) for one file sent to be brought in."""
+        try:
+            if self.incoming is None:
+                raise ToolkitError('Importing is not available here: run tl ingest.', code='not_found')
+            self.incoming.check(name, size)
+        except ToolkitError as e:
+            left = size if 0 < size <= incoming.MAX_FILE else 0
+            while left and (data := stream.read(min(left, 1 << 20))):   # read past it, so that the page hears why
+                left -= len(data)
+            return 200, dict(ok=False, **e.as_dict()), not left
+        try:
+            return 200, dict(ok=True, result=dict(id=self.incoming.take(name, size, stream, modified), name=name)), True
+        except OSError as e:
+            self.log(f'import/file failed: {type(e).__name__}')
+            return 500, dict(ok=False, code='internal', error=f'{name} could not be saved ({e.strerror or e}).'), False
+
+    def _import(self, q):
+        """Read the files sent, in the background. It holds `busy` as a refresh does, and shares its state."""
+        if self.incoming is None or self.job is None:
+            raise ToolkitError('Importing is not available here: run tl ingest.', code='not_found')
+        paths = self.incoming.claim(q.get('files'))
+        if not self.busy.acquire(blocking=False):
+            self.incoming.give_back(paths)
+            what = 'A refresh' if self.job.state()['running'] else 'A change'
+            raise ToolkitError(f'{what} is still running; try again when it has finished.', code='busy')
+
+        def done():
+            self.incoming.drop(paths)
+            self.busy.release()
+        self.job.start(done, lambda host: self.on_import(paths, host), 'import')
+        return self.job.state()
+
     def _run(self, name, q):
+        if name == 'import':
+            try:
+                return 200, dict(ok=True, result=self._import(q))
+            except ToolkitError as e:
+                return 200, dict(ok=False, **e.as_dict())
         if name == 'refresh' or (name == 'refresh/state' and self.job):
             try:
                 return 200, dict(ok=True, result=self._refresh() if name == 'refresh' else self.job.state())
@@ -228,7 +268,7 @@ READS = {'info/calendar': lambda paths, today: personal_calendar.listing(paths, 
          'pending': lambda paths, today: dict(pending=pending.Pending(paths).list(), applied=None),
          'info/events': lambda paths, today: queries.events(paths),
          'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings,
-         'info/workouts': queries.workouts, 'info/undo': lambda paths, today: dict(changes=op_undo.recent(paths))}
+         'info/workouts': queries.workouts, 'info/exports': queries.exports, 'info/undo': lambda paths, today: dict(changes=op_undo.recent(paths))}
 
 
 def _intervals(paths, q, today):
@@ -301,14 +341,18 @@ def handler(app, port):
                 return self._send(403, dict(ok=False, error='Missing or wrong token: reload the page.'))
             if not self.path.startswith('/api/'):
                 return self._send(404, dict(ok=False, error='Not found.'))
-            if (self.headers.get('Content-Type') or '').split(';')[0].strip() != 'application/json':
-                return self._send(415, dict(ok=False, error='Expected application/json.'))
+            file = self.path == '/api/import/file'
+            expected = 'application/octet-stream' if file else 'application/json'
+            if (self.headers.get('Content-Type') or '').split(';')[0].strip() != expected:
+                return self._send(415, dict(ok=False, error=f'Expected {expected}.'))
             try:
                 n = int(self.headers.get('Content-Length') or 0)
             except ValueError:
                 n = -1
             if n < 0:
                 return self._send(400, dict(ok=False, error='Bad Content-Length.'))
+            if file:
+                return self._receive(n)
             if n > (fit.MAX_BODY if self.path[len('/api/'):] in (*fit.OPS, 'lab/read') else MAX_BODY):
                 return self._send(413, dict(ok=False, error='Too large.'))
             try:
@@ -316,6 +360,16 @@ def handler(app, port):
             except (ValueError, RecursionError):   # RecursionError: nested thousands deep
                 return self._send(400, dict(ok=False, error='Not valid JSON.'))
             code, body = app.run(self.path[len('/api/'):], q)
+            self._send(code, body)
+
+        def _receive(self, n):
+            try:
+                modified = int(self.headers.get('X-TL-Modified') or 0) / 1000
+            except ValueError:
+                modified = None
+            code, body, read = app.receive(incoming.clean_name(self.headers.get('X-TL-File')), n, self.rfile, modified)
+            if not read:   # what is left of the body must not be taken for the next request
+                self.close_connection = True
             self._send(code, body)
 
     return Handler

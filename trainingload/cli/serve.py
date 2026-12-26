@@ -5,7 +5,7 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli.host import TerminalHost, open_file
 from trainingload.cli.change import follow_up
 from trainingload.cli.connections import Connections
-from trainingload.cli.pull import from_dashboard
+from trainingload.cli.pull import from_dashboard, import_from_dashboard
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.web import server as web_server
@@ -13,6 +13,7 @@ from trainingload.assist import catalogue as assist_catalogue, formats as assist
 from trainingload.athlete import config
 from trainingload.platform import files, paths
 from trainingload.platform.errors import DataError
+from trainingload.store import extracts
 
 
 def tl_command():
@@ -84,7 +85,9 @@ def cmd_serve(p, a, host):
     """The dashboard as a local web app (ADR 0028). Runs until Ctrl-C or its window is closed."""
     run = latest_run(p)
     app = web_server.App(p, lambda r: follow_up(p, app.host())(r), log=host.say, on_refresh=lambda web: from_dashboard(p, web),
-                         connections=Connections(p))
+                         connections=Connections(p), on_import=lambda found, web: import_from_dashboard(p, found, web),
+                         import_folder=lambda: extracts.scratch(p, extracts.IMPORTS))
+    extracts.sweep_imports(p)
     try:
         srv, port = web_server.make_server(app, a.port)
     except (OSError, OverflowError) as e:
@@ -97,6 +100,7 @@ def cmd_serve(p, a, host):
         with _stopped_by_closing():
             _serve(p, a, host, srv, app.url(port))
     finally:
+        app.incoming.close()
         srv.server_close()
 
 

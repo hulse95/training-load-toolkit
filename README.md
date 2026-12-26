@@ -45,21 +45,13 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 - For Garmin pulls: a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and your Garmin Connect account
 - Tested on macOS and Linux (CI). Nothing else to set up: no database, server or sign-up
 
-## Your first hour (Garmin)
+## Your first hour
 
-1. **Install and configure.**
+1. **Run the setup.** From the project folder:
    ```bash
-   mkdir -m 700 data
-   cp examples/config.example.json data/config.json
+   python3 scripts/tl.py setup
    ```
-   Edit `data/config.json`. Each setting has a comment; the ones to set now:
-
-   | Setting | What to put |
-   |---|---|
-   | `goal` | The fitness you're aiming for: a CTL (fitness score, see below), and optionally an FTP and a weight (`weight_kg`) |
-   | `baseline_window` | A period to compare against, e.g. your best recent training block |
-   | `readiness_rules` | When to warn: HRV, resting HR, sleep and form thresholds. Start from the defaults and tune them after a few weeks |
-   | `thresholds` | Leave as is to use your devices' FTP and heart rate values, or set them after a fitness test |
+   It asks where your training data is (Garmin, Strava, TrainingPeaks, WHOOP, Apple Health, or FIT, TCX and GPX files) and tells you how to get it from there. Then it suggests a goal fitness, a period to compare against and heart-rate thresholds from your own sessions, and opens your dashboard. If you have to wait for an export, run it again when the file arrives. To bring in more later, use *Import files* on the dashboard's *Data & tools* page.
 
 2. **Make `tl` a command** (optional, so you can type `tl` instead of `python3 scripts/tl.py`). From the project folder:
    ```bash
@@ -68,11 +60,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
    Or, if you use a virtual environment, `python3 -m pip install -e .` from the project folder installs the same command there. Keep the `-e`, so that it still finds your data.
 
    **Where your data is:** in `data/`, which git ignores: your settings, `events.csv`, `dashboard.html`, and the folders `raw`, `analysis` and `plans`. "The project folder" below means that folder. To keep it elsewhere, set `TRAININGLOAD_ROOT` to its path. If you started before `data/` existed, your files beside this README still work as they are; to switch, move them all into `data/`.
-3. **Pull, analyse, open.**
-   ```bash
-   tl refresh
-   ```
-   It opens Garmin Connect in your browser and copies a small script to your clipboard. Sign in if needed, open the browser console, paste and press Enter. The console is Cmd-Opt-J (Mac) or Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K or Ctrl-Shift-K in Firefox, and Cmd-Opt-C in Safari once Settings → Advanced → "Show features for web developers" is on. The browser may ask you to type `allow pasting` first. `tl` waits for the download, ingests it, runs the analysis and opens the dashboard. The script uses your existing browser session; the toolkit never sees or stores your Garmin password. Your first pull fetches your whole history and takes a few minutes.
+3. **Refresh.** `tl refresh` fetches what is new from what you connected and analyses it. With a Garmin or Strava connection it does so by itself (*Other sources*, below). From Garmin without a key, it opens Garmin Connect in your browser and copies a small script to your clipboard: sign in if needed, open the browser console, paste and press Enter. The console is Cmd-Opt-J (Mac) or Ctrl-Shift-J in Chrome and Edge, Cmd-Opt-K or Ctrl-Shift-K in Firefox, and Cmd-Opt-C in Safari once Settings → Advanced → "Show features for web developers" is on. The browser may ask you to type `allow pasting` first. The script uses your existing browser session; the toolkit never sees or stores your Garmin password.
 4. **Look around.** `dashboard.html` in the project folder works offline and can be bookmarked; `tl status` summarises your data and today's numbers. The dashboard has six pages: *Today* (readiness, today's session, tests due, key numbers), *Plan* (your plan's phases, the calendar, races and events, your time, a what-if, every plan), *Progress* (fitness and form, weekly volume, time in zones, power), *Health* (HRV, resting heart rate, sleep, weight), *Activity log*, and *Data & tools* (every change and file tool in one place, what looks wrong in your data, your corrections, and where each kind of data lives).
 5. **Optional, a training plan:** copy `examples/plan/` to `plans/<YYYY_MM_DD> plan`, edit `plan.json` (start date, sport, working thresholds such as FTP or threshold pace) and `sessions.csv` (your weeks), then run `tl plan "plans/<YYYY_MM_DD> plan"`. Or let the toolkit lay the plan out for your A race: copy `examples/plan-generate/` instead, set `weekly_hours` and an `approach`, and optionally say how long each day can be in `availability.csv`. `tl plan` then writes the sessions, each with its structure in your watts or pace and why it is there, the weekly targets behind them (hours, the long session and minutes in each zone), and every rule it applied. Pin a session you want to keep (`pinned` = 1 in `sessions.csv`) and build again. **From an AI assistant.** `tl mcp --print-config` prints what to add to Claude Desktop, Claude Code, VS Code, Cursor or another MCP client; the assistant can then read your readiness, plan, activities, fitness, events and thresholds, and propose changes (add a trip, move a session, record an FTP, adapt the plan, make a new plan). Nothing is written until you say yes to its preview, there or later in the terminal: `tl changes pending` lists what an assistant proposed, `tl changes apply <id>` writes one. `tl tools --format openai` (or `anthropic`) gives the same tools for any other model. What a tool returns goes to that assistant's provider, so connect only one you trust with your training data. It can also read your own files (medical letters, notes, photos) in `data/documents/`, if you turn that on: RUNBOOK, step 6e. And it can work on FIT files you put in `data/fit/`: say what each holds and propose an edit or a conversion, which, once you approve it, writes a new file beside the original there (README → Your FIT files).
 
@@ -84,7 +72,7 @@ Repeat the cycle whenever you want an update: weekly, or every morning before tr
 
 **Strength.** A generated plan includes strength sessions (ADR 0035), chosen for the goal: heavy squats, hinges and single-leg work for cycling, adding trunk and back work for ultras; single-leg, calf and plyometric work for running, adding eccentric work for trails. They follow the phases: a few weeks of adaptation, heavy work twice a week in Base, power in Build, one maintenance session a week after that, and none in the last 9 days before the race. The calendar shows each exercise with its sets, reps and reps in reserve, e.g. `Back squat 4x5 @ ≈80 kg (82%, 2 RIR)`. The kilograms need a max: `tl strength set back_squat=100`, or estimate one from a set with `tl strength set back_squat=8x80`. `tl strength` lists the exercises. Choose what you have with `tl plan new --equipment gym` (or `bodyweight`, or the default `dumbbells`), and the number of sessions with `--strength 1` (or `off`). To write one by hand: `tl plan add thu --exercises single_leg_rdl,bulgarian_split_squat` (or `tl plan edit` an existing session the same way). A session's planned TSS comes from its sets, rests and effort, not a flat rate.
 
-After that, every refresh is `tl refresh` and one paste (none with a Garmin API key). Run `tl --help` for every command.
+**Settings.** `tl setup` writes `data/config.json`. You can change it any time: `examples/config.example.json` explains every setting, such as when the readiness verdict should warn (`readiness_rules`). Run `tl --help` for every command.
 
 ## Races and events
 
@@ -339,9 +327,11 @@ The RUNBOOK's *Method* section gives the exact formulas.
 
 ## Other sources
 
-The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`docs/SCHEMA.md`](docs/SCHEMA.md)) at ingest. The easy way: drop the file into `raw/inbox/` and run `tl refresh`. Or ingest it directly:
+The analysis doesn't read Garmin's fields directly. Every source is converted to one canonical schema ([`docs/SCHEMA.md`](docs/SCHEMA.md)) at ingest. The easy way: *Import files* on the *Data & tools* page under `tl serve`, or drop the file into `raw/inbox/` and run `tl refresh`. Or ingest it directly:
 
 ```bash
+tl ingest ~/Downloads/garmin_export.zip      # Garmin account export (below), zipped or unzipped
+tl ingest ~/Downloads/workouts.csv           # TrainingPeaks Workout Summary (below), CSV or zip
 tl ingest ~/Downloads/export_12345.zip       # Strava account export (below), zipped or unzipped
 tl ingest ~/Downloads/my_whoop_data_<date>.zip     # WHOOP data export (below), zipped or unzipped
 tl ingest ~/Downloads/export.zip                   # Apple Health export (below), zipped or unzipped
@@ -430,6 +420,20 @@ Reading every activity file takes a few minutes for a few thousand activities. W
 - **Safe to repeat.** Ingesting the same export again, as a zip or a folder, is recognised in seconds and changes
   nothing. A newer export brings in what's new; `tl status` then suggests retiring the older one
   (`tl data retire <id>`), since the newest holds your whole history.
+
+### Your Garmin export
+
+Without an API key or a browser pull, Garmin will email you everything it has: on garmin.com, **Account → Data Management →
+Export Your Data → Request Data Export**, usually within a few days. The toolkit reads each activity's summary, your sleep and
+your resting heart rate. A key gives more (HRV, power curves, second-by-second data), and what it gives always wins over the
+export. Garmin doesn't document this format, and it hasn't been tried on a real export here yet: check a few activities.
+
+### Your TrainingPeaks history
+
+On trainingpeaks.com: **Settings → Export Data → Workout Summary**, up to 12 months at a time, so once for each year. The
+workouts you did come in with their time, distance, power, heart rate and your ratings; planned ones and every comment are left
+out. The file gives the day of a workout but not the time, so one you also have from a watch or Strava is matched by day, sport and
+length, and counted once. This too hasn't been tried on a real export yet.
 
 ### Your WHOOP history
 

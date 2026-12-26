@@ -25,11 +25,11 @@ class Host:
 
 
 class Job:
-    """start(done) runs work(host) in a thread, unless one is running already; state() is what the page shows of it."""
+    """start(done) runs work(host) in a thread (or other work given to it: an import); state() is what the page shows of it."""
     def __init__(self, work, log):
         self.work, self.log = work, log
         self._guard = threading.Lock()
-        self._state = dict(running=False, started=None, lines=[], result=None, error=None)
+        self._state = dict(running=False, started=None, lines=[], result=None, error=None, kind='refresh')
 
     def _say(self, line):
         with self._guard:
@@ -41,19 +41,19 @@ class Job:
             s = dict(self._state)
         return dict(s, seconds=round(time.monotonic() - s.pop('started')) if s['running'] else None)
 
-    def start(self, done):
+    def start(self, done, work=None, kind='refresh'):
         with self._guard:
-            self._state = dict(running=True, started=time.monotonic(), lines=[], result=None, error=None)
-        threading.Thread(target=self._run, args=(done,), daemon=True, name='refresh').start()
+            self._state = dict(running=True, started=time.monotonic(), lines=[], result=None, error=None, kind=kind)
+        threading.Thread(target=self._run, args=(done, work or self.work), daemon=True, name='refresh').start()
 
-    def _run(self, done):
+    def _run(self, done, work):
         result, error = None, None
         try:
-            result = self.work(Host(self._say))
+            result = work(Host(self._say))
         except ToolkitError as e:
             error = e.as_dict()
         except Exception as e:   # noqa: BLE001 - a bug: told to the page, and logged with its type
-            self.log(f'Refresh failed: {type(e).__name__}: {e}')
+            self.log(f'{self._state["kind"].capitalize()} failed: {type(e).__name__}: {e}')
             error = dict(code='internal', error=f'Something went wrong ({type(e).__name__}: {e}). What had come in by then is kept.')
         finally:
             done()   # before it says it has finished, so that a change right after it isn't told to wait

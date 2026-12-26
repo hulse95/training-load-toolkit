@@ -499,6 +499,7 @@ async function showPending() {   // a notice when an assistant has proposed some
 }
 if (LIVE) {
   showRefresh();
+  $('#cx-acts').append(act('Import files', 'An export from another platform, or activity files', openImport));
   $('#ev-acts').append(act('+ Add event', 'A race, test, trip or illness', openEventForm));
   $('#act-acts').append(act('+ Add a session you did', 'One no device recorded', openAddDone));
   $('#cal-acts').append(act('+ Add session', 'Put a session into the plan', openAddSession), act('Adapt', 'To what you did and readiness', openAdapt),

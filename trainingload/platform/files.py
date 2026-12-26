@@ -37,6 +37,18 @@ def copy(src, dest):
         shutil.copyfileobj(f, out)
 
 
+def receive(path, stream, size, chunk=1 << 20):
+    """Write exactly size bytes read from stream to path, all or nothing; a stream that ends early is an OSError."""
+    with atomic_write(path, 'wb') as out:
+        left = size
+        while left:
+            data = stream.read(min(chunk, left))
+            if not data:
+                raise OSError(f'the file stopped {left} bytes early')
+            out.write(data)
+            left -= len(data)
+
+
 def write_new(path, data):
     """Write bytes to a new file at path, owner-only, all or nothing; refused if anything is there already (a
     file the athlete has is never overwritten). The bytes go to a temporary file first, which is then linked

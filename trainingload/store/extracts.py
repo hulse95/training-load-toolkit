@@ -296,6 +296,17 @@ def scratch(paths, prefix):
     return tempfile.mkdtemp(prefix=prefix, dir=paths.raw)
 
 
+IMPORTS = '.import-'   # scratch folders of files sent to tl serve and not read yet (ADR 0105)
+
+
+def sweep_imports(paths, older_s=86400):
+    """Remove such folders a killed tl serve left behind: those untouched for a day, as another may be running."""
+    for name in os.listdir(paths.raw) if os.path.isdir(paths.raw) else ():
+        p = os.path.join(paths.raw, name)
+        if name.startswith(IMPORTS) and os.path.isdir(p) and clock.now().timestamp() - os.path.getmtime(p) > older_s:
+            shutil.rmtree(p, ignore_errors=True)
+
+
 TRIM_FOR = 'extract.txt'   # in a .trim- folder: the extract being swapped (its path in the manifest)
 
 

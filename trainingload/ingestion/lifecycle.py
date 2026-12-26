@@ -139,8 +139,8 @@ def _trim(paths, extract_id):
         p = extracts.path_of(paths, e)
         mod = sources.trimmer(p, e.get('adapter'))
         if mod is None:
-            raise DataError(f"Extract {extract_id} ({e.get('adapter')}) is stored as received; only Strava, WHOOP and "
-                            'Apple Health exports and Garmin pulls are trimmed.')
+            raise DataError(f"Extract {extract_id} ({e.get('adapter')}) is stored as received; only account "
+                            'exports and Garmin pulls are trimmed.')
         whole = getattr(mod, 'TRIM_CHECKS_BUNDLE', False)   # Garmin: locations out, everything else the same
         if whole and e.get('location_free'):
             raise DataError(f'Extract {extract_id} holds no locations already.')

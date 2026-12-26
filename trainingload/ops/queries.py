@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from trainingload.analysis import runs
 from trainingload.dashboard import build as dashboard, plan_files
 from trainingload.ops import plan as op_plan
-from trainingload.domain import intervals as intervals_mod
+from trainingload.domain import intervals as intervals_mod, platforms
 from trainingload.domain.readiness import assess
 from trainingload.ingestion import samples
 from trainingload.athlete import config, config_checks, events as events_mod
@@ -223,6 +223,11 @@ def your_time(paths, today=None):
     """The days marked from today (ADR 0064), and the events that limit days from today."""
     from trainingload.ops import availability as op_availability
     return op_availability.listing(paths, today or clock.today(paths))
+
+
+def exports(paths, today=None):
+    """What to do to get your history out of each platform as a file, for Import on the dashboard."""
+    return dict(platforms=platforms.exports(), files=platforms.FILES)
 
 
 def workouts(paths, today=None):

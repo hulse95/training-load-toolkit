@@ -1,5 +1,5 @@
 """tl serve (ADR 0028): the local server's guards, and an operation proposed, then applied with its follow-up."""
-import http.client, json, os, re, threading, time, unittest
+import http.client, json, os, re, socket, threading, time, unittest
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot
@@ -8,7 +8,7 @@ from trainingload.ops import commands, events as events_ops, pending, undo
 from trainingload.athlete import dashboard_layout, events as events_mod
 from trainingload.plan import library
 from trainingload.platform import changelog
-from trainingload.web import refresh, server
+from trainingload.web import incoming, refresh, server
 from trainingload.platform.errors import DataError, ToolkitError
 
 
@@ -193,6 +193,89 @@ class Layout(Served):
             with open(self.t.paths.dashboard_layout_file, 'w') as f:
                 f.write(text)
             self.assertIsNone(self.in_page())
+
+
+class ImportFromThePage(Served):
+    """Files picked on the dashboard (ADR 0105)."""
+    def setUp(self):
+        super().setUp()
+        self.folder = os.path.join(self.t.dir, 'raw', '.import-x')
+        self.got, self.hold = [], None
+
+        def make():
+            os.makedirs(self.folder)
+            return self.folder
+
+        def work(paths, host):
+            if self.hold:
+                self.hold.wait(10)
+            for p in paths:
+                with open(p, 'rb') as f:
+                    self.got.append((os.path.basename(p), f.read(), round(os.path.getmtime(p)), os.stat(p).st_mode & 0o777))
+            return dict(sources=[])
+        self.app.job = refresh.Job(lambda host: None, lambda m: None)
+        self.app.on_import, self.app.incoming = work, incoming.Incoming(make)
+
+    def send(self, data, name='ride.fit', token=True, ctype='application/octet-stream', length=None):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        h = {'Host': f'127.0.0.1:{self.port}', 'X-TL-File': name, 'X-TL-Modified': '1767600000000', 'Content-Type': ctype}
+        if token:
+            h['X-TL-Token'] = self.app.token
+        if length is not None:
+            h['Content-Length'] = str(length)
+        c.request('POST', '/api/import/file', body=data, headers=h)
+        if length is not None:   # the page went away part-way
+            c.sock.shutdown(socket.SHUT_WR)
+        r = c.getresponse()
+        out = r.status, json.loads(r.read())
+        c.close()
+        return out
+
+    def begin(self, *ids):
+        return json.loads(self.req('POST', '/api/import', dict(files=list(ids)))[1])
+
+    def wait(self):
+        for _ in range(500):
+            if not self.app.job.state()['running']:
+                return
+            time.sleep(0.01)
+        self.fail('the import never finished')
+
+    def test_files_are_read_in_the_background_and_then_removed(self):
+        big = os.urandom(3 << 20)
+        ids = [self.send(big)[1]['result']['id'], self.send(b'two', '..%2F..%2Fevil%0A.gpx')[1]['result']['id']]
+        r = self.begin(*ids)
+        self.assertEqual((r['ok'], r['result']['kind']), (True, 'import'))
+        self.wait()
+        self.assertEqual(self.got, [('ride.fit', big, 1767600000, 0o600), ('evil.gpx', b'two', 1767600000, 0o600)])
+        self.assertEqual(os.listdir(self.folder), [])
+        self.assertFalse(self.app.busy.locked())
+        self.assertEqual(self.begin(*ids)['code'], 'not_found')
+
+    def test_it_waits_for_a_change_and_keeps_the_files_meanwhile(self):
+        i = self.send(b'x')[1]['result']['id']
+        with self.app.busy:
+            self.assertEqual(self.begin(i)['code'], 'busy')
+        self.hold = threading.Event()
+        self.addCleanup(self.hold.set)
+        self.assertTrue(self.begin(i)['ok'])
+        self.assertEqual(json.loads(self.req('POST', '/api/events.add', dict(name='x', start='2027-01-04', type='camp'))[1])['code'], 'busy')
+        self.hold.set()
+        self.wait()
+
+    def test_only_this_page_and_only_whole_files_tl_reads(self):
+        self.assertEqual(self.send(b'x', token=False)[0], 403)
+        self.assertEqual(self.send(b'x', ctype='application/json')[0], 415)
+        self.assertIn('not a file tl reads', self.send(b'x' * (2 << 20), 'photo.jpg')[1]['error'])
+        self.assertIn('empty', self.send(b'')[1]['error'])
+        self.assertFalse(self.send(b'half', length=100)[1]['ok'])
+        self.assertEqual(os.listdir(self.folder), [])
+        self.assertEqual(self.begin()['code'], 'not_found')
+
+    def test_what_was_never_asked_for_goes_when_the_server_stops(self):
+        self.send(b'x')
+        self.app.incoming.close()
+        self.assertFalse(os.path.exists(self.folder))
 
 
 class RefreshFromThePage(Served):

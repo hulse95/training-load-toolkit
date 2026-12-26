@@ -24,6 +24,7 @@ ACTIVITY_FIELDS = {
     'source':           (str,   True),   # short source key: garmin, strava, fit, ...
     'source_id':        (str,   True),   # the source's own activity id
     'start_local':      (str,   True),   # "YYYY-MM-DD HH:MM:SS", athlete's local time
+    'day_only':         (bool,  False),  # true when the source gives the day but no time: start_local is then noon (ADR 0105)
     'start_utc':        (str,   False),  # "YYYY-MM-DD HH:MM:SS", UTC
     'sport':            (str,   True),   # one of SPORTS below
     'sport_raw':        (str,   False),  # the source's own type name, kept for reference
@@ -62,7 +63,7 @@ ACTIVITY_FIELDS = {
 STREAM_KEYS = ('time', 'watts', 'heartrate')
 RECORDED = ('hr', 'power', 'cadence', 'speed', 'distance', 'altitude', 'temp')   # position is never read (ADR 0030)
 NOT_NEGATIVE = ('duration_s', 'moving_s', 'elapsed_s', 'distance_m')   # a negative one would score a negative load
-ABOUT_RECORDING = ('recorded', 'device', 'power_meter', 'power_meter_id', 'signal_gap_s', 'avg_temp_c', 'max_temp_c')   # true of one recording only: not counted as data, nor lent to another
+ABOUT_RECORDING = ('day_only', 'recorded', 'device', 'power_meter', 'power_meter_id', 'signal_gap_s', 'avg_temp_c', 'max_temp_c')   # true of one recording only: not counted as data, nor lent to another
 
 # canonical sport -> analysis group (bike / run / swim / low / other). A group picks how a session is scored
 # (domain/load.py: which thresholds apply, the flat-rate fallback) and how volume is reported.
@@ -113,6 +114,13 @@ def observed_at(pulled_at, fallback):
             continue
         return t.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     return ''
+
+
+def bundle_observed(meta, ingested_at):
+    """observed_at of a whole bundle. One marked fills_only (a Garmin account export, whose units are undocumented) counts as
+    observed before everything, '': it adds what the source hasn't given otherwise and never replaces it (ADR 0105)."""
+    return '' if meta.get('fills_only') else observed_at(meta.get('pulled_at'), ingested_at)
+
 
 # text columns; every other daily column is a number (or blank)
 DAILY_TEXT = {'hrv': {'status'}, 'rhr': set(), 'sleep': {'quality', 'bedtime', 'wake_time'}, 'weight': set()}

@@ -49,7 +49,7 @@ window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:asyn
 phases:[{phase:'Base',start:'2027-01-04',weeks:[1,6]},{phase:'Build',start:'2027-02-15',weeks:[7,11]},{phase:'Taper',start:'2027-03-22',weeks:[12,12]}],
 weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i,set:(b.weeks||{})[new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10)]||null,before:i<2?{hours:4,tss:200}:null})),
 goal_check:{level:'very ambitious',text:'300 W is far.'},before:{plans:['2026_12_07 Winter'],hours:8,tss:400,ctl_at_event:null},own:{sessions:2,kept:b.keep_mine},
-sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/intervals'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__intervals})}}if(op.startsWith('refresh'))return{json:async()=>({ok:true,result:window.__refresh.shift()})};if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='layout'){(window.__laid??=[]).push(JSON.parse(o.body));return{json:async()=>window.__refuse?{ok:false,error:'the disk is full'}:{ok:true,result:{}}}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/intervals'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__intervals})}}if(op==='import/file'){(window.__files??=[]).push([decodeURIComponent(o.headers['X-TL-File']),o.body.size]);return{json:async()=>o.body.name.endsWith('bad.zip')?{ok:false,error:'Not a file tl reads'}:{ok:true,result:{id:'f'+__files.length}}}}if(op==='import'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__refresh.shift()})}}if(op==='info/exports')return{json:async()=>({ok:true,result:{platforms:[{name:'TrainingPeaks',steps:'Press Export',gives:'Workouts'}],files:'Any FIT'}})};if(op.startsWith('refresh'))return{json:async()=>({ok:true,result:window.__refresh.shift()})};if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='layout'){(window.__laid??=[]).push(JSON.parse(o.body));return{json:async()=>window.__refuse?{ok:false,error:'the disk is full'}:{ok:true,result:{}}}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
@@ -560,6 +560,23 @@ class Page(unittest.TestCase):
         self.assertIn('Broken', again[0])
         self.assertEqual(again[1], '↻ Refresh')
         self.assertTrue(self.run_js("return $('#tl-refresh').hidden"))
+
+    def test_import_sends_the_files_then_shows_what_came_in(self):
+        run = dict(running=True, lines=['Reading a.zip'], seconds=1, result=None, error=None, kind='import')
+        end = dict(running=False, lines=[], seconds=None, error=None, kind='import', result=dict(
+            sources=[dict(name='a.zip', ok=True, skipped=None, error=None, came=['3 new activities'], notes=[])],
+            analysed=True, readiness='Train', advice='As planned.', ctl=50.2, tsb=-3.1, findings=0))
+        how, refused, during, last, files, sent = self.run_js(f"""window.__refresh={json.dumps([run, end])};
+            const pick=(...names)=>{{const d=new DataTransfer(); names.forEach(n=>d.items.add(new File(['<'+n+'>'],n))); const i=$('#tl-dlg input[type=file]'); i.files=d.files; i.dispatchEvent(new Event('change'))}};
+            menu('Import files'); await wait(50); const how=txt('#tl-dlg'); pick('bad.zip'); button('Import').click(); const till=async(f)=>{{for(let n=0;n<80&&!f();n++)await wait(50)}}; await till(()=>$('#tl-dlg .err')); const refused=txt('#tl-dlg .err');
+            window.__files=[]; pick('a.zip','b c.fit'); button('Import').click(); await till(()=>txt('#tl-dlg').includes('Reading')); const during=[txt('#tl-dlg'), txt('#tl-refresh')]; await till(()=>txt('#tl-dlg').includes('came in'));
+            return [how, refused, during, txt('#tl-dlg'), __files, __sent.at(-1)]""", live=True)
+        self.assertIn('Press Export', how)
+        self.assertEqual(refused, 'Not a file tl reads')
+        self.assertIn('Reading a.zip', during[0])
+        self.assertIn('Importing', during[1])
+        self.assertIn('a.zip: 3 new activities', last)
+        self.assertEqual((files, sent), ([['a.zip', 7], ['b c.fit', 9]], dict(files=['f1', 'f2'])))
 
     def test_a_sessions_note_is_one_line_until_clicked(self):
         page = self.page.replace('function calItem(', 'window.__item = (o) => calItem(o, true);\nfunction calItem(', 1)

@@ -91,8 +91,8 @@ def ingest(paths, src, adapter=None, options=None, keep=None, progress=None):
     options = with_timezone(paths, src, options)
     trim_mod = sources.trimmer(src, adapter)
     if os.path.isdir(src) and not trim_mod:
-        raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Strava, WHOOP or Apple Health export '
-                        '(no activities.csv, physiological_cycles.csv or export.xml at its top). Ingest the files in it one by one, '
+        raise DataError(f'{os.path.basename(src)} is a folder, and not an unzipped Garmin, Strava, WHOOP or Apple Health export '
+                        '(no DI_CONNECT folder, activities.csv, physiological_cycles.csv or export.xml at its top). Ingest the files in it one by one, '
                         'or zip the export again.')
     with lock.held(paths):
         work = extracts.scratch(paths, '.ingest-') if trim_mod else None
@@ -151,7 +151,7 @@ def _ingest(paths, src, adapter, options, keep, trim_mod=None, work=None, progre
     eid, dest = extracts.store(paths, stored, extracts.stamp(meta.get('pulled_at'), ingested_at),
                                name_for(meta['source'], key, meta.get('mode')))
     try:
-        m1, res = master.merge(m0, bundle, eid, schema.observed_at(meta.get('pulled_at'), ingested_at))
+        m1, res = master.merge(m0, bundle, eid, schema.bundle_observed(meta, ingested_at))
         m1, res['activities_forgotten'] = master.without(m1, extracts.tombstones(man))
         if res['activities_forgotten']:
             warns.append(f"{res['activities_forgotten']} activities in this file are forgotten (tl data forget) and stay out of the master")
@@ -298,7 +298,7 @@ def rebuild_held(paths, progress=None):
     for e in active:
         bundle = as_pulled(results[e['id']][0], e)
         used.add(keys[e['id']])
-        m, _ = master.merge(m, bundle, e['id'], schema.observed_at(bundle['meta'].get('pulled_at'), e.get('ingested_at')))
+        m, _ = master.merge(m, bundle, e['id'], schema.bundle_observed(bundle['meta'], e.get('ingested_at')))
     m, _ = master.without(m, extracts.tombstones(man))
     master.save(paths, m, master.built_from(man))
     cache.prune(paths, used)
@@ -361,7 +361,7 @@ def gaps(man, source):
 def window(paths, source, today=None, full=False):
     """The since-dates a puller should request for source: incremental with an overlap, or a full backfill. Starts
     earlier where a pull failed and the data is still missing (gaps). A record dated in the future (a watch with the
-    wrong date) doesn't count as the latest held.
+    wrong date) doesn't count as the latest held, nor does what only an export gave (observed ''): the first pull fetches it all.
     full=True asks for everything again (activity history, and the first-pull span of each daily dataset), e.g. to
     pick up old edits or deletions at the source."""
     today = today or clock.today(paths)
@@ -369,7 +369,7 @@ def window(paths, source, today=None, full=False):
     limit = str(today + timedelta(days=1))   # it may be tomorrow already where the activity was
     missing = {} if full else {k: g['since'] for k, g in gaps(extracts.load_manifest(paths), source).items() if g['tries'] < GAP_TRIES}
     mine = [] if full or missing.get('activities') == '' else \
-        [a for a in m.activities.values() if a['source'] == source and a['start_local'][:10] <= limit]
+        [a for a in m.activities.values() if a['source'] == source and a['start_local'][:10] <= limit and a.get('_observed', limit)]
     out = {'source': source, 'mode': 'full', 'since': None}
     if mine:
         last = max(a['start_local'][:10] for a in mine)
@@ -377,7 +377,7 @@ def window(paths, source, today=None, full=False):
                'since': str(datetime.strptime(last, '%Y-%m-%d').date() - timedelta(days=LOOKBACK_DAYS))}
         out['since'] = min(out['since'], missing.get('activities', out['since']))
     for k, rows in m.daily.items():
-        v = [] if full else [d for d, s in rows if s == source and d <= limit]
+        v = [] if full else [d for (d, s), r in rows.items() if s == source and d <= limit and r.get('observed_at', limit)]
         if v:
             since = str(datetime.strptime(max(v), '%Y-%m-%d').date() - timedelta(days=DAILY_REPULL_DAYS))
             out[f'{k}_since'] = min(since, missing.get(k, since))

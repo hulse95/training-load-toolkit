@@ -24,6 +24,7 @@ MIN_OVERLAP = 0.8   # two activities are the same session if they overlap by >= 
 SAME_SOURCE_OVERLAP = 0.5      # two recordings from one source this much over each other: two devices, one session (ADR 0041)
 DOUBTFUL_OVERLAP = 0.2         # ...and this much but less than that: both count, and are listed
 SIMILAR_LENGTH = 0.7           # recordings this close in length compete on data; otherwise the longer one is kept
+SAME_LENGTH = 0.97             # ...and this close, two sessions of a day are one even where their sources call it different sports
 SAME_FILE_S = 2   # records from two sources that start this close are one file, synced from one to the other
 # a speed sensor that records on its own (ADR 0043): speed and distance, nothing else, and a clock that drifts
 SENSOR_ONLY = {'speed', 'distance'}
@@ -75,15 +76,16 @@ def drop_fallback(acts, cfg):
     """Split off fallback-source records that overlap another source's activity at all. Returns
     (acts kept, {uid of the activity it overlaps most: [dropped fallback uids]})."""
     fb = fallback_sources(cfg)
-    weak = [a for a in acts if a['source'] in fb]
+    is_weak = lambda a: a['source'] in fb and not a.get('day_only')   # without a time it overlaps nothing
+    weak = [a for a in acts if is_weak(a)]
+    timed = [a for a in acts if a['source'] not in fb and not a.get('day_only')]
     if not weak:
         return acts, {}
     by_day: dict[Any, Any] = {}   # under every day it covers: an ultra runs over several
-    for a in acts:
-        if a['source'] not in fb:
-            start, end = _recorded(a, False)
-            for k in range((end.date() - start.date()).days + 1):
-                by_day.setdefault(str(start.date() + timedelta(days=k)), []).append(a)
+    for a in timed:
+        start, end = _recorded(a, False)
+        for k in range((end.date() - start.date()).days + 1):
+            by_day.setdefault(str(start.date() + timedelta(days=k)), []).append(a)
     keep: list[Any] = []
     onto: dict[Any, Any] = {}
     for w in weak:
@@ -94,7 +96,37 @@ def drop_fallback(acts, cfg):
             onto.setdefault(best['uid'], []).append(w['uid'])
         else:
             keep.append(w)
-    return [a for a in acts if a['source'] not in fb] + keep, onto
+    return [a for a in acts if not is_weak(a)] + keep, onto
+
+
+def _length_share(a, b):
+    """How alike two sessions are in length, 0 to 1: the shorter over the longer, by whichever of their times agree best
+    (a source may give the time moving or the time out)."""
+    times = lambda x: [x[k] for k in ('duration_s', 'moving_s', 'elapsed_s') if x.get(k)]
+    return max((min(s, t) / max(s, t) for s in times(a) for t in times(b)), default=0.0)
+
+
+def match_day_only(acts, group, session=lambda a: a['uid']):
+    """{uid of a session whose source gives only its day: uid of the one with a time that it is} (ADR 0105). The most alike in
+    length are paired first, each once: of one sport group from SIMILAR_LENGTH, of two from SAME_LENGTH.
+    session(a): which session a record with a time is of, as several sources may hold it: one source has it once."""
+    by_day: dict[str, list[Any]] = {}
+    for a in acts:
+        if not a.get('day_only'):
+            by_day.setdefault(a['start_local'][:10], []).append(a)
+    pairs = []
+    for a in (a for a in acts if a.get('day_only')):
+        for b in by_day.get(a['start_local'][:10], []):
+            alike, same = _length_share(a, b), group(a['sport']) == group(b['sport'])
+            if alike >= (SIMILAR_LENGTH if same else SAME_LENGTH):
+                pairs.append((not same, -alike, a['uid'], b['uid'], (a['source'], session(b))))
+    out: dict[str, str] = {}
+    taken = set()
+    for _, _, uid, onto, which in sorted(pairs):
+        if uid not in out and which not in taken:
+            out[uid] = onto
+            taken.add(which)
+    return out
 
 
 def richness(a):
@@ -114,7 +146,7 @@ def same_session(a, b, group):
     """Different sources whose time spans overlap by >= MIN_OVERLAP of the shorter. In different sport groups
     (one source says hike, the other ride: an activity re-typed in one app) they must also start within
     CROSS_SPORT_START_S, since one person can't record two sessions that start together and overlap."""
-    if a['source'] == b['source']:
+    if a['source'] == b['source'] or a.get('day_only') or b.get('day_only'):   # no time to compare: match_day_only
         return False
     use_utc = bool(a.get('start_utc') and b.get('start_utc'))
     (s1, e1), (s2, e2) = _span(a, use_utc), _span(b, use_utc)
@@ -200,6 +232,9 @@ def dedupe(acts, cfg=None, group=None):
                 break
             if same_session(a, acts[j], group):
                 parent[find(j)] = find(i)
+    at = {a['uid']: i for i, a in enumerate(acts)}
+    for uid, other in match_day_only(acts, group, lambda a: find(at[a['uid']])).items():
+        parent[find(at[uid])] = find(at[other])
     clusters: dict[Any, Any] = {}
     for i in range(len(acts)):
         clusters.setdefault(find(i), []).append(acts[i])
@@ -208,7 +243,7 @@ def dedupe(acts, cfg=None, group=None):
         if len(c) == 1:
             kept.append(c[0])
             continue
-        c.sort(key=lambda a: (rank(a['source']), -richness(a), -(a.get('duration_s') or 0), a['uid']))
+        c.sort(key=lambda a: (bool(a.get('day_only')), rank(a['source']), -richness(a), -(a.get('duration_s') or 0), a['uid']))
         src = c[0]['source']
         mine = [dict(a) for a in c if a['source'] == src]
         dropped = [a for a in c if a['source'] != src]
@@ -266,7 +301,7 @@ def _recorded(a, use_utc):
 def _share(a, b, group):
     """How much of the shorter of two recordings from one source lies within the other, 0 to 1; 0 when they can't be
     one session. Compared in UTC where both have it: a device without a time zone writes the wrong local time."""
-    if a['source'] != b['source'] or a['source'] == 'manual' or any('multi' in (x.get('sport_raw') or '') for x in (a, b)):
+    if a['source'] != b['source'] or a['source'] == 'manual' or a.get('day_only') or b.get('day_only') or any('multi' in (x.get('sport_raw') or '') for x in (a, b)):
         return 0.0   # sessions added by hand have rough times; a multisport recording holds its legs
     use_utc = bool(a.get('start_utc') and b.get('start_utc'))
     (s1, e1), (s2, e2) = _recorded(a, use_utc), _recorded(b, use_utc)

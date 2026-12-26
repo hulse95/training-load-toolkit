@@ -20,6 +20,18 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Start from any platform (Pipeline, Analysis 3.65, Dashboard 1.90, Export 1.9.0; ADR 0105)
+- **Added:** `tl setup`, for someone starting out: it asks where your training data is (Garmin, Strava, TrainingPeaks, WHOOP, Apple
+  Health or files), says how to get it from there and brings it in, then suggests a goal, a baseline and thresholds from your own
+  sessions and makes the dashboard. Nobody has to edit `config.json` by hand first. `--json` shows the settings, `--apply` writes them.
+- **Added:** *Import files* on the *Data & tools* page (`tl serve`): bring in exports and activity files from the page, several at once
+  and of any size, with how to get your history out of each platform.
+- **Added:** Garmin's account export (`garmin_export`): activity summaries, sleep and resting heart rate. It fills in what a pull from
+  Garmin Connect hasn't given and never replaces it. Not yet tried on a real export.
+- **Added:** TrainingPeaks' Workout Summary export (`trainingpeaks_export`), as CSV or zip. It has no time of day, so a session is
+  matched to the same one from another source by day, sport and length. Not yet tried on a real export.
+- **Added:** `day_only` on an activity (and in `tl export`): its source gives the day and no time, and the dashboard shows none.
+
 ### `tl refresh` without a Garmin (ADR 0104)
 - **Changed:** `tl refresh` no longer waits for a Garmin download when you have data and none of it is from Garmin. It says so in a line, with how to start. A first refresh in an empty folder, `--source garmin` and a `garmin` entry in `config.json → connectors` work as before.
 

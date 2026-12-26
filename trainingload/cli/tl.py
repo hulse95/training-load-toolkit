@@ -1,6 +1,7 @@
 """tl: the training-load toolkit in one command.
 
 Everyday
+  tl setup                   start here: bring your data in from any platform, answer a few questions, open the dashboard
   tl menu                    pick from the everyday commands (--launcher: a file to double-click, on a Mac)
   tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
   tl status                  what you have, how fresh it is, today's numbers, and what to do next
@@ -19,7 +20,8 @@ Data
   tl pull garmin --print-script   print the filled-in Garmin pull script instead (for an agent or manual paste)
   tl pull garmin --full      request all history again (quarterly: picks up old edits and deletions)
   tl pull <api> --backfill   fetch history's per-second data in tranches until done (Ctrl-C stops; progress is kept)
-  tl ingest <file>           ingest one file you already have (Strava export, FIT/TCX/GPX, JSON bundle)
+  tl ingest <file>           ingest one file you already have (a Garmin, Strava, TrainingPeaks, WHOOP or Apple Health
+                             export, FIT/TCX/GPX, JSON bundle)
   tl sources                 list connectors and the file formats ingest reads
   tl fit info|validate <file>   what a FIT file holds, and what is wrong with it (also: fittools; no data folder)
   tl fit <tool> <file> ...   change a copy: sport, device, shift, power, spikes, strip, elevation, trim, cut, laps,
@@ -119,6 +121,7 @@ from trainingload.cli.events import cmd_events
 from trainingload.cli.menu import cmd_menu
 from trainingload.cli.pull import cmd_ingest, cmd_pull, cmd_refresh
 from trainingload.cli.serve import cmd_mcp, cmd_serve, cmd_tools
+from trainingload.cli.setup import cmd_setup
 from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_status
 from trainingload.dashboard import build as dashboard
 from trainingload.ops import actions as op_actions, dates as op_dates, plan as op_plan
@@ -321,7 +324,12 @@ def parsers():
 
 
 def _look_commands(sp):
-    """status, check, export, open"""
+    """setup, status, check, export, open"""
+    su = sp.add_parser('setup', parents=[NO_OPEN, JSON, APPLY], help='start here: bring your data in, a few questions, your dashboard')
+    for flag, kind, what in (('--goal-ctl', int, 'the fitness (CTL) to aim for'), ('--baseline', str, 'days to compare against, 2026-03-01..2026-05-31'),
+                             ('--lthr', int, 'threshold heart rate, bpm'), ('--resting-hr', int, 'resting heart rate, bpm'), ('--ftp-w', int, 'cycling FTP, watts')):
+        su.add_argument(flag, type=kind, help=f'{what} (default: suggested from your data)')
+    su.set_defaults(f=cmd_setup)
     sp.add_parser('status', parents=[NO_OPEN, JSON], help='data freshness, latest numbers, what to do next').set_defaults(f=cmd_status)
     sp.add_parser('actions', parents=[NO_OPEN, JSON],
                   help='threshold tests and weigh-ins due for your goal and plan').set_defaults(f=cmd_actions)

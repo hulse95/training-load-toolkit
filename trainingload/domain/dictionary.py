@@ -37,6 +37,7 @@ COLUMNS = {
     'type': (S, '', "The sport, as the toolkit names it (ride, run, hike, ...)"),
     'sport': (S, '', 'The sport group: bike, run, swim, low (easy activity) or other'),
     'sport_raw': (S, '', "The source's own name for the sport"),
+    'day_only': (B, '', 'The source gives the day but no time: the start shown is noon'),
     'race': (B, '', 'Marked as a race'),
     'recorded': (S, '', 'What the recording holds (hr, power, cadence, ...), separated by spaces'),
     'device': (S, '', 'The model it was recorded on'),

@@ -5,8 +5,8 @@ Platforms ask the same two questions and write the answers differently, some wit
 is written down here and no adapter does its own sums. A value off its scale is no rating: 255 is a FIT file's "not
 given", and an effort of 0 is one nobody chose."""
 
-EFFORT_MAX = {'garmin': 100, 'strava': 10}               # the number that means as hard as it gets
-FEEL_ENDS = {'garmin': (0, 100), 'suunto': (1, 5)}       # (worst, best); worst is the larger where 1 is best
+EFFORT_MAX = {'garmin': 100, 'strava': 10, 'trainingpeaks': 10}   # the number that means as hard as it gets
+FEEL_ENDS = {'garmin': (0, 100), 'suunto': (1, 5), 'trainingpeaks': (9, 1)}   # (worst, best); worst is the larger where 1 is best
 FIELDS = ('rated_effort', 'rated_feel', 'rated_source')  # one answer: kept, lent and shown together
 
 

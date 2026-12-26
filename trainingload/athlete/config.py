@@ -34,7 +34,7 @@ def _strip(x):
 def load_config(paths):
     """config.json alone, validated, with defaults filled. Raises ConfigError listing every problem."""
     if not os.path.exists(paths.config_file):
-        raise ConfigError(f'No config.json. Copy examples/config.example.json to {paths.config_file} and edit it '
+        raise ConfigError(f'No config.json yet: run tl setup, or copy examples/config.example.json to {paths.config_file} and edit it '
                           '(see docs/RUNBOOK.md).')
     try:
         raw = files.read_json(paths.config_file)
@@ -106,6 +106,10 @@ def snapshot(paths, dest):
 def file_path(paths):
     """Where config.json lives (for backup); only this module reads it."""
     return paths.config_file
+
+
+def exists(paths):
+    return os.path.exists(paths.config_file)
 
 
 def unused_file(paths):

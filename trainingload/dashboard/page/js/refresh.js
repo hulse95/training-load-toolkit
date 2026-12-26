@@ -5,7 +5,7 @@ const refreshButton = () => $('#tl-refresh');
 function showRefresh() {
   const b = refreshButton(), s = refreshState;
   b.hidden = false;
-  const label = s && s.running ? 'Refreshing…' : s && !s.seen ? 'Refreshed: see what came in' : 'Refresh';
+  const label = s && s.running ? (s.kind === 'import' ? 'Importing…' : 'Refreshing…') : s && !s.seen ? 'Done: see what came in' : 'Refresh';
   b.replaceChildren('↻', h('span', { className: label === 'Refresh' ? 'rf-label' : '', textContent: ' ' + label }));
   b.ariaLabel = label;
   b.onclick = openRefresh;
@@ -43,15 +43,16 @@ async function followRefresh() {
     drawRefresh();
   }
 }
-async function openRefresh() {
+function openRefresh() { return openJob('Refresh your data', 'Fetches what is new from your connected sources, then analyses it. You can hide this and carry on; changes wait until it has finished.', () => tlCall('refresh', {})); }
+async function openJob(title, intro, begin) {   // a refresh or an import: both run in the background, one at a time
   const dlg = $('#tl-dlg');
   refreshBox = h('div', {}, h('div', { className: 'status', textContent: 'Starting…' }));
   dlg.oncancel = null;
-  dlg.replaceChildren(h('h2', { id: 'tl-dlg-title', textContent: 'Refresh your data' }),
-    h('p', { className: 'intro', textContent: 'Fetches what is new from your connected sources, then analyses it. You can hide this and carry on; changes wait until it has finished.' }), refreshBox);
+  dlg.replaceChildren(h('h2', { id: 'tl-dlg-title', textContent: refreshState && !refreshState.seen && refreshState.kind === 'import' ? 'Import files' : title }),
+    h('p', { className: 'intro', textContent: intro }), refreshBox);
   dlg.showModal();
   if (refreshState && !refreshState.seen) { drawRefresh(); return; }   // running, or finished while hidden
-  const res = await tlCall('refresh', {});
+  const res = await begin();
   refreshState = res.ok ? res.result : { running: false, error: res };
   drawRefresh();
   followRefresh();

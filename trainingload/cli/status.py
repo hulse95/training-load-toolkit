@@ -126,7 +126,7 @@ def status_data(p, host):
     stale = [k for k, v in src.items() if k in can and v['days_since_pull'] is not None and v['days_since_pull'] >= STALE_DAYS]
     nxt = None
     if not src:
-        nxt = 'tl refresh (nothing ingested yet; see README -> Your first hour)'
+        nxt = 'tl setup (no data yet: it asks where yours is and brings it in)'
     elif stale or waiting:
         nxt = 'tl refresh' + (f" ({', '.join(stale)} not pulled for {STALE_DAYS}+ days)" if stale else ' (files waiting in the inbox)')
     elif latest is None:

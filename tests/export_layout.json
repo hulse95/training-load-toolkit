@@ -1,5 +1,5 @@
 {
- "version": "1.8.0",
+ "version": "1.9.0",
  "tables": {
   "training/activities.csv": [
    "uid",
@@ -201,6 +201,7 @@
    "source",
    "source_id",
    "start_local",
+   "day_only",
    "start_utc",
    "sport",
    "sport_raw",

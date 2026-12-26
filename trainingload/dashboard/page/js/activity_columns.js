@@ -79,7 +79,7 @@ function activityColumns() {
   const number = (id, label, group, value, show, more) => ({ id, label, group, num: true, sort: value, cell: (a) => (value(a) == null ? '–' : show(value(a), a)), ...more });
   const plain = (field) => (a) => cellNum(a[field]) || null;
   const cols = [
-    { id: 'date', label: 'Date', group: 'Session', lock: true, cell: (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short', ...(a.start.slice(0, 4) === DATA.as_of.slice(0, 4) ? {} : { year: 'numeric' }) }).replace(',', '') + ' ' + a.start.slice(11, 16), sort: (a) => a.start },
+    { id: 'date', label: 'Date', group: 'Session', lock: true, cell: (a) => fmtD(t(a.start), { weekday: 'short', day: 'numeric', month: 'short', ...(a.start.slice(0, 4) === DATA.as_of.slice(0, 4) ? {} : { year: 'numeric' }) }).replace(',', '') + (a.start.length > 10 ? ' ' + a.start.slice(11, 16) : ''), sort: (a) => a.start },
     { id: 'name', label: 'Activity', group: 'Session', lock: true, cell: nameCell, sort: (a) => (a.name || '').toLowerCase() },
     { id: 'type', label: 'Type', group: 'Session', on: true, cell: (a) => a.type.replace(/_/g, ' '), sort: (a) => a.type },
     number('time', 'Time', 'Session', (a) => cellNum(a.hours), (v) => hmm(v), { on: true }),

@@ -12,7 +12,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.64'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.65'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: flat runs with samples by '
@@ -139,7 +139,7 @@ def write_data(res, out):
                     key=lambda r: r['a']['start_local'], reverse=True)
     files.write_csv(os.path.join(out, 'recent_activities.csv'),
                     COLUMNS['recent_activities.csv'],
-                    [(r['a']['start_local'][:16], r['a'].get('name') or '', r['type'], round(r['hours'], 2),
+                    [(started(r['a']), r['a'].get('name') or '', r['type'], round(r['hours'], 2),
                       round(r['km'], 1), round(r['tss']), r['method'], _plain(r['np']), _plain(r['a'].get('avg_power_w')),
                       _plain(r['hr']), round(r['if_'], 2) if r['if_'] else '',
                       round(r['a'].get('elev_gain_m') or 0),
@@ -174,10 +174,15 @@ def _plain(v):
     return int(v) if isinstance(v, float) and v.is_integer() else v or ''
 
 
+def started(a):
+    """'2026-01-05 07:30', or the day alone where the source gives no time (ADR 0105)."""
+    return a['start_local'][:10 if a.get('day_only') else 16]
+
+
 def activity_row(r):
     """One session for activities.csv (runs.ACTIVITY_COLUMNS)."""
     a = r['a']
-    return [a['uid'], a['start_local'][:16], a.get('name') or '', r['type'], r['group'], round(r['hours'], 3),
+    return [a['uid'], started(a), a.get('name') or '', r['type'], r['group'], round(r['hours'], 3),
             round(load.moving_seconds(a) / 3600, 3) if a.get('moving_s') else '', round(r['km'], 2), round(a.get('elev_gain_m') or 0),
             round(r['tss'], 1), r['method'], _plain(r['np']), _plain(a.get('avg_power_w')), _plain(r['hr']),
             round(r['if_'], 2) if r['if_'] else '', 'true' if a.get('race') else '',

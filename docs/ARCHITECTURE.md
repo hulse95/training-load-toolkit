@@ -55,7 +55,7 @@ trainingload/
 │                 revise (tl plan adapt: propose, apply with a revision kept)   ─┘
 │
 ├── connectors/   fetch raw data from a service into files (garmin, strava, inbox; later MCP)       ports & adapters
-├── sources/      adapters: raw export → canonical bundle (garmin, garmin_api, strava, strava_export, whoop_export,
+├── sources/      adapters: raw export → canonical bundle (garmin, garmin_api, garmin_export, strava, strava_export, trainingpeaks_export, whoop_export,
 │                 apple_health_export, file)
 ├── store/        repositories: extracts + manifest, the derived master                                 persistence
 │
@@ -357,6 +357,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.25 | 2026-12-25 | Activity fields `rated_effort` and `rated_feel`, read by `connectors/garmin_api.py` from each recent activity; ADR 0092 |
 | 1.26 | 2026-12-25 | A threshold's preview scores the sessions both ways: `compute.scored`, `effect.rescored`, `ingestion/samples.recorded`; ADR 0093 |
 | 1.35 | 2026-12-26 | `domain/platforms.py` (pure): source names, and which device a week's readings are from; ADR 0102 |
+| 1.36 | 2026-12-26 | `cli/setup.py`, `ops/setup.py` and `analysis/starting.py` (pure: settings suggested from the sessions held); `web/incoming.py` (files sent from the page), read in the one background job; ADR 0105 |
 | 1.34 | 2026-12-26 | `domain/ratings.py` (pure): every platform's effort and feel on one scale, with `rated_source`; ADR 0101 |
 | 1.33 | 2026-12-25 | `ops/planned_targets.py`: a session's written targets follow a threshold or its zones; ADR 0100 |
 | 1.32 | 2026-12-25 | Thresholds in doubt after a break: `domain/threshold_breaks.py`, `temporary` in `thresholds.history`; ADR 0099 |

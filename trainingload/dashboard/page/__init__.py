@@ -20,6 +20,7 @@ SCRIPTS = (
     'whatif',        # the CTL what-if
     'weekly',        # weekly volume
     'refresh',       # the header's Refresh button (tl serve, ADR 0078)
+    'import',        # files you pick, brought in (tl serve, ADR 0105)
     'intervals',     # each interval of a planned session as done (tl serve, ADR 0078)
     'zones',         # time in zones by week, planned work against done (ADR 0072)
     'recovery',      # HRV, resting HR, weight, sleep

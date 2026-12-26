@@ -90,7 +90,7 @@ def overlaps(rows):
     def span(a, utc):
         s = datetime.fromisoformat((a['start_utc'] if utc else a['start_local'])[:19])
         return s, s + timedelta(seconds=a.get('duration_s') or 0)
-    acts = sorted((r['a'] for r in rows if r['a']['source'] != 'manual' and 'multi' not in (r['a'].get('sport_raw') or '')
+    acts = sorted((r['a'] for r in rows if r['a']['source'] != 'manual' and not r['a'].get('day_only') and 'multi' not in (r['a'].get('sport_raw') or '')
                    and len(r['a']['start_local']) >= 19), key=lambda a: a['start_local'])
     out = []
     for i, a in enumerate(acts):

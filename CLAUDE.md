@@ -25,6 +25,7 @@ the exact options, what to show, and what to ask first. What holds for all of th
 
 | The user asks about | Section | Starts with |
 |---|---|---|
+| Start out, set it up | `setup` | `tl setup --json` |
 | Connect an AI assistant | `connect-assistant` | `tl mcp --print-config` |
 | Letters, notes, photos for an assistant | `documents` | `documents/`; a setting |
 | Change things on the dashboard | `dashboard` | `tl serve` |
@@ -38,7 +39,7 @@ the exact options, what to show, and what to ask first. What holds for all of th
 | What's in a FIT file, why won't it upload | `fit-look` | `tl fit info`, `validate` |
 | Compare devices on one ride | `fit-compare` | `tl fit get`, `compare` |
 | Change, cut, join, repair or convert a FIT file | `fit-edit` | `tl fit <tool>`, `convert` |
-| A Strava, WHOOP or Apple Health export | `export-inbox` | `tl refresh --source inbox` |
+| A Garmin, Strava, TrainingPeaks, WHOOP or Apple Health export | `export-inbox` | `tl refresh --source inbox` |
 | Adjust the plan, missed a session, ill | `plan-adapt` | `tl plan adapt` |
 | Move, skip, add or edit a session | `plan-sessions` | `tl plan move`, `skip`, `add`, `edit` |
 | A workout with intervals | `plan-workout` | `tl plan add`, `edit` with `--workout` |

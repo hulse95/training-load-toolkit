@@ -6,7 +6,8 @@ from trainingload.domain import measures
 from trainingload.ingestion import lifecycle, service
 from trainingload.store import connector_state, extracts, layout
 
-EXPORTS = {'strava_export': 'Strava export', 'whoop_export': 'WHOOP export', 'apple_health_export': 'Apple Health export'}   # ADR 0016
+EXPORTS = {'strava_export': 'Strava export', 'whoop_export': 'WHOOP export', 'apple_health_export': 'Apple Health export',
+           'garmin_export': 'Garmin export', 'trainingpeaks_export': 'TrainingPeaks export'}   # ADR 0016
 
 
 def item(level, about, message, fix=''):

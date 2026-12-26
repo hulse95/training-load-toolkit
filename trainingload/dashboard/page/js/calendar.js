@@ -157,7 +157,7 @@ function calAct(a, full) {   // an activity that was no session, or was another 
   const it = h('div', { className: 'cal-it' + (extra ? ' extra' : ''), title: `${a.name}\n${durH(a.hours)} · ${fmtN(Number(a.tss) || 0)} TSS` });
   it.style.setProperty('--c', sportColor(a.group || 'other'));
   it.append(h('div', { className: 'nm' }, h('span', { textContent: (extra ? '+ ' : '') + a.name })),
-    h('div', { className: 'meta' }, [a.start.slice(11, 16), durH(a.hours), `${fmtN(Number(a.tss) || 0)} TSS`].join(' · ') + ' ', full && (a.links || []).length ? srcLinks(a.links) : ''));
+    h('div', { className: 'meta' }, [a.start.slice(11, 16), durH(a.hours), `${fmtN(Number(a.tss) || 0)} TSS`].filter(Boolean).join(' · ') + ' ', full && (a.links || []).length ? srcLinks(a.links) : ''));
   if (was) it.append(h('div', { className: 'sub', textContent: `Was ${fmtD(WAS.get(a.uid)[1], { weekday: 'long' })}’s ${was.session}` }));
   return it;
 }

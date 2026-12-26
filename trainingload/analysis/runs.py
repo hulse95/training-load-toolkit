@@ -193,7 +193,7 @@ def latest_run(paths):
     a later day, so looking back never replaces today's numbers."""
     found = _runs(paths)
     if not found:
-        raise DataError('No analysis runs yet: run `tl analyse` first.')
+        raise DataError('No analysis runs yet: run `tl analyse` first, or `tl setup` if you are starting out.')
     as_of = lambda r: str(r[1].get('as_of') or '')
     current = next((r for r in found if not r[1].get('back_dated')), None)   # newest first
     past = [r for r in found if r[1].get('back_dated') and (current is None or as_of(r) > as_of(current))]

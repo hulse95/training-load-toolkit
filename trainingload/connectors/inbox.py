@@ -1,6 +1,6 @@
 """The inbox: a folder for anything you, a script or an AI agent want ingested.
 
-Drop a Strava account export (the zip, or the folder it unzips to), FIT/TCX/GPX files, Strava API JSON, or a
+Drop an account export (Garmin, Strava, TrainingPeaks, WHOOP or Apple Health: the zip, or the folder it unzips to), FIT/TCX/GPX files, Strava API JSON, or a
 canonical bundle (docs/SCHEMA.md) into "raw/inbox/". The next `tl refresh` or `tl pull inbox` ingests
 each and removes it from the inbox (a read-only copy goes into extracts/; of a Strava export, only its activities).
 Other folders (an 'old' or 'processed' folder of your own) are left alone.
@@ -22,9 +22,9 @@ NAME = 'Inbox folder'
 KIND = 'folder'
 CLOUD = True
 TERMS = 'Files you exported yourself: no service\'s API is involved.'
-SUMMARY = 'any supported file dropped into raw/inbox/ (Strava, WHOOP or Apple Health export, FIT/TCX/GPX, JSON bundles)'
+SUMMARY = 'any supported file dropped into raw/inbox/ (Garmin, Strava, TrainingPeaks, WHOOP or Apple Health export, FIT/TCX/GPX, JSON bundles)'
 SKIP = ('.crdownload', '.part', '.download', '.tmp')   # downloads still in progress
-EXPORT_MARKERS = ('activities.csv', 'physiological_cycles.csv', 'export.xml')   # an unzipped Strava / WHOOP / Apple Health export
+EXPORT_MARKERS = ('activities.csv', 'physiological_cycles.csv', 'export.xml', 'DI_CONNECT')   # an unzipped Strava / WHOOP / Apple Health / Garmin export
 
 
 def folder(ctx):
@@ -35,6 +35,6 @@ def pull(ctx):
     d = folder(ctx)
     os.makedirs(d, exist_ok=True)
     found = [os.path.join(d, n) for n in os.listdir(d) if not n.startswith('.') and not n.lower().endswith(SKIP)]
-    # files, and folders that are an unzipped Strava, WHOOP or Apple Health export; any other folder is the user's
-    found = [p for p in found if os.path.isfile(p) or any(os.path.isfile(os.path.join(p, f)) for f in EXPORT_MARKERS)]
+    # files, and folders that are an unzipped Garmin, Strava, WHOOP or Apple Health export; any other folder is the user's
+    found = [p for p in found if os.path.isfile(p) or any(os.path.exists(os.path.join(p, f)) for f in EXPORT_MARKERS)]
     return [Pulled(p, remove_after_ingest=True) for p in sorted(found, key=lambda p: (os.path.getmtime(p), p))]   # oldest first

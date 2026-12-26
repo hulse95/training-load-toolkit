@@ -3,6 +3,12 @@
 For AI agents. `CLAUDE.md` has the index of these sections and the rules that always apply. Read the section before running
 its commands: it says what to show, what to ask first and what not to do. `tl` is `python3 scripts/tl.py`.
 
+## setup
+
+Asked: "set this up" / "how do I start?" / a new data folder without `config.json`
+
+At a terminal the user can run `python3 scripts/tl.py setup` themselves: it asks everything. To do it for them: ask where their data is, bring it in (`file`, `connect-garmin`, `connect-strava`), then `tl setup --json --no-open`. Show the goal, baseline and thresholds with their `why`, ask what they'd change (`--goal-ctl`, `--baseline A..B`, `--lthr`, `--resting-hr`, `--ftp-w`), and on their yes run it again with `--apply`. It never replaces a `config.json`.
+
 ## connect-assistant
 
 Asked: "connect my training to Claude / ChatGPT / my AI assistant"
@@ -59,7 +65,7 @@ Fetch it, save it into `raw/inbox/` in a format an adapter reads (docs/SCHEMA.md
 
 ## file
 
-Asked: A file they have (export zip, FIT/TCX/GPX)
+Asked: A file they have (an export from Garmin, Strava, TrainingPeaks, WHOOP or Apple Health, or FIT/TCX/GPX)
 
 `tl ingest <file> --analyse --no-open`.
 
@@ -83,7 +89,7 @@ Asked: "make this a virtual ride" / "my watch had the wrong date" / "my power me
 
 ## export-inbox
 
-Asked: A Strava, WHOOP or Apple Health export in the inbox (zip or unzipped folder)
+Asked: A Garmin, Strava, TrainingPeaks, WHOOP or Apple Health export in the inbox (zip or unzipped folder)
 
 `tl refresh --source inbox --no-open --json` (not a plain refresh, which waits for Garmin). It analyses straight after, so for a first export check `source_priority` in config.json beforehand and ask if it's unset. Only its activities are stored; a repeat is recognised and removed. `tl status` suggests `tl data trim` / `tl data retire` for old exports: ask before retiring.
 

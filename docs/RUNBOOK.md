@@ -131,10 +131,11 @@ names (ADR 0048). Data kept straight in `<repo>`, as before, is still found ther
 
 ## First-time setup
 
-1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum), a desktop browser with a developer console (Chrome, Edge, Firefox or Safari), and a Garmin Connect account with a recent watch.
-2. **Config:** `mkdir -m 700 data`, then `cp examples/config.example.json data/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and copy `examples/events.example.csv` to `data/events.csv` for your races and other events.
-3. **First pull and analysis:** `python3 scripts/tl.py refresh` (see the routine refresh below). With no master yet, it requests your full history, which can take a few minutes. It then analyses and opens `dashboard.html`.
-4. **A plan (optional):** see step 6 of the routine refresh. Without a plan, the dashboard hides the plan projection and plan tiles.
+1. **Requirements:** Python 3.11+ (3.15 recommended; the oldest version that still gets security fixes is the minimum), a desktop browser with a developer console (Chrome, Edge, Firefox or Safari) for a Garmin pull without a key, and training data from any platform `tl setup` lists.
+2. **The short way:** `python3 scripts/tl.py setup` does steps 3 and 4 for any source: it asks where your data is, brings it in, suggests a goal, a baseline and thresholds from it, writes `data/config.json` and makes the dashboard (ADR 0105). Run it again to add another source; it never changes settings that are there.
+3. **Config, by hand:** `mkdir -m 700 data`, then `cp examples/config.example.json data/config.json`, then edit it. Set `baseline_window` (a period you want to compare against), `goal`, `readiness_rules` (start from your Garmin HRV baseline band and normal resting HR), and copy `examples/events.example.csv` to `data/events.csv` for your races and other events.
+4. **First pull and analysis:** `python3 scripts/tl.py refresh` (see the routine refresh below). With no master yet, it requests your full history, which can take a few minutes. It then analyses and opens `dashboard.html`.
+5. **A plan (optional):** see step 6 of the routine refresh. Without a plan, the dashboard hides the plan projection and plan tiles.
 
 ## Routine refresh (about 5 min)
 
@@ -213,9 +214,13 @@ Other sources go through the inbox or `tl ingest`, and the analysis combines the
 | Google Calendar (events to choose from, not training data; not yet tried with a real Google account) | Once, in your own terminal: `tl connect google-calendar`: make a project in Personal mode with a client of the type Desktop app, paste its ID and secret, approve both permissions, pick the calendars. Then every refresh reads them; choose on *Plan → My calendar* or with `tl calendar` (ADR 0076). "API is off": the message has the link that turns it on. `client_user_mismatch`: sign in to Google with the account that made the app. Settings: `connectors.google-calendar.calendars` (IDs; `tl calendar use` sets them) and `days_ahead` (183). |
 | Strava, via Claude (Claude's Strava connector needs Strava premium) | Ask Claude: *"pull my new Strava activities with the Strava connector and ingest them"*. It follows `SCHEMA.md → Getting data from an MCP connector` and saves the API JSON as-is. | `tl ingest <file>` |
 | Any device's files | Export the FIT (preferred), TCX or GPX file. | `tl ingest ride.fit --option source=wahoo` |
+| Garmin, full history without a key or a browser pull | garmin.com → Account → Data Management → *Export Your Data* → *Request Data Export*. Garmin emails a zip, usually within a few days. Summaries, sleep and resting HR; not HRV. Not yet tried on a real export. | *Import files* on the dashboard, the inbox, or `tl ingest <the zip>` |
+| TrainingPeaks | trainingpeaks.com → Settings → *Export Data* → *Workout Summary*, up to 12 months at a time. Not yet tried on a real export. | The same, once for each year's file |
 | WHOOP, full history | WHOOP app → App Settings → *Data Export*. WHOOP emails a zip. | As for Strava: the inbox, or `tl ingest ~/Downloads/my_whoop_data_<date>.zip` |
 | Apple Health, full history (weigh-ins, resting HR, sleep, workouts) | Health app → profile picture → *Export All Health Data* → `export.zip` | As for Strava: the inbox, or `tl ingest ~/Downloads/export.zip`. Stored cut down (ADR 0038); HRV not read |
 | Anything else (Oura, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `tl ingest bundle.json` |
+
+**From the dashboard:** under `tl serve`, *Import files* (*Data & tools* page) takes any of these files, several at once.
 
 Only `raw/inbox/` is read: a file put in `raw/` itself is ignored. `tl refresh` runs every connector you use, so with Garmin and no API key it also waits (up to 15 minutes) for a browser pull. It skips Garmin when you have data and none is from Garmin (ADR 0104): `tl pull garmin` or `tl connect garmin` starts it. `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
 

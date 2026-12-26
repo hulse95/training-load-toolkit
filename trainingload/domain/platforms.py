@@ -23,3 +23,24 @@ def of_the_week(sources, as_of):
     days = sorted((day for day in sources if day <= as_of), reverse=True)
     week = [sources[day] for day in days if day > as_of - timedelta(days=7)]
     return Counter(week).most_common(1)[0][0] if week else sources[days[0]] if days else None
+
+
+# How to get your history out of each platform as a file, for tl setup and Import on the dashboard: (source, what to do,
+# what comes with it). No key or developer account needed for any of these.
+EXPORTS = (
+    ('garmin', 'On garmin.com, sign in and open Account → Data Management → Export Your Data, then Request Data Export. Garmin emails a link to a zip, '
+               'usually within a few days.', 'Every activity’s summary, sleep and resting heart rate. A Garmin key gives more: HRV, power curves and second-by-second data.'),
+    ('strava', 'On strava.com, open Settings → My Account → Download or delete your account → Request your archive (nothing is deleted). Strava emails a link to a '
+               'zip, usually within hours.', 'Every activity, with its recording.'),
+    ('trainingpeaks', 'On trainingpeaks.com, open Settings → Export Data → Workout Summary, choose up to 12 months and press Export. Once for each year.',
+     'The workouts you did, by day: time, distance, power, heart rate and how you rated them.'),
+    ('whoop', 'In the WHOOP app, open App Settings → Data Export. WHOOP emails a link to a zip.', 'HRV, resting heart rate, sleep and workouts.'),
+    ('apple_health', 'On your iPhone, open Health, tap your profile picture, then Export All Health Data, and send the zip to this computer.',
+     'Workouts, weigh-ins, sleep and resting heart rate.'),
+)
+FILES = 'Activity files from any watch or app: FIT, TCX or GPX.'
+
+
+def exports():
+    """EXPORTS for a page: [{source, name, steps, gives}]."""
+    return [dict(source=k, name=label(k), steps=steps, gives=gives) for k, steps, gives in EXPORTS]

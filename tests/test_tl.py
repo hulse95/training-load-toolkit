@@ -403,7 +403,7 @@ class Refresh(unittest.TestCase):
         with TempRoot(CFG) as r:
             d, _ = self.json_of(r, ['status', '--json'])
             self.assertEqual((d['sources'], d['latest_analysis']), ({}, None))
-            self.assertTrue(d['next'].startswith('tl refresh'))
+            self.assertTrue(d['next'].startswith('tl setup'))
             self.drop(r, 'a.json', bundle([activity('strava:1', '2026-02-01 07:00:00')], source='strava'))
             self.run_tl(r, ['refresh', '--source', 'inbox', '--no-open'], FakeHost())
             d, _ = self.json_of(r, ['status', '--json'])
