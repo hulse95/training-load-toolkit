@@ -191,6 +191,8 @@ class App:
             while left and (data := stream.read(min(left, 1 << 20))):   # read past it, so that the page hears why
                 left -= len(data)
             return 200, dict(ok=False, **e.as_dict()), not left
+        except OSError as e:
+            return 500, dict(ok=False, code='internal', error=f'{name} could not be saved ({e.strerror or e}).'), False
         try:
             return 200, dict(ok=True, result=dict(id=self.incoming.take(name, size, stream, modified), name=name)), True
         except OSError as e:

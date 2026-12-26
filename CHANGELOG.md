@@ -20,7 +20,7 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
-### Start from any platform (Pipeline, Analysis 3.65, Dashboard 1.90, Export 1.9.0; ADR 0105)
+### Start from any platform (Pipeline, Analysis 3.66, Dashboard 1.90, Export 1.9.0; ADR 0105)
 - **Added:** `tl setup`, for someone starting out: it asks where your training data is (Garmin, Strava, TrainingPeaks, WHOOP, Apple
   Health or files), says how to get it from there and brings it in, then suggests a goal, a baseline and thresholds from your own
   sessions and makes the dashboard. Nobody has to edit `config.json` by hand first. `--json` shows the settings, `--apply` writes them.
@@ -30,6 +30,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
   Garmin Connect hasn't given and never replaces it. Not yet tried on a real export.
 - **Added:** TrainingPeaks' Workout Summary export (`trainingpeaks_export`), as CSV or zip. It has no time of day, so a session is
   matched to the same one from another source by day, sport and length. Not yet tried on a real export.
+- **Fixed** (a review of the above): a newer TrainingPeaks export replaces the days it covers, so a deleted workout goes and none takes
+  another's numbers; a ride one source has whole and TrainingPeaks in parts, or the reverse, counts once; exports of the same weeks in one
+  zip count once; a Garmin export in an unknown layout is refused instead of read as empty, and one odd record costs only itself.
+- **Fixed:** `tl setup` keeps a power estimate when there are few days of resting heart rate, ignores a maximum heart rate too low to be
+  one, takes the baseline from older training when there is none lately, and asks
+  all its questions again when two answers contradict each other. *Import files* says when the disk is full and keeps a long
+  file's ending.
 - **Added:** `day_only` on an activity (and in `tl export`): its source gives the day and no time, and the dashboard shows none.
 
 ### `tl refresh` without a Garmin (ADR 0104)

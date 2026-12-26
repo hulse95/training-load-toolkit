@@ -62,6 +62,7 @@ The code that defines the format is `trainingload/domain/schema.py`. If this pag
 | `schema` | yes | Always `2`. |
 | `meta.source` | yes | A short key for where the data came from: `garmin`, `strava`, `oura`, `fit`, … Lowercase letters, digits and `_`, starting with a letter. It becomes the prefix of each activity `uid`. |
 | `meta.pulled_at` | recommended | An ISO date-time, e.g. `2026-12-07T08:00:00`. Its date names the extract folder. |
+| `meta.activity_days` | optional | `["2026-01-01", "2026-03-31"]`: this bundle holds every session its source has from the first of these days to the last, so older `day_only` sessions of that source it lacks are removed (ADR 0105). |
 | `meta.fills_only` | optional | `true`: what this bundle holds only fills in what its source hasn't given otherwise, and never replaces it, whichever came first (a Garmin account export, ADR 0105). |
 | `meta.mode` | optional | `full`, `incremental` or absent. A `full` bundle makes ingest list any activities from this source that the master holds but the bundle lacks (they're kept, never deleted). |
 | `meta.since` | optional | The first date this pull asked for (`YYYY-MM-DD`). |

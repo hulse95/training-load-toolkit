@@ -72,6 +72,20 @@ class Suggestions(Fresh):
         s = starting.suggest(m, TODAY)
         self.assertEqual(s['config']['thresholds']['resting_hr'], 48)
 
+    def test_a_power_estimate_is_kept_when_resting_heart_rate_is_short(self):
+        self.held([dict(a, mean_max_power={'1200': 250}) for a in rides(10)], rhr=[dict(date='2026-01-05', resting_hr=48)])
+        th = starting.suggest(master.load(self.t.paths), TODAY)['config']['thresholds']
+        self.assertEqual((th['estimate'], th['resting_hr']), (['ftp_w'], 48))
+
+    def test_a_maximum_too_low_to_be_one_is_not_used(self):
+        self.held([dict(a, avg_hr=80, max_hr=95) for a in rides(10)])
+        self.assertEqual(setup.propose(master.load(self.t.paths), TODAY)['config']['thresholds']['lthr'], starting.GUESS['lthr'])
+
+    def test_with_nothing_lately_the_baseline_is_from_when_there_was(self):
+        self.held(rides(20, end=TODAY - timedelta(days=1200)))
+        span = starting.suggest(master.load(self.t.paths), TODAY)['config']['baseline_window']
+        self.assertLess(span['start'], str(TODAY - timedelta(days=1200)))
+
     def test_answers_replace_suggestions_and_impossible_ones_are_refused(self):
         m = self.held(rides(10))
         s = setup.propose(m, TODAY, goal_ctl=70, baseline='2026-11-01..2026-11-30', lthr=165, resting_hr=50, ftp_w=230)
@@ -124,6 +138,12 @@ class FromNothing(Fresh):
     def test_without_data_nothing_is_written_and_it_can_be_run_again(self):
         self.assertIn('run tl setup again', self.answer('4', ''))
         self.assertFalse(config.exists(self.p))
+
+    def test_answers_that_contradict_each_other_are_all_asked_again(self):
+        self.held(rides(10))
+        said = self.answer('', 'n', '', '100', '100', '', '', '', '165', '50', '', '', '')
+        self.assertIn('must be well above', said)
+        self.assertEqual({k: config.load(self.p)['thresholds'][k] for k in ('lthr', 'resting_hr')}, {'lthr': 165, 'resting_hr': 50})
 
     def test_settings_already_there_are_kept(self):
         self.held(rides(10))

@@ -166,7 +166,10 @@ def load(path, adapter=None, options=None, progress=None):
     options = dict(options or {})
     key = adapter or _file_adapter_for(path)
     if key in FILE_ADAPTERS:
-        bundle, errs, warns = FILE_ADAPTERS[key].read(path, options, progress=progress)
+        try:
+            bundle, errs, warns = FILE_ADAPTERS[key].read(path, options, progress=progress)
+        except (AttributeError, KeyError, TypeError, ValueError, IndexError) as e:   # parts of the wrong shape
+            return None, key, [f'{os.path.basename(path)} is malformed ({type(e).__name__}: {e})'], [], options
         if errs:
             return None, key, errs, warns, options
         return _finish(bundle, key, errs, warns, options)

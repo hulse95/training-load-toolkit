@@ -12,7 +12,7 @@ Garmin Connect hasn't given (meta fills_only), whichever came first. The origina
 
 trim() is what gets stored: only the fields read. No locations, names of places, messages or profile (ADR 0030, 0105).
 """
-import json, os, re, statistics, zipfile
+import json, math, os, re, statistics, zipfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -118,7 +118,7 @@ def trim(src, dest):
 
 
 def _number(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
 
 
 def _by(v, n):
@@ -134,16 +134,24 @@ def _time(v, zone=timezone.utc):
     return t.astimezone(zone)
 
 
+def _id(v):
+    """An activity's number, given as a number or as text, or None."""
+    if _number(v) is not None:
+        return int(v)
+    return int(v) if isinstance(v, str) and v.isascii() and v.isdigit() else None
+
+
 def _activity(a, zone):
     """One summary as garmin.activity() takes it from the web, or None without an id, a start or a time."""
     utc = _time(a.get('startTimeGmt') or a.get('beginTimestamp'))
-    if a.get('activityId') is None or not utc or not _by(a.get('duration'), 1000):
+    number = _id(a.get('activityId'))
+    if number is None or not utc or not _by(a.get('duration'), 1000):
         return None
     local = _time(a.get('startTimeLocal')) or utc.astimezone(zone)   # given as if it were UTC
     kind = a.get('activityType')
     kind = kind.get('typeKey') if isinstance(kind, dict) else kind
     text = lambda t: t.strftime('%Y-%m-%d %H:%M:%S')
-    out = dict(activityId=int(a['activityId']), activityType={'typeKey': str(kind or 'other')}, activityName=a.get('name'),
+    out = dict(activityId=number, activityType={'typeKey': str(kind or 'other')}, activityName=a.get('name'),
                startTimeGMT=text(utc), startTimeLocal=text(local),
                duration=_by(a['duration'], 1000), movingDuration=_by(a.get('movingDuration'), 1000),
                elapsedDuration=_by(a.get('elapsedDuration'), 1000), distance=_by(a.get('distance'), 100),
@@ -182,7 +190,7 @@ def read(path, options, progress=None):
         return None, [f'could not be read: {e}'], []
     zone = activity_files.resolve_tz(options)   # bedtimes, and starts without a local time
     acts = {a['uid']: a for r in got['activities'] if (a := _activity(r, zone))}
-    wrong = _units_wrong(acts.values())
+    wrong = _units_wrong(acts.values()) if acts else 'none of its activities has a number, a start and a time: its layout is not the one expected'
     if wrong:
         return None, [wrong], []
     left = len(got['activities']) - len(acts)

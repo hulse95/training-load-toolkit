@@ -16,6 +16,7 @@ MAX_HR_DAYS = 730
 LTHR_OF_MAX = 0.9        # LTHR is commonly 85 to 92% of the highest heart rate
 GUESS = {'lthr': 160, 'resting_hr': 55}   # no heart rate at all: these then score nothing, but must be there
 LEAST_GOAL = 20
+LEAST_HIGH_HR = 130      # sessions that never go above this say nothing about a maximum
 
 
 def _held(master, field):
@@ -25,7 +26,8 @@ def _held(master, field):
 def _high_hr(acts, since):
     """The third highest of the sessions' maximum heart rates (a strap or wrist can spike once or twice), or None."""
     top = sorted((a['max_hr'] for a in acts if a.get('max_hr') and a['start_local'][:10] >= since), reverse=True)
-    return top[min(2, len(top) - 1)] if top else None
+    high = top[min(2, len(top) - 1)] if top else 0
+    return high if high >= LEAST_HIGH_HR else None
 
 
 def thresholds(master, as_of):
@@ -34,7 +36,7 @@ def thresholds(master, as_of):
     if not _held(master, 'lthr'):
         high = _high_hr(acts, str(as_of - timedelta(days=MAX_HR_DAYS)))
         out['lthr'] = round(high * LTHR_OF_MAX) if high else GUESS['lthr']
-        why['lthr'] = f'about 90% of the highest heart rate you reach ({high:.0f})' if high else 'a guess: your sessions hold no maximum heart rate'
+        why['lthr'] = f'about 90% of the highest heart rate you reach ({high:.0f})' if high else 'a guess: your sessions show no maximum heart rate'
     if not _held(master, 'resting_hr'):
         if master.daily.get('rhr'):
             estimate.append('resting_hr')
@@ -59,7 +61,8 @@ def settings(th, baseline, goal_ctl, goal_name):
 
 def _block(rows, as_of):
     """(name, first day, last day) of the BLOCK_DAYS with the most load in the last LOOK_BACK_DAYS; all there is, when shorter."""
-    first = max(min(r['date'] for r in rows), as_of - timedelta(days=LOOK_BACK_DAYS))
+    recent = [r['date'] for r in rows if r['date'] > as_of - timedelta(days=LOOK_BACK_DAYS)]
+    first = min(recent or [r['date'] for r in rows])   # nothing lately: the best of all there is
     load: dict = {}
     for r in rows:
         load[r['date']] = load.get(r['date'], 0) + r['tss']
@@ -91,7 +94,8 @@ def suggest(master, as_of):
         rows = _scored(master, th, as_of)
     except ConfigError:   # too few days of resting heart rate to follow it over time: their middle one, for every day
         days = [float(r['resting_hr']) for r in master.daily['rhr'].values() if r.get('resting_hr')]
-        th = {k: v for k, v in th.items() if k != 'estimate'} | {'resting_hr': round(statistics.median(days)) if days else GUESS['resting_hr']}
+        rest = [f for f in th.pop('estimate') if f != 'resting_hr']
+        th = {**th, **({'estimate': rest} if rest else {}), 'resting_hr': round(statistics.median(days)) if days else GUESS['resting_hr']}
         why['resting_hr'] = f'the middle of the {len(days)} day(s) your data has'
         rows = _scored(master, th, as_of)
     pmc = compute.pmc_series(rows, as_of)

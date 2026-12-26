@@ -79,7 +79,7 @@ def _pick(ui, options, default=''):
     while True:
         said = input(f"  Numbers, e.g. 1,3{f' (Enter: {default})' if default else ' (Enter: none)'}: ").strip() or default
         words = said.replace(',', ' ').split()
-        if all(w.isdigit() and 1 <= int(w) <= len(options) for w in words):
+        if all(w.isdecimal() and 1 <= int(w) <= len(options) for w in words):
             return list(dict.fromkeys(int(w) - 1 for w in words))
         ui.warn(f'{said!r}: numbers from 1 to {len(options)}.')
 
@@ -154,7 +154,7 @@ def _number(ui, question, default, low, high):
         said = input(f'  {question}{f" [{default}]" if default is not None else " (Enter to skip)"}: ').strip()
         if not said:
             return None
-        if said.isdigit() and low <= int(said) <= high:
+        if said.isdecimal() and low <= int(said) <= high:
             return int(said)
         ui.warn(f'{said!r}: a whole number from {low} to {high}.')
 
@@ -170,8 +170,24 @@ def _show(ui, s):
             ui.say(f'  {name:<22} {th[k]}{said(k)}')
     if th.get('history'):
         ui.say(f"  FTP                    {th['history'][0]['ftp_w']} W{said('ftp_w')}")
+    if 'resting_hr' in th.get('estimate', []):
+        ui.say('  Resting heart rate     from your daily values')
     if 'ftp_w' in th.get('estimate', []):
         ui.say('  FTP                    worked out from your best 20-minute power')
+
+
+def _answers(ui, m, cfg):
+    """What someone would rather have than cfg's values: propose's options."""
+    th, bw = cfg['thresholds'], cfg['baseline_window']
+    got = dict(goal_ctl=_number(ui, 'Goal fitness (CTL)', cfg['goal']['ctl'], 5, 250))
+    if 'lthr' in th:
+        got['lthr'] = _number(ui, 'Threshold heart rate, bpm', th['lthr'], 100, 220)
+    if 'resting_hr' in th:
+        got['resting_hr'] = _number(ui, 'Resting heart rate, bpm', th['resting_hr'], 25, 100)
+    if not any(x.get('ftp_w') for x in m.thresholds):
+        got['ftp_w'] = _number(ui, 'Cycling FTP in watts, if you know it', None, 50, 600)
+    got['baseline'] = input(f"  Compare against, as 2026-03-01..2026-05-31 [{bw['start']}..{bw['end']}]: ").strip() or None
+    return got
 
 
 def _ask(p, ui):
@@ -183,19 +199,10 @@ def _ask(p, ui):
     _show(ui, s)
     if term.confirm('Use these? (n to change them; you can change any of them later too)', default=True):
         return s
-    th = s['config']['thresholds']
     ui.say('Press Enter to keep a value.')
-    got = dict(goal_ctl=_number(ui, 'Goal fitness (CTL)', s['config']['goal']['ctl'], 5, 250))
-    if 'lthr' in th:
-        got['lthr'] = _number(ui, 'Threshold heart rate, bpm', th['lthr'], 100, 220)
-    if 'resting_hr' in th:
-        got['resting_hr'] = _number(ui, 'Resting heart rate, bpm', th['resting_hr'], 25, 100)
-    if not any(x.get('ftp_w') for x in m.thresholds):
-        got['ftp_w'] = _number(ui, 'Cycling FTP in watts, if you know it', None, 50, 600)
-    while True:
-        said = input(f"  Compare against, as 2026-03-01..2026-05-31 [{s['config']['baseline_window']['start']}..{s['config']['baseline_window']['end']}]: ").strip()
+    while True:   # all of them again after a refusal: it can be about two answers that don't go together
         try:
-            s = setup.propose(m, today, baseline=said or None, **got)
+            s = setup.propose(m, today, **_answers(ui, m, s['config']))
             break
         except DataError as e:
             ui.warn(' '.join([str(e), *e.details[:2]]))

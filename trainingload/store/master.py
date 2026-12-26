@@ -169,7 +169,18 @@ def merge(m, bundle, extract_id, observed):
     daily = {k: dict(v) for k, v in m.daily.items()}
     new = upd = same = older = older_rows = 0
     src = bundle['meta']['source']
+    span = bundle['meta'].get('activity_days')   # it holds every session of these days: day_only ones it lacks are gone (ADR 0105)
+    days = [dict(dataset='activities', source=src, since=span[0], until=span[1], observed=observed)] if span else []
+    ours = {a['uid'] for a in bundle['activities']}
+    replaced = [u for u, a in acts.items() if days and a['source'] == src and a.get('day_only') and u not in ours
+                and span[0] <= a['start_local'][:10] <= span[1] and a.get('_observed', '') < observed]
+    for u in replaced:
+        del acts[u]
     for a in bundle['activities']:
+        if a.get('day_only') and any(c['dataset'] == 'activities' and c['source'] == src and c['since'] <= a['start_local'][:10] <= c['until']
+                                     and c['observed'] > observed for c in m.checked) and a['uid'] not in acts:
+            older += 1
+            continue
         a = dict(a, _extract_id=extract_id, _observed=observed)
         old = acts.get(a['uid'])
         if old is None:
@@ -202,7 +213,7 @@ def merge(m, bundle, extract_id, observed):
     until = (meta.get('pulled_at') or observed)[:10]
     mine = [dict(dataset=k, source=src, since=meta[f'{k}_since'], until=until, observed=observed)
             for k in meta.get('complete') or [] if k in schema.DAILY and meta.get(f'{k}_since')]
-    checked = list(m.checked) + mine
+    checked = list(m.checked) + mine + days
     gone = lambda k, day, seen: any(c['dataset'] == k and c['source'] == src and c['since'] <= day <= c['until']
                                     and c['observed'] > seen for c in checked)
     for k, cols in schema.DAILY.items():
@@ -247,7 +258,7 @@ def merge(m, bundle, extract_id, observed):
     if any(t.get(f) for f in HOLDS):   # weight or max HR alone is no threshold
         th.append(dict(t, source=src, extract_id=extract_id, pulled_at=bundle['meta'].get('pulled_at'), observed_at=observed))
     return Master(acts, daily, tuple(th), tuple(checked)), dict(activities_new=new, activities_updated=upd, activities_unchanged=same,
-                                                activities_superseded=older, daily_rows_superseded=older_rows, **counts)
+                                                activities_superseded=older, **({'activities_removed': len(replaced)} if replaced else {}), daily_rows_superseded=older_rows, **counts)
 
 
 def activities_sha256(paths):

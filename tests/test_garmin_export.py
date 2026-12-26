@@ -2,10 +2,13 @@
 nothing else stored, and what Garmin Connect itself gave never replaced (ADR 0105)."""
 import json, os, unittest, zipfile
 from datetime import datetime, timezone
+from unittest import mock
 
 from tests.helpers import TempRoot, activity, bundle
 from trainingload import sources
 from trainingload.ingestion import service
+from trainingload.platform.errors import DataError
+from trainingload.sources import garmin_export
 from trainingload.store import extracts, master
 
 
@@ -102,6 +105,28 @@ class GarminExport(unittest.TestCase):
             self.ingest()
         self.assertIn('other units than expected', str(getattr(e.exception, 'details', '')) + str(e.exception))
         self.assertEqual(len(master.load(self.t.paths).activities), 0)
+
+    def test_a_record_of_the_wrong_shape_costs_only_itself(self):
+        nan = float('nan')
+        self.acts += [dict(summary(13, '2026-01-07T07:00:00'), activityId='abc'), dict(summary(14, '2026-01-08T07:00:00'), activityId=nan),
+                      dict(summary(15, '2026-01-09T07:00:00'), avgHr=nan)]
+        self.ingest()
+        acts = master.load(self.t.paths).activities
+        self.assertEqual(sorted(acts), ['garmin:11', 'garmin:12', 'garmin:15'])
+        self.assertIsNone(acts['garmin:15'].get('avg_hr'))
+
+    def test_an_export_in_a_layout_not_known_is_refused(self):
+        with zipfile.ZipFile(self.zip, 'w') as z:
+            z.writestr('DI_CONNECT/DI-Connect-Fitness/x_summarizedActivities.json', json.dumps([[1], 'x', {'summarizedActivitiesExport': 5}]))
+        with self.assertRaises(DataError) as e:
+            service.ingest(self.t.paths, self.zip)
+        self.assertIn('layout', ' '.join(e.exception.details))
+
+    def test_an_adapter_that_trips_over_a_file_refuses_it_by_name(self):
+        export(self.zip, self.acts)
+        with mock.patch.object(garmin_export, '_night', side_effect=TypeError('odd')), self.assertRaises(DataError) as e:
+            service.ingest(self.t.paths, self.zip)
+        self.assertIn('malformed', ' '.join(e.exception.details))
 
     def test_a_strava_or_whoop_zip_is_not_taken_for_one(self):
         with zipfile.ZipFile(self.zip, 'w') as z:

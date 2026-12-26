@@ -14,6 +14,7 @@ Unlisted sources rank after listed ones. Between equally ranked records, the one
 A fallback source's workouts count only where no other source recorded anything at the time. One that overlaps
 another source's activity at all is dropped, and lends it nothing: wrist heart rate is worse than a strap's.
 """
+import itertools
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -25,6 +26,7 @@ SAME_SOURCE_OVERLAP = 0.5      # two recordings from one source this much over e
 DOUBTFUL_OVERLAP = 0.2         # ...and this much but less than that: both count, and are listed
 SIMILAR_LENGTH = 0.7           # recordings this close in length compete on data; otherwise the longer one is kept
 SAME_LENGTH = 0.97             # ...and this close, two sessions of a day are one even where their sources call it different sports
+PARTS_LENGTH, MAX_PARTS = 0.9, 6   # sessions of a day whose lengths add up to one this closely are its parts
 SAME_FILE_S = 2   # records from two sources that start this close are one file, synced from one to the other
 # a speed sensor that records on its own (ADR 0043): speed and distance, nothing else, and a clock that drifts
 SENSOR_ONLY = {'speed', 'distance'}
@@ -99,33 +101,75 @@ def drop_fallback(acts, cfg):
     return [a for a in acts if not is_weak(a)] + keep, onto
 
 
-def _length_share(a, b):
-    """How alike two sessions are in length, 0 to 1: the shorter over the longer, by whichever of their times agree best
-    (a source may give the time moving or the time out)."""
-    times = lambda x: [x[k] for k in ('duration_s', 'moving_s', 'elapsed_s') if x.get(k)]
-    return max((min(s, t) / max(s, t) for s in times(a) for t in times(b)), default=0.0)
+TIMES = (('duration_s',), ('moving_s', 'duration_s'), ('elapsed_s', 'duration_s'))   # a source may give the time moving or the time out
+
+
+def _length_share(some, others):
+    """How alike two sessions are in length, 0 to 1, each given as its recordings: the shorter over the longer, by whichever of
+    their times agree best."""
+    total = lambda recs, keys: sum(next((r[k] for k in keys if r.get(k)), 0) for r in recs)
+    pairs = [(total(some, a), total(others, b)) for a in TIMES for b in TIMES]
+    return max((min(s, t) / max(s, t) for s, t in pairs if s and t), default=0.0)
 
 
 def match_day_only(acts, group, session=lambda a: a['uid']):
-    """{uid of a session whose source gives only its day: uid of the one with a time that it is} (ADR 0105). The most alike in
-    length are paired first, each once: of one sport group from SIMILAR_LENGTH, of two from SAME_LENGTH.
+    """[(uid of a session whose source gives only its day, uid of one with a time that it is)] (ADR 0105). The most alike in
+    length are paired first, each once: of one sport group from SIMILAR_LENGTH, of two from SAME_LENGTH. Then what is left is tried
+    as a session one source has whole and the other in parts (_in_parts).
     session(a): which session a record with a time is of, as several sources may hold it: one source has it once."""
-    by_day: dict[str, list[Any]] = {}
+    timed: dict[str, dict[Any, Any]] = {}   # day -> session -> its records
+    whole: dict[Any, list[Any]] = {}        # (source, day) -> its sessions without a time
     for a in acts:
-        if not a.get('day_only'):
-            by_day.setdefault(a['start_local'][:10], []).append(a)
-    pairs = []
-    for a in (a for a in acts if a.get('day_only')):
-        for b in by_day.get(a['start_local'][:10], []):
-            alike, same = _length_share(a, b), group(a['sport']) == group(b['sport'])
-            if alike >= (SIMILAR_LENGTH if same else SAME_LENGTH):
-                pairs.append((not same, -alike, a['uid'], b['uid'], (a['source'], session(b))))
-    out: dict[str, str] = {}
-    taken = set()
-    for _, _, uid, onto, which in sorted(pairs):
-        if uid not in out and which not in taken:
-            out[uid] = onto
-            taken.add(which)
+        day = a['start_local'][:10]
+        if a.get('day_only'):
+            whole.setdefault((a['source'], day), []).append(a)
+        else:
+            timed.setdefault(day, {}).setdefault(session(a), []).append(a)
+    out: list[tuple[str, str]] = []
+    for (_, day), mine in sorted(whole.items()):
+        theirs = timed.get(day, {})
+        pairs = []
+        for a in mine:
+            for which, recs in theirs.items():
+                for b in recs:
+                    alike, same = _length_share([a], [b]), group(a['sport']) == group(b['sport'])
+                    if alike >= (SIMILAR_LENGTH if same else SAME_LENGTH):
+                        pairs.append((not same, -alike, a['uid'], b['uid'], which))
+        got: dict[Any, list[str]] = {}   # session with a time -> ours that are it
+        used = set()
+        for _, _, uid, onto, which in sorted(pairs, key=lambda x: x[:4]):
+            if uid not in used and which not in got:
+                got[which] = [uid]
+                used.add(uid)
+                out.append((uid, onto))
+        out += _in_parts([a for a in mine if a['uid'] not in used], mine, theirs, got, group)
+    return out
+
+
+def _in_parts(left, mine, theirs, got, group):
+    """match_day_only's second round, for the sessions of a day it left: one that is several of the other source's together (a ride
+    a watch saved as two files), or several that together are one of theirs. Their lengths must add up, from PARTS_LENGTH."""
+    out, by_uid = [], {a['uid']: a for a in mine}
+    for a in sorted(left, key=lambda a: (-(a.get('duration_s') or 0), a['uid'])):
+        g = group(a['sport'])
+        free = [recs[0] for which, recs in theirs.items() if which not in got and group(recs[0]['sport']) == g][:MAX_PARTS]
+        best: tuple[float, list[str]] = max(((_length_share([a], some), [b['uid'] for b in some]) for n in range(2, len(free) + 1)
+                    for some in itertools.combinations(free, n)), default=(0, []))
+        if best[0] >= PARTS_LENGTH:
+            for which, recs in theirs.items():
+                if recs[0]['uid'] in best[1]:
+                    got[which] = [a['uid']]
+                    out.append((a['uid'], recs[0]['uid']))
+            left = [x for x in left if x is not a]
+    for which, recs in theirs.items():
+        b, had = recs[0], [by_uid[u] for u in got.get(which, [])]
+        parts = [a for a in left if group(a['sport']) == group(b['sport'])][:MAX_PARTS]
+        now = _length_share(had, [b]) if had else 0
+        best = max(((_length_share(had + list(some), [b]), [a['uid'] for a in some]) for n in range(1 if had else 2, len(parts) + 1)
+                    for some in itertools.combinations(parts, n)), default=(0, []))
+        if best[0] >= PARTS_LENGTH and best[0] > now:
+            out += [(u, b['uid']) for u in best[1]]
+            left = [a for a in left if a['uid'] not in best[1]]
     return out
 
 
@@ -233,7 +277,7 @@ def dedupe(acts, cfg=None, group=None):
             if same_session(a, acts[j], group):
                 parent[find(j)] = find(i)
     at = {a['uid']: i for i, a in enumerate(acts)}
-    for uid, other in match_day_only(acts, group, lambda a: find(at[a['uid']])).items():
+    for uid, other in match_day_only(acts, group, lambda a: find(at[a['uid']])):
         parent[find(at[uid])] = find(at[other])
     clusters: dict[Any, Any] = {}
     for i in range(len(acts)):

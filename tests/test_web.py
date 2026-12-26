@@ -231,6 +231,20 @@ class ImportFromThePage(Served):
         c.close()
         return out
 
+    def test_a_long_name_keeps_the_ending_that_says_what_it_is(self):
+        for name, end in (('x' * 200 + '.fit.gz', '.fit.gz'), ('%E3%81%82' * 200 + '.zip', '.zip')):
+            got = incoming.clean_name(name)
+            self.assertTrue(got.endswith(end), got)
+            self.assertLess(len(got.encode()), 200)
+
+    def test_a_full_disk_is_said_to_the_page(self):
+        def full():
+            raise OSError(28, 'No space left on device')
+        self.app.incoming = incoming.Incoming(full)
+        status, out = self.send(b'abc')
+        self.assertEqual((status, out['ok']), (500, False))
+        self.assertIn('No space left', out['error'])
+
     def begin(self, *ids):
         return json.loads(self.req('POST', '/api/import', dict(files=list(ids)))[1])
 

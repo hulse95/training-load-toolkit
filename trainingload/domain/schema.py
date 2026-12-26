@@ -232,6 +232,9 @@ def _check_meta(meta, errs):
     pa = meta.get('pulled_at')
     if pa is not None and not (isinstance(pa, str) and _is_date(pa[:10]) and (len(pa) == 10 or pa[10] in 'T ')):
         errs.append(f'meta.pulled_at {pa!r}: expected an ISO date-time, e.g. "2026-12-06T08:00:00"')
+    span = meta.get('activity_days')
+    if span is not None and not (isinstance(span, list) and len(span) == 2 and all(_is_date(x) for x in span)):
+        errs.append(f'meta.activity_days {span!r}: expected the first and last day, ["YYYY-MM-DD", "YYYY-MM-DD"]')
     if meta.get('mode') not in MODES:
         errs.append(f"meta.mode {meta.get('mode')!r}: expected \"full\", \"incremental\" or absent")
     for k in ('since', *(f'{d}_since' for d in DAILY)):

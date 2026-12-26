@@ -25,8 +25,9 @@ def clean_name(given):
     """A file name safe to write, from whatever the page says it is."""
     name = urllib.parse.unquote(given or '').replace('\\', '/').rsplit('/', 1)[-1]
     name = re.sub(r'[\x00-\x1f\x7f:*?"<>|]', '', name).lstrip('. ')
-    root, ext = os.path.splitext(name)
-    return (root[:80] or 'file') + ext[:10]
+    end = re.search(r'(\.(fit|tcx|gpx|json))?\.[A-Za-z0-9]{1,8}$', name, re.I)
+    ext = end.group(0) if end else ''
+    return (name[:len(name) - len(ext)][:40] or 'file') + ext   # short: a name may be 255 bytes at most
 
 
 class Incoming:
