@@ -2,7 +2,7 @@
 import unittest
 from datetime import date, timedelta
 
-from tests.helpers import CONFIG, activity, bundle
+from tests.helpers import CONFIG, activity, bundle, hold_today
 from trainingload.analysis import compute
 from trainingload.domain import readiness
 from trainingload.domain import load
@@ -128,6 +128,10 @@ class Architecture(unittest.TestCase):
 
 
 TODAY = date.today()
+
+
+def setUpModule():
+    hold_today(TODAY)
 
 
 def ago(n):

@@ -3,7 +3,7 @@ import contextlib, io, json, os, unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from tests.helpers import activity, bundle, CONFIG, TempRoot
+from tests.helpers import activity, bundle, CONFIG, TempRoot, hold_today
 from trainingload.analysis import runs
 from trainingload.cli import analyse, tl
 from trainingload.domain import readiness
@@ -11,6 +11,10 @@ from trainingload.ingestion import service
 from trainingload.platform import files
 
 TODAY = date.today()
+
+
+def setUpModule():
+    hold_today(TODAY)
 
 
 def ago(n):

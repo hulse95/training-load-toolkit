@@ -4,7 +4,7 @@ import contextlib, io, json, os, unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.helpers import CONFIG, TempRoot, activity, bundle, hold_today
 from trainingload.analysis import compute
 from trainingload.cli import analyse, tl
 from trainingload.dashboard import build as dashboard
@@ -439,6 +439,10 @@ class Command(unittest.TestCase):
 
 
 TODAY = date.today()
+
+
+def setUpModule():
+    hold_today(TODAY)
 
 
 def ago(n):

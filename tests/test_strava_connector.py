@@ -4,7 +4,7 @@ import contextlib, io, json, os, threading, unittest, urllib.error, urllib.parse
 from unittest import mock
 from datetime import date, timedelta
 
-from tests.helpers import TempRoot
+from tests.helpers import TempRoot, hold_today
 from trainingload import connectors
 from trainingload.cli import tl
 from trainingload.cli.oauth import Catcher
@@ -205,6 +205,10 @@ class StravaConnector(unittest.TestCase):
 
 
 TODAY = date.today()
+
+
+def setUpModule():
+    hold_today(TODAY)
 
 
 def ago(n):

@@ -4,7 +4,7 @@ import contextlib, gzip, http.client, io, json, os, unittest, urllib.error, urll
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
-from tests.helpers import activity, bundle, fit_file, TempRoot
+from tests.helpers import activity, bundle, fit_file, TempRoot, hold_today
 from trainingload import sources
 from trainingload.sources import garmin as garmin_adapter
 from trainingload.cli import tl
@@ -17,6 +17,12 @@ from trainingload.store import connector_state, extracts, master
 from trainingload.ingestion import lifecycle, service
 
 TODAY = date.today()
+
+
+def setUpModule():
+    hold_today(TODAY)
+
+
 D1, D2 = str(TODAY - timedelta(days=3)), str(TODAY - timedelta(days=2))
 
 

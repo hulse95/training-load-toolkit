@@ -4,7 +4,7 @@ import json, os, unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.helpers import CONFIG, TempRoot, activity, bundle, hold_today
 from tests.test_garmin_api import D1, D2, FakeGarmin, act, extract, fake_garmin, keychain, run_tl
 from trainingload.analysis import compute
 from trainingload.connectors import garmin, garmin_parse
@@ -15,6 +15,12 @@ from trainingload.platform import clock
 from trainingload.store import master
 
 TODAY = date.today()
+
+
+def setUpModule():
+    hold_today(TODAY)
+
+
 RANGE = '/weight-service/weight/range/'
 
 

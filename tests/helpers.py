@@ -1,10 +1,11 @@
 """Builders for test inputs: canonical activities and bundles, a config, a temporary toolkit root, FIT bytes."""
-import json, os, shutil, struct, tempfile
-from datetime import datetime, timezone
+import json, os, shutil, struct, tempfile, unittest
+from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
 from trainingload.domain import schema
 from trainingload.platform.paths import Paths
-from trainingload.platform import fit
+from trainingload.platform import clock, fit
 
 CONFIG = {
     'baseline_window': {'name': 'Base', 'start': '2026-01-05', 'end': '2026-02-01'},
@@ -13,6 +14,22 @@ CONFIG = {
     'power_curve_windows': [{'name': 'All-time', 'start': '2000-01-01', 'end': None}, {'name': 'Last 28 days', 'days': 28}],
     'events': [], 'markers': [],
 }
+
+
+def hold_today(day):
+    """Keep the toolkit's clock on `day`, the date a test module read as it was loaded, until the module is done: a run that passes
+    midnight would otherwise see two days. Call it from setUpModule."""
+    now, utc_now = clock.now, clock.utc_now
+
+    class Held(date):
+        @classmethod
+        def today(cls):
+            return day
+    late = lambda: timedelta(days=(now().date() - day).days)
+    for name, value in (('date', Held), ('now', lambda: now() - late()), ('utc_now', lambda: utc_now() - late())):
+        patch = mock.patch.object(clock, name, value)
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
 
 
 def activity(uid='garmin:1', start='2026-01-05 07:00:00', sport='ride', hours=1.0, **kw):

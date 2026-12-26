@@ -4,7 +4,7 @@ import contextlib, io, json, os, shutil, stat, unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.helpers import CONFIG, TempRoot, activity, bundle, hold_today
 from tests.test_tl import FakeHost
 from trainingload.cli import analyse, ingest as ingest_cli, plan as plan_cli, run, tl
 from trainingload.ingestion import service
@@ -13,6 +13,10 @@ from trainingload.platform import changelog
 from trainingload.platform.errors import DataError
 
 TODAY = date.today()
+
+
+def setUpModule():
+    hold_today(TODAY)
 
 
 def wipe(path):
