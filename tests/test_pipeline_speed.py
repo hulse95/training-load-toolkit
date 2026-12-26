@@ -72,7 +72,7 @@ class CacheVersionPerAdapter(unittest.TestCase):
         return {os.path.relpath(p, sources._PKG) for p in sources._closure(roots)}
 
     def test_each_adapter_covers_what_it_imports(self):
-        common = {'sources/__init__.py', 'domain/schema.py', 'domain/metrics.py'}
+        common = {'sources/__init__.py', 'domain/schema.py', 'domain/metrics.py', 'domain/ratings.py'}
         self.assertEqual(self.files('garmin_api'), common | {'sources/garmin_api.py', 'sources/garmin.py',
                                                              'domain/recording.py', 'domain/devices.py',   # ADR 0043
                                                              'sources/locations.py',    # its trim (ADR 0030)

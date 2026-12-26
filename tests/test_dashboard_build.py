@@ -122,8 +122,8 @@ class RecoverySourceLabels(unittest.TestCase):
     def test_mixed_devices_listed_by_date(self):
         c = self.caps({'whoop': ['2019-01-05', '2021-02-04'], 'garmin': ['2024-03-01', '2026-12-11']},
                       {'whoop': 526, 'garmin': 354})
-        self.assertEqual(c['hrv_source'], 'Whoop Jan 2019 – Feb 2021, Garmin Mar 2024 – Dec 2026')
+        self.assertEqual(c['hrv_source'], 'WHOOP Jan 2019 – Feb 2021, Garmin Mar 2024 – Dec 2026')
 
     def test_one_device_or_old_run(self):
         self.assertEqual(self.caps({'garmin': ['2024-03-01', '2026-12-11']}, {'garmin': 354})['hrv_source'], 'Garmin')
-        self.assertEqual(self.caps({}, {'whoop': 526, 'garmin': 354})['hrv_source'], 'Whoop')   # before Analysis 3.18
+        self.assertEqual(self.caps({}, {'whoop': 526, 'garmin': 354})['hrv_source'], 'WHOOP')   # before Analysis 3.18

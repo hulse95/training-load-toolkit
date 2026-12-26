@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
-from trainingload.domain import checks, combine, graded, heat, load, measures, metrics, power_meters, schema, threshold_breaks, threshold_hints, thresholds as thr, zone_methods, zones
+from trainingload.domain import checks, combine, graded, heat, load, measures, metrics, platforms, power_meters, schema, threshold_breaks, threshold_hints, thresholds as thr, zone_methods, zones
 from trainingload.athlete import config, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
@@ -1005,7 +1005,7 @@ def hrv_series(source_rows, as_of):
                         f_(r['baseline_high'])))
     # sources without a 7-day average or a baseline band get ones computed from the nightly values
     src_band = {h[0] for h in hrv if h[3] is not None and h[4] is not None}
-    hrv, nw, nb = metrics.hrv_fill(hrv)
+    hrv, nw, nb = metrics.hrv_fill(hrv, row_src)
     band_src = {h[0]: row_src.get(h[0]) if h[0] in src_band else 'computed' for h in hrv if h[3] is not None}
     return hrv, row_src, band_src, nw, nb
 
@@ -1014,21 +1014,46 @@ def hrv_series(source_rows, as_of):
 RHR_LATELY_DAYS, RHR_LATELY_MIN = 60, 21   # the days before this week, and how many of them need a reading
 
 
-def rhr_metrics(rhr, as_of, blo, bhi):
+def rhr_metrics(rhr, as_of, blo, bhi, sources=None):
     """Resting HR: this week, the weeks before it (what readiness judges it against, ADR 0081), the baseline window and
-    the last year."""
-    def mean(lo, hi, least=1):
-        v = [x for day, x in rhr if lo <= day <= hi]
+    the last year, all from this week's device. sources: {date: device}. A baseline window that device has no reading
+    in is averaged from the others, with baseline_from naming the one most are from (ADR 0102)."""
+    src = sources or {}
+    device = platforms.of_the_week(src, as_of)
+    mine = [x for x in rhr if src.get(x[0]) == device]
+    others = collections.Counter(src.get(day) for day, _ in rhr if blo <= day <= bhi)
+    elsewhere = others.most_common(1)[0][0] if others and device not in others else None
+
+    def mean(lo, hi, least=1, among=mine):
+        v = [x for day, x in among if lo <= day <= hi]
         return round(statistics.mean(v), 1) if len(v) >= least else None
     wk = as_of - timedelta(days=6)
     return dict(last_7d_avg=mean(wk, as_of),
                 recent_avg=mean(wk - timedelta(days=RHR_LATELY_DAYS), wk - timedelta(days=1), RHR_LATELY_MIN),
-                baseline_avg=mean(blo, bhi), last_365d_avg=mean(as_of - timedelta(days=364), as_of),
+                baseline_avg=mean(blo, bhi, among=rhr if elsewhere else mine),
+                **({'baseline_from': elsewhere} if elsewhere else {}), last_365d_avg=mean(as_of - timedelta(days=364), as_of),
                 latest=[str(rhr[-1][0]), rhr[-1][1]])
 
 
+def sleep_metrics(sleep, as_of, blo, bhi):
+    """Sleep: this week, the baseline window and the newest night. A score is each maker's own sum, so only those of
+    this week's device are averaged (ADR 0102)."""
+    device = platforms.of_the_week({d(r['date']): r.get('source') for r in sleep if r['sleep_score'] not in ('', None)}, as_of)
+
+    def mean(col, lo, hi, only=None):
+        v = [float(r[col]) for r in sleep if r[col] not in ('', None) and lo <= d(r['date']) <= hi
+             and (only is None or r.get('source') == only)]
+        return (round(statistics.mean(v), 1), len(v)) if v else (None, 0)
+    wk = as_of - timedelta(days=6)
+    hours = lambda *a: round((mean(*a)[0] or 0) / 60, 2) or None
+    return dict(last_7d_hours=hours('total_min', wk, as_of), last_7d_score=mean('sleep_score', wk, as_of, device)[0],
+                nights_7d=mean('total_min', wk, as_of)[1], baseline_hours=hours('total_min', blo, bhi),
+                baseline_score=mean('sleep_score', blo, bhi, device)[0], need_hours=hours('need_min', wk, as_of),
+                latest={k: sleep[-1][k] for k in SLEEP_COLS})
+
+
 def vo2max_series(snapshots, as_of, tz=None):
-    """{sport: [[date, value]]}: the source's own VO2max estimates (Garmin), a point each time one changed. Shown, never used."""
+    """{sport: [[date, value]]}: the source's own VO2max estimates, a point each time one changed. Shown, never used."""
     out: dict = {}
     when = lambda s: str(s.get('observed_at') or s.get('pulled_at') or '')
     for s in sorted((s for s in snapshots if s.get('vendor') and when(s)), key=when):
@@ -1049,10 +1074,6 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
     l28 = [p for p in pmc if p['date'] > as_of - timedelta(days=28)]
     l28rows = [r for r in rows if r['date'] > as_of - timedelta(days=28)]
 
-    def sleep_mean(col, lo, hi):
-        v = [float(r[col]) for r in sleep if r[col] not in ('', None) and lo <= d(r['date']) <= hi]
-        return (round(statistics.mean(v), 1), len(v)) if v else (None, 0)
-
     yearly = {}
     for p in pmc:
         if p['date'].year >= as_of.year - 7 and (p['date'].year not in yearly or p['ctl'] > yearly[p['date'].year][0]):
@@ -1067,7 +1088,6 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         for r in rs:
             sp = spans[name].setdefault(r.get('source'), [r['date'], r['date']])
             sp[0], sp[1] = min(sp[0], r['date']), max(sp[1], r['date'])
-    wk = as_of - timedelta(days=6)
     # the newest night with a 7-day average: a night without the watch leaves a blank row, which says nothing
     night = next((h for h in reversed(hrv) if h[2] is not None), hrv[-1] if hrv else None)
     aside = [r['date'] for r in rows if r['set_aside']]
@@ -1126,15 +1146,9 @@ def headline(res, cfg, master, P, hrv_row_src, hrv_band_src, hrv_nw, hrv_nb):
         hrv_latest=dict(date=str(night[0]), weekly_avg=night[2], baseline=[night[3], night[4]],
                         source=hrv_row_src.get(night[0]), baseline_source=hrv_band_src.get(night[0])) if night else None,
         hrv_computed=dict(weekly_avg_days=hrv_nw, band_days=hrv_nb),
-        rhr=rhr_metrics(rhr, as_of, blo, bhi) if rhr else None,
+        rhr=rhr_metrics(rhr, as_of, blo, bhi, {d(r['date']): r.get('source') for r in recovery['rhr']}) if rhr else None,
         **({'weight': weight_metrics(res.weight, th, as_of)} if res.weight else {}),   # only with weigh-ins (ADR 0037)
-        sleep=dict(last_7d_hours=round((sleep_mean('total_min', wk, as_of)[0] or 0) / 60, 2) or None,
-                   last_7d_score=sleep_mean('sleep_score', wk, as_of)[0],
-                   nights_7d=sleep_mean('total_min', wk, as_of)[1],
-                   baseline_hours=round((sleep_mean('total_min', blo, bhi)[0] or 0) / 60, 2) or None,
-                   baseline_score=sleep_mean('sleep_score', blo, bhi)[0],
-                   need_hours=round((sleep_mean('need_min', wk, as_of)[0] or 0) / 60, 2) or None,
-                   latest={k: sleep[-1][k] for k in SLEEP_COLS}) if sleep else None,
+        sleep=sleep_metrics(sleep, as_of, blo, bhi) if sleep else None,
         goal=goal, gap_to_goal_ctl=round(goal['ctl'] - P[as_of]['ctl'], 1),
         power_curve={k: {LBL[s]: v[s] for s in DUR} for k, v in res.pc['bike'].items()},
         power_curve_by_sport={g: {k: {LBL[s]: v[s] for s in DUR} for k, v in pcs.items()} for g, pcs in res.pc.items()},

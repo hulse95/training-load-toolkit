@@ -130,23 +130,25 @@ HRV_BASELINE_MIN = 21    # nights needed before a band is shown
 HRV_WEEK_MIN = 4         # nights needed for a 7-day average
 
 
-def hrv_fill(rows):
+def hrv_fill(rows, sources=None):
     """rows: [(date, last_night, weekly_avg|None, low|None, high|None)] sorted by date.
     Fills a missing 7-day average (mean of the last 7 nights, >= 4 nights), and a missing band:
-    mean +/- 1 SD of the 7-day averages over the previous 60 days (>= 21 of them).
+    mean +/- 1 SD of the 7-day averages over the previous 60 days (>= 21 of them). sources: {date: device}; a night
+    is only averaged and compared with others from its own device, as two read differently (ADR 0102).
     Returns (rows, n_weekly_computed, n_band_computed)."""
-    nightly = {d: v for d, v, *_ in rows if v is not None}
+    device = (sources or {}).get
+    nightly = {(device(d), d): v for d, v, *_ in rows if v is not None}
     weekly, out, nw, nb = {}, [], 0, 0
     for d, v, wk, lo, hi in rows:
+        before = lambda values, n, d=d: [values[k] for i in n if (k := (device(d), d - timedelta(days=i))) in values]
         if wk is None:
-            last7 = [nightly[d - timedelta(days=i)] for i in range(7) if d - timedelta(days=i) in nightly]
+            last7 = before(nightly, range(7))
             if len(last7) >= HRV_WEEK_MIN:
                 wk, nw = round(statistics.mean(last7), 1), nw + 1
         if wk is not None:
-            weekly[d] = wk
+            weekly[device(d), d] = wk
         if lo is None or hi is None:
-            prior = [weekly[d - timedelta(days=i)] for i in range(1, HRV_BASELINE_DAYS + 1)
-                     if d - timedelta(days=i) in weekly]
+            prior = before(weekly, range(1, HRV_BASELINE_DAYS + 1))
             if len(prior) >= HRV_BASELINE_MIN:
                 m, sd = statistics.mean(prior), statistics.stdev(prior)
                 lo, hi, nb = round(m - sd, 1), round(m + sd, 1), nb + 1

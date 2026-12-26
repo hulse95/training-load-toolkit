@@ -120,7 +120,7 @@ TOOLS = [
          'Sessions between two dates (default: the last 28 days), newest first: id (uid), name, sport, start, hours, '
          'km, elevation, TSS and how it was scored (tss_method: manual and rpe are the athlete\'s own), normalised '
          'power, average HR, intensity factor, how the athlete rated it (rated_effort 1-10; rated_feel 1 very weak to 5 very '
-         'strong; null when not rated), minutes in each training zone where there are samples (zones: its basis is '
+         'strong; rated_source: the platform they rated it on; null when not rated), minutes in each training zone where there are samples (zones: its basis is '
          'power, speed or hr, and heart rate lags on short efforts), and the fields the athlete corrected. At most '
          '400 days at a time.',
          'read', {'start': DATE, 'end': DATE, 'sport': {'type': 'string', 'enum': SPORTS}},

@@ -17,7 +17,7 @@ another source's activity at all is dropped, and lends it nothing: wrist heart r
 from datetime import datetime, timedelta
 from typing import Any
 
-from trainingload.domain import schema
+from trainingload.domain import ratings, schema
 
 DEFAULT_FALLBACK = ('whoop',)
 MIN_OVERLAP = 0.8   # two activities are the same session if they overlap by >= 80% of the shorter one
@@ -144,9 +144,10 @@ def _lend(best, other):
             if not best.get(k) and other.get(k):
                 best[k] = other[k]
     scored = any(best.get(k) is not None for k in ('rpe', 'manual_tss'))
+    answered = ratings.rated(best)   # one platform's answer, never effort from one and feel from another (ADR 0101)
     out = []
     for k, v in other.items():
-        if k.startswith('_') or k not in schema.ACTIVITY_FIELDS or k in schema.ABOUT_RECORDING or v in (None, '', {}) or v is False or (scored and k in ('rpe', 'manual_tss')):
+        if (answered and k in ratings.FIELDS) or k.startswith('_') or k not in schema.ACTIVITY_FIELDS or k in schema.ABOUT_RECORDING or v in (None, '', {}) or v is False or (scored and k in ('rpe', 'manual_tss')):
             continue
         if best.get(k) in (None, '', {}) or (k == 'race' and v and not best[k] and 'race' not in (best.get('_corrected') or ())):
             best[k] = v

@@ -4,7 +4,7 @@ temperature), activity (local time). Position (latitude and longitude) is never 
 
 FIT layout: header (12 or 14 bytes) -> records -> 2-byte CRC; files may be chained. Each record is a definition
 message (field layout for a local message type) or a data message (values in that layout). Developer fields
-are skipped. Reference: Garmin FIT SDK, "FIT Protocol".
+are skipped, but for a session's SESSION_EXTRAS. Reference: Garmin FIT SDK, "FIT Protocol".
 """
 import hashlib, math, struct, sys
 from array import array
@@ -26,7 +26,8 @@ WANTED = {
          7: ('total_elapsed_time', 1000, 0), 8: ('total_timer_time', 1000, 0), 9: ('total_distance', 100, 0),
          11: ('total_calories', 1, 0), 16: ('avg_heart_rate', 1, 0), 17: ('max_heart_rate', 1, 0),
          20: ('avg_power', 1, 0), 22: ('total_ascent', 1, 0), 34: ('normalized_power', 1, 0),
-         35: ('training_stress_score', 10, 0), 36: ('intensity_factor', 1000, 0)},
+         35: ('training_stress_score', 10, 0), 36: ('intensity_factor', 1000, 0),
+         192: ('workout_feel', 1, 0), 193: ('workout_rpe', 1, 0)},
     20: {253: ('timestamp', 1, 0), 3: ('heart_rate', 1, 0), 7: ('power', 1, 0), 5: ('distance', 100, 0),
          4: ('cadence', 1, 0), 53: ('fractional_cadence', 128, 0), 6: ('speed', 1000, 0), 73: ('enhanced_speed', 1000, 0),
          2: ('altitude', 5, 500), 78: ('enhanced_altitude', 5, 500), 13: ('temperature', 1, 0)},
@@ -36,6 +37,10 @@ WANTED = {
          25: ('source_type', 1, 0), 3: ('serial_number', 1, 0)},   # the serial only ever leaves as power_sensor's code
 }
 NAMES = {0: 'file_id', 18: 'session', 20: 'record', 23: 'device_info', 34: 'activity'}
+SESSION, FIELD_DESCRIPTION, DEVELOPER_DATA_ID = 18, 206, 207
+# developer fields read from a session: (application id, field name) -> name here. By the app's id, since another app's
+# field of that name may be on another scale. Suunto: apizone.suunto.com/fit-description
+SESSION_EXTRAS = {(b'SuuntoFitExport1', 'feeling'): 'suunto_feeling'}
 # device_info: what sends power, as (radio, device_type); device types are numbered per radio
 LINKS = {1: 'ant', 3: 'ble'}
 TRAINER = ('ant', 17)   # fitness equipment
@@ -163,11 +168,11 @@ def power_sensor(infos):
     return out
 
 
-def _compile(endian, gnum, fields, dev):
+def _compile(endian, gnum, fields, dev, extras):
     """A definition message -> (gnum, Struct, extractors, size). One unpack per data message instead of one per
     field. Fields the toolkit doesn't read are skipped as padding. Extractors, in unpacked-value order:
     (kind, name, scale, offset, invalid, byte offset, struct code); kind "ts" is field 253 (timestamp, uint32),
-    kept as the base for compressed timestamps whatever the message."""
+    kept as the base for compressed timestamps whatever the message. extras: _Extras.fields."""
     want = WANTED.get(gnum) or {}
     fmt, ext, at = endian, [], 0
     for num, size, base in fields:
@@ -182,7 +187,15 @@ def _compile(endian, gnum, fields, dev):
         else:
             fmt += f'{size}x'
         at += size
-    fmt += f'{dev}x' if dev else ''
+    for num, size, index in dev:
+        name, base = extras.get((index, num), (None, None)) if gnum == SESSION else (None, None)
+        code, invalid = BASE.get(base, (None, None))
+        if name and code and struct.calcsize(code) == size:
+            fmt += code
+            ext.append(('val', name, 1, 0, invalid, at, endian + code))
+        else:
+            fmt += f'{size}x'
+        at += size
     st = struct.Struct(fmt)
     return gnum, st, tuple(ext), st.size
 
@@ -198,8 +211,36 @@ def _unpack_partial(data, pos, ext):
     return vals
 
 
+class _Extras:
+    """The developer fields of one file that are in SESSION_EXTRAS, learned from the messages that describe them."""
+
+    def __init__(self):
+        self.apps, self.fields, self.layouts = {}, {}, {}   # fields: (developer data index, field number) -> (name, base type)
+
+    def define(self, local, gnum, fields):
+        self.layouts.pop(local, None)
+        if gnum in (FIELD_DESCRIPTION, DEVELOPER_DATA_ID):
+            self.layouts[local] = (gnum, fields)
+
+    def learn(self, data, pos, local):
+        if local not in self.layouts:
+            return
+        gnum, fields = self.layouts[local]
+        v = {}
+        for num, size, _ in fields:
+            v[num] = data[pos:pos + size]
+            pos += size
+        if gnum == DEVELOPER_DATA_ID:
+            self.apps[v.get(3)] = v.get(1)
+            return
+        name = v.get(3, b'').split(b'\0', 1)[0].decode('utf-8', 'replace').lower()
+        known = SESSION_EXTRAS.get((self.apps.get(v.get(0)), name))
+        if known and v.get(1) and v.get(2):
+            self.fields[v[0][0], v[1][0]] = (known, v[2][0])
+
+
 def _records(data, pos, end, out):
-    defs, last_ts = {}, None
+    defs, last_ts, extras = {}, None, _Extras()
     while pos < end:
         h = data[pos]; pos += 1
         if h & 0x80:   # compressed-timestamp data message
@@ -225,15 +266,17 @@ def _records(data, pos, end, out):
             if len(fields[-1:]) and len(fields[-1]) < 3:
                 raise FitError('definition message cut short')
             pos += 3 * n
-            dev = 0
-            if h & 0x20:   # developer fields: skip their bytes
+            dev = []
+            if h & 0x20:   # developer fields
                 nd = data[pos]; pos += 1
-                dev = sum(data[pos + 3 * i + 1] for i in range(nd))
+                dev = [(data[pos + 3 * i], data[pos + 3 * i + 1], data[pos + 3 * i + 2]) for i in range(nd)]
                 pos += 3 * nd
-            defs[local] = _compile(endian, gnum, fields, dev)
+            defs[local] = _compile(endian, gnum, fields, dev, extras.fields)
+            extras.define(local, gnum, fields)
         else:
             if local not in defs:
                 raise FitError(f'data message for undefined local type {local}')
+            extras.learn(data, pos, local)
             pos, _, ts = _data(data, pos, defs[local], out)
             if ts is not None:   # any message's timestamp (field 253) is the base for compressed timestamps
                 last_ts = ts

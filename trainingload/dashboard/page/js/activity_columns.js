@@ -17,12 +17,15 @@ function setCol(c, on) {
 }
 
 const FIELD_LABELS = { max_hr: ['Max HR', 'Heart rate'], hr_close_10min: ['Closing HR', 'Heart rate'], vendor_tss: ['Source TSS', 'Load'],
-  rpe: ['RPE', 'Load'], manual_tss: ['Your TSS', 'Load'], elapsed_s: ['Elapsed', 'Session'], calories: ['Calories', 'Session'],
+  rpe: ['RPE', 'Load'], rated_source: ['Rated in', 'Load'], manual_tss: ['Your TSS', 'Load'], elapsed_s: ['Elapsed', 'Session'], calories: ['Calories', 'Session'],
   power_meter_id: ['Meter ID', 'Power'], avg_temp_c: ['Avg temp °C', 'Session'], max_temp_c: ['Max temp °C', 'Session'],
   sport_raw: ['Source type', 'Recording'], best_5s_w: ['Best 5 s', 'Power'], best_60s_w: ['Best 1 min', 'Power'],
   best_300s_w: ['Best 5 min', 'Power'], best_1200s_w: ['Best 20 min', 'Power'] };
 const FEEL = ['Very weak', 'Weak', 'Normal', 'Strong', 'Very strong'];   // rated_feel 1-5 (ADR 0092)
 const feelWord = (a) => FEEL[cellNum(a.rated_feel) - 1] || null;
+// a source's name as its maker writes it (domain/platforms.py), else its key in words
+const sourceName = (s) => (s ? (DATA.source_names || {})[s] || s.replace(/_/g, ' ').replace(/\b./g, (c) => c.toUpperCase()) : '');
+const ratedIn = (a) => (a.rated_source === 'file' ? 'the file' : sourceName(a.rated_source));
 // 'Effort 4 out of 10 · felt strong', of what was rated; '' without a rating
 const ratingText = (a) => [cellNum(a.rated_effort) ? `Effort ${fmtN(cellNum(a.rated_effort), cellNum(a.rated_effort) % 1 ? 1 : 0)} out of 10` : '', feelWord(a) ? `felt ${feelWord(a).toLowerCase()}` : ''].filter(Boolean).join(' · ');
 const cellNum = (v) => { const n = Number(v); return v === '' || v == null || Number.isNaN(n) ? null : n; };
@@ -30,6 +33,7 @@ const cellNum = (v) => { const n = Number(v); return v === '' || v == null || Nu
 // A column for a stored field from its dictionary entry alone
 function fieldColumn(id, [type, unit, desc]) {
   const [label, group] = FIELD_LABELS[id] || [(id.charAt(0).toUpperCase() + id.slice(1)).replace(/_(s|m|w)$/, '').replace(/_/g, ' '), 'More'];
+  if (id === 'rated_source') return { id, label, group, desc, cell: (a) => ratedIn(a) || '–', sort: (a) => a[id] || null };
   if (type !== 'number') return { id, label, group, desc, cell: (a) => a[id] || '–', sort: (a) => a[id] || null };
   const show = unit === 's' ? (v) => hmm(v / 3600) : unit === 'm' ? (v) => U.elev(v) : (v) => String(Math.round(v * 10) / 10);
   return { id, label, group, desc: desc + (unit && unit !== 's' && unit !== 'm' ? ` (${unit})` : ''), num: true, sort: (a) => cellNum(a[id]),
@@ -42,9 +46,9 @@ function activityColumns() {
   // Source: each source that recorded the session, linked to its activity page where there is one (Garmin, Strava)
   const sourceCell = (a) => {
     const links = a.links || [];
-    if (!links.length) return (a.source || '').replace(/\+/g, ' + ');
+    if (!links.length) return (a.source || '').split('+').map(sourceName).join(' + ');
     const span = h('span', { className: 'src-links' });
-    links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: l.source, target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${l.source}` })); });
+    links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: sourceName(l.source), target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${sourceName(l.source)}` })); });
     return span;
   };
   // pace for runs and swims, speed for rides, from time in motion where the source gives it (Analysis 3.9+)
@@ -85,8 +89,8 @@ function activityColumns() {
     number('elev', `Elev ${U.elevUnit()}`, 'Session', plain('elev_m'), (v) => U.elev(v), { on: true, desc: 'Climbing' }),
     number('tss', 'TSS', 'Load', (a) => cellNum(a.tss), (v) => fmtN(v), { on: true, desc: 'Training load' }),
     text('method', 'Method', 'Load', 'tss_method', { on: true, cell: (a) => (a.tss_method || '–') + (inDoubt(a) ? ' · ' + inDoubt(a) : ''), desc: 'How the TSS was worked out' }),
-    number('rated_effort', 'Effort', 'Load', plain('rated_effort'), (v) => `${fmtN(v, v % 1 ? 1 : 0)}/10`, { on: true, desc: 'How hard you rated it, in Garmin. It doesn’t change the TSS' }),
-    { id: 'rated_feel', label: 'Feel', group: 'Load', on: true, cell: (a) => feelWord(a) || '–', sort: plain('rated_feel'), desc: 'How you felt, as you rated it in Garmin' },
+    number('rated_effort', 'Effort', 'Load', plain('rated_effort'), (v) => `${fmtN(v, v % 1 ? 1 : 0)}/10`, { on: true, desc: 'How hard you rated it, where you recorded it (Rated in). It doesn’t change the TSS' }),
+    { id: 'rated_feel', label: 'Feel', group: 'Load', on: true, cell: (a) => feelWord(a) || '–', sort: plain('rated_feel'), desc: 'How you felt, as you rated it (Rated in)' },
     number('np', 'NP', 'Power', plain('np'), (v) => v, { on: true, desc: 'Normalised power (W)' }),
     number('avgp', 'Avg power', 'Power', plain('avg_power'), (v) => v, { desc: 'Average power (W)' }),
     number('vi', 'VI', 'Power', (a) => ratio(a.np, a.avg_power), (v) => v.toFixed(2), { desc: 'Variability index: NP against average power' }),

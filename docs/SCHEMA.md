@@ -112,8 +112,25 @@ extracts are immutable: a bad value that got into the master would come back on 
 | `power_meter` | string | | The sensor its power came from, as far as the file names it, e.g. `"Stages"` or `"Bluetooth power meter"` (ADR 0056). Never a serial number. |
 | `power_meter_id` | string | | Which meter: 4 characters of a hash of its serial number (ADR 0059), never the number. |
 | `avg_temp_c`, `max_temp_c` | number | | Temperature at the device in °C, without its first 10 minutes (ADR 0058). Computed from FIT, Garmin and Strava samples; the air's, not the body's. |
-| `rated_effort`, `rated_feel` | number | | The athlete's own rating at the source: how hard it was, 0 to 10, and how they felt, 1 (very weak) to 5 (very strong). Shown beside the load and never scored, unlike `rpe` (ADR 0092). |
+| `rated_effort`, `rated_feel` | number | | The athlete's own rating at the source: how hard it was, 0 to 10, and how they felt, 1 (very weak) to 5 (very strong). Shown beside the load and never scored, unlike `rpe` (ADR 0092). Convert them first: see Ratings below. |
+| `rated_source` | string | | Where they rated it, e.g. `"garmin"` or `"trainingpeaks"` (ADR 0101). Filled in with the source when left out. |
 | `streams` | object | | Raw samples. See below. They're reduced to summary fields at ingest; the samples go to the sample store (`raw/master/streams/`, ADR 0072). |
+
+### Ratings (optional)
+
+Platforms store effort and feel on scales of their own, some with feel **the other way round**. The adapters convert them (`domain/ratings.py`); in a bundle you write yourself, do it first. Leave out a rating that wasn't given.
+
+| Platform | `rated_effort` (0 to 10) | `rated_feel` (1 very weak to 5 very strong) |
+|---|---|---|
+| Garmin (Connect, and FIT session fields 193 and 192) | `value / 10` | `value / 25 + 1` (0 to 100) |
+| Strava (*Perceived Exertion*) | as it is | not asked |
+| Suunto (`feeling`) | not asked | as it is |
+| TrainingPeaks (`Rpe`, `Feeling`) | as it is | `(11 - value) / 2`: 1 is strong, 9 is weak |
+| COROS (`sportFeelInfo.feelType`) | `value * 2`: 1 very light to 5 max effort, 0 not rated. **Effort, despite its name** | not found |
+| Polar (`user-rpe`) | 1 to 10 in this order: `RPE_NONE`, `EASY`, `LIGHT`, `FAIRLY_BRISK`, `BRISK`, `MODERATE`, `FAIRLY_HARD`, `HARD`, `EXHAUSTING`, `EXTREME` | not found |
+| Intervals.icu (`icu_rpe`, `feel`) | as it is | `6 - value`: 1 is strong, 5 is weak |
+
+The toolkit doesn't read the last four. Where their scales come from (December 2026): TrainingPeaks, its partner API's documentation (its *Workout Summary* CSV export has `Rpe` and `Feeling` columns too, taken to be on the same scales); COROS, open-source clients of its website, not COROS itself, and doubling its five steps is our choice; Polar, its API and SDK; Intervals.icu, its developer's posts. Check one session you remember before converting many.
 
 ### Streams (optional)
 

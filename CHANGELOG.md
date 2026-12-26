@@ -20,6 +20,15 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### No platform is special (ADR 0102), in the same versions as below
+- **Fixed (analysis):** after a change of device, readings from the old one no longer count in what the new one is judged by. A missing HRV average or band, resting HR's weekly and 60-day averages, and sleep-score averages use one device's readings, so a watch that simply reads higher or lower no longer turns the readiness verdict. A baseline window measured by another device is shown with its name and changes nothing.
+- **Changed (dashboard):** every source is named the way its maker writes it (WHOOP, COROS), from one list, `domain/platforms.py`. The weigh-in and threshold-test advice, footer and hints no longer assume a Garmin.
+
+### Analysis 3.63 · Dashboard 1.88 · Export 1.8.0 · Assistant tools 1.21.0 · ratings from any platform (ADR 0101)
+- **Added (pipeline):** how hard a session was and how you felt are also read from FIT files (Garmin's fields, and Suunto's *feeling*, not yet tried with a real Suunto file) and from *Perceived Exertion* in a Strava export, each converted to the same scale.
+- **Added:** `rated_source`, where you rated it: in the calendar's session pop-up, as the column *Rated in*, in `tl activities --json`, the export and the assistant's `get_activities`. A session recorded on two platforms keeps one platform's rating, never a mix.
+- **Changed (pipeline):** a bundle with a rating off the scale (effort 0 to 10, feel 1 to 5) is refused. `docs/SCHEMA.md` has the conversions, TrainingPeaks and Intervals.icu included.
+
 ### Pipeline · no control characters from outside
 - **Fixed (pipeline, FIT tools, calendar):** control characters in an activity's name, a device's, a calendar title or a name you type are taken out, so they can't recolour or rewrite the terminal that prints them. An activity ID with one is refused. A FIT file's own bytes stay as they were. The next refresh or `tl data rebuild` reads the stored extracts once more.
 - **Changed (agents):** `CLAUDE.md` holds the rules and an index; the steps for each request are in `docs/AGENT_TASKS.md`, read when needed.

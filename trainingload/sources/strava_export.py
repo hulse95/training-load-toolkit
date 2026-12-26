@@ -18,7 +18,7 @@ import csv, hashlib, io, os, zipfile, zlib
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from trainingload.domain import schema
+from trainingload.domain import ratings, schema
 from trainingload.platform import parallel, unpack
 from trainingload.platform.numbers import to_float
 from trainingload.sources import activity_files, strava_sports
@@ -231,7 +231,8 @@ def _read(z, path, options, progress):
                  duration_s=_num(col(r, 'Elapsed Time', last=False)), moving_s=_num(col(r, 'Moving Time')),
                  distance_m=(dist * 1000 if km_only else dist) if dist is not None else None,
                  elev_gain_m=_num(col(r, 'Elevation Gain')), avg_hr=_num(col(r, 'Average Heart Rate')),
-                 max_hr=_num(col(r, 'Max Heart Rate')), avg_power_w=avg_w, np_w=np_w, calories=_num(col(r, 'Calories')))
+                 max_hr=_num(col(r, 'Max Heart Rate')), avg_power_w=avg_w, np_w=np_w, calories=_num(col(r, 'Calories')),
+                 **ratings.convert('strava', _num(col(r, 'Perceived Exertion'))))
         fn = col(r, 'Filename') if use_files else None
         rows_in.append((a, fn, member.get((root + fn).lower()) if fn else None, col(r, 'Activity ID').strip()))
     if errs:
@@ -257,7 +258,7 @@ def _read(z, path, options, progress):
                     a['sport'] = f['sport']   # the export has no trainer flag; the device's file knows (ADR 0039)
                 for k in ('streams', 'vendor_tss', 'np_w', 'avg_power_w', 'intensity_factor', 'avg_hr', 'max_hr',
                           'elev_gain_m', 'duration_s', 'moving_s', 'recorded', 'device', 'power_meter', 'power_meter_id',
-                          'avg_temp_c', 'max_temp_c'):
+                          'avg_temp_c', 'max_temp_c', *(() if ratings.rated(a) else ratings.FIELDS)):
                     if a.get(k) is None and f.get(k) is not None:
                         a[k] = f[k]
         if a['duration_s'] is None:

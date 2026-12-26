@@ -124,6 +124,7 @@ def activities(paths, start=None, end=None, sport=None, today=None):
                         tss=_num(a['tss'], 0), np_w=_num(a['np'], 0), avg_hr=_num(a['avg_hr'], 0),
                         intensity_factor=_num(a['if']), race=bool(a.get('race')), tss_method=a.get('tss_method'),
                         rated_effort=_num(a.get('rated_effort')), rated_feel=_num(a.get('rated_feel'), 0),
+                        rated_source=a.get('rated_source') or None,
                         corrected=(a.get('corrected') or '').split(),
                         **zones_of(in_zones, a['uid'])))
     out.sort(key=lambda a: a['start'], reverse=True)

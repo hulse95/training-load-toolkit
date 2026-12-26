@@ -10,7 +10,7 @@ function renderFoot() {
       ...(c.weight ? [li(`Weigh-ins (${CAPS.weight_source}): ${fmtD(t(c.weight[0]))} – ${fmtD(t(c.weight[1]))}.`)] : []),
       li(c.rhr ? `Daily resting HR (${CAPS.rhr_source}): ${fmtD(t(c.rhr[0]))} – ${fmtD(t(c.rhr[1]))}.` : 'Daily resting HR: no source provides it, so the card is hidden.'),
       li(c.sleep ? `Nightly sleep (${CAPS.sleep_sources || CAPS.sleep_source}, summary per night): ${fmtD(t(c.sleep[0]))} – ${fmtD(t(c.sleep[1]))}. Nights before config.json → dashboard_sleep_start are kept in the data but not shown.` : 'Nightly sleep: no source provides it, so the section is hidden.'),
-      ...(CAPS.garmin ? [li('Not pulled from Garmin: minute-by-minute sleep stages, all-day Body Battery, stress, SpO2, Training Readiness/Status, second-by-second activity files. See docs/RUNBOOK.md → Foreword.')] : []),
+      li('Not kept, whatever the source: minute-by-minute sleep stages, all-day stress and SpO2, and a platform’s own readiness or status scores. See docs/RUNBOOK.md → Foreword.'),
       li('Other sources and formats: see docs/SCHEMA.md and docs/RUNBOOK.md → Other sources.')),
     h('h3', { textContent: 'Provenance' }),
     h('ul', {}, li(`Run “${DATA.run}”, analysis v${DATA.analysis_version}, dashboard v${DATA.dashboard_version}, generated ${DATA.generated.replace('T', ' ')}.`),

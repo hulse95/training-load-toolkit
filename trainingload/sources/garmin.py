@@ -1,7 +1,7 @@
 """Garmin Connect adapter: bundles from the Garmin pull script (tl pull garmin; schema 1) -> canonical bundle (schema 2)."""
 import re
 
-from trainingload.domain import devices, recording, schema
+from trainingload.domain import devices, ratings, recording, schema
 from trainingload.sources import locations
 
 KEY = 'garmin'
@@ -127,9 +127,7 @@ def streams(st):
 def rating(a):
     """The athlete's own rating of the session (the connector's, ADR 0092): {rated_effort 0-10, rated_feel 1-5}, those given.
     Garmin keeps effort as 10 to 100 and feel as 0 (very weak) to 100 (very strong) in quarters."""
-    ok = lambda v, least: isinstance(v, (int, float)) and not isinstance(v, bool) and least <= v <= 100
-    rpe, feel = a.get('directWorkoutRpe'), a.get('directWorkoutFeel')
-    return {**({'rated_effort': round(rpe / 10, 1)} if ok(rpe, 1) else {}), **({'rated_feel': round(feel / 25) + 1} if ok(feel, 0) else {})}
+    return ratings.convert('garmin', a.get('directWorkoutRpe'), a.get('directWorkoutFeel'))
 
 
 def activity(a, st=None, device=None):

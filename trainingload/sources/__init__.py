@@ -17,7 +17,7 @@ options: adapter settings given at ingest (e.g. {"tz": "Europe/London"}). They a
 """
 import ast, hashlib, json, os
 
-from trainingload.domain import metrics, schema
+from trainingload.domain import metrics, ratings, schema
 from trainingload.platform import unpack
 from trainingload.sources import (activity_files, apple_health, garmin, garmin_api, strava_api, strava_export,
                                   whoop_export)
@@ -79,7 +79,7 @@ def code_version(adapter=None):
     key = adapter if adapter in ADAPTERS or adapter == 'canonical' else None
     if key not in _CODE_VERSIONS:
         mods = [ADAPTERS[key]] if key in ADAPTERS else [] if key == 'canonical' else list(ADAPTERS.values())
-        parts = sorted(_closure([__file__, schema.__file__, metrics.__file__] + [m.__file__ for m in mods]))
+        parts = sorted(_closure([__file__, schema.__file__, metrics.__file__, ratings.__file__] + [m.__file__ for m in mods]))
         h = hashlib.sha256()
         for p in parts:
             h.update(os.path.relpath(p, _PKG).encode() + b'\0')
@@ -212,6 +212,9 @@ def _finish(bundle, key, errs, warns, options):
     if e2:
         return None, key, errs + e2, warns + w2, options
     bundle = schema.clean_bundle(bundle)
+    for a in bundle['activities']:
+        if ratings.rated(a):
+            a.setdefault('rated_source', a['source'])
     # reduce any streams to summary fields; the master never stores samples (the extract keeps them)
     bundle['activities'] = [metrics.derive_activity(a) for a in bundle['activities']]
     return bundle, key, errs, warns + w2, options

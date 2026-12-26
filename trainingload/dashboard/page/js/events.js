@@ -20,7 +20,7 @@ const evOpen = new Set();   // ids of events whose sessions are shown
 const MATCHED = { linked: 'linked by you', race_tag: 'tagged as a race', longest: 'longest session', part: 'split part', multi: 'multisport leg', hardest: 'hardest session that day' };
 const srcLinks = (links) => {
   const span = h('span', { className: 'src-links' });
-  links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: l.source, target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${l.source}` })); });
+  links.forEach((l, i) => { if (i) span.append(' + '); span.append(h('a', { href: l.url, textContent: sourceName(l.source), target: '_blank', rel: 'noopener noreferrer', title: `Open this activity in ${sourceName(l.source)}` })); });
   return span;
 };
 // an event's time: one session with a web page links straight to it; several open a list of them under the row
@@ -29,7 +29,7 @@ function sessCell(e) {
   if (!ss.length) return txt;
   if (ss.length === 1 && (ss[0].links || []).length) {
     const l = ss[0].links[0];
-    return h('a', { className: 'ev-sess', href: l.url, target: '_blank', rel: 'noopener noreferrer', textContent: txt, title: `Open the activity in ${l.source}` });
+    return h('a', { className: 'ev-sess', href: l.url, target: '_blank', rel: 'noopener noreferrer', textContent: txt, title: `Open the activity in ${sourceName(l.source)}` });
   }
   const b = h('button', { type: 'button', className: 'ev-sess', textContent: `${txt} ${evOpen.has(e.id) ? '▴' : '▾'}`, title: `${ss.length} sessions: show them` });
   b.setAttribute('aria-expanded', String(evOpen.has(e.id)));

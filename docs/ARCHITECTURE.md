@@ -356,6 +356,8 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.24 | 2026-12-25 | `domain/graded.py`: a run's normalised, hill-adjusted pace, measured into the sample store's index and used by `load.tss_for`; ADR 0091 |
 | 1.25 | 2026-12-25 | Activity fields `rated_effort` and `rated_feel`, read by `connectors/garmin_api.py` from each recent activity; ADR 0092 |
 | 1.26 | 2026-12-25 | A threshold's preview scores the sessions both ways: `compute.scored`, `effect.rescored`, `ingestion/samples.recorded`; ADR 0093 |
+| 1.35 | 2026-12-26 | `domain/platforms.py` (pure): source names, and which device a week's readings are from; ADR 0102 |
+| 1.34 | 2026-12-26 | `domain/ratings.py` (pure): every platform's effort and feel on one scale, with `rated_source`; ADR 0101 |
 | 1.33 | 2026-12-25 | `ops/planned_targets.py`: a session's written targets follow a threshold or its zones; ADR 0100 |
 | 1.32 | 2026-12-25 | Thresholds in doubt after a break: `domain/threshold_breaks.py`, `temporary` in `thresholds.history`; ADR 0099 |
 | 1.31 | 2026-12-25 | Suggested thresholds: `domain/threshold_hints.py`, a measure in the sample index, among the actions; ADR 0098 |

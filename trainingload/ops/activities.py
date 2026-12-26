@@ -107,6 +107,7 @@ def list_(paths, days=30, today=None):
                         power_meter=r.get('power_meter') or None,
                         rated_effort=float(r['rated_effort']) if r.get('rated_effort') else None,
                         rated_feel=int(float(r['rated_feel'])) if r.get('rated_feel') else None,
+                        rated_source=r.get('rated_source') or None,
                         corrected=(r.get('corrected') or '').split(),
                         correction=_shown(c) if c else None, **zones_of(in_zones, r['uid'])))
     return dict(activities=out, days=days, since=since)

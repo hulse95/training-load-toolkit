@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 # the scanner's warning about untrusted XML is answered in _check_prolog: it only looks for a document type to refuse
 from xml.parsers import expat   # nosec B407
 
-from trainingload.domain import devices, recording, schema
+from trainingload.domain import devices, ratings, recording, schema
 from trainingload.platform.errors import DataError
 from trainingload.platform.numbers import to_float as _num
 from trainingload.platform import clock, fit, unpack
@@ -102,6 +102,15 @@ def _last_distance(recs):
     return next((r['distance'] for r in reversed(recs) if r.get('distance')), None)
 
 
+def _fit_rating(s, maker):
+    """The athlete's rating in a FIT session: the standard fields, on Garmin's scale, or Suunto's own feeling."""
+    out = ratings.convert('garmin', s.get('workout_rpe'), s.get('workout_feel'))
+    if 'rated_feel' not in out:
+        out.update(ratings.convert('suunto', feel=s.get('suunto_feeling')))
+    name = devices.MANUFACTURERS.get(maker)
+    return dict(out, rated_source=name.lower().replace(' ', '_')) if out and name else out
+
+
 def parse_fit(data, tz, problems=None):
     msgs = fit.read(data)
     if problems is not None:
@@ -140,6 +149,7 @@ def parse_fit(data, tz, problems=None):
             calories=s.get('total_calories'), streams=_streams(points, t0), recorded=_fit_recorded(recs),
             device=devices.name(made.get('manufacturer'), made.get('product')),
             **(dict(power_meter=devices.meter(sensor), power_meter_id=sensor.get('id')) if any(r.get('power') for r in recs) else {}),
+            **_fit_rating(s, made.get('manufacturer')),
             **recording.temperature(dict(time=[r.get('timestamp') for r in recs], temp=[r.get('temperature') for r in recs]))))
     return acts
 

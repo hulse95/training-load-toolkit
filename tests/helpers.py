@@ -212,7 +212,7 @@ def strava_zip(path, rows, files=None, km_only=False):
     head = ['Activity ID', 'Activity Date', 'Activity Name', 'Activity Type', 'Elapsed Time', 'Distance', 'Filename']
     if not km_only:
         head += ['Elapsed Time', 'Distance']   # Strava repeats these: seconds, then metres
-    head += ['Moving Time', 'Average Heart Rate', 'Max Heart Rate', 'Weighted Average Power', 'Average Watts', 'Calories']
+    head += ['Moving Time', 'Average Heart Rate', 'Max Heart Rate', 'Weighted Average Power', 'Average Watts', 'Calories', 'Perceived Exertion']
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(head)
@@ -221,7 +221,7 @@ def strava_zip(path, rows, files=None, km_only=False):
         line = [r['id'], r['date'], r.get('name', 'Ride'), r['type'], r['elapsed'], f'{dist:.2f}', r.get('file', '')]
         if not km_only:
             line += [r['elapsed'], r['metres']]
-        line += [r['elapsed'], r.get('hr', ''), '', r.get('np', ''), r.get('watts', ''), '1,234']
+        line += [r['elapsed'], r.get('hr', ''), '', r.get('np', ''), r.get('watts', ''), '1,234', r.get('effort', '')]
         w.writerow(line)
     with zipfile.ZipFile(path, 'w') as z:
         z.writestr('export_1/activities.csv', '\ufeff' + buf.getvalue())

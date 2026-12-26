@@ -12,7 +12,7 @@ from trainingload.analysis.runs import (ACTIVITY_COLUMNS, CHECK_COLUMNS, COLUMNS
 from trainingload.domain import load, thresholds as thr
 from trainingload.platform import clock, files
 
-ANALYSIS_VERSION = '3.62'   # bump when outputs or method change and add a CHANGELOG.md entry
+ANALYSIS_VERSION = '3.63'   # bump when outputs or method change and add a CHANGELOG.md entry
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TSS_METHOD = ('The athlete\'s own TSS or session RPE where given (manual, rpe: activity_corrections.csv or a manual '
               'activity); else per sport, the first that applies, with the thresholds in force on the day: flat runs with samples by '
@@ -293,7 +293,7 @@ def write_summary(res, cfg, out):
              *[f'- **{thr.LABELS[f]} check:** {thr.high_text(f, h)}.'
                for f, h in (m['thresholds'].get('likely_high') or {}).items()],
              *bench_lines(m.get('benchmarks') or []),
-             '- **Not included:** minute-by-minute sleep stages, all-day Body Battery/stress/SpO2, Training Readiness/Status. See docs/RUNBOOK.md → Foreword.', '',
+             '- **Not included:** minute-by-minute sleep stages, all-day stress and SpO2, and a platform\'s own readiness or status scores. See docs/RUNBOOK.md → Foreword.', '',
              '## Headline numbers', '',
              '| Metric | Value |', '|---|---|',
              f"| CTL / ATL / TSB | {m['now']['ctl']} / {m['now']['atl']} / {m['now']['tsb']} |",

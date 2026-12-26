@@ -240,6 +240,6 @@ def _thresholds(m):
     if n:
         out.append(item('info', 'analysis', f"{n} run{'s' if n > 1 else ''} scored from heart rate with your general "
                         '(cycling) LTHR; a running threshold (LTHR, pace or running FTP) scores runs more accurately',
-                        'set thresholds.run_lthr or run_threshold_pace in config.json, or pull again from Garmin (tl refresh) '
-                        'if your watch knows them'))
+                        'set thresholds.run_lthr or run_threshold_pace in config.json, or refresh (tl refresh) if your '
+                        'watch or app knows them'))
     return out

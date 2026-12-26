@@ -10,6 +10,8 @@ yardstick from peak form would call every day after a break amber. The resting H
 """
 from datetime import date
 
+from trainingload.domain.platforms import label
+
 STALE_DAYS = 2   # yesterday's night, and one more for a late sync
 TSB_ZONES = [(25, 'Transition', 'Very fresh: fitness is fading. Fine after a break, not for long.'),
              (5, 'Fresh', 'Ready for a key session or event.'),
@@ -20,12 +22,6 @@ VERDICTS = {'neutral': ('No recovery data', 'No recent HRV, resting HR or sleep 
             'good': ('Green light', 'Do the planned session as written.'),
             'warning': ('Train, cap intensity', 'Train as planned but keep quality at tempo or sweet spot, below threshold, and keep an eye on recovery.'),
             'serious': ('Recovery first', 'Swap any hard session for Z1–Z2 or rest today.')}
-SOURCE_NAMES = {'garmin': 'Garmin', 'strava': 'Strava', 'apple_health': 'Apple Health', 'config': 'config.json', 'computed': 'computed', 'file': 'activity files'}
-
-
-def label(src):
-    """Source key -> display name: garmin -> Garmin, config -> config.json, None -> ''."""
-    return SOURCE_NAMES.get(src, (src or '').replace('_', ' ').title())
 
 
 def status(level, label, detail=''):
@@ -95,11 +91,15 @@ def assess(m, cfg, rhr):
     elif r and r.get('last_7d_avg') is not None:
         v, best = r['last_7d_avg'], r['baseline_avg']
         lately = r.get('recent_avg')   # none before Analysis 3.49, or with too few readings
-        base = lately or best
+        other = r.get('baseline_from')   # the window's readings are another device's: said, never judged by (ADR 0102)
+        base = lately or (None if other else best)
         last = rhr[-1][1] if rhr and age(m, rhr[-1][0]) <= STALE_DAYS else None   # the single-day rule is about now
         window = f"{cfg['baseline_window']['name']} ({best:.1f})" if best else ''
-        delta = f'{v - lately:+.1f} bpm vs your last 60 days ({lately:.1f})' if lately else f'{v - best:+.1f} bpm vs {window}' if best else ''
-        delta += f'; {v - best:+.1f} vs {window}' if lately and best else ''
+        delta = f'{v - lately:+.1f} bpm vs your last 60 days ({lately:.1f})' if lately else f'{v - best:+.1f} bpm vs {window}' if base else ''
+        if other:
+            delta += ('; ' if delta else 'Nothing to compare with yet: ') + f'{window} was measured by {label(other)}'
+        elif lately and best:
+            delta += f'; {v - best:+.1f} vs {window}'
         week_high = v >= rules.get('rhr_7d_max_bpm', 999)
         if week_high or (last and last >= rules.get('rhr_single_day_max_bpm', 999)):   # name the rule that fired
             rule = (f"≥ {rules['rhr_7d_max_bpm']} (7-day)" if week_high
@@ -120,7 +120,7 @@ def assess(m, cfg, rhr):
         val = hm(hrs)
         ctx = f"score {score:.0f}" if score is not None else ''
         ctx += f" · need {hm(need)}" if need else ''
-        ctx += f" · {cfg['baseline_window']['name']}: {sl['baseline_hours']} h, score {sl['baseline_score']}" if sl.get('baseline_hours') else ''
+        ctx += f" · {cfg['baseline_window']['name']}: {sl['baseline_hours']} h" + (f", score {sl['baseline_score']}" if sl.get('baseline_score') is not None else '') if sl.get('baseline_hours') else ''
         if score is not None and score < rules.get('sleep_7d_min_score', 0):
             sig.append(dict(key='Sleep 7-day', value=val, **status('warning', 'Poor sleep score', f"< {rules['sleep_7d_min_score']}: {ctx}")))
         elif short is not None and short > rules.get('sleep_7d_max_shortfall_h', 99):

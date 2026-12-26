@@ -10,14 +10,15 @@ from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run  # noqa: F401  (re-exported for the CLI)
 from trainingload.dashboard import actions as actions_mod, plan_files, review as review_mod, page
 from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mark_clashes, mark_done, overview as plans_overview, plan_json, plan_sessions  # noqa: F401  (DAYS re-exported)
-from trainingload.domain.readiness import assess, label
+from trainingload.domain.platforms import NAMES, label
+from trainingload.domain.readiness import assess
 from trainingload.domain import dictionary, load, schema, thresholds as thr, zone_methods, zones
 from trainingload.athlete import dashboard_layout, availability as your_time, config, events as events_mod, injuries as injuries_mod, lab_tests, personal_calendar
 from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.87'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.88'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -152,7 +153,7 @@ def capabilities(m, s):
     spans = src.get('spans') or {}   # Analysis 3.18+: each source's first and last date
 
     def by_source(name):
-        """'Garmin', or for a card that mixes devices 'Whoop Jan 2019 – Feb 2021, Garmin Mar 2024 – Dec 2026'."""
+        """'Garmin', or for a card that mixes devices 'WHOOP Jan 2019 – Feb 2021, Garmin Mar 2024 – Dec 2026'."""
         sp = {k: v for k, v in (spans.get(name) or {}).items() if k}
         if len(sp) < 2:
             return top(src.get(name))
@@ -171,7 +172,6 @@ def capabilities(m, s):
         ef_sports=[g for g in schema.GROUPS if any(r[2] == g for r in s['ef'])],
         activity_sources={label(k): v for k, v in (src.get('activities') or {}).items()},
         merged=src.get('cross_source_duplicates_merged', 0),
-        garmin='garmin' in (src.get('activities') or {}) or any('garmin' in (src.get(k) or {}) for k in ('hrv', 'rhr', 'sleep')),
         multi_source=len(src.get('activities') or {}) > 1,
     )
 
@@ -271,7 +271,7 @@ def build(paths, run_dir, current=True):
         atl=m['now']['atl'], atl_delta_7d=round(m['now']['atl'] - wk_ago[3], 1) if wk_ago else None,
         tsb=m['now']['tsb'], tsb_zone=zname, goal_ctl=cfg['goal']['ctl'], goal_name=cfg['goal']['name'],
         ftp_source_w=m['thresholds']['ftp_w'],
-        ftp_source=label((m['thresholds'].get('sources') or {}).get('ftp_w') or 'garmin'),
+        ftp_source=label((m['thresholds'].get('sources') or {}).get('ftp_w')),
         ftp_working=plan_info['working_ftp'] if plan_info else None,
         ftp_goal=cfg['goal'].get('ftp_w'),
         # FTPs estimated: "estimated (95% of best 20 min, 90 days) · Garmin 300 W"; or compared, not used:
@@ -311,7 +311,7 @@ def build(paths, run_dir, current=True):
         ef_info=m.get('ef') or {'bike': {'unit': 'W per bpm', 'baseline_median': m['baseline']['ef_median']}},
         sports=m.get('sports') or [{'group': 'bike', 'hours': None, 'share': 1}],
         recent=[dict(r, group=schema.sport_group(r['type'], cfg.get('sport_groups'))) for r in s['recent']],   # the last 90 days
-        older=older(s['activities'], s['recent']), activity_pages=schema.ACTIVITY_PAGES,   # the rest, for the activity log
+        older=older(s['activities'], s['recent']), source_names=NAMES, activity_pages=schema.ACTIVITY_PAGES,   # the rest, for the activity log
         # what the column picker offers without a column of its own in the page (ADR 0057): field -> [type, unit, what it is]
         activity_fields={k: dictionary.COLUMNS[k] for k in (*runs.SESSION_FIELDS, *runs.SESSION_PEAKS)},
         # threshold tests and weigh-ins due (ADR 0053); runs before Analysis 3.36 have no measured, so every test is due

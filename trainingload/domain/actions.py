@@ -52,7 +52,7 @@ HOW = {
     ('ftp_w', '20min'): ('After a warm-up with a few hard minutes, 20 minutes as hard as you can hold, evenly paced. FTP '
                          'is 95% of the average power; the 20 minutes\' average heart rate is a good LTHR.'),
     'lthr': ('The average heart rate of a 20-minute all-out effort (a 20-minute FTP test gives it), or a lactate '
-             'threshold test on a Garmin watch with a chest strap.'),
+             'threshold test on a watch that has one, with a chest strap.'),
     'run_ftp_w': ('30 minutes as hard as you can hold, alone, on flat ground (or a 5 or 10 km race): run FTP is the '
                   'average power of the last 20 minutes, and their average heart rate your run LTHR.'),
     'run_threshold_pace': ('30 minutes as hard as you can hold, alone, on flat ground (or a 5 or 10 km race): your '
@@ -287,7 +287,7 @@ def weigh_in(today, goal, weight):
                 goal=True, why=why,
                 how=('2 or 3 mornings a week: after waking and the toilet, before eating or drinking, on the same scale. '
                      'Day to day it moves a kilo or two with water; the weekly average is what to watch.'),
-                record='A Garmin Index scale, or enter it in Garmin Connect; tl refresh brings it in.', every_days=WEIGH_DAYS)
+                record='A connected scale, or enter it in the app your weigh-ins come from; the next refresh or export brings it in.', every_days=WEIGH_DAYS)
 
 
 HINT = {'ftp_w': 'FTP', 'lthr': 'threshold heart rate', 'run_threshold_pace': 'threshold pace', 'run_lthr': 'running threshold heart rate'}

@@ -47,6 +47,7 @@ ACTIVITY_FIELDS = {
     'rpe':              (float, False),  # the athlete's session RPE, 0-10: scores the session when no TSS is given (ADR 0036)
     'rated_effort':     (float, False),  # how hard the athlete rated it at the source, 0-10: shown, never scored (ADR 0092)
     'rated_feel':       (float, False),  # and how they felt: 1 very weak, 2 weak, 3 normal, 4 strong, 5 very strong
+    'rated_source':     (str,   False),  # where they rated it: garmin, strava, ... (ADR 0101); ingest fills in the source
     'manual_tss':       (float, False),  # the athlete's own TSS for the session: scores it ahead of everything (ADR 0036)
     'recorded':         (list,  False),  # the data types its samples hold, from RECORDED (ADR 0043)
     'device':           (str,   False),  # the model it was recorded on, never a serial number (ADR 0043)
@@ -293,6 +294,9 @@ def _activity_issues(a, meta):
         issues.append(f'recorded: use only {list(RECORDED)}')
     if _is_num(a.get('rpe')) and not 0 <= a['rpe'] <= 10:
         issues.append('rpe must be from 0 to 10')
+    for k, lo, hi in (('rated_effort', 0, 10), ('rated_feel', 1, 5)):
+        if _is_num(a.get(k)) and not lo <= a[k] <= hi:   # another platform's scale, not converted
+            issues.append(f'{k} must be from {lo} to {hi}')
     if _is_num(a.get('manual_tss')) and not 0 <= a['manual_tss'] <= 1000:
         issues.append('manual_tss must be from 0 to 1000')
     if a.get('sport') and a['sport'] not in SPORTS:
