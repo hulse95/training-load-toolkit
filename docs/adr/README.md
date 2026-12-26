@@ -109,3 +109,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0101](0101-ratings-from-any-platform.md) | Ratings from any platform, on one scale | Accepted |
 | [0102](0102-no-platform-is-special.md) | No platform is special: each device judged against itself | Accepted |
 | [0103](0103-until-the-temperature-settles.md) | A temperature counts once it has settled | Accepted |
+| [0104](0104-wait-only-for-those-who-use-it.md) | A refresh waits for a browser pull only for those who use it | Accepted |

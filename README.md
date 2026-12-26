@@ -413,7 +413,7 @@ an assistant. `tl calendar use Home Work` changes which calendars are read, and
    link to a zip (`export_<number>.zip`), usually within a few hours.
 2. Put the zip, or the folder it unzips to (Safari unzips downloads), into **`raw/inbox/`**. Not
    `raw/` itself: only the `inbox` folder is read.
-3. Run `tl refresh --source inbox` (just the inbox; without a Garmin API key, a plain `tl refresh` also waits for a browser pull), or
+3. Run `tl refresh --source inbox` (just the inbox; a plain `tl refresh` also waits for a browser pull if you use Garmin without an API key), or
    `tl ingest ~/Downloads/export_<number>.zip` without moving it. Or ask Claude to do it.
 
 Reading every activity file takes a few minutes for a few thousand activities. What you get:

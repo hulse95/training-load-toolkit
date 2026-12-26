@@ -217,7 +217,7 @@ Other sources go through the inbox or `tl ingest`, and the analysis combines the
 | Apple Health, full history (weigh-ins, resting HR, sleep, workouts) | Health app → profile picture → *Export All Health Data* → `export.zip` | As for Strava: the inbox, or `tl ingest ~/Downloads/export.zip`. Stored cut down (ADR 0038); HRV not read |
 | Anything else (Oura, a spreadsheet, another MCP connector) | Write a canonical bundle (`SCHEMA.md`). | `tl ingest bundle.json` |
 
-Only `raw/inbox/` is read: a file put in `raw/` itself is ignored. `tl refresh` runs every connector, so without a Garmin API key it also waits (up to 15 minutes) for a browser pull; `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
+Only `raw/inbox/` is read: a file put in `raw/` itself is ignored. `tl refresh` runs every connector you use, so with Garmin and no API key it also waits (up to 15 minutes) for a browser pull. It skips Garmin when you have data and none is from Garmin (ADR 0104): `tl pull garmin` or `tl connect garmin` starts it. `tl refresh --source inbox` takes the inbox alone. Use `tl data status` afterwards. It shows what each source holds and how many sessions more than one source recorded.
 
 Your own files (FIT, TCX, GPX, export zips, JSON) are **kept** after ingest; add `--remove` to delete them. Only Garmin bundle downloads are deleted by default (`--keep` keeps them). Either way, a read-only copy is filed in `extracts/`.
 

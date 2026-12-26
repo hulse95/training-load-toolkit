@@ -77,7 +77,7 @@ says the key was refused or `tl status` warns it expires soon, ask the user to c
 `python3 scripts/tl.py connect garmin` in their own terminal window. A note `response not recognised` means a parser needs fixing: run
 `tl connect garmin --check --json` and compare (RUNBOOK → API endpoints).
 
-**Without a key**, the browser pull:
+**Without a key**, the browser pull (if none of their data is from Garmin, `tl refresh` skips it: offer it only if they use Garmin):
 
 1. Start `python3 scripts/tl.py refresh --no-open --json` **in the background**. It ingests the inbox, then waits
    (up to 15 min) for `garmin_bundle_*.json` in `~/Downloads`.

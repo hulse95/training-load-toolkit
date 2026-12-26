@@ -32,7 +32,7 @@ from trainingload.connectors.base import KINDS, UNATTENDED, Context, Pulled  # n
 from trainingload.platform.errors import ToolkitError
 
 CONNECTORS = {m.KEY: m for m in (inbox, strava, garmin, google_calendar)}   # refresh order when none is configured: quick ones first
-DEFAULT_REFRESH = ('inbox', 'strava', 'garmin', 'google-calendar')   # a connector with ready() that isn't set up is skipped by default
+DEFAULT_REFRESH = ('inbox', 'strava', 'garmin', 'google-calendar')   # by default, one with ready() that isn't set up is skipped, and a browser one never used (ADR 0104)
 
 
 def kind(key, settings=None):

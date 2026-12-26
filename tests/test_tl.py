@@ -230,15 +230,38 @@ class Refresh(unittest.TestCase):
             self.assertEqual(len(os.listdir(r.paths.runs)), 1)
             self.assertIn('today is already analysed', host2.text())
 
+    def test_a_browser_pull_is_only_waited_for_by_those_who_use_it(self):
+        def pulled(source=None, argv=(), cfg=CFG):   # which connectors a refresh pulls from, and what it says
+            with TempRoot(cfg) as r, mock.patch.object(garmin, 'method', return_value='browser'), \
+                    mock.patch.object(pull, 'pull_and_ingest', return_value=[]) as got:
+                for s in source or ():
+                    service.ingest(r.paths, r.write(f'{s}.json', bundle([activity(f'{s}:1', '2026-02-01 07:00:00')], source=s)))
+                host = FakeHost()
+                try:
+                    self.run_tl(r, ['refresh', '--no-open', *argv], host)
+                except (ToolkitError, SystemExit):   # nothing at all to analyse yet
+                    self.assertFalse(source)
+                return 'garmin' in [c.args[2] for c in got.call_args_list], host.text()
+        went, said = pulled(['whoop'])
+        self.assertFalse(went)
+        self.assertIn('none of your data is from Garmin Connect. To start using it: tl pull garmin', said)
+        for case in (dict(), dict(source=['manual']), dict(source=['whoop', 'garmin']),      # a first refresh; one who uses it
+                     dict(source=['whoop'], argv=['--source', 'garmin']),                    # asked for by name
+                     dict(source=['whoop'], cfg={**CFG, 'connectors': {'refresh': ['garmin']}}),
+                     dict(source=['whoop'], cfg={**CFG, 'connectors': {'garmin': {'method': 'browser'}}})):
+            with self.subTest(case=str(case)[:80]):
+                self.assertTrue(pulled(**case)[0])
+
     def test_from_the_dashboard_it_never_waits_for_a_browser(self):
         with TempRoot(CFG) as r, mock.patch.object(garmin, 'method', return_value='browser'):
+            self.drop(r, 'g.json', bundle([activity('garmin:9', '2026-01-20 07:00:00')]))
             self.drop(r, 'a.json', bundle([activity('strava:1', '2026-02-01 07:00:00')], source='strava'))
             lines = []
             got = pull.from_dashboard(r.paths, refresh.Host(lines.append))
             by = {x['name']: x for x in got['sources']}
             self.assertEqual(sorted(by), ['Garmin Connect', 'Inbox folder'])      # one not set up isn't mentioned
             self.assertIn('your own browser', by['Garmin Connect']['skipped'])
-            self.assertEqual(by['Inbox folder']['came'], ['1 new activity'])
+            self.assertEqual(by['Inbox folder']['came'], ['1 new activity'] * 2)
             self.assertTrue(got['analysed'] and got['readiness'] and lines)
             self.assertFalse(pull.from_dashboard(r.paths, refresh.Host(lines.append))['analysed'])   # nothing new
 

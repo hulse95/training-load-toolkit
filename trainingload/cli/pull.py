@@ -16,7 +16,7 @@ from trainingload.ops.checks import open_findings
 from trainingload.ops.queries import run_summary
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
-from trainingload.store import connector_state
+from trainingload.store import connector_state, extracts
 
 
 # ---------------------------------------------------------------- building blocks
@@ -117,16 +117,27 @@ def headline(s):
 
 
 # ---------------------------------------------------------------- commands
-def _skip(con, cfg, chosen, unattended):
-    """(why a refresh leaves this connector out, whether it is only not set up), or None. By default those not set up are; with nobody at the terminal
-    (unattended: the dashboard's button), so is one that needs the athlete's own browser."""
+def _never_used(p, key):
+    """There is data here, and none of it from this source. An empty folder says nothing: its owner may be about to start."""
+    have = {service.source_of(e) for e in extracts.load_manifest(p)['extracts']} - {'manual'}
+    return bool(have) and key not in have
+
+
+def _skip(p, con, cfg, chosen, unattended):
+    """(why a refresh leaves this connector out, whether it is only not set up), or None. By default those not set up are, and
+    one pulled through the athlete's browser that they have never used (ADR 0104); with nobody at the terminal
+    (unattended: the dashboard's button), so is any that needs their browser."""
     ready = getattr(con, 'ready', None)
     if ready and not chosen:
         ok, why = ready()
         if not ok:
             return why, True
     settings = (cfg.get('connectors') or {}).get(con.KEY) or {}
-    if unattended and (con.kind(settings) if hasattr(con, 'kind') else con.KIND) not in connectors.UNATTENDED:
+    if connectors.unattended(con.KEY, settings):
+        return None
+    if not chosen and not settings and _never_used(p, con.KEY):
+        return f'none of your data is from {con.NAME}. To start using it: tl pull {con.KEY}, or tl connect {con.KEY}.', True
+    if unattended:
         return (f'{con.NAME} is fetched through your own browser, so run tl refresh in a terminal; or connect a key once '
                 f'(tl connect {con.KEY}) and it works from here.', False)
     return None
@@ -139,7 +150,7 @@ def fetch(p, cfg, keys, chosen, host, unattended=False):
     for k in keys:
         ui.section(connectors.get(k).NAME)
         try:
-            skip = _skip(connectors.get(k), cfg, chosen, unattended)
+            skip = _skip(p, connectors.get(k), cfg, chosen, unattended)
             if skip:
                 ui.info(f'Skipped: {skip[0]}')
                 report[k] = dict(ok=True, skipped=skip[0], ingested=[], **({'not_set_up': True} if skip[1] else {}))

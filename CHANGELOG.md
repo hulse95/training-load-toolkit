@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### `tl refresh` without a Garmin (ADR 0104)
+- **Changed:** `tl refresh` no longer waits for a Garmin download when you have data and none of it is from Garmin. It says so in a line, with how to start. A first refresh in an empty folder, `--source garmin` and a `garmin` entry in `config.json → connectors` work as before.
+
 ### Analysis 3.64 · Dashboard 1.89 · a temperature counts once it has settled (ADR 0103)
 - **Fixed (pipeline):** a sensor or bike computer brought from indoors no longer skews a session's temperature. Its readings count from when they first come within 1 °C of what they settle at, where the first 10 minutes were left out before, needed or not. At most 30 minutes or half the session is left out, and a session under 20 minutes gets no temperature, where all of it used to count. `tl data rebuild` applies it to past sessions.
 
