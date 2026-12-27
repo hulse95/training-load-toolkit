@@ -10,7 +10,7 @@ import shutil
 from datetime import date
 
 from trainingload.athlete import availability as your_time, events as events_mod
-from trainingload.ops import changes, plan as op_plan, result
+from trainingload.ops import changes, plan_base, plan_settings, result
 from trainingload.platform import clock, files, plan_folders
 from trainingload.plan import build, revise
 
@@ -78,12 +78,12 @@ def set_days(paths, days, apply=False, today=None):
     warnings, weeks, diff, plans, todo = [], [], [], [], []
     for folder, held in _holders(paths, changed, today):
         name = os.path.basename(folder)
-        if not op_plan._rebuildable(folder):
-            sessions = op_plan._plan(paths, folder, today)[4]
+        if not plan_settings._rebuildable(folder):
+            sessions = plan_base._plan(paths, folder, today)[4]
             warnings += [f'{name} (not rebuilt: ' + ('written by hand' if build.read_plan_json(folder)['mode'] != 'generate'
                                                       else 'it has ended') + f'): {c}' for c in clashes(sessions, after, held)]
             continue
-        r = op_plan._regenerate(paths, folder, today, lambda work: None, 'availability.set', what, False, dates=after)
+        r = plan_settings._regenerate(paths, folder, today, lambda work: None, 'availability.set', what, False, dates=after)
         warnings += [f'{name}: {w}' for w in r['warnings']]
         weeks += [dict(w, plan=name) for w in r['weeks']]
         diff += [dict(c, plan=name) for c in r['changes']]
@@ -109,7 +109,7 @@ def _apply(paths, todo, now, after, what, today):
     done = []
     try:
         for folder, held in todo:
-            r = op_plan._regenerate(paths, folder, today, lambda work: None, 'availability.set', what, True, dates=after)
+            r = plan_settings._regenerate(paths, folder, today, lambda work: None, 'availability.set', what, True, dates=after)
             if r.get('revision'):
                 done.append((folder, r['revision']))
                 files.write_json(os.path.join(r['revision'], revise.YOUR_TIME), {d: now.get(d) for d in held})

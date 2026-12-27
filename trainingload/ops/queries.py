@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 from trainingload.analysis import runs
 from trainingload.dashboard import build as dashboard, plan_files
-from trainingload.ops import plan as op_plan
+from trainingload.ops import plan as op_plan, plan_base
 from trainingload.domain import intervals as intervals_mod, platforms
 from trainingload.domain.readiness import assess
 from trainingload.ingestion import samples
@@ -271,7 +271,7 @@ def intervals(paths, uid, day, slot=1, today=None):
 def plan_settings(paths, today=None):
     """The plan in force: its folder, whether it was generated (only then does it have settings), its settings as
     plan.json has them and its availability.csv rows."""
-    folder = op_plan._in_force_or_next(paths, today or clock.today(paths))
+    folder = plan_base._in_force_or_next(paths, today or clock.today(paths))
     if not folder:
         return dict(folder=None, generated=False, settings={}, availability=[])
     try:

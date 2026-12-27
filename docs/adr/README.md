@@ -114,3 +114,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0106](0106-the-dashboard-opens-on-today.md) | The dashboard opens on today | Accepted |
 | [0107](0107-a-refresh-every-day-by-itself.md) | A refresh every day by itself | Accepted |
 | [0108](0108-one-table-of-plan-operations.md) | One table of what plan operations take | Accepted |
+| [0109](0109-plan-operations-in-modules.md) | The plan operations in modules of their own kind | Accepted |

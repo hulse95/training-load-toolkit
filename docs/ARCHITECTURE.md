@@ -359,6 +359,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.35 | 2026-12-26 | `domain/platforms.py` (pure): source names, and which device a week's readings are from; ADR 0102 |
 | 1.36 | 2026-12-26 | `cli/setup.py`, `ops/setup.py` and `analysis/starting.py` (pure: settings suggested from the sessions held); `web/incoming.py` (files sent from the page), read in the one background job; ADR 0105 |
 | 1.34 | 2026-12-26 | `domain/ratings.py` (pure): every platform's effort and feel on one scale, with `rated_source`; ADR 0101 |
+| 1.36 | 2026-12-27 | `ops/plan.py` split: `ops/plan_sessions.py`, `plan_new.py`, `plan_settings.py`, `plan_revisions.py` and what they share, `plan_base.py`; ADR 0109 |
 | 1.35 | 2026-12-27 | `ops/plan_fields.py`: what each plan operation takes, from which the command line's options and the assistant's tools are made; ADR 0108 |
 | 1.34 | 2026-12-27 | A daily refresh by launchd: `cli/schedule.py`, which owns `.tl-schedule.json` in the data folder; ADR 0107 |
 | 1.33 | 2026-12-25 | `ops/planned_targets.py`: a session's written targets follow a threshold or its zones; ADR 0100 |

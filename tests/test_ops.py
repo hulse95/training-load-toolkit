@@ -709,9 +709,9 @@ class Plan(unittest.TestCase):
         self.assertEqual(sorted(your_time.read(self.t.paths)[0]), ['2026-12-16', '2028-06-01'])
 
     def test_marking_days_in_two_plans_writes_all_or_nothing(self):
-        from trainingload.ops import availability as op_av
+        from trainingload.ops import availability as op_av, plan_settings
         before, revs = self.rows(), revise.revisions(self.folder)
-        real, calls = op_plan._regenerate, []
+        real, calls = plan_settings._regenerate, []
 
         def flaky(*a, **k):
             calls.append(a[6])
@@ -719,7 +719,7 @@ class Plan(unittest.TestCase):
                 raise DataError('the second plan fails')
             return real(*a, **k)
         with mock.patch.object(op_av, '_holders', lambda *a: [(self.folder, ['2026-12-16']), (self.folder, ['2026-12-17'])]), \
-                mock.patch.object(op_plan, '_regenerate', flaky), self.assertRaisesRegex(DataError, 'second plan'):
+                mock.patch.object(plan_settings, '_regenerate', flaky), self.assertRaisesRegex(DataError, 'second plan'):
             op_av.set_days(self.t.paths, {'2026-12-16': dict(max_h=0), '2026-12-17': dict(max_h=0)}, today=self.today, apply=True)
         self.assertEqual(self.rows(), before)          # the first plan, already rebuilt, is put back
         self.assertEqual(revise.revisions(self.folder), revs)
