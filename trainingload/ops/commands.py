@@ -133,6 +133,13 @@ def events_edit(paths, q, apply, today):
     return op_events.edit(paths, q.get('id') or '', fields, apply=apply)
 
 
+def events_activities(paths, q, apply, today):
+    uids = q.get('uids') or []
+    if not isinstance(uids, list) or not all(isinstance(u, str) for u in uids):
+        raise DataError('uids: a list of activity ids')
+    return op_events.activities(paths, q.get('id') or '', uids, apply=apply)
+
+
 def lab_add(paths, q, apply, today):
     return op_lab.add(paths, {k: q[k] for k in lab_mod.EDITABLE if k in q}, apply=apply)
 
@@ -433,7 +440,7 @@ def calendar_use(paths, q, apply, today):
     return op_calendar.use(paths, names, apply=apply)
 
 
-OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'changes.undo': changes_undo, 'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
+OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'changes.undo': changes_undo, 'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'events.activities': events_activities, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'plan.week': plan_week, 'plan.archive': plan_archive, 'plan.restore': plan_restore, 'plan.delete': plan_delete,

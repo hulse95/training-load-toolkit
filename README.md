@@ -121,7 +121,7 @@ if your `config.json` has the older `events` and `markers`, `tl events import` c
 
 In the dashboard, a race's time links to the activity in Garmin Connect or Strava; a race over several sessions opens
 a list of them, each linked. If the analysis picked the wrong sessions (say a race recorded both as whole legs and as
-checkpoint segments), say which ones it was, by event id and activity id (the number in the Garmin Connect address):
+checkpoint segments), say which ones it was: *Activities* beside it under `tl serve`, or by event id and activity id (the number in the Garmin Connect address):
 
 ```bash
 tl events link tcr11 garmin:19408187409 garmin:19408187783   # these are the race (event_activities.csv)

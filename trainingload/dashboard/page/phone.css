@@ -72,7 +72,7 @@
   .sess-menu::backdrop { background: rgba(0,0,0,.45); } .sess-menu button { min-height: 50px; padding: 12px 14px; font-size: 16px; }
   .did-pop { padding: 18px 18px calc(18px + var(--bottom)); font-size: 15px; } .did-pop .did-t b { font-size: 17px; } .did-pop .muted { font-size: 13px; } .did-pop table { font-size: 15px; } .did-pop th, .did-pop td { padding-block: 5px; }
   .tl-dlg, .tl-dlg.wide, .pb-dlg { width: 100%; max-width: none; max-height: 92vh; margin: auto 0 0; border-radius: 18px 18px 0 0; border-width: 1px 0 0; padding: 18px 16px 0; overscroll-behavior: contain; }
-  .tl-dlg h2 { font-size: 18px; } .tl-form { grid-template-columns: 1fr; } .tl-form label, .tl-form .checks, .tl-form .checks label { font-size: 14px; } .tl-form .hint { font-size: 12.5px; } .tl-form .checks label { min-height: 40px; }
+  .tl-dlg h2 { font-size: 18px; } .tl-form, .tl-limits { grid-template-columns: minmax(0, 1fr); } .tl-form label, .tl-form .checks, .tl-form .checks label { font-size: 14px; } .tl-form .hint { font-size: 12.5px; } .tl-form .checks label { min-height: 40px; }
   .tl-acts { position: sticky; bottom: 0; flex-wrap: wrap; margin: 16px -16px 0; padding: 10px 16px calc(10px + var(--bottom)); background: var(--surface); border-top: 1px solid var(--ring); } .tl-acts .status:not(:empty) { width: 100%; }
   .pb-dlg label, .tl-dlg label { min-width: 0; max-width: 100%; } .pb-dlg select, .tl-dlg select { max-width: 100%; }
   .pb-x { width: 44px; height: 44px; } .pb-steps button { min-height: 36px; } .pb-body { min-height: 200px; font-size: 14.5px; }

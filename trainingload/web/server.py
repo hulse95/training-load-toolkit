@@ -285,7 +285,7 @@ READS = {'info/calendar': lambda paths, today: personal_calendar.listing(paths, 
          'info/left-out': lambda paths, today: dict(left_out=activities.left_out(paths)),
          'pending': lambda paths, today: dict(pending=pending.Pending(paths).list(), applied=None),
          'info/events': lambda paths, today: queries.events(paths),
-         'info/strength': queries.strength, 'info/plan-settings': queries.plan_settings,
+         'info/strength': queries.strength, 'info/exercises': lambda paths, today: queries.strength(paths, today, every=True), 'info/plan-settings': queries.plan_settings,
          'info/workouts': queries.workouts, 'info/exports': queries.exports, 'info/undo': lambda paths, today: dict(changes=op_undo.recent(paths))}
 
 

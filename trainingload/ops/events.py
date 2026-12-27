@@ -110,19 +110,51 @@ def _event(paths, event_id):
     return ev
 
 
+def _sessions(paths, uids):
+    """{id: its session}, for every id a session answers to (its own and those merged into it); `uids` must be there."""
+    known = {u: act for act in service.activities(paths)[0].values() for u in [act['uid'], *act.get('merged_from', [])]}
+    missing = [u for u in uids if u not in known]
+    if missing:
+        raise DataError(f"Not in your data: {', '.join(missing)}. Activity ids look like garmin:123 (the Garmin "
+                        'activity number); tl data deleted lists forgotten ones.', code='not_found')
+    return known
+
+
+@changes
+def activities(paths, event_id, uids, apply=False):
+    """Set an event's links to exactly these activities; none: the analysis matches its sessions itself again. A link
+    under another id of the same session (a duplicate merged into it) stays as it is."""
+    ev = _event(paths, event_id)
+    known = _sessions(paths, uids)
+    links, problems = event_links.read_links(paths)
+    if problems:
+        raise DataError(f'event_activities.csv has {len(problems)} problem(s); fix them first:', problems)
+    session = lambda u: known[u]['uid'] if u in known else u
+    name = lambda u: (known.get(u) or {}).get('name') or ''
+    mine = [ln for ln in links if ln['event_id'].lower() == ev['id'].lower()]
+    want, have = {session(u) for u in uids}, {session(ln['uid']) for ln in mine}
+    gone = [ln for ln in mine if session(ln['uid']) not in want]
+    new = list({session(u): u for u in reversed(uids) if session(u) not in have}.values())[::-1]
+    changed = bool(gone or new)
+    if apply and changed:   # one write, so never half of it
+        event_links.write_links(paths, [ln for ln in links if ln not in gone] + [dict(event_id=ev['id'], uid=u, note='') for u in new])
+    n = len(want)
+    summary = (f"{ev['name']} {'is' if apply else 'would be'} " + (f"exactly {n} linked activit{'y' if n == 1 else 'ies'}." if n else
+               'matched to its activities by the analysis again.')) if changed else \
+        f"Nothing to change: {ev['name']} " + ('has those activities already.' if n else 'has no linked activities.')
+    return result('events.activities', summary, changes=[dict(event_id=ev['id'], uid=ln['uid'], name=name(ln['uid']), before='linked', after=None) for ln in gone]
+                  + [dict(event_id=ev['id'], uid=u, name=name(u), before=None, after='linked') for u in new],
+                  applied=bool(apply and changed), written=[event_links.links_path(paths)] if apply and changed else [],
+                  follow_up=['analyse'], event_id=ev['id'])
+
+
 @changes
 def link(paths, event_id, uids, note='', apply=False):
     """Say which activities an event was (event_activities.csv): its sessions are then exactly the linked ones."""
     ev = _event(paths, event_id)
     if not uids:
         raise DataError('Which activities? tl events link <event id> <uid> ... (an activity id looks like garmin:123)')
-    known = set()
-    for act in service.activities(paths)[0].values():
-        known.update([act['uid']] + list(act.get('merged_from', [])))
-    missing = [u for u in uids if u not in known]
-    if missing:
-        raise DataError(f"Not in your data: {', '.join(missing)}. Activity ids look like garmin:123 (the Garmin "
-                        'activity number); tl data deleted lists forgotten ones.', code='not_found')
+    _sessions(paths, uids)
     links, problems = event_links.read_links(paths)
     if problems:
         raise DataError(f'event_activities.csv has {len(problems)} problem(s); fix them first:', problems)

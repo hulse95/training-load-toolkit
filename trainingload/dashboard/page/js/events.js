@@ -77,6 +77,10 @@ function renderEvents() {
         const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Edit', title: `Edit ${e.name}` }); b.addEventListener('click', () => openEventForm(e));
         const x = h('button', { type: 'button', className: 'tl-ed', textContent: 'Remove', title: `Remove ${e.name}` }); x.addEventListener('click', () => openRemoveEvent(e));
         name.append(' ', b, ' ', x);
+        if (e.t <= AS_OF && (['race', 'test'].includes(e.type) || (e.sessions || []).length)) {
+          const l = h('button', { type: 'button', className: 'tl-ed', textContent: 'Activities', title: `Which activities ${e.name} was` }); l.addEventListener('click', () => openEventActivities(e));
+          name.append(' ', l);
+        }
       }
       const result = e.result || (e.status === 'dnf' ? 'DNF' : e.status === 'dns' ? 'DNS' : e.status === 'finished' ? 'finished' : '');
       const cells = [date, whenText(e), name, e.type, e.type === 'race' ? priBadge(e.priority) : '', e.sport ? (e.sport === 'multi' ? 'multisport' : sportName(e.sport)) : '',
@@ -101,8 +105,8 @@ function renderEvents() {
   }
   const sg = DATA.race_suggestions || [];
   $('#ev-sugg').replaceChildren(...(sg.length ? [
-    h('div', { textContent: `${sg.length} session${sg.length > 1 ? 's are' : ' is'} tagged as a race at the source but not in events.csv. Add a row for each race to see it here:` }),
-    h('ul', {}, ...sg.slice(-8).reverse().map((x) => h('li', { textContent: `${fmtD(t(x.date))} · ${x.name || sportName(x.sport)} · ${sportName(x.sport).toLowerCase()}, ${hmm(x.hours)}, ${U.dist(x.km)} ${U.distUnit()}, ${x.tss} TSS` })))] : []));
+    h('div', { textContent: `${sg.length} session${sg.length > 1 ? 's are' : ' is'} tagged as a race at the source but not in events.csv. ${LIVE ? 'Add those that were' : 'Add a row for each race'} to see it here:` }),
+    h('ul', {}, ...sg.slice(-8).reverse().map((x) => h('li', { textContent: `${fmtD(t(x.date))} · ${x.name || sportName(x.sport)} · ${sportName(x.sport).toLowerCase()}, ${hmm(x.hours)}, ${U.dist(x.km)} ${U.distUnit()}, ${x.tss} TSS` }, ...(LIVE ? suggestedRace(x) : []))))] : []));
 }
 // benchmarks: test events measured alike (metrics.json -> benchmarks), newest first
 function renderBench() {

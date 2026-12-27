@@ -49,7 +49,9 @@ async function tlApply(op, body, status) {
 }
 function tlField(f) {
   if (f.type === 'hidden') return h('input', { type: 'hidden', name: f.name, value: f.value ?? '' });
-  if (f.type === 'checks') return h('label', { className: 'wide' }, f.label, h('div', { className: 'checks' }, ...f.options.map(([v, lab]) =>
+  if (f.type === 'limits') return limitsField(f);
+  if (f.type === 'exercises') return exercisesField(f);
+  if (f.type === 'checks') return h('label', { className: 'wide' }, f.label, h('div', { className: 'checks' + (f.stack ? ' stack' : '') }, ...f.options.map(([v, lab]) =>
     h('label', {}, h('input', { type: 'checkbox', name: f.name, value: v, checked: (f.value || []).includes(v) }), ' ' + lab))));
   if (f.type === 'workout') return workoutField(f);
   if (f.type === 'pace') {   // running: U.paceOut and paceIn (tlCollect)
@@ -61,7 +63,9 @@ function tlField(f) {
     ? h('select', { name: f.name }, ...f.options.map(([v, lab]) => h('option', { value: v, textContent: lab, selected: String(f.value ?? '') === v })))
     : h('input', { type: f.type || 'text', name: f.name, value: f.value ?? '', placeholder: f.placeholder || '', step: f.step || 'any', min: f.min || '' });
   if (f.required) el.required = true;
-  return h('label', { className: f.wide ? 'wide' : '' }, f.label, el, f.hint ? h('span', { className: 'hint', textContent: f.hint }) : '');
+  const from = f.list && h('datalist', { id: 'tl-list-' + f.name }, ...f.list.map((v) => h('option', { value: v })));
+  if (from) el.setAttribute('list', from.id);
+  return h('label', { className: f.wide ? 'wide' : '' }, f.label, el, from || '', f.hint ? h('span', { className: 'hint', textContent: f.hint }) : '');
 }
 // a workout written as its steps (ADR 0068), with buttons that put in a usual part
 const WORKOUT_PARTS = [['Warm-up', '15m z2'], ['Threshold', '4x(8m 95-100% / 4m z1)'], ['Sweet spot', '3x(12m 88-93% / 5m z1)'], ['VO2max', '5x(3m 108-115% / 3m z1)'], ['Sprints', '6x(20s 150% / 3m z1)'], ['Steady', '30m z2'], ['Cool-down', '10m z1']];
@@ -143,6 +147,8 @@ function tlResult(r) {
     const { before: b, after: a } = r.changes[0], say = (k, v) => k === 'sets_off' ? v.split(' ').map((x) => INJ_OFF[x] || x).join(', ') : k === 'status' ? (INJ_STATUS[v] || [0, v])[1] : v;
     const names = { area: 'Where', side: 'Side', what: 'What', when: 'When', status: 'Now', sets_off: 'Remind before', helps: 'Helps', notes: 'Notes' };
     box.push(h('ul', {}, ...Object.entries(names).filter(([k]) => a && b ? a[k] !== b[k] : (a || b)[k]).map(([k, name]) => h('li', { textContent: `${name}: ` + (a && b ? `${b[k] ? say(k, b[k]) : '(blank)'} → ${a[k] ? say(k, a[k]) : '(blank)'}` : say(k, (a || b)[k])) }))));
+  } else if (r.op === 'events.activities') {
+    box.push(h('ul', {}, ...r.changes.map((c) => h('li', { textContent: `${c.name || c.uid}: ${c.after ? 'linked' : 'no longer linked'}` }))));
   } else if (r.op === 'events.edit' && r.changes[0]) {
     box.push(h('ul', {}, ...Object.entries(r.changes[0].fields).map(([k, v]) => h('li', { textContent: `${k}: ${v.before ?? '(blank)'} → ${v.after ?? '(blank)'}` }))));
   }
@@ -200,7 +206,7 @@ function tlDialog({ title, intro, fields = [], op, extra = {}, auto = false, fol
   dlg.showModal();
   if (auto) run(); else (form.querySelector('input:not([type=hidden]),select,textarea') || preview).focus();
 }
-const sportOpts = [['', '–'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['multi', 'Multisport'], ['other', 'Other']];
+const sportOpts = [['', '–'], ['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['multi', 'Multisport'], ['low', 'Light activity'], ['other', 'Other']];
 function eventFields(e = {}) {
   return [
     { name: 'name', label: 'Name', value: e.name, required: true, wide: true },
@@ -212,19 +218,23 @@ function eventFields(e = {}) {
     { name: 'distance_km', label: 'Distance, km', type: 'number', value: e.distance_km ?? '' },
     { name: 'duration_h', label: 'Expected hours (races)', type: 'number', value: e.duration_h ?? '' },
     { name: 'expected_temp_c', label: 'Expected temperature, °C', type: 'number', value: e.expected_temp_c ?? '', hint: 'The air’s, at the warmest part you’ll be out in' },
-    { name: 'limits', label: 'Limits', value: e.limits || '', hint: 'Trips and illness: only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01' },
+    { name: 'limits', type: 'limits', value: e.limits || '' },
+    { name: 'timezone', label: 'Time zone there', value: e.timezone || '', placeholder: 'e.g. America/New_York', list: zoneNames(), wide: true, hint: 'If it isn’t your usual one: “today” and your activities’ dates follow it on those days' },
     { name: 'notes', label: 'Notes', value: e.notes || '', wide: true },
   ];
 }
-async function openEventForm(shown) {
-  if (!shown) return tlDialog({ title: 'Add an event', intro: 'A race, test, trip, illness or injury. The analysis runs again when you apply.', fields: eventFields(), op: 'events.add' });
-  // the event as events.csv has it now: the page's copy has no limits or expected hours, and may be older than the file
+async function openEventForm(shown, preset) {   // preset: a new event's first values
+  if (!shown) {
+    tlDialog({ title: 'Add an event', intro: 'A race, test, trip, illness or injury. The analysis runs again when you apply.', fields: eventFields(preset), op: 'events.add', prep: awayPrep, extra: preset?.status ? { status: preset.status } : {} });
+    return awayOnly($('#tl-dlg form'));
+  }
+  // the event as events.csv has it now: the page's copy has no limits, time zone or expected hours, and may be older than the file
   const res = await tlCall('info/events', {}), e = res.ok ? res.result.events.find((x) => x.id === shown.id) : null;
   if (!e) return tlDialog({ title: `Edit ${shown.name}`, intro: !res.ok ? res.error : res.result.problems[0] || 'It isn’t in events.csv now. Either it comes from config.json, or the file has changed since this page was made (tl analyse updates it).', op: 'events.edit', extra: { id: shown.id } });
   let was = null;
   const prep = (b) => {   // send only what you changed, so nothing else can be lost. A one-day event's end follows its start
     const out = { id: e.id };
-    for (const [k, v] of Object.entries(b)) if (k !== 'id' && v !== was[k]) out[k] = v;
+    for (const [k, v] of Object.entries(awayPrep(b))) if (k !== 'id' && v !== was[k]) out[k] = v;
     if ('start' in out && !b.end) out.end = '';
     return out;
   };
@@ -232,6 +242,7 @@ async function openEventForm(shown) {
     fields: [...eventFields(e), { name: 'target', label: 'Target', value: e.target || '' }, { name: 'result', label: 'Result', value: e.result || '' },
       { name: 'status', label: 'Status', type: 'select', value: e.status || '', options: [['', '–'], ['finished', 'finished'], ['dnf', 'DNF'], ['dns', 'DNS']] }] });
   was = tlCollect($('#tl-dlg form'));
+  awayOnly($('#tl-dlg form'));
 }
 function openThresholds() {
   const th = DATA.thresholds || {};
@@ -255,8 +266,9 @@ function sessionPrep(b) {
   if (!b.exercises) { delete b.exercises; delete b.stage; } else delete b.sport;   // a strength session is sport other
   return b;
 }
-function openAddSession(ms) {
-  tlDialog({ title: 'Add a session', intro: 'Goes after any session the day has. Give a name and hours for an easy session, or write its workout, or for strength give exercise ids.', op: 'plan.add', prep: sessionPrep, fields: [
+async function openAddSession(ms) {
+  const options = await exerciseOptions();
+  tlDialog({ title: 'Add a session', intro: 'Goes after any session the day has. Give a name and hours for an easy session, or write its workout, or for strength pick the exercises.', op: 'plan.add', prep: sessionPrep, fields: [
     { name: 'date', label: 'Day', type: 'date', value: isoDay(ms ?? TODAY_MS), min: isoDay(TODAY_MS), required: true },
     { name: 'sport', label: 'Sport', type: 'select', value: 'run', options: [['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming'], ['other', 'Other']] },
     { name: 'session', label: 'Session', placeholder: 'e.g. Easy run 40 min', wide: true },
@@ -264,12 +276,12 @@ function openAddSession(ms) {
     { name: 'planned_tss', label: 'Planned TSS (optional)', type: 'number' },
     { name: 'workout', label: 'Or write the workout: its time, TSS and name come from it', type: 'workout' },
     { name: 'key', label: 'Key session', type: 'select', value: '', options: [['', 'no (a hard workout: yes)'], ['true', 'yes'], ['false', 'no']] },
-    { name: 'exercises', label: 'Or strength: exercise ids', placeholder: 'single_leg_rdl, bulgarian_split_squat', wide: true },
+    { name: 'exercises', label: 'Or strength: its exercises', type: 'exercises', options },
     { name: 'stage', label: 'Strength stage', type: 'select', value: 'max', options: STAGES },
     { name: 'note', label: 'Why (optional)', wide: true }] });
 }
 async function openEditSession(s, ms) {
-  const res = await tlCall('info/workouts', {});
+  const [res, options] = await Promise.all([tlCall('info/workouts', {}), exerciseOptions()]);
   const now = (res.ok && res.result.workouts?.[isoDay(ms)]?.[s.slot ?? 1]) || '';
   tlDialog({ title: 'Edit a session', intro: `${fmtD(ms, { weekday: 'long', day: 'numeric', month: 'long' })}: ${s.session}. Change only what you fill in; it stays on its day. A new time changes its TSS with it. A new name or sport, or a new time for intervals, takes out the workout it has.`, op: 'plan.edit', extra: { date: isoDay(ms), slot: s.slot ?? null }, prep: sessionPrep, fields: [
     { name: 'session', label: 'Session', placeholder: s.session, wide: true },
@@ -279,7 +291,7 @@ async function openEditSession(s, ms) {
     { name: 'workout', label: 'Workout: change its steps, and its time, TSS and name follow', type: 'workout', value: now },
     { name: 'workout_was', type: 'hidden', value: now },
     { name: 'key', label: 'Key session', type: 'select', value: '', options: KEY_OPTS },
-    { name: 'exercises', label: 'Or strength: exercise ids', placeholder: 'single_leg_rdl, bulgarian_split_squat', wide: true },
+    { name: 'exercises', label: 'Or strength: its exercises', type: 'exercises', options },
     { name: 'stage', label: 'Strength stage', type: 'select', value: 'max', options: STAGES },
     { name: 'note', label: 'Why (optional)', wide: true }] });
 }

@@ -49,7 +49,7 @@ window.fetch=async(u,o)=>{const op=u.slice(5);if(op==='pending')return{json:asyn
 phases:[{phase:'Base',start:'2027-01-04',weeks:[1,6]},{phase:'Build',start:'2027-02-15',weeks:[7,11]},{phase:'Taper',start:'2027-03-22',weeks:[12,12]}],
 weeks:[...Array(12)].map((_,i)=>({week:i+1,start:new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10),phase:i<6?'Base':i<11?'Build':'Taper',recovery:i===3,hours:5+i/2,tss:300,ctl_end:40+i,set:(b.weeks||{})[new Date(Date.UTC(2027,0,4+7*i)).toISOString().slice(0,10)]||null,before:i<2?{hours:4,tss:200}:null})),
 goal_check:{level:'very ambitious',text:'300 W is far.'},before:{plans:['2026_12_07 Winter'],hours:8,tss:400,ctl_at_event:null},own:{sessions:2,kept:b.keep_mine},
-sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/intervals'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__intervals})}}if(op==='import/file'){(window.__files??=[]).push([decodeURIComponent(o.headers['X-TL-File']),o.body.size]);return{json:async()=>o.body.name.endsWith('bad.zip')?{ok:false,error:'Not a file tl reads'}:{ok:true,result:{id:'f'+__files.length}}}}if(op==='import'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__refresh.shift()})}}if(op==='info/exports')return{json:async()=>({ok:true,result:{platforms:[{name:'TrainingPeaks',steps:'Press Export',gives:'Workouts'}],files:'Any FIT'}})};if(op.startsWith('refresh'))return{json:async()=>({ok:true,result:window.__refresh.shift()})};if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='layout'){(window.__laid??=[]).push(JSON.parse(o.body));return{json:async()=>window.__refuse?{ok:false,error:'the disk is full'}:{ok:true,result:{}}}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
+sessions:[{date:'2027-01-05',sport:'bike',session:'Endurance ride',hours:1,planned_tss:50,key:false,structure:'1h 140-190 W',yours:true}],start_ctl:40,ctl_at_event:51,goal_ctl:60}})}}if(op==='info/calendar'){await new Promise(f=>setTimeout(f,30));return{json:async()=>({ok:true,result:window.__calendar||{fetched:null,items:[],calendars:[],counts:{}}})}}if(op==='info/intervals'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__intervals})}}if(op==='import/file'){(window.__files??=[]).push([decodeURIComponent(o.headers['X-TL-File']),o.body.size]);return{json:async()=>o.body.name.endsWith('bad.zip')?{ok:false,error:'Not a file tl reads'}:{ok:true,result:{id:'f'+__files.length}}}}if(op==='import'){__sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:window.__refresh.shift()})}}if(op==='info/exports')return{json:async()=>({ok:true,result:{platforms:[{name:'TrainingPeaks',steps:'Press Export',gives:'Workouts'}],files:'Any FIT'}})};if(op.startsWith('refresh'))return{json:async()=>({ok:true,result:window.__refresh.shift()})};if(op==='info/left-out')return{json:async()=>({ok:true,result:{left_out:window.__left||[]}})};if(op==='layout'){(window.__laid??=[]).push(JSON.parse(o.body));return{json:async()=>window.__refuse?{ok:false,error:'the disk is full'}:{ok:true,result:{}}}}if(op==='info/workouts')return{json:async()=>({ok:true,result:{workouts:window.__workouts||{}}})};if(op==='info/exercises')return{json:async()=>({ok:true,result:{exercises:window.__exercises||[]}})};if(op==='info/events')return{json:async()=>({ok:true,result:{events:[__event],problems:[]}})};
 __sent.push(JSON.parse(o.body));return{json:async()=>({ok:true,result:{op:'x',summary:'S',warnings:[],changes:[{}],applied:false}})}}}</script>"""
 TAIL = """<script>(async()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],txt=s=>$(s).textContent,
 wait=ms=>new Promise(f=>setTimeout(f,ms)),button=t=>$$('#tl-dlg button').find(x=>x.textContent===t),
@@ -188,6 +188,42 @@ class Page(unittest.TestCase):
         self.assertEqual(shown, ['cap:z2', '1.5'])
         self.assertEqual(sent[0], dict(id=self.flu(), notes='better', apply=False))
         self.assertEqual(sent[1], dict(id=self.flu(), notes='better', start='2026-02-03', end='', apply=False))
+
+    def test_a_trips_limits_are_picked_and_a_code_without_a_control_is_kept(self):
+        got = self.run_js("""menu('Add an event'); await wait(50); const f=n=>$(`#tl-dlg [name=${n}]`), out={}, set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};
+            const box=$('.tl-limits'), of=(k,v)=>box.querySelector(`[data-limit=${k}]${v?`[value=${v}]`:''}`);
+            out.race=[box.hidden,f('timezone').closest('label').hidden]; set(f('type'),'holiday'); out.trip=[box.hidden,f('timezone').closest('label').hidden];
+            out.zones=[...$('#tl-dlg datalist').options].some(o=>o.value==='Europe/Paris'); f('name').value='Lakes'; f('start').value='2027-05-03';
+            of('only','run').click(); set(of('max_h'),'1.5'); set(of('equipment'),'dumbbells'); set(f('timezone'),'Europe/Paris'); button('Preview').click(); await wait(50);
+            out.sent=[__sent.at(-1).limits,__sent.at(-1).timezone]; set(f('type'),'race'); button('Preview').click(); await wait(50); out.back=[__sent.at(-1).limits,__sent.at(-1).timezone]; $('#tl-dlg').close();
+            __event.limits='no:low; cap:z2 no:bike'; $$('#events .tl-ed').find(x=>x.title==='Edit Flu').click(); await wait(100); out.was=f('limits').value;
+            $('.tl-limits [data-limit=no][value=run]').click(); button('Preview').click(); await wait(50); out.edited=__sent.at(-1); return out""", live=True)
+        self.assertEqual(got, dict(race=[True, True], trip=[False, False], zones=True, sent=['only:run max_h:1.5 equipment:dumbbells', 'Europe/Paris'],
+                                   back=['', ''], was='no:low; cap:z2 no:bike', edited=dict(id=self.flu(), limits='no:bike no:run cap:z2 no:low', apply=False)))
+
+    def test_strength_exercises_are_picked_by_name_in_order(self):
+        got = self.run_js("""window.__exercises=[['back_squat','Back squat'],['side_plank','Side plank'],['calf_raise','Calf raise']].map(([id,name])=>({id,name,equipment:'gym'}));
+            $$('#cal-acts button').find(b=>b.dataset.act==='+ Add session').click(); await wait(50); const s=$('.tl-pick select'), add=v=>{s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}))};
+            add('side_plank'); add('back_squat'); add('calf_raise'); const out={list:$$('.tl-exercises li').map(x=>x.firstChild.textContent.trim())};
+            button('Preview').click(); await wait(50); $('.tl-exercises button').click(); out.cleared=txt('#tl-dlg .tl-out');
+            button('Preview').click(); await wait(50); out.sent=__sent.at(-1).exercises; out.sport='sport' in __sent.at(-1); return out""", live=True)
+        self.assertEqual(got, dict(list=['Side plank', 'Back squat', 'Calf raise'], cleared='', sent='back_squat,calf_raise', sport=False))
+
+    def test_a_past_races_activities_are_ticked_and_a_tagged_session_becomes_a_race(self):
+        def setup(d):
+            race = next(e for e in d['calendar'] if e['type'] == 'race' and e['start'] <= d['as_of'])
+            a = d['recent'][0]
+            race.update(name='Hill race', start=a['start'][:10], end=a['start'][:10], sessions=[dict(uid=a['source_ids'].split(' ')[0], matched_by='longest')])
+            d['race_suggestions'] = [dict(date='2026-03-07', name='Park race', sport='run', hours=0.4, km=5, tss=40, uid='garmin:5')]
+        got = self.run_js("""const press=(s,x)=>$$(s).find(b=>b.title.startsWith(x)).click(), out={}; press('#events .tl-ed','Which activities Hill race'); await wait(50);
+            const all=$$('#tl-dlg [name=uids]'); out.ticked=all.filter(x=>x.checked).length; all.find(x=>x.checked).click(); button('Preview').click(); await wait(50);
+            out.none=[__sent.at(-1).uids,__sent.at(-1).id.length>0]; $('#tl-dlg').close();
+            press('#ev-sugg button','Add Park race'); await wait(50); button('Preview').click(); await wait(50); const s=__sent.at(-1);
+            out.race=[s.name,s.start,s.type,s.sport,s.distance_km,s.status]; $('#tl-dlg').close();
+            press('#ev-sugg button','Park race was not'); await wait(50); out.not=__sent.at(-1); return out""", setup, live=True)
+        self.assertEqual(got, {'ticked': 1, 'none': [[], True], 'race': ['Park race', '2026-03-07', 'race', 'run', '5', 'finished'],
+                               'not': dict(activity='garmin:5', race=False, apply=False)})
+        self.assertEqual(self.run_js("return $$('#ev-sugg button,#events .tl-ed').length", setup), 0)   # the file can't change anything
 
     def test_an_edit_during_a_preview_needs_a_new_preview(self):
         hidden, after = self.run_js("""let res; const real=fetch; window.fetch=(u,o)=>new Promise(r=>{res=()=>r(real(u,o))});

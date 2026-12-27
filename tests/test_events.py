@@ -14,7 +14,7 @@ from trainingload.platform import files
 from trainingload.platform.errors import ConfigError, DataError
 from trainingload.sources import garmin, strava_api
 from trainingload.store import master
-from trainingload.ops import events as op_events
+from trainingload.ops import commands, events as op_events
 
 CFG = {**CONFIG, 'thresholds': {**CONFIG['thresholds'], 'ftp_override_w': 250}}
 HEAD = 'name,start,end,type,priority,sport,distance_km,elevation_m,target,result,status,notes\n'
@@ -401,6 +401,42 @@ class Command(unittest.TestCase):
             out, _ = self.run_tl(r, ['status', '--json'])
             warn = [h for h in json.loads(out)['health'] if h['about'] == 'events' and h['level'] == 'warn']
             self.assertEqual(len(warn), 1)
+
+    def test_an_events_activities_are_set_as_a_whole_and_undone(self):
+        with TempRoot(CFG) as r:
+            service.ingest(r.paths, r.write('a.json', bundle([
+                activity(f'garmin:{n}', f'2026-05-0{n} 07:00:00', sport='ride', hours=2, avg_hr=140) for n in (1, 2, 3)])))
+            write(r, HEAD + 'Sportive,2026-05-01,,race,B,bike,,,,,,\nCamp,2026-05-02,2026-05-03,camp,,,,,,,,\n')
+            events.assign_ids(r.paths)
+            race, camp = (e['id'] for e in events.read(r.paths)[0])
+            put = lambda apply, *uids: commands.call(r.paths, 'events.activities', dict(id=race, uids=list(uids), apply=apply))
+            pairs = lambda: [(x['event_id'], x['uid']) for x in event_links.read_links(r.paths)[0]]
+            event_links.link(r.paths, camp, ['garmin:3'])
+            self.assertEqual([c['uid'] for c in put(False, 'garmin:1', 'garmin:2')['changes']], ['garmin:1', 'garmin:2'])
+            self.assertEqual(pairs(), [(camp, 'garmin:3')])   # shown, not written
+            put(True, 'garmin:1', 'garmin:2')
+            r2 = put(True, 'garmin:2')
+            self.assertEqual([(c['uid'], c['after']) for c in r2['changes']], [('garmin:1', None)])
+            self.assertEqual(set(pairs()), {(camp, 'garmin:3'), (race, 'garmin:2')})
+            self.assertFalse(put(True, 'garmin:2')['applied'])
+            commands.call(r.paths, 'changes.undo', dict(apply=True))
+            self.assertEqual(set(pairs()), {(camp, 'garmin:3'), (race, 'garmin:1'), (race, 'garmin:2')})
+            self.assertIn('by the analysis again', put(True)['summary'])
+            self.assertEqual(pairs(), [(camp, 'garmin:3')])   # another event's stay
+            with self.assertRaisesRegex(DataError, 'Not in your data: garmin:9'):
+                put(False, 'garmin:9')
+            with self.assertRaisesRegex(DataError, 'a list'):
+                commands.call(r.paths, 'events.activities', dict(id=race, uids='garmin:1'))
+
+    def test_a_link_to_a_merged_duplicate_is_the_same_session(self):
+        with TempRoot(CFG) as r:
+            write(r, HEAD + 'Sportive,2026-05-01,,race,B,bike,,,,,,\n')
+            events.assign_ids(r.paths)
+            race = events.read(r.paths)[0][0]['id']
+            event_links.link(r.paths, race, ['strava:7'])
+            acts = {'garmin:1': dict(uid='garmin:1', name='Ride', merged_from=['strava:7'])}
+            with mock.patch.object(service, 'activities', return_value=(acts, {})):
+                self.assertEqual(op_events.activities(r.paths, race, ['garmin:1'])['changes'], [])
 
     def test_link_and_unlink_commands_and_the_runs_tables(self):
         with TempRoot(CFG) as r:

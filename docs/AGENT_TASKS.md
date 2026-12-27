@@ -273,4 +273,4 @@ Ask which folder, unless they named one (not a cloud-synced or shared one unless
 
 Asked: "that race picked the wrong activities"
 
-`tl events --json` for the event id, find the activity uids (`garmin:<activity number>`), show the user, then `tl events link <id> <uid>... --no-open --json` (or `unlink <id>` to go back to automatic): it previews; on the user's yes run it again with `--apply`, which re-runs the analysis. Prefer this to `tl data forget`, which hides an activity from everything.
+Under `tl serve`: *Activities* beside the race on the Plan page. Or for them: `tl events --json` for the event id, find the activity uids (`garmin:<activity number>`), show the user, then `tl events link <id> <uid>... --no-open --json` (or `unlink <id>` to go back to automatic): it previews; on the user's yes run it again with `--apply`, which re-runs the analysis. Prefer this to `tl data forget`, which hides an activity from everything.

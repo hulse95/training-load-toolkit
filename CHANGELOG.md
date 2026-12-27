@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.93 · Assistant tools 1.21.1 · forms without codes (ADR 0110)
+- **Changed (dashboard):** what you can do on a trip or while ill is picked, not typed as `only:run` or `max_h:1`: sports, hours a day, hardest zone, strength and equipment, and the day you're cleared. A limit the form has no control for is kept.
+- **Changed (dashboard):** a strength session's exercises are picked by name, in order.
+- **Added (dashboard):** *Time zone there* in the event form, for trips, illness and injury. An assistant's `get_events` gives it too.
+- **Added (dashboard):** *Activities* beside a past race or test: tick which it was. Before, only `tl events link`.
+- **Added (dashboard):** *Add as a race* and *Not a race* beside a session its source tags as a race.
+
 ### A refresh every day by itself (ADR 0107)
 - **Added:** `tl schedule on` (a Mac): your data is fetched and analysed every day at 08:00, or the time you give with `--at`, or when
   the Mac next wakes. It is off until you turn it on, needs an API key for Garmin or Strava, and never opens anything. It tells you in a

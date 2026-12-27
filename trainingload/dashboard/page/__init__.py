@@ -40,6 +40,7 @@ SCRIPTS = (
     'controls',      # range and units
     'calendar',      # the plan calendar
     'changes',       # forms that change things, under tl serve (ADR 0028)
+    'event_fields',  # an event's limits, its activities, and exercises by name, for those forms (ADR 0110)
     'injuries',      # past and recurring injuries, and reminders (ADR 0087)
     'lab',           # tests done in a laboratory, and VO2max over time (ADR 0096)
     'plan_page',     # the Plan page: your plan, its phases, every plan (ADR 0061)

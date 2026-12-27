@@ -162,6 +162,8 @@ class Serve(Served):
         ids = [x['id'] for x in d['result']['exercises']]
         self.assertIn('bulgarian_split_squat', ids)
         self.assertNotIn('side_plank', ids)   # a timed exercise has no max
+        d = json.loads(self.req('POST', '/api/info/exercises', {})[1])
+        self.assertIn('side_plank', [x['id'] for x in d['result']['exercises']])
         d = json.loads(self.req('POST', '/api/info/plan-settings', {})[1])
         self.assertEqual(d['result'], dict(folder=None, generated=False, settings={}, availability=[]))
         self.assertEqual(os.listdir(self.t.paths.root), before)
