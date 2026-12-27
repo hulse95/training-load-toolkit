@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.67 · Dashboard 1.91 · paces read fast to slow
+- **Changed:** a range of paces is written with the faster first (4:45-5:10/km) in planned sessions, the calendar, training zones and
+  the terminal. Sessions already in a plan read that way too, and still follow a new threshold; nothing in your plan is rewritten.
+
 ### Start from any platform (Pipeline, Analysis 3.66, Dashboard 1.90, Export 1.9.0; ADR 0105)
 - **Added:** `tl setup`, for someone starting out: it asks where your training data is (Garmin, Strava, TrainingPeaks, WHOOP, Apple
   Health or files), says how to get it from there and brings it in, then suggests a goal, a baseline and thresholds from your own

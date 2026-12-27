@@ -116,13 +116,13 @@ def _time(paths, was, mine, sport, channel, today) -> tuple[dict, list]:
 
 
 def shown(channel, limits):
-    """A zone's [from, to] as people read it: '140-190 W', 'slower than 5:33/km', '172+ bpm'."""
+    """A zone's [from, to] as people read it: '140-190 W', '4:55-5:33/km', 'slower than 5:33/km', '172+ bpm'."""
     if limits is None:
         return 'not used'
     lo, hi = limits
     if channel == 'speed':
         say = lambda v: f'{v // 60}:{v % 60:02d}'
-        return f'slower than {say(hi)}/km' if lo is None else f'faster than {say(lo)}/km' if hi is None else f'{say(lo)}-{say(hi)}/km'
+        return f'slower than {say(hi)}/km' if lo is None else f'faster than {say(lo)}/km' if hi is None else f'{say(hi)}-{say(lo)}/km'
     u = 'W' if channel == 'power' else 'bpm'
     return f'under {hi} {u}' if lo is None else f'{lo}+ {u}' if hi is None else f'{lo}-{hi} {u}'
 

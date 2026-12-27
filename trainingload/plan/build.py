@@ -15,7 +15,7 @@ from typing import Any
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
-from trainingload.domain import schema, thresholds as thr
+from trainingload.domain import schema, thresholds as thr, zones
 from trainingload.athlete import availability as your_time, config, events as events_mod
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
@@ -282,7 +282,7 @@ def read_pinned(folder, start, limits=None):
         sport, steps = r.get('sport') or 'bike', workout.decode(r.get('steps'), f'sessions.csv line {n}')
         out.append(dict(date=d, slot=int(r.get('slot') or 1), sport=sport, name=r['session'],
                         hours=hours, planned_tss=round(tss), key=(r.get('key') or '') in ('1', 'yes', 'true'),
-                        template=r.get('template') or 'pinned', family='pinned', structure=r.get('structure') or '',
+                        template=r.get('template') or 'pinned', family='pinned', structure=zones.fast_first(r.get('structure')),
                         zones=library.zone_minutes(sport, steps, limits), steps=steps, why=r.get('why') or ''))
     return out
 

@@ -4,6 +4,7 @@ bounds, a planned workout's zone minutes, and a recording's (ADR 0072). Pure.
 A recording is kept as its spread: how many seconds were spent at each watt, speed and heart rate. That doesn't depend
 on any threshold, so a new FTP changes the zones of every ride without its samples being read again.
 """
+import re
 from typing import Any
 
 ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
@@ -197,3 +198,15 @@ def minutes_done(counts, anchor, kind, tops=None):
     for v, seconds in counts.items():
         out[ZONES[sum(float(v) >= top for top in tops)]] += seconds / 60
     return out
+
+
+_PACES = re.compile(r'(\d{1,2}):(\d\d)(\s*[-–]\s*)(\d{1,2}):(\d\d)(?=\s*/\s?km\b)')
+
+
+def fast_first(text):
+    """A planned session's text with each range of paces from the faster to the slower ('4:45-5:10/km'), as runners read them.
+    Plans made before Analysis 3.67 hold them the other way round."""
+    def one(m):
+        a, b = (int(m[1]), int(m[2])), (int(m[4]), int(m[5]))
+        return m[0] if a <= b else f'{m[4]}:{m[5]}{m[3]}{m[1]}:{m[2]}'
+    return _PACES.sub(one, text or '')

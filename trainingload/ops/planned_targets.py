@@ -3,7 +3,7 @@ change (ADR 0095, 0100). A session's steps are kept as shares of the threshold: 
 import os
 
 from trainingload.athlete import config
-from trainingload.domain import thresholds as thr
+from trainingload.domain import thresholds as thr, zones
 from trainingload.plan import build, library, revise, workout
 from trainingload.platform import files, plan_folders
 from trainingload.platform.errors import DataError
@@ -34,7 +34,8 @@ def renew(paths, olds, now, today):
                 was, new = {library.render(r['sport'], steps, x) for x in before}, library.render(r['sport'], steps, after)
             except (DataError, KeyError, TypeError, ValueError):   # a strength session, or a damaged cell (tl plan reports it)
                 continue
-            if r['structure'] in was and r['structure'] != new:
+            said = zones.fast_first(r['structure'])
+            if said in was and said != new:
                 r['structure'], n = new, n + 1
         if n:
             out['texts'] += n

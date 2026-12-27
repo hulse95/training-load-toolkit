@@ -61,7 +61,7 @@ class Library(unittest.TestCase):
         s = library.finish('bike', library.key_session('bike_threshold', 24, 3), TH)
         self.assertIn('238-255 W', s['structure'])          # 95-102% of 250 W
         r = library.finish('run', library.key_session('run_threshold', 24, 3), TH)
-        self.assertIn('4:38-4:27/km', r['structure'])       # 97-101% of threshold speed at 4:30/km
+        self.assertIn('4:27-4:38/km', r['structure'])       # 97-101% of threshold speed at 4:30/km
         hr_only = library.render('bike', [(20, 'z2', '')], {'lthr': 165})
         self.assertEqual(hr_only, '20m Z2 (134-147 bpm)')
         bare = library.render('run', [(8, (0.97, 1.01), '')], {})

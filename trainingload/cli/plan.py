@@ -43,10 +43,10 @@ def main(argv=None):
 
 
 def span(lo, hi, unit):
-    """A zone's range: '143-191 W', '<140 W', '301+ W'; pace from slow to fast: '5:10-4:45/km'."""
+    """A zone's range: '143-191 W', '<140 W', '301+ W'; pace from fast to slow: '4:45-5:10/km'."""
     if unit == 'pace_s_per_km':
         mm = lambda v: f'{v // 60}:{v % 60:02d}'
-        return f'slower than {mm(hi)}/km' if lo is None else f'faster than {mm(lo)}/km' if hi is None else f'{mm(lo)}-{mm(hi)}/km'
+        return f'slower than {mm(hi)}/km' if lo is None else f'faster than {mm(lo)}/km' if hi is None else f'{mm(hi)}-{mm(lo)}/km'
     u = ' W' if unit == 'watts' else ' bpm'
     return f'<{hi}{u}' if lo is None else f'{lo}+{u}' if hi is None else f'{lo}-{hi}{u}'
 

@@ -57,7 +57,7 @@ def plan_sessions(plan_dir, pj, first_day, limits=None):
             kind = 'test'
         out.setdefault(d, []).append(dict(
             sport=r.get('sport') or pj.get('sport') or '', session=r.get('session') or '', hours=num(r.get('hours')),
-            planned_tss=num(r.get('planned_tss')), structure=r.get('structure') or '', why=r.get('why') or '',
+            planned_tss=num(r.get('planned_tss')), structure=zones.fast_first(r.get('structure')), why=r.get('why') or '',
             work=_work(r, r.get('sport') or pj.get('sport') or '', limits), top=_top(r, r.get('sport') or pj.get('sport') or '', limits),
             key=(r.get('key') or '') in ('1', 'yes', 'true'), slot=int(r.get('slot') or 1) if str(r.get('slot') or '1').isdigit() else 1,
             **(dict(kind=kind) if kind else {})))

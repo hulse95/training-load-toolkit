@@ -9,10 +9,11 @@ from tests.test_zones import pull, ride
 from trainingload.analysis import runs
 from trainingload.athlete import config, config_checks
 from trainingload.cli import analyse
+from trainingload.dashboard import plan_files
 from trainingload.domain import intervals, zone_methods as zm, zones
 from trainingload.ingestion import service
-from trainingload.ops import commands, zones as op_zones
-from trainingload.plan import library, workout
+from trainingload.ops import commands, planned_targets, zones as op_zones
+from trainingload.plan import library, revise, workout
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
 
@@ -194,11 +195,32 @@ class Setting(unittest.TestCase):
         self.assertEqual(self.ftp('2026-01-31', 200, apply=True)['planned'], 1)
         self.assertEqual(self.texts(path)[1], self.easy(200))
 
+    def test_a_run_written_slow_to_fast_reads_fast_first_and_still_follows(self):
+        old = '1h 5:33-4:55/km (easy) · 3x(5m 4:20-4:10/km / 2m slower than 5:33/km)'
+        self.assertEqual(zones.fast_first(old), '1h 4:55-5:33/km (easy) · 3x(5m 4:10-4:20/km / 2m slower than 5:33/km)')
+        self.assertEqual(zones.fast_first(zones.fast_first(old)), zones.fast_first(old))
+        self.assertEqual(zones.fast_first('9:50–10:20 /km at 18:30-17:00, 140-190 W'), '9:50–10:20 /km at 18:30-17:00, 140-190 W')
+        steps = [(60, 'z2', '')]
+        before, after = (library.render('run', steps, dict(run_threshold_pace=p)) for p in (270, 250))
+        fast, slow = before.removeprefix('1h ').removesuffix('/km').split('-')
+        self.assertLess(fast, slow)
+        path = self.planned(before, f'1h {slow}-{fast}/km')   # as a plan made earlier holds it
+        rows = files.read_csv(path)
+        files.write_csv(path, list(rows[0]), [[{**r, 'sport': 'run'}[c] for c in rows[0]] for r in rows])
+        got = planned_targets.renew(self.p, [dict(run_threshold_pace=270)], dict(run_threshold_pace=250), date.fromisoformat('2026-02-02'))
+        self.assertEqual((got['texts'], [r[-2] for r in got['files'][path][1]][1]), (1, after))
+        same = planned_targets.renew(self.p, [dict(run_threshold_pace=270)], dict(run_threshold_pace=270), date.fromisoformat('2026-02-02'))
+        self.assertEqual(same['texts'], 0)
+        shown = plan_files.plan_sessions(os.path.dirname(path), {}, '2026-01-30')
+        self.assertEqual([s['structure'] for d in ('2026-01-30', '2026-02-03') for s in shown[d]], [before, before])   # the calendar
+        row = dict(rows[1], week='1', slot='1')
+        self.assertEqual(revise.normalise(row, date(2026, 1, 26), {}, None)['structure'], before)   # and tl plan
+
     def test_the_list_has_the_zones_and_the_methods(self):
         got = op_zones.listing(self.p)
         bike = next(z for z in got['zones'] if z['channel'] == 'power')
         self.assertEqual(op_zones.shown('power', bike['rows'][1]['limits']), '138-188 W')
-        self.assertEqual(op_zones.shown('speed', [330, 280]), '5:30-4:40/km')
+        self.assertEqual(op_zones.shown('speed', [330, 280]), '4:40-5:30/km')
         self.assertEqual(op_zones.shown('hr', None), 'not used')
         self.assertIn('own', [m['id'] for m in got['methods']['hr']])
 

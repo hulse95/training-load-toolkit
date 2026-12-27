@@ -29,7 +29,7 @@ const U = {
   runPaceV: (sPerKm) => mmss(sPerKm * (units.run_pace === 'mi' ? KM_PER_MI : 1)),
   runPace: (sPerKm) => U.runPaceV(sPerKm) + U.runPaceUnit(),
   swimPace: (sPer100m) => mmss(sPer100m * (units.swim_pace === 'yd' ? M_PER_YD : 1)) + (units.swim_pace === 'yd' ? '/100yd' : '/100m'),
-  // text written per km or per 100 m ('5:10-4:45/km'), in the units chosen
+  // text written per km or per 100 m ('4:45-5:10/km'), in the units chosen
   text: (s) => String(s ?? '').replace(/(\d{1,2}:\d\d)((?:\s*[-–]\s*)(\d{1,2}:\d\d))?(\s*)\/\s?(km|100\s?m)\b/g, (all, a, rest, b, gap, per) => {
     const run = per === 'km', to = run ? units.run_pace === 'mi' && KM_PER_MI : units.swim_pace === 'yd' && M_PER_YD;
     return to ? paceBy(a, to) + (b ? rest.replace(b, paceBy(b, to)) : '') + gap + (run ? '/mi' : '/100yd') : all;

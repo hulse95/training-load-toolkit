@@ -89,7 +89,7 @@ def normalise(r, start, meta, limits=None):
     sport = r.get('sport') or meta.get('sport') or 'bike'
     return dict(date=d, slot=slot, week=week, day=periodise.DAYS[d.weekday()], sport=sport,
                 session=r.get('session') or '', name=r.get('session') or '', hours=hours, planned_tss=tss, key=key,
-                template=template, family=family, structure=r.get('structure') or '', zones=library.zone_minutes(sport, steps, limits),
+                template=template, family=family, structure=zones.fast_first(r.get('structure')), zones=library.zone_minutes(sport, steps, limits),
                 steps=steps,
                 pinned=(r.get('pinned') or '') in ('1', 'yes', 'true'), why=r.get('why') or '', row=r,
                 adapted=(r.get('why') or '').startswith('Adapted '))

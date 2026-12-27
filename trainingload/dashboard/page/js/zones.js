@@ -58,10 +58,10 @@ function renderZones() {
 const ZSET_SPORT = { bike: 'Cycling', run: 'Running', other: 'Other sports' }, ZSET_UNIT = { power: 'W', hr: 'bpm' };
 const zsetPace = (v) => `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}`;
 const zsetVal = (ch, v) => v == null ? '' : ch === 'speed' ? zsetPace(v) : String(v);
-function zsetRange(ch, r) {   // paces in the unit chosen for running
+function zsetRange(ch, r) {   // paces in the unit chosen for running, the faster first
   if (!r) return 'not used';
   const [lo, hi] = r, pace = ch === 'speed', u = pace ? '' : ` ${ZSET_UNIT[ch]}`, v = (x) => pace ? U.runPace(x) : String(x);
-  if (pace) return lo == null ? `slower than ${v(hi)}` : hi == null ? `faster than ${v(lo)}` : `${v(lo).split('/')[0].trim()}–${v(hi)}`;
+  if (pace) return lo == null ? `slower than ${v(hi)}` : hi == null ? `faster than ${v(lo)}` : `${v(hi).split('/')[0].trim()}–${v(lo)}`;
   return lo == null ? `under ${v(hi)}${u}` : hi == null ? `${v(lo)}+${u}` : `${v(lo)}–${v(hi)}${u}`;
 }
 const zsetEdges = (tops) => ZKEYS.map((_, i) => i && tops[i - 1] == null ? null : [i ? tops[i - 1] : null, i < tops.length ? tops[i] : null]);

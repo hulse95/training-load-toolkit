@@ -251,10 +251,10 @@ def target_text(sport, target, th):
     if sport == 'run' and th.get('run_threshold_pace'):
         p = th['run_threshold_pace']
         if isinstance(target, tuple):
-            return f'{pace(p / target[0])}-{pace(p / target[1])}/km'
+            return f'{pace(p / target[1])}-{pace(p / target[0])}/km'   # the faster first
         slow, fast = zt[zone]['pace_s_per_km']
         return f'slower than {pace(fast)}/km' if slow is None else f'faster than {pace(slow)}/km' if fast is None \
-            else f'{pace(slow)}-{pace(fast)}/km'
+            else f'{pace(fast)}-{pace(slow)}/km'
     if 'hr' in zt[zone]:
         lo, hi = zt[zone]['hr']
         return f'{zone.upper()} (<{hi} bpm)' if lo is None else f'{zone.upper()} ({lo}+ bpm)' if hi is None \
