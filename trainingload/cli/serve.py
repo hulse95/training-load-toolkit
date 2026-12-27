@@ -5,7 +5,7 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli.host import TerminalHost, open_file
 from trainingload.cli.change import follow_up
 from trainingload.cli.connections import Connections
-from trainingload.cli.pull import from_dashboard, import_from_dashboard
+from trainingload.cli.pull import analyse_new_day, from_dashboard, import_from_dashboard
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.web import server as web_server
@@ -86,7 +86,7 @@ def cmd_serve(p, a, host):
     run = latest_run(p)
     app = web_server.App(p, lambda r: follow_up(p, app.host())(r), log=host.say, on_refresh=lambda web: from_dashboard(p, web),
                          connections=Connections(p), on_import=lambda found, web: import_from_dashboard(p, found, web),
-                         import_folder=lambda: extracts.scratch(p, extracts.IMPORTS))
+                         import_folder=lambda: extracts.scratch(p, extracts.IMPORTS), on_open=lambda web: analyse_new_day(p, web))
     extracts.sweep_imports(p)
     try:
         srv, port = web_server.make_server(app, a.port)

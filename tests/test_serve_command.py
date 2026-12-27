@@ -1,14 +1,30 @@
 """tl serve and tl mcp as commands: ports, the private link, the client settings."""
 import io, json, os, shutil, signal, socket, subprocess, sys, unittest
 from argparse import Namespace
+from datetime import date
 from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot
-from trainingload.cli import serve
+from trainingload.cli import pull, serve
 from trainingload.platform.errors import DataError
 
 
 class Commands(unittest.TestCase):
+    def test_opening_analyses_only_a_new_day(self):
+        for last, runs in (('2026-03-09', 1), ('2026-03-10', 0), ('2026-03-11', 0), (None, 0)):   # 11: analysed before a flight west
+            with self.subTest(last=last), mock.patch.object(pull, 'latest_as_of', return_value=last), \
+                    mock.patch.object(pull.clock, 'today', return_value=date(2026, 3, 10)), mock.patch.object(pull, 'analyse') as analyse:
+                pull.analyse_new_day(None, mock.Mock())
+                self.assertEqual(analyse.call_count, runs)
+
+    def test_the_server_is_given_the_new_day_check(self):
+        with TempRoot(CONFIG) as t, mock.patch.object(serve, 'latest_run'), mock.patch.object(serve.dashboard, 'build'), \
+                mock.patch.object(serve.web_server, 'make_server', return_value=(mock.Mock(), 1)) as made, \
+                mock.patch.object(serve, '_serve'), mock.patch.object(serve, 'analyse_new_day') as check:
+            serve.cmd_serve(t.paths, Namespace(port=0, no_open=True), mock.Mock())
+            made.call_args[0][0].opened()
+            check.assert_called_once()
+
     def test_a_port_in_use_or_impossible_is_a_message(self):
         with TempRoot(CONFIG) as t, socket.socket() as s, mock.patch.object(serve, 'latest_run'):
             s.bind(('127.0.0.1', 0))

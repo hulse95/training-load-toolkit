@@ -185,6 +185,15 @@ def analyse_if_needed(p, ingested, host):
     return out, False
 
 
+def analyse_new_day(p, host):
+    """The dashboard was opened (tl serve, ADR 0106): analyse today if the newest analysis is of an earlier day. It fetches
+    nothing. Only an earlier one: after a flight west, it can be of tomorrow."""
+    last = latest_as_of(p)
+    if last is not None and last < str(clock.today(p)):
+        term.reporter_for(host).say('A new day: analysing it before showing the dashboard.')
+        analyse(p, clock.today(p), host)
+
+
 def _keys(cfg, sources=None):
     """(the connectors to refresh, whether someone chose them)."""
     chosen = sources or (cfg.get('connectors') or {}).get('refresh')

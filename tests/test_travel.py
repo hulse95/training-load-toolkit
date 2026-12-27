@@ -88,7 +88,7 @@ NODE = shutil.which('node')
 class ThePagesToday(unittest.TestCase):
     def test_the_dashboard_agrees_with_tl_about_the_day(self):
         js = files.read_text(os.path.join(os.path.dirname(__file__), '..', 'trainingload', 'dashboard', 'page', 'js', 'changes.js'))
-        code = re.search(r'^const dayIn.*?^\}\)\(\);$', js, re.S | re.M).group(0)
+        code = re.search(r'^const dayIn.*?^const TODAY_MS = [^\n]*$', js, re.S | re.M).group(0)
         zone = "{home: 'Europe/London', trips: [{first: '2026-12-26', last: '2027-01-08', zone: 'America/Los_Angeles'}]}"
         for now, day in (('2026-12-31T01:00:00Z', '2026-12-30'), ('2027-01-10T01:00:00Z', '2027-01-10')):
             script = (f"const R = Date; globalThis.Date = class extends R {{ constructor(...a) {{ super(...(a.length ? a : ['{now}'])); }} "

@@ -57,10 +57,11 @@ def _same(given, token):
 
 
 class App:
-    def __init__(self, paths, on_change, log=lambda msg: None, today=None, on_refresh=None, connections=None, on_import=None, import_folder=None):
+    def __init__(self, paths, on_change, log=lambda msg: None, today=None, on_refresh=None, connections=None, on_import=None, import_folder=None, on_open=None):
         self.paths, self.on_change, self.log, self.today = paths, on_change, log, today
         self.job = refresh.Job(on_refresh, log) if on_refresh else None
         self.on_import, self.incoming = on_import, incoming.Incoming(import_folder) if on_import else None   # (paths, host) -> result
+        self.on_open, self.opening = on_open, threading.Lock()   # (host): brings the dashboard to today before it is shown
         self.connections = connections   # cli/connections.py: this layer may not know the connectors
         self.token = secrets.token_urlsafe(24)
         self.busy = threading.Lock()
@@ -80,6 +81,21 @@ class App:
         tag = f'<script>window.TL = {json.dumps(dict(token=self.token, layout=layout.read(self.paths)))};</script>'
         # data in the page has every < escaped (dashboard/build.py), so each <script> is one of its own
         return html.replace('</head>', tag + '</head>', 1).replace('<script>', f'<script nonce="{nonce}">')
+
+    def opened(self):
+        """The page is asked for: bring it to today first (ADR 0106). While a change or refresh runs it is shown as it is, and
+        a failure is only logged: yesterday's page is better than none. A second request waits for the first one's work."""
+        if self.on_open is None:
+            return
+        with self.opening:
+            if not self.busy.acquire(blocking=False):
+                return
+            try:
+                self.on_open(self.host())
+            except Exception as e:   # noqa: BLE001 - told in the log; the page offers to try again
+                self.log(f'Today could not be analysed: {e if isinstance(e, ToolkitError) else f"{type(e).__name__}: {e}"}')
+            finally:
+                self.busy.release()
 
     def _layout(self, q):
         """Also while a change or refresh runs: only the file's own redraw waits, for whatever draws it next."""
@@ -327,6 +343,7 @@ def handler(app, port):
                 if not _same(given, app.token):
                     return self._send(403, 'Open the link tl serve printed (it carries this session\'s key).',
                                       'text/plain')
+                app.opened()
                 nonce = secrets.token_urlsafe(16)
                 html = app.page(nonce)
                 if html is None:

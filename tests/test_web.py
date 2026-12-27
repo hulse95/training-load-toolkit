@@ -45,6 +45,27 @@ class Served(unittest.TestCase):
 
 
 class Serve(Served):
+    def test_the_page_is_brought_to_today_before_it_is_shown(self):
+        def today(host):
+            with open(self.t.paths.dashboard_copy, 'w') as f:
+                f.write('<html><head></head><body>today</body></html>')
+        page = f'/?t={self.app.token}'
+        self.app.on_open = mock.Mock(side_effect=today)
+        self.assertEqual(self.req('GET', '/?t=wrong')[0], 403)
+        self.app.on_open.assert_not_called()   # nobody without the key starts work
+        with self.app.busy:                    # a change is running: shown as it is, without waiting
+            self.assertNotIn('today', self.req('GET', page)[1])
+        self.app.on_open.assert_not_called()
+        self.assertIn('today', self.req('GET', page)[1])
+        self.assertFalse(self.app.busy.locked())
+
+    def test_a_failed_analysis_still_shows_the_page(self):
+        self.app.log = mock.Mock()
+        self.app.on_open = mock.Mock(side_effect=DataError('events.csv has a problem'))
+        code, body = self.req('GET', f'/?t={self.app.token}')
+        self.assertEqual((code, '<title>x</title>' in body, self.app.busy.locked()), (200, True, False))
+        self.assertIn('events.csv has a problem', self.app.log.call_args[0][0])
+
     def test_a_change_proposed_elsewhere_is_listed_and_applied_here(self):
         with changelog.via('assistant'):
             cid = pending.Pending(self.t.paths).propose('events.add', {'name': 'Fondo', 'start': '2027-04-17',

@@ -1,7 +1,17 @@
 // ---------------- header / readiness / tiles (range-independent)
+// tl serve analyses a new day when the page is opened (ADR 0106). A page left open overnight, or one that couldn't be
+// brought to today, offers it: a button, as a reload by itself could lose what is being typed.
+function newDay() {
+  if (!LIVE || $('#new-day') || todayMs() <= AS_OF) return;
+  $('#sub').after(h('button', { type: 'button', id: 'new-day', className: 'btn', style: 'margin-top:6px', textContent: 'It’s a new day: show today',
+    onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Analysing today…'; reloadHere(); } }));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) newDay(); });
+addEventListener('focus', newDay);
 function renderStatic() {
   const lastSession = DATA.coverage.activities[1];
   $('#sub').textContent = `As of ${fmtD(AS_OF, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · last activity ${fmtD(t(lastSession))} · run “${DATA.run}”`;
+  newDay();
   const R = DATA.readiness, [cv, icon] = STATUS[R.level];
   const bar = h('div', { className: 'bar' }); bar.style.background = css(cv);
   const d = h('span', { className: 'dot ' + R.level, textContent: icon }); d.style.background = css(cv); d.style.width = d.style.height = '22px'; d.style.fontSize = '13px';

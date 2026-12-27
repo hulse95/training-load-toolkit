@@ -125,7 +125,7 @@ class Page(unittest.TestCase):
 
     def test_a_phone_has_its_bar_menus_and_cards_for_rows(self):
         # the page's own idea of today is the browser's clock: make it the data's
-        page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
+        page = self.page.replace('const todayMs = () => {', 'const todayMs = () => { return AS_OF;', 1)
         got = self.run_js("""const shown=e=>e.getBoundingClientRect().height>0, bar=k=>$(`#phone-bar [data-page=${k}]`), out={next:txt('#today-card .today-next').startsWith('Tomorrow')};
             out.pages=$$('#phone-bar button').map(b=>b.dataset.page); out.fit=$$('#phone-bar button span').every(x=>x.scrollWidth<=x.parentElement.clientWidth);
             const m=$('#today-card .sess-more'); m.click(); const q=$('.sess-menu').getBoundingClientRect(); out.sheet=[Math.round(q.left),Math.round(q.width)===document.documentElement.clientWidth,Math.round(q.bottom)===innerHeight]; m.click(); out.closed=$$('.sess-menu').length;
@@ -136,7 +136,7 @@ class Page(unittest.TestCase):
                                    disp=[True, 'true'], picked=[False, True], title='Activity', head=False, labels=True))
 
     def test_today_shows_the_days_sessions_at_any_width(self):
-        page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
+        page = self.page.replace('const todayMs = () => {', 'const todayMs = () => { return AS_OF;', 1)
         for width in (None, 390):
             text, beside, under = self.run_js("""const c=$('#today-card').getBoundingClientRect(), v=$('#verdict').getBoundingClientRect();
                 return [txt('#today-card'), c.height>0 && c.top===v.top && c.left>v.right, c.height>0 && c.top>=v.bottom && c.left===v.left]""", self.one_today, page=page, width=width)
@@ -147,12 +147,18 @@ class Page(unittest.TestCase):
         def setup(d):
             self.one_today(d)
             d['plan_info']['sessions'][d['as_of']][0]['clash'] = dict(about='readiness', text='Stay below threshold.')
-        page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
+        page = self.page.replace('const todayMs = () => {', 'const todayMs = () => { return AS_OF;', 1)
         js = "const c=$('#today-card .clash'); const b=c&&c.querySelector('button'); return [c&&c.querySelector('span').textContent, b&&b.textContent]"
         self.assertEqual(self.run_js(js, setup, live=True, page=page), ['! Stay below threshold.', 'Adapt'])
         self.assertEqual(self.run_js(js, setup, page=page), ['! Stay below threshold.', None])   # the file: nothing to press
-        late = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF + 864e5;', 1)
+        late = self.page.replace('const todayMs = () => {', 'const todayMs = () => { return AS_OF + 864e5;', 1)
         self.assertEqual(self.run_js("return $$('.clash').length", setup, page=late), 0)   # the readiness is another day's
+
+    def test_a_page_left_open_overnight_offers_the_new_day(self):
+        page = self.page.replace('const todayMs = () => {', 'const todayMs = () => { return AS_OF + (window.__days || 0) * 864e5;', 1)
+        js = "const n=()=>$$('#new-day').map(b=>b.textContent), out=[n()]; dispatchEvent(new Event('focus')); out.push(n()); __days=1; dispatchEvent(new Event('focus')); dispatchEvent(new Event('focus')); out.push(n()); return out"
+        self.assertEqual(self.run_js(js, live=True, page=page), [[], [], ['It’s a new day: show today']])
+        self.assertEqual(self.run_js(js, page=page), [[], [], []])   # the file has no server to ask
 
     def test_the_plan_page_says_how_likely_the_goal_is(self):
         def setup(d):
@@ -334,7 +340,7 @@ class Page(unittest.TestCase):
             day = next(k for k, v in d['plan_info']['sessions'].items() if v)
             d['plan_info']['sessions'][day][0].update(sport='run', session='Long run', hours=1.5)
             d['injuries'] = dict(list=[entry] if listed else [], problems=0)
-        page = self.page.replace('const TODAY_MS = (() => {', 'const TODAY_MS = (() => { return AS_OF;', 1)
+        page = self.page.replace('const todayMs = () => {', 'const todayMs = () => { return AS_OF;', 1)
         look = """const t0=txt('#today-card'); $('#tab-health').click(); const seen=!$('#sec-injuries').hidden, out={today:t0.includes('Keep in mind · Left ankle: balance board helps'),seen,list:txt('#inj-list'),soon:$$('#inj-soon li').length,add:$$('#inj-acts button').length};
             if(out.add){$$('#inj-list button').find(b=>b.textContent==='Edit').click(); out.form=[$('#tl-dlg [name=area]').value,$$('#tl-dlg [name=sets_off]:checked').map(b=>b.value)]} return out"""
         got = self.run_js(look, with_list, live=True, page=page)

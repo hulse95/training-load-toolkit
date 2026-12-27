@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.92 · opens on today (ADR 0106)
+- **Fixed:** opened on a new day, the dashboard (`tl serve`) showed the last day analysed until you pressed *Refresh*. It now analyses
+  the new day first, which takes a few seconds once a day. It fetches nothing: *Refresh* still brings in new data. A page left
+  open overnight offers *It's a new day: show today*.
+
 ### Analysis 3.67 · Dashboard 1.91 · paces read fast to slow
 - **Changed:** a range of paces is written with the faster first (4:45-5:10/km) in planned sessions, the calendar, training zones and
   the terminal. Sessions already in a plan read that way too, and still follow a new threshold; nothing in your plan is rewritten.
