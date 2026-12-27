@@ -62,6 +62,7 @@ names (ADR 0048). Data kept straight in `<repo>`, as before, is still found ther
 ├── notes.md                    your personal notes (coverage, caveats, context)
 ├── change_log.jsonl            every change written to your plan, events, thresholds and data: when, what, and from where (tl changes)
 ├── tl-serve-open.html          opens the dashboard's link while tl serve runs (it holds the session's key; removed when it stops)
+├── .tl-schedule.json           when the daily refresh last ran, and how it went (tl schedule)
 ├── .tl-pending.json            changes proposed and not yet written, for 36 hours (tl changes pending); days in words are kept as dates
 ├── documents/ (optional)       your own files, in any sub-folders: letters, notes, scans, photos. An assistant can read them if you allow it (6e)
 ├── fit/ (optional)             FIT files for the FIT tools to work on from an assistant; what they write goes here too (ADR 0051)
@@ -151,6 +152,8 @@ That's the whole routine. It runs each connector in `config.json → connectors.
 - **Analysis** runs if anything new arrived, or if today hasn't been analysed yet. Then it prints the readiness verdict and today's numbers.
 
 If a file in the inbox can't be read it stays there; `--json` lists it under `left_in_place` with the reason. If one connector fails, the others still run and the analysis still happens; `tl` reports the failure at the end. Add `--no-open` to keep it off your screen (no dashboard, browser tab or clipboard; for agents and scripts), `--json` for one machine-readable result, or `--source garmin` to run one connector. `tl status` shows how fresh each source is and suggests a refresh when one is 3+ days old. Its **Health** section lists anything that needs attention, each with the fix: a failed, partial or skipped pull, an incomplete extract, an analysis that doesn't include the latest data (`!`, warnings), and data-quality notes such as activities deleted at the source, flat-rate TSS or back-filled thresholds (`-`, information). `tl status --json → health` has the same list.
+
+**Every day by itself, on a Mac (ADR 0107).** With a Garmin or Strava key connected, `tl schedule on` (`--at 08:00`) has macOS refresh once a day, or when the Mac next wakes. Then run `tl schedule test` while you are there: macOS may ask whether Python can use the folder. You are notified only when something goes wrong. `tl schedule` shows when it last ran, `tl schedule off` turns it off. Turn it on again if you move the toolkit or change Python. Choose a time after your watch has usually synced, so that last night's sleep and HRV are in.
 
 You can also ask Claude: *"refresh my training data"*. `CLAUDE.md` tells it the steps: run `tl refresh --no-open --json` (in the background without a Garmin key), run the pull script (`tl pull garmin --print-script`) in your signed-in Garmin tab if one is needed, and report the result.
 
@@ -424,6 +427,7 @@ The dashboard contains health information, so keep it local. It is git-ignored.
 | `Not signed in to Garmin Connect` | Sign in at connect.garmin.com, then rerun the pull in that tab. |
 | 404 from `/gc-api/…` | You're on the SSO page, not the app. Open `connect.garmin.com/modern/activities` first. |
 | `Bundle rejected … truncated download?` | The download was interrupted. Re-run the pull. |
+| `tl schedule test` says `Operation not permitted` | macOS keeps background programs out of Desktop, Documents and Downloads. Allow Python under *System Settings → Privacy & Security → Files and Folders*, or move the toolkit out of them and run `tl schedule on` again. |
 | `Garmin refused the API key` | The key expired or was deleted at Garmin. Create a new one on Garmin Connect's Personal API Key page, then *Replace key* under *Connections* (`tl serve`), or `tl connect garmin`. |
 | A Garmin pull notes `response not recognised` | Garmin answered a path in a shape the toolkit doesn't read (days that simply have no resting HR aren't reported). Run `tl connect garmin --check` (field names only) and compare with `parse_sleep` / `parse_rhr_summaries` in `connectors/garmin_parse.py`. |
 | `No Garmin bundle arrived` though the console says `downloaded` | The browser saved it somewhere else, or is waiting for you to pick a folder ("Ask where to save each file"). Save or move it into `~/Downloads` (or set `connectors.garmin.downloads`), then re-run the pull. |

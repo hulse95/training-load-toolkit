@@ -4,6 +4,7 @@ Everyday
   tl setup                   start here: bring your data in from any platform, answer a few questions, open the dashboard
   tl menu                    pick from the everyday commands (--launcher: a file to double-click, on a Mac)
   tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
+  tl schedule [on --at 08:00 | off | test]   refresh every day by itself (a Mac; off until you turn it on)
   tl status                  what you have, how fresh it is, today's numbers, and what to do next
   tl check                   data that looks wrong: impossible speeds, sessions counted twice, load that doesn't fit,
                              past numbers that changed (tl check ok <id> marks one as fine)
@@ -120,6 +121,7 @@ from trainingload.cli.activities import cmd_activities
 from trainingload.cli.events import cmd_events
 from trainingload.cli.menu import cmd_menu
 from trainingload.cli.pull import cmd_ingest, cmd_pull, cmd_refresh
+from trainingload.cli.schedule import cmd_schedule
 from trainingload.cli.serve import cmd_mcp, cmd_serve, cmd_tools
 from trainingload.cli.setup import cmd_setup
 from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_status
@@ -231,6 +233,7 @@ LAB_FIELDS = lab.lab_tests.EDITABLE
 _PLAN_SETTINGS = {'hours', 'approach', 'sports', 'long_day', 'no_run_minimum', 'strength', 'equipment'}
 TAKES: dict[str, dict[str, set[str]]] = {
     'thresholds': {'list': set(), 'set': {'date', 'clear', 'temporary', *THRESHOLD_ARGS}},
+    'schedule': {'show': set(), 'on': {'at'}, 'off': set(), 'test': set(), 'run': set()},
     'power': {'list': set(), 'calibrate': {'device', 'against', 'date'}, 'uncalibrate': {'device', 'date'}},
     'strength': {'list': set(), 'set': {'date', 'values'}},
     'zones': {'list': set(), 'set': {'sport', 'by', 'method', 'max_hr', 'tops'}},
@@ -413,6 +416,10 @@ def _upkeep_commands(sp):
     un.add_argument('--last', type=whole, default=20, help='with --list: how many (default 20; 0 for all)')
     un.add_argument('--apply', action='store_true', help='write it (default: show it; on a terminal, ask)')
     un.set_defaults(f=cmd_undo)
+    sc = sp.add_parser('schedule', parents=[NO_OPEN, JSON, APPLY], help='refresh every day by itself (a Mac)')
+    sc.add_argument('action', nargs='?', default='show', choices=['show', 'on', 'off', 'test', 'run'], help='run: what macOS starts each day')
+    sc.add_argument('--at', metavar='HH:MM', help='on: the time of day (default 08:00)')
+    sc.set_defaults(f=cmd_schedule)
     cn = sp.add_parser('connect', help='set up an API connector once (asks for its key or app credentials; e.g. garmin, strava)')
     cn.add_argument('connector')
     cn.add_argument('--disconnect', action='store_true', help='remove its credentials from the keychain')

@@ -51,6 +51,7 @@ PLACES = {
     'fit_files': 'left out: FIT files you put there to edit, and what the FIT tools wrote; copy the folder',
     'history': 'left out: earlier versions of what is in your-files/; a backup has them',
     'change_log': 'your-files/', 'changes_lock': 'left out: empty',
+    'schedule_file': 'left out: when the daily refresh last ran',
 }
 KEYS = {   # table -> (its column, the table it points to, that table's column)
     'event_activities': ('event_id', 'events', 'id'), 'source_power_curves': ('uid', 'source_activities', 'uid'),

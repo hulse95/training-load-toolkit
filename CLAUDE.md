@@ -32,6 +32,7 @@ the exact options, what to show, and what to ask first. What holds for all of th
 | How am I doing, should I train today | `how-am-i-doing` | `tl status --json` |
 | Did I do the intervals, was it easy, time in zones | `intervals` | `tl activities --json` |
 | Refresh, a new analysis | `refresh` | Garmin refresh, below |
+| Refresh every day by itself | `schedule` | `tl schedule` |
 | Connect Garmin, a Garmin key | `connect-garmin` | the user does it |
 | Connect Strava | `connect-strava` | the user does it |
 | Data from an MCP connector | `mcp-data` | `raw/inbox/` |

@@ -45,6 +45,14 @@ Asked: "refresh my data" / "run a new analysis"
 
 The Garmin refresh in `CLAUDE.md`. Under `tl serve` they can press *Refresh* themselves (with a Garmin key; ADR 0078).
 
+## schedule
+
+Asked: "refresh every day", "do it automatically", "did last night's refresh run?"
+
+`tl schedule --json`: whether it is on, when, and how the last run went. To turn it on: `tl schedule on --at 08:00 --json` (a Mac only),
+show the `summary`, `changes` and `warnings`, and on their yes the same with `--apply`; off is `tl schedule off`. Then, with the user at
+the computer, `tl schedule test --json`: macOS may ask them to allow Python to use the folder. Don't run `tl schedule run` yourself.
+
 ## connect-garmin
 
 Asked: "connect Garmin" / they have a Garmin API key

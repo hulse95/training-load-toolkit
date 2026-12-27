@@ -8,6 +8,8 @@ from trainingload.analysis.runs import latest_run
 from trainingload.cli import term
 from trainingload.cli.analyse import LEVEL_MARK, finish_with_dashboard, today_facts
 from trainingload.cli.change import follow_up
+from trainingload.cli.pull import connector_notes, refreshable
+from trainingload.cli.schedule import health as schedule_health
 from trainingload.cli.term import emit_json
 from trainingload.dashboard import build as dashboard
 from trainingload.ingestion import lifecycle, service
@@ -93,18 +95,6 @@ def cmd_sources(p, a, host):
         host.say(f"  {k:<14} {(m.__doc__ or '').strip().splitlines()[0]}")
 
 
-def connector_notes():
-    """{key: what the connector says needs attention (an API key about to expire), or None}, for the health report."""
-    return {key: con.attention() if hasattr(con, 'attention') else None for key, con in connectors.CONNECTORS.items()}
-
-
-def refreshable(cfg):
-    """The sources tl refresh can fetch here: its connectors that are set up, the inbox aside."""
-    keys = (cfg.get('connectors') or {}).get('refresh') or connectors.DEFAULT_REFRESH
-    cons = {k: connectors.CONNECTORS[k] for k in keys if k in connectors.CONNECTORS}
-    return {k for k, con in cons.items() if con.KIND != 'folder' and (not hasattr(con, 'ready') or con.ready()[0])}
-
-
 def status_data(p, host):
     """Everything `tl status` reports, as data. Reads only; changes nothing."""
     cfg, today = config.load_optional(p), clock.today(p)
@@ -143,7 +133,7 @@ def status_data(p, host):
     if nxt is None and urgent:
         nxt = f"tl actions ({op_actions.headline(urgent[0])})"
     return dict(ok=True, today=str(today), sources=src, actions=acts, inbox_waiting=[os.path.basename(f.path) for f in waiting],
-                deleted_at_source=gone, health=health.report(p, bool(src), (latest or {}).get('run'), cfg, connector_notes()), latest_analysis=latest,
+                deleted_at_source=gone, health=schedule_health(p) + health.report(p, bool(src), (latest or {}).get('run'), cfg, connector_notes()), latest_analysis=latest,
                 next_race=(latest or {}).get('next_race'), plan=os.path.basename(plan) if plan else None, next=nxt)
 
 

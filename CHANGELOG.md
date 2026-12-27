@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### A refresh every day by itself (ADR 0107)
+- **Added:** `tl schedule on` (a Mac): your data is fetched and analysed every day at 08:00, or the time you give with `--at`, or when
+  the Mac next wakes. It is off until you turn it on, needs an API key for Garmin or Strava, and never opens anything. It tells you in a
+  notification only when something goes wrong or a key is about to expire; `tl status` says so too, and when it has stopped running.
+  `tl schedule test` runs it at once through macOS, which may ask whether Python can use the folder. `tl schedule off` turns it off.
+
 ### Dashboard 1.92 · opens on today (ADR 0106)
 - **Fixed:** opened on a new day, the dashboard (`tl serve`) showed the last day analysed until you pressed *Refresh*. It now analyses
   the new day first, which takes a few seconds once a day. It fetches nothing: *Refresh* still brings in new data. A page left

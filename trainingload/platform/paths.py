@@ -127,6 +127,10 @@ class Paths:
     @property
     def history(self): return os.path.join(self.root, 'history')
 
+    # ---- when the daily refresh last ran, and how it went (ADR 0107): trainingload.cli.schedule
+    @property
+    def schedule_file(self): return os.path.join(self.root, '.tl-schedule.json')
+
     # ---- held while a change is written to the files above or a plan (ops, platform/lock.py)
     @property
     def changes_lock(self): return os.path.join(self.root, '.tl-changes.lock')

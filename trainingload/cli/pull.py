@@ -194,7 +194,19 @@ def analyse_new_day(p, host):
         analyse(p, clock.today(p), host)
 
 
-def _keys(cfg, sources=None):
+def connector_notes():
+    """{key: what the connector says needs attention (an API key about to expire), or None}, for the health report."""
+    return {key: con.attention() if hasattr(con, 'attention') else None for key, con in connectors.CONNECTORS.items()}
+
+
+def refreshable(cfg):
+    """The sources tl refresh can fetch here: its connectors that are set up, the inbox aside."""
+    keys = (cfg.get('connectors') or {}).get('refresh') or connectors.DEFAULT_REFRESH
+    cons = {k: connectors.CONNECTORS[k] for k in keys if k in connectors.CONNECTORS}
+    return {k for k, con in cons.items() if con.KIND != 'folder' and (not hasattr(con, 'ready') or con.ready()[0])}
+
+
+def refresh_keys(cfg, sources=None):
     """(the connectors to refresh, whether someone chose them)."""
     chosen = sources or (cfg.get('connectors') or {}).get('refresh')
     keys = chosen or list(connectors.DEFAULT_REFRESH)
@@ -207,7 +219,7 @@ def from_dashboard(p, host):
     """A refresh asked for on the dashboard (tl serve, ADR 0078): what each connector brought, in words, and today's
     numbers. A connector that fails is reported with the rest, as the others' data is in."""
     cfg = config.load_config(p)
-    keys, chosen = _keys(cfg)
+    keys, chosen = refresh_keys(cfg)
     ingested, _, report = fetch(p, cfg, keys, chosen, host, unattended=True)
     out, new = analyse_if_needed(p, ingested, host)
     sources = []
@@ -261,7 +273,7 @@ def _told(p, sources, out, new):
 
 def cmd_refresh(p, a, host):
     cfg = config.load_config(p)   # a problem in events.csv shouldn't stop a pull; the analysis reports it
-    keys, chosen = _keys(cfg, a.source)
+    keys, chosen = refresh_keys(cfg, a.source)
     ui = term.reporter_for(host)
     ingested, failed, report = fetch(p, cfg, keys, chosen, host)
     try:
