@@ -126,7 +126,7 @@ from trainingload.cli.serve import cmd_mcp, cmd_serve, cmd_tools
 from trainingload.cli.setup import cmd_setup
 from trainingload.cli.status import cmd_changes, cmd_open, cmd_sources, cmd_status
 from trainingload.dashboard import build as dashboard
-from trainingload.ops import actions as op_actions, dates as op_dates, plan as op_plan
+from trainingload.ops import actions as op_actions, dates as op_dates, plan as op_plan, plan_fields
 from trainingload.plan import build as plan_build
 from trainingload.athlete import config_checks, events
 from trainingload.platform import clock, paths as paths_mod
@@ -227,10 +227,8 @@ def cmd_prune(p, a, host):
 # ---------------------------------------------------------------- argument parsing
 # The options each action of a command takes (a command not here takes all of its own). One given to an action that
 # doesn't use it is an error: ignored, it would look as if it had been done.
-_SESSION = {'sport', 'session', 'hours', 'tss', 'key', 'workout', 'exercises', 'stage', 'note', 'plan'}
 INJURY_FIELDS = injuries.injuries.EDITABLE
 LAB_FIELDS = lab.lab_tests.EDITABLE
-_PLAN_SETTINGS = {'hours', 'approach', 'sports', 'long_day', 'no_run_minimum', 'strength', 'equipment'}
 TAKES: dict[str, dict[str, set[str]]] = {
     'thresholds': {'list': set(), 'set': {'date', 'clear', 'temporary', *THRESHOLD_ARGS}},
     'schedule': {'show': set(), 'on': {'at'}, 'off': set(), 'test': set(), 'run': set()},
@@ -246,12 +244,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'lab': {'list': set(), 'read': {'id', 'sport'}, 'add': {*LAB_FIELDS}, 'edit': {'id', *LAB_FIELDS}, 'remove': {'id'}},
     'injuries': {'list': set(), 'add': {*INJURY_FIELDS}, 'edit': {'id', *INJURY_FIELDS}, 'remove': {'id'}},
     'check': {'list': {'all'}, 'ok': {'note'}, 'reopen': set()},
-    'plan': {'build': set(), 'adapt': set(), 'move': {'slot', 'note', 'plan'}, 'skip': {'slot', 'note', 'plan'},
-             'add': _SESSION, 'edit': _SESSION | {'slot'}, 'undo': {'to', 'list', 'plan'},
-             'new': _PLAN_SETTINGS | {'event', 'start', 'working', 'name', 'goal', 'end', 'weekday_hours', 'weekend_hours',
-                     'rest_days', 'max_key', 'replace', 'keep_mine'},
-             'settings': _PLAN_SETTINGS | {'run_minimum', 'max_key', 'plan'}, 'availability': {'plan'}, 'week': {'plan'}, 'tests': {'plan'},
-             'rebuild': {'plan'}, 'end': {'plan', 'on'}, 'list': set(), 'archive': set(), 'restore': set(), 'delete': set()},
+    'plan': plan_fields.takes(),
 }
 ALWAYS = {'cmd', 'f', 'action', 'args', 'ids', 'json', 'no_open', 'apply'}
 
@@ -547,49 +540,8 @@ def _plan_command(sp):
                          'availability [mon=0 sat=4 2026-12-24=off ...]. week [2027-01-04=7:easy ...]: one week\'s hours. tests: put the threshold tests due into the plan. '
                          'rebuild: build a generated plan again from this week. end [--on DATE]: end a plan. list: every plan. '
                          'archive/restore/delete <plan>: put a plan away, bring it back, delete an archived one.')
-    pn.add_argument('--slot', type=int, help='move/skip/edit: which session of the day (when it has two)')
-    pn.add_argument('--note', help='move/skip/add/edit: why, kept with the change')
-    pn.add_argument('--plan', metavar='FOLDER', help='move/skip/add/edit/undo/tests: a plan folder other than the one in force')
-    pn.add_argument('--to', metavar='REVISION', help='undo: put back the plan as it was before that revision '
-                                                     '(tl plan undo --list), not just the last change')
-    pn.add_argument('--list', action='store_true', help='undo: list the kept versions of the plan')
-    pn.add_argument('--on', metavar='DATE', help='end: the plan\'s last day (default: the day before the next plan starts)')
-    pn.add_argument('--hours', help='new: hours a week, min-max (6-10) or a max (8; default: the hours of --weekday-hours and --weekend-hours). add/edit: the session\'s hours (0.75)')
-    pn.add_argument('--sport', choices=op_plan.SPORTS, help='add/edit: the session\'s sport (strength: other)')
-    pn.add_argument('--session', help='add/edit: what it is, e.g. "Easy run 40 min"')
-    pn.add_argument('--tss', help='add/edit: its planned TSS (add\'s default: an easy session\'s for its sport and hours)')
-    pn.add_argument('--key', action='store_true', default=None, help='add/edit: a key (hard) session')
-    pn.add_argument('--not-key', dest='key', action='store_false', default=None, help='edit: no longer a key session')
-    pn.add_argument('--workout', metavar='STEPS', help='add/edit: its steps, e.g. "15m z2, 4x(8m 95-100%% / 4m z1), 10m z1": a time, then a '
-                                                       'zone, %% of threshold, watts or pace; its time and TSS come from them')
-    pn.add_argument('--exercises', metavar='IDS', help='add/edit: a strength session of these exercises (tl strength '
-                                                       'lists them), e.g. back_squat,single_leg_rdl')
-    pn.add_argument('--stage', choices=op_plan.STAGES, help='add/edit with --exercises: adapt, max (default), power or '
-                                                            'maintain')
-    pn.add_argument('--event', metavar='ID', help='new: the race or test it is for (default: your next A race)')
-    pn.add_argument('--goal', metavar='GOAL', help='new, without a race: ftp=320 (watts), pace=4:05 (threshold pace per '
-                                                   'km) or fitness, reached by --end (it adds a test that day to your events)')
-    pn.add_argument('--end', metavar='DATE', help='new with --goal: the day the goal is for')
-    pn.add_argument('--name', help='new: the plan\'s name (its folder is "<start> <name>")')
-    pn.add_argument('--replace', action='store_true', help='new: archive a plan that starts on a day of the new one')
-    pn.add_argument('--keep-mine', action='store_true', help='new: build around your own sessions and set weeks in the plan it takes over from')
-    pn.add_argument('--weekday-hours', metavar='H', help='new: hours you have on a weekday (Mon-Fri)')
-    pn.add_argument('--weekend-hours', metavar='H', help='new: hours you have on Saturday and Sunday')
-    pn.add_argument('--rest-days', metavar='DAYS', help='new: days with no training, e.g. mon,fri'),
-    pn.add_argument('--start', metavar='DATE', help='new: a Monday (default: the next one)')
-    pn.add_argument('--approach', choices=op_plan.APPROACHES, help='new/settings: how fast load may rise (default balanced)')
-    pn.add_argument('--sports', help='new/settings: e.g. bike or bike,run (default: the race\'s sport; settings: none for just it)')
-    pn.add_argument('--long-day', choices=('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'), help='new/settings: default Sat')
-    pn.add_argument('--no-run-minimum', action='store_true',
-                    help='new/settings: no minimum of easy running when the race is not a run (ADR 0031)')
-    pn.add_argument('--run-minimum', action='store_true', help='settings: a minimum of easy running again')
-    pn.add_argument('--max-key', type=int, metavar='N', help='new/settings: hard sessions a week at most (0-4)')
-    pn.add_argument('--strength', choices=('auto', 'off', '1', '2'),
-                    help='new/settings: strength sessions a week (default auto: 2 in Base and Build, 1 later; ADR 0035)')
-    pn.add_argument('--equipment', choices=('bodyweight', 'dumbbells', 'gym'),
-                    help='new/settings: what you have for strength sessions (default dumbbells)')
-    pn.add_argument('--working', action='append', metavar='FIELD=VALUE',
-                    help='new: a threshold the sessions are written for, e.g. ftp_w=245 (default: your current ones)')
+    for o in plan_fields.OPTIONS:
+        pn.add_argument(o.flag, help=o.help, **o.more)
     pn.set_defaults(f=cmd_plan)
 
 

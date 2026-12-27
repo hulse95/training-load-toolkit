@@ -58,7 +58,7 @@ def events_add(paths, q, apply, today):
 
 
 def plan_settings(paths, q, apply, today):
-    values = {k: q[k] for k in op_plan.SETTING_KEYS if k in q and k != 'goal'}
+    values = {k: q[k] for k in op_plan.SETTING_KEYS if k != 'goal' and k in q}
     return op_plan.set_settings(paths, values, apply=apply, today=today)
 
 
