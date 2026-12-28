@@ -20,6 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2026-12-27 · v0.22 (pre-release)
+
+> **Upgrading:** run `pip install -e .` again if you installed it that way (Windows and Linux need new packages), then `tl data rebuild` and `tl analyse` (Analysis 3.67): the first analysis measures the stored recordings once more, a few minutes with a long history. Restart `tl serve` and any connected assistant (Dashboard 1.95, Assistant tools 1.22.0). No data-folder format change.
+
+### Security scans
+- **Changed (CI):** CodeQL also scans the dashboard's JavaScript and the CI workflows, not only the Python.
+
 ### Dashboard 1.95, assistant tools 1.22.0 · a race's details and routes (ADR 0113)
 - **Added:** a race can have a website, start time and start place, as columns of `events.csv`. *Details* beside it on the *Plan* page shows them with its notes.
 - **Added:** GPX routes for a race, with length, climbing and profile: *Add a route (GPX)* under `tl serve`, or `tl events route <id> <file.gpx>` and `tl events unroute`. Kept in `routes/` in the data folder, in backups and in what `tl undo` puts back.
