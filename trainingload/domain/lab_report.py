@@ -259,7 +259,7 @@ def _zones(lines, text, f, notes):
     """The tops of the zones, by power or pace and by heart rate, from a line for each zone."""
     columns: list = []
     zones: dict = {}
-    for i, s in enumerate(text):
+    for i, s in enumerate(_labelled(text)):
         if max(zones, default=0) == 4:   # recognition reads the 5 of "Z5" as an s
             s = re.sub(r'^(\s*z)s\b', r'\g<1>5', s)
         m = re.match(r'\s*(?:zone|z)\s*([1-9])\b(?!\s*[-:]?\s*\d{4})', s)
@@ -296,6 +296,25 @@ def _zones(lines, text, f, notes):
             if last == 7:
                 notes.append(f'It has seven {name}: the last two are taken as one, zone 6.')
             f.put(field, ' '.join(f.text(kind, t) for t in tops[:5]), lines[zones[1][0]])
+
+
+def _labelled(text):
+    """The lines with "z1 ", "z2 "... put before those of zones whose names weren't recognised (Windows misses a short word on its
+    own). Only where the ranges leave no doubt: five or six lines on end, the first open at its easy end, each starting where the one
+    before stops, the last open at its hard end."""
+    if any(re.match(r'\s*(?:zone|z)\s*[1-9]\b', s) for s in text):
+        return text
+    none = ('drop', None, None)
+    one = [r[0] if len(r) == 1 else none for r in map(ranges, text)]
+    for i, first in enumerate(one):
+        if first[0] == 'drop' or first[1] is not None:
+            continue
+        n = i + 1
+        while n < len(one) and one[n][0] == first[0] and one[n - 1][2] is not None and one[n][1] == one[n - 1][2]:
+            n += 1
+        if n - i in (5, 6) and one[n - 1][2] is None:
+            return [f'z{k - i + 1} {s}' if i <= k < n else s for k, s in enumerate(text)]
+    return text
 
 
 def _pairs(cells, columns):

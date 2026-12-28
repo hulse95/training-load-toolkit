@@ -129,6 +129,14 @@ class Read(unittest.TestCase):
     def test_a_zones_5_read_as_an_s(self):
         self.assertEqual(parse(RUN.replace('Z5', 'Zs'), 'run')['values'], parse(RUN, 'run')['values'])
 
+    def test_zones_without_their_names_only_where_the_ranges_leave_no_doubt(self):
+        bare = [ln.split('   ')[1] if ln.startswith('Z') else ln for ln in RUN.splitlines()]
+        read = lambda rows: lab_report.parse(rows, 'run')['values'].get('zones')
+        self.assertEqual(read(bare), '5:50 5:15 4:45 4:20')
+        gap = [ln.replace('5:15 - 4:45', '5:10 - 4:45') for ln in bare]
+        for rows in (bare[:-1], [ln for ln in bare if 'slower' not in ln], gap, bare[:7] + bare[8:]):   # no end, no start, a gap, a zone missing
+            self.assertIsNone(read(rows), rows)
+
     def test_the_picture_fills_in_what_a_pdfs_text_lacks(self):
         got = self.read('Cycling\nVO2max 52.5 ml/kg/min', 'Cycling\nVO2max 32.5 ml/kg/min\nLT2 240 W 169 bpm')
         self.assertEqual((got['sport'], got['bike']['values']), ('bike', dict(vo2max='52.5', lt2='240', lt2_hr='169')))

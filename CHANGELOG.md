@@ -29,6 +29,8 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 - **Added:** `tl menu --launcher` makes a file to double-click on Windows and Linux too.
 - **Changed:** `pip install` brings `keyring` on Windows and Linux, and `tzdata` and `tzlocal` on Windows. A Mac still needs nothing.
 - **Fixed (Windows):** days and file times follow the PC's time zone; `tl data private` and the warning in `tl status` use access lists; files are UTF-8 whatever the system's own encoding.
+- **Fixed (Windows):** the threshold-in-doubt note, undoing an interrupted trim, a second `tl serve`, saying who holds the data folder, and several files dragged into `tl setup` at once.
+- **Added:** a lab report's zones are read without their names where the ranges leave no doubt (each starts where the last stops).
 - **Changed:** stored paths use `/` on every system. Stored extracts are converted again once.
 - **Changed (CI):** the suite also runs on Windows and macOS, and each system's scheduler, keychain and text recognition are tried for real.
 
