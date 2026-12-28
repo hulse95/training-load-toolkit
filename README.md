@@ -264,6 +264,9 @@ tl fit repair broken.fit                              # a clock that jumped, a f
 
 tl fit convert ride.fit --format tcx                  # for a site or app that won't take FIT; also gpx, csv
 
+tl fit from-gpx ride.gpx                              # a GPX recording as a FIT file
+tl fit from-gpx route.gpx --start 2026-05-16T07:30+02:00 --finish 2026-05-16T15:10 --stop 40km=30m   # a lost ride
+
 tl fit get yesterday                                  # its original file(s) from Garmin, into fit/ (with the API key)
 tl fit compare zwift.fit --with edge.fit --report     # one ride on 2 to 4 devices, lined up and charted
 ```
@@ -283,6 +286,16 @@ reference the averages. `--report` writes a page beside the first file (`zwift.c
 smoothing, and drag across a chart to zoom in, with a table that follows the part in view. It reads only, and has no
 GPS track or serial number in it. Under `tl serve` it is *Compare* in *Work on a FIT file*. A steady power difference
 across several rides is what `tl power calibrate` acts on (above) ([ADR 0055](docs/adr/0055-compare-devices-on-one-ride.md)).
+
+**A ride your device lost.** Draw the route in a planner (Ride with GPS, Komoot, Strava), export it as GPX, and
+`tl fit from-gpx` makes a FIT file to upload: say when you started and finished (or `--moving 6h20m`), with the offset
+from UTC where you were, and each stop: `--stop 40km=30m`, or at a position copied from a map, `--stop=<lat>,<lon>=2h`.
+The times between are estimated, slower uphill and faster down, to fit yours. Heart rate and power are not made up, and
+no device is named. Climbing is counted from smoothed heights, so it can differ from the planner's. Its speeds are
+estimates: call it reconstructed, and keep it out of segments and records. A GPX *recording* needs none of this: it
+keeps its own times, heart rate, power, cadence and temperature. `--sport mtb_ride` (or `run`, `hike`...) says what it
+was. After uploading a ride more than two weeks old to Garmin, `tl pull garmin --full` fetches it; a refresh looks at
+recent days only ([ADR 0111](docs/adr/0111-a-fit-file-from-a-gpx.md)).
 
 A place in the file is `+10m` (that long after the start), `-5m` (before the end), a distance (`12.5km`, `3mi`) or a
 time of day (`2026-12-18T07:30`, UTC unless it has an offset). A bare `10m` is refused: minutes or metres? After a
@@ -304,7 +317,7 @@ training status and load, worked out from data a Garmin didn't record; keep the 
 `convert` writes `ride.tcx` (laps, heart rate, cadence, power), `ride.gpx` (the track, with heart rate, cadence and
 power as Strava reads them; GPX has no laps, and an indoor ride has no track) or `ride.csv` (a row a second, every
 channel and developer field). A file with a GPS track says so before you share it: `tl fit strip --what gps` takes it
-out first. **From the dashboard:** under `tl serve`, *Tools → Work on a FIT file* does all of this in the browser: pick
+out first. **From the dashboard:** under `tl serve`, *Tools → Work on a FIT file* does all of this but `from-gpx` in the browser: pick
 a file, see what it holds and what is wrong with it, choose a tool, preview, and *Save* downloads the new file. The file
 goes only to `tl serve` on your computer, files up to 32 MB (larger ones with `tl fit`), and nothing in your data
 folder changes ([ADR 0051](docs/adr/0051-fit-file-tools.md)). **From an AI assistant:** put the files in a folder called

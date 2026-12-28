@@ -26,7 +26,7 @@ TOOLS = {
 }
 TAKES_FILES = {'join', 'merge'}
 # an option's flag where it isn't --<option> ('from' is a word Python keeps for itself)
-FLAGS = dict(begin='--from', end='--to', others='--with', to_format='--format')
+FLAGS = dict(begin='--from', end='--to', others='--with', to_format='--format', stops='--stop')
 
 
 # the type of each option that isn't text, as tl fit's flags give them; LISTS are comma-separated

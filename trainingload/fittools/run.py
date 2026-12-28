@@ -11,7 +11,7 @@ TRACK_WARNING = service.TRACK_WARNING
 
 
 def load(path):
-    """The bytes of a .fit file (or .fit.gz), within the size any activity file is allowed (platform.unpack)."""
+    """The bytes of a .fit file (or .fit.gz, .gpx), within the size any activity file is allowed (platform.unpack)."""
     if not os.path.isfile(path):
         raise DataError(f'No file at {path}.', code='not_found')
     size = os.path.getsize(path)
@@ -78,6 +78,17 @@ def convert_file(path, to, output=None, apply=False):
     track, warnings, bytes}. Beside it as <name>.<format>, or output; never over a file."""
     r, data = service.convert(load(path), os.path.basename(path), to)
     out = output or service.converted_name(path, to)
+    _free(out)
+    if apply:
+        files.write_new(out, data)
+    return dict(file=path, output=out, applied=bool(apply), **r)
+
+
+def gpx_file(path, options, output=None, apply=False):
+    """Preview (apply False) or write a GPX file as a FIT activity (service.make): <name>.fit beside it, or output;
+    never over a file."""
+    r, data = service.make(load(path), os.path.basename(path), options)
+    out = output or service.stem(path) + '.fit'
     _free(out)
     if apply:
         files.write_new(out, data)

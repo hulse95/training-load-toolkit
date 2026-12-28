@@ -40,6 +40,7 @@ the exact options, what to show, and what to ask first. What holds for all of th
 | What's in a FIT file, why won't it upload | `fit-look` | `tl fit info`, `validate` |
 | Compare devices on one ride | `fit-compare` | `tl fit get`, `compare` |
 | Change, cut, join, repair or convert a FIT file | `fit-edit` | `tl fit <tool>`, `convert` |
+| A ride the device lost, a GPX route or track as a FIT file | `fit-from-gpx` | `tl fit from-gpx` |
 | A Garmin, Strava, TrainingPeaks, WHOOP or Apple Health export | `export-inbox` | `tl refresh --source inbox` |
 | Adjust the plan, missed a session, ill | `plan-adapt` | `tl plan adapt` |
 | Move, skip, add or edit a session | `plan-sessions` | `tl plan move`, `skip`, `add`, `edit` |

@@ -95,6 +95,12 @@ Asked: "make this a virtual ride" / "my watch had the wrong date" / "my power me
 
 `tl fit sport|shift|power|strip|spikes|elevation|device|trim|cut|laps|join|merge|fill-gaps|repair <file> [options] --json` (join and merge: `--with <file>`), or `tl fit convert <file> --format tcx|gpx|csv --json` for "I need a GPX / TCX", previews (README → Your FIT files); show `changes`, `warnings` and the `before`/`after` sessions, and only on the user's yes run it again with `--apply`, which writes `output` (a new file; the original is kept). Under `tl serve` the user can do the same themselves: *Tools → Work on a FIT file*. An assistant on `tl mcp` works only on files in `fit/` in the data folder and proposes; the user approves with `tl changes apply`. For `device`, say what the warning says. To bring it into the toolkit, `tl ingest <output>`, and ask before `tl data forget` of the activity it replaces. A wrong sport or TSS only in the analysis is `tl activities correct`, not a file edit.
 
+## fit-from-gpx
+
+Asked: "my Garmin died, I have the route" / "make this GPX a FIT file"
+
+A recording (it has times): `tl fit from-gpx <file.gpx> --no-open --json`. A route (it has none): ask when they started and finished, in which time zone, where they stopped and for how long, and the sport; then add `--start <date>T<time><offset>` (the offset where they were, e.g. `+02:00`), `--finish <date>T<time>` (or `--moving 6h20m`), `--stop 40km=30m` for each stop (or `--stop=<lat>,<lon>=2h`) and `--sport`. It previews: show `distance_m`, `climb_m`, `avg_kmh` (compare it with rides like it: more stops make it faster, not slower), when each of the `stops` falls and the `warnings`; on the user's yes, `--apply` writes `output`. Say that its times and speeds are estimates and no heart rate or power is made up. They upload it themselves (Garmin Connect → Import Data), so the source has it; then `tl pull garmin --full --analyse --no-open`, as a refresh misses old dates. Only if they use no such service: `tl ingest <output>`, not both.
+
 ## export-inbox
 
 Asked: A Garmin, Strava, TrainingPeaks, WHOOP or Apple Health export in the inbox (zip or unzipped folder)

@@ -28,6 +28,7 @@ Data
   tl fit <tool> <file> ...   change a copy: sport, device, shift, power, spikes, strip, elevation, trim, cut, laps,
                              join, merge, fill-gaps, repair (shows it; --apply writes <name>.<tool>.fit)
   tl fit convert <file> --format tcx|gpx|csv   the file as another format, beside it
+  tl fit from-gpx <file> [--start T --finish T --stop 40km=30m]   a GPX recording, or a route you rode, as a FIT file
   tl connect garmin          once: keep your Garmin personal API key in the keychain, so pulls need no browser
                              (--check: what Garmin offers the key; --disconnect: remove it)
   tl data <status|window|rebuild|verify|...>   extract management

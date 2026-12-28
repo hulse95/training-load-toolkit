@@ -14,5 +14,6 @@ A toolkit of its own inside the package: only trainingload.cli imports it, and i
             combine (join, merge), gaps, repair
   tools     the tools by name, with the options each takes
   formats/  the file written as TCX, GPX or CSV
+  from_gpx  the other way: a GPX recording, or a route given its times, as a FIT activity (ADR 0111)
   run       the one module that reads a file from disk, and writes an edited one
 """

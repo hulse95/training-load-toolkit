@@ -20,6 +20,12 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### A FIT file from a GPX (ADR 0111)
+- **Added:** `tl fit from-gpx route.gpx --start … --finish …`: a FIT file to upload for a ride whose recording was lost, from its route.
+  Give the start, the finish (or `--moving`) and the stops (`--stop 40km=30m`, or a position); the times between are estimated from the
+  hills. No heart rate, power or device is made up.
+- **Added:** `tl fit from-gpx ride.gpx` makes a GPX recording a FIT file, with its own times, heart rate, power, cadence and temperature.
+
 ### Dashboard 1.93 · Assistant tools 1.21.1 · forms without codes (ADR 0110)
 - **Changed (dashboard):** what you can do on a trip or while ill is picked, not typed as `only:run` or `max_h:1`: sports, hours a day, hardest zone, strength and equipment, and the day you're cleared. A limit the form has no control for is kept.
 - **Changed (dashboard):** a strength session's exercises are picked by name, in order.

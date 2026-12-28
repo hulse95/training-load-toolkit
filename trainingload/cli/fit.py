@@ -34,6 +34,12 @@ Fetch from Garmin (with the Garmin API key; into fit/ in the data folder, or -o 
 Another format (shows it; --apply writes <name>.<format> beside it, or -o)
   convert <file> --format tcx | gpx | csv   for a site or app that won't take FIT
 
+A FIT file from a GPX (shows it; --apply writes <name>.fit beside it, or -o)
+  from-gpx <file.gpx>                       a recording, with its own times, heart rate and power
+  from-gpx <route.gpx> --start 2026-05-16T07:30+02:00 --finish 2026-05-16T15:10 [--stop 40km=30m ...]
+                       a route, for a ride whose recording was lost: the times between are estimated from the hills.
+                       --moving 6h20m instead of --finish; a stop's place is a distance or a position (--stop=lat,lon=2h)
+
 The laps and the session are worked out again where an edit changes what they summarise. To upload the new file,
 delete the original activity on Garmin Connect or Strava first: both refuse a second one with the same start.
 """
@@ -55,15 +61,17 @@ LOOK = ('info', 'validate')
 CONVERT = 'convert'
 COMPARE = 'compare'
 GET = 'get'
+FROM_GPX = 'from-gpx'
+ROUTE = ('finish', 'moving', 'stops')   # the options only from-gpx takes
 MARK = {'error': '✗', 'warning': '!', 'info': '·'}
 OPTIONS = sorted({o for _, takes in tools.TOOLS.values() for o in takes})
 
 
 def add_arguments(p):
-    p.add_argument('tool', choices=(*LOOK, COMPARE, *tools.TOOLS, CONVERT, GET), metavar='tool',
+    p.add_argument('tool', choices=(*LOOK, COMPARE, *tools.TOOLS, CONVERT, FROM_GPX, GET), metavar='tool',
                    help=f"{', '.join(LOOK)} (look); {COMPARE} (devices on one ride); {', '.join(tools.TOOLS)} (change); "
-                        f"{CONVERT} (another format); {GET} (an activity's original from Garmin)")
-    p.add_argument('file', help='a .fit file (or .fit.gz); for get, an activity: garmin:123, a date, yesterday#2')
+                        f"{CONVERT} (another format); {FROM_GPX} (a FIT file from a GPX); {GET} (an activity's original from Garmin)")
+    p.add_argument('file', help='a .fit file (or .fit.gz); for from-gpx, a .gpx file; for get, an activity: garmin:123, a date, yesterday#2')
     p.add_argument('--json', action='store_true', help='print one JSON result on stdout (messages go to stderr)')
     p.add_argument('--apply', action='store_true', help='change: write the new file (without it, only shown)')
     p.add_argument('-o', '--output', help='change: the new file (default <name>.<tool>.fit beside it)')
@@ -72,11 +80,15 @@ def add_arguments(p):
     g.add_argument('--manufacturer', type=int, help='device: the FIT manufacturer number (1 Garmin)')
     g.add_argument('--product', type=int, help='device: the FIT product number')
     g.add_argument('--serial', type=int, help='device: a serial number (default: keep the one there is)')
-    g.add_argument('--sport', help='sport: ride, indoor_ride, virtual_ride, mtb_ride, run, ...')
+    g.add_argument('--sport', help='sport, from-gpx: ride, indoor_ride, virtual_ride, mtb_ride, run, ...')
     g.add_argument('--sport-numbers', help='sport: FIT sport,sub_sport numbers, e.g. 2,58')
     g.add_argument('--by', help='shift: how far, e.g. 1h, -30m, 1d2h')
-    g.add_argument('--start', help='shift: when it should start, e.g. 2026-12-18T07:30+01:00 (UTC if no offset)')
-    g.add_argument('--utc-offset', help='shift: the time zone it was in, e.g. +01:00 (the times stay)')
+    g.add_argument('--start', help='shift, from-gpx: when it should start, e.g. 2026-12-18T07:30+01:00 (UTC if no offset)')
+    g.add_argument('--utc-offset', help='shift, from-gpx: the time zone it was in, e.g. +01:00 (the times stay)')
+    g.add_argument('--finish', help='from-gpx: when it ended, e.g. 2026-05-16T15:10 (in the zone of --start)')
+    g.add_argument('--moving', help='from-gpx: how long you were moving, e.g. 6h20m (instead of --finish)')
+    g.add_argument('--stop', dest='stops', metavar='PLACE=TIME', action='append',
+                   help='from-gpx: a stop, e.g. 40km=30m, or --stop=<lat>,<lon>=2h (repeatable)')
     g.add_argument('--scale', type=float, help='power: multiply by, e.g. 0.92')
     g.add_argument('--percent', type=float, help='power: change by, e.g. -8')
     g.add_argument('--power-max', type=int, help='spikes: remove power above (W)')
@@ -106,6 +118,11 @@ def add_arguments(p):
 
 def cmd_fit(p, a, host):
     """p is unused: the tools need no data folder (an edit checks it isn't writing into one's raw data)."""
+    if a.tool == FROM_GPX:
+        return _from_gpx(a, host)
+    given = [o for o in ROUTE if getattr(a, o) not in (None, [])]
+    if given:
+        raise DataError(f"tl fit {a.tool} doesn't take {', '.join(tools.flag(o) for o in given)}: only tl fit from-gpx does.")
     if a.tool in LOOK:
         _refuse_change_options(a)
         return _look(a, host)
@@ -276,6 +293,41 @@ def _convert(a, host):
 def _show_convert(r, host):
     host.say(f"  {r['format'].upper()}: {r['points']:,} point(s)" + (f", {r['laps']} lap(s)" if r['laps'] else '')
              + (f", {r['columns']} columns" if r.get('columns') else '') + f", {r['bytes']:,} bytes")
+    for w in r['warnings']:
+        host.say(f'  ! {w}')
+    host.say(f"  -> {r['output']}")
+
+
+def _from_gpx(a, host):
+    takes = ('sport', 'start', 'utc_offset')
+    given = [o for o in (*OPTIONS, 'to_format', 'align', 'laps_from', 'report') if o not in takes and getattr(a, o) not in (None, [])]
+    if given:
+        raise DataError(f"tl fit from-gpx doesn't take {', '.join(tools.flag(o) for o in given)}.")
+    options = {o: getattr(a, o) for o in (*takes, *ROUTE)}
+    step = lambda apply: fit_run.gpx_file(a.file, options, output=a.output, apply=apply)
+    r = step(False)
+    _not_in_raw_data(r['output'])
+    if a.apply:
+        r = step(True)
+    elif not a.json and term.interactive():
+        _show_from_gpx(r, host)
+        if not term.confirm(f"Write {r['output']}?"):
+            return host.say('Nothing written.')
+        r = step(True)
+    if a.json:
+        return emit_json(dict(ok=True, op='fit.from-gpx', **r))
+    _show_from_gpx(r, host)
+    host.say(f"Written: {r['output']}" if r['applied'] else 'Nothing written. To write it, run it again with --apply.')
+    return None
+
+
+def _show_from_gpx(r, host):
+    zone = '' if r['utc_offset_s'] is not None else ' UTC'
+    host.say(f"  {r['sport']}, {r['start']} to {r['finish']}{zone} ({r['times']} times)")
+    host.say(f"  {r['distance_m'] / 1000:.1f} km" + (f", {r['climb_m']:,} m climbed" if r['climb_m'] is not None else '')
+             + f", moving {_hms(r['moving_s'])} of {_hms(r['elapsed_s'])}, {r['avg_kmh']} km/h")
+    for s in r['stops']:
+        host.say(f"  stop at {s['km']} km, {s['at']}: {_hms(s['seconds'])}")
     for w in r['warnings']:
         host.say(f'  ! {w}')
     host.say(f"  -> {r['output']}")

@@ -3,7 +3,7 @@ serve dashboard, where the browser sends a file and saves what comes back. Nothi
 
 Each call takes a file's bytes and its name (for messages, and .gz). An edit or a conversion returns (result, the new
 bytes): the result says what changed and is the same whichever front-end asked."""
-from trainingload.fittools import codec, compare as compare_mod, info, tools, validate
+from trainingload.fittools import codec, compare as compare_mod, from_gpx, info, tools, validate
 from trainingload.fittools.formats import csv as csv_format, gpx, tcx
 from trainingload.platform import unpack
 from trainingload.platform.errors import DataError
@@ -15,7 +15,7 @@ TRACK_WARNING = ('It has your GPS track: anyone you give it to can see where you
 
 
 def unpacked(data, name):
-    """The FIT bytes of a .fit or .fit.gz file, within the size any activity file is allowed (platform.unpack)."""
+    """The bytes of a .fit or .gpx file, or of one in a .gz, within the size any activity file is allowed (platform.unpack)."""
     if len(data) > unpack.MAX_FILE:
         raise DataError(f'{name} is {len(data) >> 20} MB, more than any activity file ({unpack.MAX_FILE >> 20} MB).')
     if name.lower().endswith('.gz'):
@@ -86,9 +86,19 @@ def convert(data, name, to):
     return dict(**meta, warnings=warnings, bytes=len(out)), out
 
 
+def make(data, name, options):
+    """(result, new bytes): a GPX file (or .gpx.gz) as a FIT activity (from_gpx). The new file is checked first."""
+    f, meta = from_gpx.convert(unpacked(data, name), options)
+    out = codec.encode(f)
+    found = validate.errors(validate.check(codec.decode(out)))
+    if found:
+        raise DataError(f"The FIT file would have problems ({'; '.join(x['message'] for x in found)}): nothing written.")
+    return dict(meta, warnings=[*meta['warnings'], TRACK_WARNING], bytes=len(out)), out
+
+
 def stem(name):
-    """name without .fit or .fit.gz: the start of every name written beside it."""
-    for ext in ('.fit.gz', '.FIT.gz', '.fit', '.FIT'):
+    """name without .fit or .fit.gz (or .gpx): the start of every name written beside it."""
+    for ext in ('.fit.gz', '.FIT.gz', '.fit', '.FIT', '.gpx.gz', '.GPX.gz', '.gpx', '.GPX'):
         if name.endswith(ext):
             return name[:-len(ext)]
     return name
