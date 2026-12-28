@@ -89,7 +89,7 @@ class Malformed(unittest.TestCase):
     def errors(self, text, name='x.json'):
         with TempRoot() as t:
             p = os.path.join(t.dir, name)
-            with open(p, 'w') as f:
+            with open(p, 'w', encoding='utf-8') as f:
                 f.write(text)
             b, _, errs, _, _ = sources.load(p)
             self.assertIsNone(b)

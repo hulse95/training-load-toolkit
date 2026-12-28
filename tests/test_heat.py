@@ -78,7 +78,7 @@ class Analysis(unittest.TestCase):
         with TempRoot(dict(CONFIG, baseline_window=dict(name='Base', start='2025-01-05', end='2025-12-30'))) as t:
             service.ingest(t.paths, t.write('a.json', bundle(acts)))
             out, res = analyse.run_analysis(t.paths, date(2026, 1, 5))
-            with open(os.path.join(out, 'ef.csv')) as f:
+            with open(os.path.join(out, 'ef.csv'), encoding='utf-8') as f:
                 return res.metrics['ef']['bike'], list(csv.DictReader(f))
 
     def test_the_run_has_the_cost_and_each_session_in_the_cool(self):
@@ -105,7 +105,7 @@ class Analysis(unittest.TestCase):
             out, res = analyse.run_analysis(t.paths, date(2026, 1, 5))
             m = res.metrics['heat']
             self.assertEqual((m['days_14'], m['hours_14'], m['last'], m['unknown_14']), (1, 2.5, '2026-01-02', 1))
-            with open(os.path.join(out, 'heat.csv')) as f:
+            with open(os.path.join(out, 'heat.csv'), encoding='utf-8') as f:
                 self.assertEqual([r['warm_hours'] for r in csv.DictReader(f)], ['2.5', '0.0', '0.0', '0.0'])
         with TempRoot() as t:   # never warm: nothing to show
             service.ingest(t.paths, t.write('a.json', bundle(acts[-2:])))

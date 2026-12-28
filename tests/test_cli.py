@@ -1,10 +1,10 @@
 """The command line end to end: each command group run as a person (or an agent with --json) would, on a temporary
 project with two months of synthetic rides. Checks what is printed and what is written, not how."""
-import contextlib, io, json, os, shutil, stat, unittest
+import contextlib, io, json, os, shutil, unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle, hold_today
+from tests.helpers import CONFIG, TempRoot, activity, bundle, hold_today, has_mode
 from tests.test_tl import FakeHost
 from trainingload.cli import analyse, ingest as ingest_cli, plan as plan_cli, run, tl
 from trainingload.ingestion import service
@@ -165,7 +165,7 @@ class Cli(unittest.TestCase):
             os.chmod(self.root.dir, 0o750)
             ingest_cli.main(['private'])
         self.assertIn('readable by you only', out.getvalue())
-        self.assertEqual(stat.S_IMODE(os.stat(self.root.dir).st_mode), 0o700)
+        self.assertTrue(has_mode(self.root.dir, 0o700))
 
     def test_rebuilding_the_dashboard_and_a_written_plan(self):
         before = os.path.getmtime(self.root.paths.dashboard_copy)

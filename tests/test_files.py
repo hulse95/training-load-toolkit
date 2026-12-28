@@ -66,13 +66,14 @@ class Writes(unittest.TestCase):
             f.write('me')
         self.assertEqual((mode(log), mode(os.path.join(self.d, '.lock'))), (0o600, 0o600))
 
+    @unittest.skipIf(os.name == 'nt', 'Windows has access lists instead: test_windows.py')
     def test_make_private_takes_away_group_and_other_access_only(self):
         sub = os.path.join(self.d, 'runs')
         os.makedirs(sub)
         os.chmod(self.d, 0o750)   # open to the group: as exposed as world-readable, for this purpose
         os.chmod(sub, 0o750)
         for name, m in (('data.csv', 0o640), ('run.py', 0o750), ('extract.json', 0o440)):
-            with open(os.path.join(sub, name), 'w') as f:
+            with open(os.path.join(sub, name), 'w', encoding='utf-8') as f:
                 f.write('x')
             os.chmod(os.path.join(sub, name), m)
         self.assertTrue(files.exposed(self.d))

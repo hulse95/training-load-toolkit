@@ -12,9 +12,9 @@ Version 1.18 · adapted from the Ultra Router Architecture Principles (v1.7) for
 
 1. **Boundaries are explicit and enforced.** Every package has a declared place in the dependency graph, and the
    graph is checked on every commit. A boundary that isn't checked will erode.
-2. **The simplest thing that works.** The standard library, a few small packages and plain functions. The only
-   dependencies are optional: pypdf and Pillow (an assistant reading your documents), and keyring
-   where the system has no keychain command. No framework, no plugin system, no database: JSON and CSV files are the store.
+2. **The simplest thing that works.** The standard library, a few small packages and plain functions. A Mac needs
+   no dependency; pip adds what Python lacks elsewhere (tzdata and tzlocal on Windows, keyring off a Mac; ADR 0112). pypdf and
+   Pillow (an assistant reading your documents) are optional. No framework, no plugin system, no database: JSON and CSV files are the store.
 3. **One source of truth per concept.** The canonical schema lives in `domain/schema.py`. The training-load model
    lives in `domain/load.py`, shared by the analysis, the plan builder and the dashboard's what-if calculator. The
    training zones live in `domain/zones.py` (the methods to set them by in `domain/zone_methods.py`), shared by the plan builder and the analysis.
@@ -338,6 +338,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 
 | Version | Date | Change |
 |---|---|---|
+| 1.37 | 2026-12-27 | A Mac, Windows and Linux alike: `platform/windows.py`, `cli/schedulers.py` (launchd, systemd, Task Scheduler), `cli/scheduled.py`; ADR 0112 |
 | 1.0 | 2026-12-06 | First version: `trainingload` package, dependency law, fitness functions, ADRs 0001–0004 |
 | 1.1 | 2026-12-06 | After the first standard review: rule 8 (hygiene), edge validation of daily rows/thresholds/meta, conversion cache, golden-output test, ADR 0005 |
 | 1.2 | 2026-12-07 | `connectors` package and the `tl` command; ADR 0006 |

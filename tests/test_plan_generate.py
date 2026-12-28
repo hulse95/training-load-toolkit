@@ -206,7 +206,7 @@ class EndToEnd(unittest.TestCase):
                     for i in range(10)]
             service.ingest(t.paths, t.write('a.json', bundle(acts)))
             out, _ = analyse.run_analysis(t.paths, date(2026, 12, 2))   # a Wednesday
-            with open(t.paths.events_file, 'w') as f:
+            with open(t.paths.events_file, 'w', encoding='utf-8') as f:
                 f.write('name,start,end,type,priority,sport,discipline,duration_h,limits\n'
                         '600k,2027-05-15,2027-05-16,race,A,bike,ultra_bike,30,\n'
                         'Surgery,2026-11-25,2026-12-10,medical,,,,,no:run cleared:2026-12-21\n')

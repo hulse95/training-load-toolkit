@@ -120,7 +120,7 @@ class Golden(unittest.TestCase):
                 shutil.rmtree(GOLDEN, ignore_errors=True)
                 os.makedirs(GOLDEN)
                 for f, text in produced.items():
-                    with open(os.path.join(GOLDEN, f), 'w') as fh:
+                    with open(os.path.join(GOLDEN, f), 'w', encoding='utf-8') as fh:
                         fh.write(text)
             expected = {f: files.read_text(os.path.join(GOLDEN, f)) for f in sorted(os.listdir(GOLDEN))}
             self.assertEqual(sorted(produced), sorted(expected), 'a file was added or removed')

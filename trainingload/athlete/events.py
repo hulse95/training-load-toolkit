@@ -3,7 +3,7 @@
 One row per event, in a spreadsheet-friendly file at the top of the project folder. Only name, start and type are
 required; the race columns (priority, sport, distance, target, result, status, discipline, duration_h) stay empty
 for other types, and limits is for illness, injury and medical rows, and for travel, holidays, camps and blocks
-(what you can do while away: only:run, max_h:1). Columns
+(what you can do while away: only:run, max_h:1). timezone is for those rows and races. Columns
 the toolkit doesn't know are kept in the file and ignored. Rows are validated once, at load, with every problem
 reported together.
 
@@ -44,6 +44,7 @@ DISCIPLINES = ('crit', 'road_race', 'time_trial', 'hill_climb', 'gran_fondo', 'g
 # (ADR 0035): no:strength, strength:bodyweight (no external load), equipment:bodyweight|dumbbells|gym (what is there)
 MEDICAL_TYPES = ('illness', 'injury', 'medical')                      # a break in training (ADR 0027)
 LIMIT_TYPES = MEDICAL_TYPES + ('travel', 'holiday', 'camp', 'block')   # rows that may carry limits
+ZONE_TYPES = ('race', *LIMIT_TYPES)                                    # rows that may carry a timezone
 ENDURANCE = ('bike', 'run', 'swim')                                    # what only: chooses between
 ZONES = ('z1', 'z2', 'z3', 'z4', 'z5', 'z6')
 EQUIPMENT = ('bodyweight', 'dumbbells', 'gym')                         # plan/strength.EQUIPMENT
@@ -127,8 +128,8 @@ def check(rows, where='events.csv', lines=None):
             bad(f'limits: {why}')
         elif e['limits'] and e['type'] not in LIMIT_TYPES:
             bad(f'limits: only on {", ".join(LIMIT_TYPES)} rows (this one is {e["type"]!r})')
-        if e['timezone'] and e['type'] not in LIMIT_TYPES:
-            bad(f'timezone: only on {", ".join(LIMIT_TYPES)} rows (this one is {e["type"]!r})')
+        if e['timezone'] and e['type'] not in ZONE_TYPES:
+            bad(f'timezone: only on {", ".join(ZONE_TYPES)} rows (this one is {e["type"]!r})')
         elif e['timezone'] and not clock.zone_ok(e['timezone']):
             bad(f'timezone: a zone name such as America/Los_Angeles (the one you are in on those days), '
                 f'got {e["timezone"]!r}')

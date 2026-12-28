@@ -1,5 +1,6 @@
 // ---------------- fields of the change forms that write a code for you: an event's limits, and a strength session's exercises
 const AWAY_TYPES = ['travel', 'holiday', 'camp', 'block', 'illness', 'injury', 'medical'];   // events.csv: LIMIT_TYPES
+const ZONE_TYPES = ['race', ...AWAY_TYPES];   // events.csv: ZONE_TYPES
 const LIMIT_SPORTS = [['bike', 'Cycling'], ['run', 'Running'], ['swim', 'Swimming']];
 // 'only:run max_h:1' as the parts of the form; a token the form has no control for is kept in rest, as it is written
 function readLimits(text) {
@@ -39,13 +40,13 @@ function limitsField(f) {
 }
 // the time zones this browser knows, to pick from as you type
 const zoneNames = () => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } };
-// Limits and a time zone belong to a trip, illness or injury: shown, and sent, for those types only.
+// Limits belong to a trip, illness or injury, and a time zone to those or a race: shown, and sent, for those types only.
 function awayOnly(form) {
-  const show = () => { for (const n of ['limits', 'timezone']) form.elements[n].closest('.wide').hidden = !AWAY_TYPES.includes(form.elements.type.value); };
+  const show = () => { for (const [n, types] of [['limits', AWAY_TYPES], ['timezone', ZONE_TYPES]]) form.elements[n].closest('.wide').hidden = !types.includes(form.elements.type.value); };
   form.elements.type.addEventListener('input', show);
   show();
 }
-const awayPrep = (b) => AWAY_TYPES.includes(b.type) ? b : { ...b, limits: '', timezone: '' };
+const awayPrep = (b) => ({ ...b, ...(AWAY_TYPES.includes(b.type) ? {} : { limits: '' }), ...(ZONE_TYPES.includes(b.type) ? {} : { timezone: '' }) });
 // Exercises by name, in the order you pick them: the first two are the main lifts (plan/strength.custom). options: [{id, name, equipment}]
 function exercisesField(f) {
   if (!f.options.length) return h('label', { className: 'wide' }, f.label, h('input', { type: 'text', name: f.name, placeholder: 'exercise ids: single_leg_rdl, bulgarian_split_squat' }));

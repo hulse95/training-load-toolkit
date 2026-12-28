@@ -277,7 +277,7 @@ class AfterTheReview(Base):
         self.assertEqual(out.getvalue().count('example.invalid'), 1)
         with tempfile.TemporaryDirectory() as d:
             real = os.path.join(d, 'garmin_bundle_1.json')
-            with open(real, 'w') as f:
+            with open(real, 'w', encoding='utf-8') as f:
                 f.write('{}')
             gone = os.path.join(d, 'garmin_bundle_0.json')   # renamed by the browser between the glob and the stat
             with mock.patch.object(glob, 'glob', return_value=[gone, real]):

@@ -16,7 +16,7 @@ from trainingload.web import refresh
 
 
 def files_json(path):
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         return json.load(f)
 
 
@@ -53,7 +53,7 @@ def garmin_bundle(path, acts=1):
                            'startTimeGMT': f'2026-02-0{i + 1} 06:00:00', 'activityType': {'typeKey': 'cycling'},
                            'duration': 3600.0} for i in range(acts)],
            'hrv': [], 'rhr': [], 'sleep': [], 'profile': None}
-    with open(path, 'w') as f:
+    with open(path, 'w', encoding='utf-8') as f:
         json.dump(raw, f)
     return path
 
@@ -138,7 +138,7 @@ class InboxConnector(unittest.TestCase):
             os.makedirs(r.paths.inbox)
             for i, n in enumerate(['b.json', 'a.fit', '.DS_Store', 'c.zip.crdownload']):
                 p = os.path.join(r.paths.inbox, n)
-                open(p, 'w').close()
+                open(p, 'w', encoding='utf-8').close()
                 os.utime(p, (1000 + i, 1000 + i))
             got = inbox.pull(connectors.Context(r.paths, {}, {}, FakeHost()))
             self.assertEqual([os.path.basename(p.path) for p in got], ['b.json', 'a.fit'])
@@ -149,11 +149,11 @@ class HostWaitsForCompleteFiles(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d)
         old = os.path.join(d, 'garmin_bundle_old.json')
-        with open(old, 'w') as f:
+        with open(old, 'w', encoding='utf-8') as f:
             f.write('{}')
         os.utime(old, (1000, 1000))
         new = os.path.join(d, 'garmin_bundle_new.json')
-        with open(new, 'w') as f:
+        with open(new, 'w', encoding='utf-8') as f:
             f.write('{"x": 1}')
         host = TerminalHost(out=io.StringIO(), poll=0.01)
         self.assertEqual(host.wait_for_file(d, 'garmin_bundle_*.json', after=time.time() - 60, timeout=2), new)
@@ -211,7 +211,7 @@ class Refresh(unittest.TestCase):
     def drop(self, root, name, obj):
         os.makedirs(root.paths.inbox, exist_ok=True)
         p = os.path.join(root.paths.inbox, name)
-        with open(p, 'w') as f:
+        with open(p, 'w', encoding='utf-8') as f:
             json.dump(obj, f)
         return p
 
@@ -365,7 +365,7 @@ class Refresh(unittest.TestCase):
             os.makedirs(folder)
             r.write(os.path.relpath(os.path.join(folder, 'plan.json'), r.dir), {'start': str(monday), 'sport': 'bike'})
             rows = 'week,phase,day,session,hours,planned_tss\n1,Base,Tue,Z2,1.5,75\n2,Base,Sat,Long,3,150\n'
-            with open(os.path.join(folder, 'sessions.csv'), 'w') as f:
+            with open(os.path.join(folder, 'sessions.csv'), 'w', encoding='utf-8') as f:
                 f.write(rows)
             d, host = self.json_of(r, ['plan', folder, '--no-open', '--json'])
             self.assertTrue(d['ok'])
@@ -374,7 +374,7 @@ class Refresh(unittest.TestCase):
             self.assertEqual([(w['week'], w['tss']) for w in d['weeks']], [(1, 75), (2, 150)])
             self.assertEqual(files_json(os.path.join(folder, 'plan_meta.json'))['weeks'], d['weeks'])
             self.assertIn('Readiness:', host.text())   # the dashboard's lines went to the host, not stdout
-            with open(os.path.join(folder, 'sessions.csv'), 'a') as f:
+            with open(os.path.join(folder, 'sessions.csv'), 'a', encoding='utf-8') as f:
                 f.write('2,Base,Sat,Strength,0.5,20\n')   # a second row for the same day
             d, _ = self.json_of(r, ['plan', folder, '--no-open', '--json'])
             self.assertFalse(d['ok'])

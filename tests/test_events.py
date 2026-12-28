@@ -21,7 +21,7 @@ HEAD = 'name,start,end,type,priority,sport,distance_km,elevation_m,target,result
 
 
 def read(path):
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         return f.read()
 
 
@@ -334,7 +334,7 @@ class Links(unittest.TestCase):
     def test_reading_checks_each_row_and_drops_repeats_and_links_to_unknown_events(self):
         with TempRoot() as r:
             write(r, 'id,name,start,type\ntcr,TCR,2026-07-26,race\n')
-            with open(r.paths.event_links_file, 'w') as f:
+            with open(r.paths.event_links_file, 'w', encoding='utf-8') as f:
                 f.write('event_id,uid,note\ntcr,garmin:1,\nTCR,garmin:1,again\ntcr,not a uid,\nnope,garmin:2,\n')
             cfg = config.load(r.paths)
             self.assertEqual(cfg['event_links'], [dict(event_id='tcr', uid='garmin:1', note='')])

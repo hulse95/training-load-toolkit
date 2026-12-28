@@ -14,9 +14,9 @@ Entry points (the CLI, the web server, the assistant tools) call these and pass 
 import csv, io
 from datetime import date, datetime, timezone, tzinfo
 
-from trainingload.platform import files
+from trainingload.platform import files, windows
 
-TRIP_TYPES = ('travel', 'holiday', 'camp', 'block')   # athlete.events.LIMIT_TYPES: the rows that may carry a timezone
+TRIP_TYPES = ('race', 'travel', 'holiday', 'camp', 'block')   # of athlete.events.ZONE_TYPES: the rows whose timezone counts
 
 
 def zone_ok(name):
@@ -53,10 +53,11 @@ def zone(paths=None):
 
 
 def trips(paths):
-    """[(first day, last day, ZoneInfo)] of events.csv's trips with a valid timezone. Never raises: events.csv's
+    """[(first day, last day, ZoneInfo)] of events.csv's trips and races with a valid timezone, races first: where one is
+    within a trip, its zone is the one that counts on its days. Never raises: events.csv's
     problems are athlete.events' to report. Read here, not through athlete.events, for the reason zone_name says."""
     from zoneinfo import ZoneInfo
-    out = []
+    out, races = [], []
     try:
         text = files.read_bytes(paths.events_file).decode('utf-8-sig')
     except (OSError, UnicodeDecodeError, AttributeError):
@@ -71,8 +72,8 @@ def trips(paths):
             last = date.fromisoformat(r.get('end') or r['start'])
         except ValueError:
             continue
-        out.append((first, last, ZoneInfo(name)))
-    return out
+        (races if r['type'].lower() == 'race' else out).append((first, last, ZoneInfo(name)))
+    return races + out
 
 
 class Travelling(tzinfo):
@@ -126,8 +127,8 @@ def today(paths=None):
 def zone_text(paths):
     """The zone file times are read in, as text for an adapter's options (recorded in the manifest): the home zone's
     name, then each trip's "first..last=Zone", e.g. "Europe/London;2026-12-26..2027-01-08=America/Los_Angeles". None
-    without a configured zone or trips."""
-    home, ts = zone_name(paths), trips(paths)
+    without a configured zone or trips, when an adapter finds this computer's itself (which on Windows it can't: named here)."""
+    home, ts = zone_name(paths) or windows.zone_name(), trips(paths)
     if not ts:
         return home
     return ';'.join([home or ''] + [f'{a}..{b}={z.key}' for a, b, z in ts])

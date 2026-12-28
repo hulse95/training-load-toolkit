@@ -1,13 +1,15 @@
-"""tl schedule: the daily refresh. launchd, notifications and the network are stood in for; nothing of this computer's is touched."""
-import io, json, os, plistlib, tempfile, unittest
+"""tl schedule: the daily refresh. launchd, systemd, the Task Scheduler, notifications and the network are stood in for; nothing of this computer's is touched."""
+import io, json, os, plistlib, subprocess, tempfile, unittest
 from contextlib import redirect_stdout
 from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
+from xml.etree import ElementTree
 
-from tests.helpers import CONFIG, TempRoot
-from trainingload.cli import schedule, tl
+from tests.helpers import CONFIG, TempRoot, has_mode
+from trainingload.cli import schedule, schedulers, tl
 from trainingload.cli.host import TerminalHost
+from trainingload.platform import files
 from trainingload.platform.errors import DataError, ToolkitError
 
 
@@ -22,10 +24,13 @@ class Base(unittest.TestCase):
         self.now = datetime(2026, 3, 10, 8, 0)
         self.launchctl = mock.Mock(return_value=(0, 'state = running'))
         self.told = mock.Mock()
-        for target, name, new in ((schedule, 'plist_path', lambda: os.path.join(home.name, 'agents', 'job.plist')),
-                                  (schedule, 'log_path', lambda: os.path.join(home.name, 'logs', 'tl.log')),
-                                  (schedule, '_launchctl', self.launchctl), (schedule, 'notify', self.told),
-                                  (schedule.time, 'sleep', lambda s: None), (schedule.sys, 'platform', 'darwin'),
+        self.plist = os.path.join(home.name, 'agents', 'job.plist')
+        for target, name, new in ((schedulers, 'this', schedulers.Launchd),
+                                  (schedulers.Launchd, 'path', lambda s: self.plist),
+                                  (schedulers.Launchd, 'log_path', lambda s: os.path.join(home.name, 'logs', 'tl.log')),
+                                  (schedulers.Launchd, '_domain', lambda s: 'gui/1'),
+                                  (schedulers.Launchd, '_launchctl', lambda s, *a: self.launchctl(*a)), (schedule, 'notify', self.told),
+                                  (schedule.time, 'sleep', lambda s: None),
                                   (schedule.clock, 'now', lambda: self.now), (schedule.pull, 'refreshable', lambda cfg: {'garmin'}),
                                   (schedule.pull, 'connector_notes', lambda: {}),
                                   (schedule.connectors, 'unattended', lambda k, settings=None: True)):
@@ -45,18 +50,18 @@ class OnAndOff(Base):
         r = self.tl('on')
         self.assertFalse(r['applied'])
         self.assertIn('08:00', r['summary'])
-        self.assertFalse(os.path.exists(schedule.plist_path()))
+        self.assertFalse(os.path.exists(self.plist))
         self.launchctl.assert_not_called()
 
     def test_on_writes_a_private_job_for_this_data_folder(self):
         self.assertTrue(self.tl('on', '--at', '6:45', '--apply')['applied'])
-        with open(schedule.plist_path(), 'rb') as f:
+        with open(self.plist, 'rb') as f:
             job = plistlib.load(f)
         self.assertEqual(job['StartCalendarInterval'], dict(Hour=6, Minute=45))
         self.assertEqual(job['ProgramArguments'][-2:], ['schedule', 'run'])
         self.assertEqual(job['EnvironmentVariables'], dict(TRAININGLOAD_ROOT=os.path.abspath(self.p.root)))
         self.assertFalse(job['RunAtLoad'])
-        self.assertEqual(os.stat(schedule.plist_path()).st_mode & 0o777, 0o600)
+        self.assertTrue(has_mode(self.plist, 0o600))
         self.assertEqual((self.tl()['on'], self.tl()['at']), (True, '06:45'))
         self.assertIn('06:45', self.tl('on')['summary'])   # the time stays unless another is given
 
@@ -64,14 +69,14 @@ class OnAndOff(Base):
         self.tl('on', '--apply')
         self.launchctl.side_effect = lambda *a: (113, 'not found') if a[0] == 'print' else (0, '')
         self.assertTrue(self.tl('off', '--apply')['applied'])
-        self.assertFalse(os.path.exists(schedule.plist_path()))
+        self.assertFalse(os.path.exists(self.plist))
         self.assertFalse(self.tl('off', '--apply')['applied'])
 
     def test_a_job_macos_refuses_leaves_things_as_they_were(self):
         self.launchctl.side_effect = lambda *a: (5, 'Input/output error') if a[0] == 'bootstrap' else (0, '')
         with self.assertRaisesRegex(ToolkitError, 'did not accept'):
             self.tl('on', '--apply')
-        self.assertFalse(os.path.exists(schedule.plist_path()))
+        self.assertFalse(os.path.exists(self.plist))
 
     def test_a_job_of_another_data_folder_is_not_ours(self):
         self.tl('on', '--apply')
@@ -182,6 +187,105 @@ class Test(Base):
     def test_off_there_is_nothing_to_test(self):
         with redirect_stdout(io.StringIO()), self.assertRaisesRegex(DataError, 'is off'):
             self.tl('test')
+
+
+class Elsewhere(unittest.TestCase):
+    """What systemd and the Task Scheduler are given. CI has each of them run a job (tests/test_schedulers_live.py)."""
+    ROOT = os.path.join(os.sep, 'my data', '100% "x"')
+
+    def setUp(self):
+        self.home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.dict(os.environ, XDG_CONFIG_HOME=self.home, XDG_STATE_HOME=self.home, LOCALAPPDATA=self.home))
+        self.enterContext(mock.patch.object(schedulers.shutil, 'which', lambda x: x))
+        self.enterContext(mock.patch.object(schedulers.windows, 'account', lambda: 'S-1-5-21-1-2-3-1001'))
+        self.asked, self.refuse = [], ()
+
+    def ran(self, args, **kw):
+        self.asked.append(args)
+        bad = any(r in args for r in self.refuse)
+        return subprocess.CompletedProcess(args, int(bad), '', 'no' if bad else '')
+
+    def systemd(self):
+        self.enterContext(mock.patch.object(schedulers.subprocess, 'run', self.ran))
+        return schedulers.Systemd()
+
+    def test_systemd_on_off_and_what_it_is_told(self):
+        s = self.systemd()
+        self.assertIsNone(s.installed())
+        s.turn_on(self.ROOT, '06:45')
+        self.assertEqual(s.installed(), dict(root=self.ROOT, at='06:45'))
+        with open(s._unit('timer'), encoding='utf-8') as f:
+            self.assertRegex(f.read(), r'OnCalendar=\*-\*-\* 06:45:00\nPersistent=true')
+        with open(s._unit('service'), encoding='utf-8') as f:
+            text = f.read()
+        self.assertIn('100%% \\"x\\""', text)
+        self.assertIn('"schedule" "run"', text)
+        self.assertTrue(has_mode(s._unit('service'), 0o600))
+        s.turn_off()
+        self.assertEqual([s.installed(), os.path.exists(s._unit('service'))], [None, False])
+
+    def test_a_job_systemd_refuses_leaves_the_one_there_was(self):
+        s = self.systemd()
+        s.turn_on(self.ROOT, '06:45')
+        self.refuse = ('enable',)
+        with self.assertRaisesRegex(ToolkitError, 'did not accept'):
+            s.turn_on(self.ROOT, '09:00')
+        self.assertEqual(s.installed()['at'], '06:45')
+        self.refuse = ('disable',)
+        with self.assertRaisesRegex(ToolkitError, 'did not stop'):
+            s.turn_off()
+        self.assertTrue(s.installed())
+
+    def test_without_systemd_it_says_what_to_do(self):
+        s = self.systemd()
+        self.refuse = ('show-environment',)
+        with self.assertRaisesRegex(DataError, 'cron'):
+            s.turn_on(self.ROOT, '06:45')
+        self.assertIsNone(s.installed())
+
+    def test_the_task_windows_is_given(self):
+        t, specs = schedulers.TaskScheduler(), []
+
+        def run(args, **kw):
+            if '/create' in args:
+                specs.append(ElementTree.fromstring(files.read_bytes(args[args.index('/xml') + 1])))
+            return subprocess.CompletedProcess(args, 0, files.read_bytes(t.log_path()).decode('utf-16') if '/query' in args else '', '')
+        with mock.patch.object(schedulers.windows, 'run', run):
+            t.turn_on(self.ROOT, '06:45')
+            find = lambda tag: specs[0].find('.//{*}' + tag).text
+            self.assertEqual([find('StartBoundary')[-8:], find('StartWhenAvailable'), find('LogonType'), find('UserId')],
+                             ['06:45:00', 'true', 'InteractiveToken', 'S-1-5-21-1-2-3-1001'])
+            self.assertIn('-m trainingload.cli.scheduled', find('Arguments'))
+            self.assertEqual(os.listdir(os.path.dirname(t.log_path())), [])   # the file it was read from is gone
+            with open(t.log_path(), 'wb') as f:
+                f.write(t._xml(self.ROOT, '06:45').encode('utf-16'))   # what a query answers
+            self.assertEqual(t.installed(), dict(root=self.ROOT, at='06:45'))
+
+    def test_the_task_runs_the_refresh_for_its_folder_and_logs_what_it_says(self):
+        from trainingload.cli import scheduled
+        log, seen = os.path.join(self.home, 'refresh.log'), []
+
+        def main(argv):
+            seen.append((argv, os.environ['TRAININGLOAD_ROOT']))
+            print('ok é')
+        out = schedule.term.sys.stdout
+        try:
+            with mock.patch.object(tl, 'main', main):
+                scheduled.main([self.ROOT, log])
+        finally:
+            schedule.term.sys.stdout = out
+            schedule.term.sys.stderr = schedule.term.sys.__stderr__
+        self.assertEqual(seen, [(['schedule', 'run'], self.ROOT)])
+        self.assertEqual(files.read_bytes(log).decode('utf-8').strip(), 'ok é')
+
+    def test_each_system_has_its_own(self):
+        for platform, windows, kind in (('darwin', False, schedulers.Launchd), ('linux', False, schedulers.Systemd), ('win32', True, schedulers.TaskScheduler)):
+            with mock.patch.object(schedulers.sys, 'platform', platform), mock.patch.object(schedulers.windows, 'here', windows):
+                self.assertIsInstance(schedulers.this(), kind)
+
+    def test_a_notification_that_cannot_be_shown_is_no_failure(self):
+        with mock.patch.object(schedulers.Systemd, 'notify', side_effect=OSError), mock.patch.object(schedulers, 'this', schedulers.Systemd):
+            schedule.notify('x')
 
 
 if __name__ == '__main__':

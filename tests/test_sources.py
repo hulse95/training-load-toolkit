@@ -20,7 +20,7 @@ class Files(unittest.TestCase):
 
     def write(self, name, data):
         p = os.path.join(self.dir, name)
-        with open(p, 'wb' if isinstance(data, bytes) else 'w') as f:
+        with open(p, 'wb' if isinstance(data, bytes) else 'w', encoding=None if isinstance(data, bytes) else 'utf-8') as f:
             f.write(data)
         return p
 

@@ -20,6 +20,18 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.94 · a race's time zone
+- **Added:** a race can have a `timezone`, as a trip can: "today" and file times follow it on the race's days, also where the race is within a trip to another zone.
+
+### The same on a Mac, Windows and Linux (ADR 0112)
+- **Added:** `tl schedule` on Windows (Task Scheduler) and Linux (systemd), with notifications.
+- **Added:** reading a lab report with Windows' own text recognition, and a scanned PDF on Linux (`pdftoppm` with `tesseract`).
+- **Added:** `tl menu --launcher` makes a file to double-click on Windows and Linux too.
+- **Changed:** `pip install` brings `keyring` on Windows and Linux, and `tzdata` and `tzlocal` on Windows. A Mac still needs nothing.
+- **Fixed (Windows):** days and file times follow the PC's time zone; `tl data private` and the warning in `tl status` use access lists; files are UTF-8 whatever the system's own encoding.
+- **Changed:** stored paths use `/` on every system. Stored extracts are converted again once.
+- **Changed (CI):** the suite also runs on Windows and macOS, and each system's scheduler, keychain and text recognition are tried for real.
+
 ### A FIT file from a GPX (ADR 0111)
 - **Added:** `tl fit from-gpx route.gpx --start … --finish …`: a FIT file to upload for a ride whose recording was lost, from its route.
   Give the start, the finish (or `--moving`) and the stops (`--stop 40km=30m`, or a position); the times between are estimated from the

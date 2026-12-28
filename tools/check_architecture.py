@@ -158,7 +158,7 @@ def check():
     mods = dict(modules())
     known = set(mods)
     for mod, path in mods.items():
-        with open(path) as f:
+        with open(path, encoding='utf-8') as f:
             tree = ast.parse(f.read(), path)
         pkg = package_of(mod)
         if pkg and pkg not in ALLOWED:
@@ -303,7 +303,7 @@ def bare_opt_outs():
                 if not n.endswith('.py'):
                     continue
                 path = os.path.join(dirpath, n)
-                with open(path) as f:
+                with open(path, encoding='utf-8') as f:
                     lines = f.read().splitlines()
                 for i, line in enumerate(lines):
                     m = OPT_OUT.search(line)
@@ -325,7 +325,7 @@ def unused_imports():
                 if not n.endswith('.py'):
                     continue
                 path = os.path.join(dirpath, n)
-                with open(path) as f:
+                with open(path, encoding='utf-8') as f:
                     src = f.read()
                 tree, lines = ast.parse(src, path), src.splitlines()
                 imported = {}

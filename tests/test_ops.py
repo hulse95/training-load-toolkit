@@ -16,7 +16,7 @@ from trainingload.plan import build, library, revise
 
 
 def write_text(path, text):
-    with open(path, 'w') as f:
+    with open(path, 'w', encoding='utf-8') as f:
         f.write(text)
 
 EVENTS = ('name,start,end,type,priority,sport,my_column\n'

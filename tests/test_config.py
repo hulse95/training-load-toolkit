@@ -31,7 +31,7 @@ class InputShapes(unittest.TestCase):
         with TempRoot() as t:
             d = os.path.join(t.dir, 'p'); os.makedirs(d)
             for body in ('{"analysis_run": null}', '{oops', '[]', '{"start": "2026-01-05", "analysis_run": 3}'):
-                with open(os.path.join(d, 'plan.json'), 'w') as f:
+                with open(os.path.join(d, 'plan.json'), 'w', encoding='utf-8') as f:
                     f.write(body)
                 with self.assertRaises(DataError, msg=body):
                     plan_build.build(t.paths, d)

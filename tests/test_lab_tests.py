@@ -49,7 +49,7 @@ class LabTests(unittest.TestCase):
         self.assertEqual(lab_tests.read(self.p), ([], []))
 
     def test_a_file_edited_by_hand_loses_nothing(self):
-        with open(self.p.lab_tests_file, 'w') as f:
+        with open(self.p.lab_tests_file, 'w', encoding='utf-8') as f:
             f.write('id,date,sport,vo2max\n,2026-03-14,bike,52\n,,,\n,someday,bike,50\n')
         got, problems = lab_tests.read(self.p)
         self.assertEqual(([e['vo2max'] for e in got], len(problems)), (['52'], 1))

@@ -38,13 +38,13 @@ def _tree(root, top):
         for n in sorted(names):
             if not n.startswith('.'):
                 p = os.path.join(dirpath, n)
-                yield p, os.path.relpath(p, root)
+                yield p, os.path.relpath(p, root).replace(os.sep, '/')   # zip names always use /
 
 
 def members(paths, with_runs=False):
     """[(absolute path, name in the zip)], names relative to the toolkit root."""
     raw = extracts.raw_folder_name(paths)
-    out = [(p, os.path.join(raw, rel)) for p, rel in extracts.backup_members(paths)] + own_files(paths)
+    out = [(p, f'{raw}/{rel}') for p, rel in extracts.backup_members(paths)] + own_files(paths)
     out += list(_tree(paths.root, paths.history))   # so a change can still be undone after a restore
     if with_runs:
         out += list(_tree(paths.root, paths.runs))
@@ -60,7 +60,7 @@ def own_files(paths):
               personal_calendar.choices_path(paths), dashboard_layout.file_path(paths), injuries.file_path(paths), lab_tests.file_path(paths),
               paths.change_log):   # yours alone: nothing regenerates them
         if os.path.isfile(f):
-            out.append((f, os.path.relpath(f, paths.root)))
+            out.append((f, os.path.relpath(f, paths.root).replace(os.sep, '/')))
     if os.path.isfile(paths.notes):
         out.append((paths.notes, os.path.basename(paths.notes)))
     return out + list(_tree(paths.root, paths.plans))

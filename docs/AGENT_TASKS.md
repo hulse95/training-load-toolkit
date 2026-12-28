@@ -25,7 +25,7 @@ They go in `documents/` in the data folder, in any sub-folders. Say that what it
 
 Asked: "I want to change my plan from the dashboard"
 
-Suggest `python3 scripts/tl.py serve` in their own terminal (it runs until Ctrl-C): the dashboard then has buttons beside what each changes (*+ Add event*, *+ Add session*, *Adapt*, *Undo*, plan *Settings*), a ⋯ menu on each planned session (edit, move, skip), and every form on *Tools*. Or the menu: `tl menu`, on a Mac a double-click with `tl menu --launcher`.
+Suggest `python3 scripts/tl.py serve` in their own terminal (it runs until Ctrl-C): the dashboard then has buttons beside what each changes (*+ Add event*, *+ Add session*, *Adapt*, *Undo*, plan *Settings*), a ⋯ menu on each planned session (edit, move, skip), and every form on *Tools*. Or the menu: `tl menu`, or a file to double-click from `tl menu --launcher`.
 
 ## how-am-i-doing
 
@@ -49,9 +49,9 @@ The Garmin refresh in `CLAUDE.md`. Under `tl serve` they can press *Refresh* the
 
 Asked: "refresh every day", "do it automatically", "did last night's refresh run?"
 
-`tl schedule --json`: whether it is on, when, and how the last run went. To turn it on: `tl schedule on --at 08:00 --json` (a Mac only),
+`tl schedule --json`: whether it is on, when, and how the last run went. To turn it on: `tl schedule on --at 08:00 --json` (a Mac, Windows, or Linux with systemd),
 show the `summary`, `changes` and `warnings`, and on their yes the same with `--apply`; off is `tl schedule off`. Then, with the user at
-the computer, `tl schedule test --json`: macOS may ask them to allow Python to use the folder. Don't run `tl schedule run` yourself.
+the computer, `tl schedule test --json`: a Mac may ask them to allow Python to use the folder. Don't run `tl schedule run` yourself.
 
 ## connect-garmin
 
@@ -171,7 +171,7 @@ Asked: "my squat max is …" / "I did 8 reps at 80 kg"
 
 Asked: "add a race" / an illness, injury, camp, trip or test
 
-`tl events add --name … --start YYYY-MM-DD [--end …] --type … [--priority A --limits only:run …] --no-open --json` (README → Races and events), show it, and on the user's yes run it again with `--apply`: that writes `events.csv`, fills in the id and re-runs the analysis. A trip in another time zone gets `--timezone <zone>` (where they are; ADR 0065): "today" and file times follow it on its days, and `tl status` warns of a trip without one. Change one with `tl events edit <id> --field … --apply` (the id never changes; it's the key `event_activities.csv` and runs use), or delete one with `tl events remove <id>` (preview first: it warns about links, a plan's goal or a result); ask before changing or removing rows they wrote. Don't edit `events.csv` by hand.
+`tl events add --name … --start YYYY-MM-DD [--end …] --type … [--priority A --limits only:run …] --no-open --json` (README → Races and events), show it, and on the user's yes run it again with `--apply`: that writes `events.csv`, fills in the id and re-runs the analysis. A trip or race in another time zone gets `--timezone <zone>` (where they are; ADR 0065): "today" and file times follow it on its days, and `tl status` warns of a trip without one. Change one with `tl events edit <id> --field … --apply` (the id never changes; it's the key `event_activities.csv` and runs use), or delete one with `tl events remove <id>` (preview first: it warns about links, a plan's goal or a result); ask before changing or removing rows they wrote. Don't edit `events.csv` by hand.
 
 ## availability
 

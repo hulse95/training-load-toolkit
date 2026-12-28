@@ -1,9 +1,9 @@
 """What a crash, a kill, another operating system or another drive leaves behind: the store and the files it writes
 (the code review of 2026-12-21)."""
-import errno, os, shutil, stat, tempfile, unittest
+import errno, os, shutil, tempfile, unittest
 from unittest import mock
 
-from tests.helpers import TempRoot, activity, bundle
+from tests.helpers import TempRoot, activity, bundle, has_mode
 from trainingload.ingestion import backup, service
 from trainingload.platform import files, lock
 from trainingload.platform.errors import DataError
@@ -45,8 +45,8 @@ class Store(unittest.TestCase):
 
     def test_extract_folders_are_for_their_owner_only(self):
         eid, dest = extracts.store(self.t.paths, self.t.write('b.json', bundle([activity('garmin:2')])), '2026-01-06-07-00')
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(dest)).st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(os.stat(dest).st_mode), extracts.READ_ONLY)
+        self.assertTrue(has_mode(os.path.dirname(dest), 0o700))
+        self.assertTrue(has_mode(dest, extracts.READ_ONLY))
         self.assertEqual(os.listdir(os.path.dirname(dest)), ['bundle.json'])   # no temporary copy left beside it
 
     def test_a_trim_killed_part_way_puts_the_original_back(self):
@@ -85,7 +85,7 @@ class Files(unittest.TestCase):
         with mock.patch.object(os, 'link', side_effect=OSError(errno.EPERM, 'Operation not permitted')):
             files.write_new(p, b'abc')
         self.assertEqual(files.read_bytes(p), b'abc')
-        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
+        self.assertTrue(has_mode(p, 0o600))
         with mock.patch.object(os, 'link', side_effect=OSError(errno.EPERM, 'no')), self.assertRaises(DataError):
             files.write_new(p, b'again')   # still never overwrites
         self.assertEqual(files.read_bytes(p), b'abc')

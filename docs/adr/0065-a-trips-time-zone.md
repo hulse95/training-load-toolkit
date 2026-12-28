@@ -23,6 +23,7 @@ zone meanwhile.
 - Adapters reading files without a zone get a "tz" of home and trips (`Europe/London;2026-12-26..2027-01-08=America/
   Los_Angeles`), kept in the manifest as before, so a rebuild reads each file as it was read. Each moment is dated in
   the zone that applied then. Apple Health's times are read in that zone too, unless a workout gives its own.
+- *Since 2026-12-28* a race may have one too; within a trip, the race's counts on its days.
 - The dashboard is given the home zone and the trips, and works out today the same way in the browser, so a page
   opened days later still agrees with `tl`.
 - `tl status` warns when this computer's clock is in another zone than the one `tl` dates today in: the sign of a trip

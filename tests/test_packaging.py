@@ -5,7 +5,7 @@ from unittest import mock
 from tests.helpers import TempRoot
 from trainingload.cli import fit as fit_cli, serve, tl
 from trainingload.ingestion import backup
-from trainingload.platform import paths
+from trainingload.platform import files, paths
 from trainingload.platform.errors import ConfigError, DataError
 
 
@@ -31,15 +31,15 @@ class Package(unittest.TestCase):
             os.environ.pop('TRAININGLOAD_ROOT', None)
             with self.assertRaisesRegex(ConfigError, 'TRAININGLOAD_ROOT'):
                 paths.default()
-            os.environ['TRAININGLOAD_ROOT'] = '/data'
-            self.assertEqual(paths.default().root, '/data')
+            os.environ['TRAININGLOAD_ROOT'] = d
+            self.assertEqual(paths.default().root, d)
             self.assertEqual(serve.tl_command(), (sys.executable, ['-m', 'trainingload.cli.tl']))
 
     def toolkit(self):
         """A toolkit folder of its own, with nothing set: the real one may name a data folder."""
         d = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(d, 'scripts'))
-        open(os.path.join(d, 'scripts', 'tl.py'), 'w').close()
+        open(os.path.join(d, 'scripts', 'tl.py'), 'w', encoding='utf-8').close()
         self.enterContext(mock.patch.object(paths, 'REPO_ROOT', d))
         self.enterContext(mock.patch.dict(os.environ))
         os.environ.pop('TRAININGLOAD_ROOT', None)
@@ -47,16 +47,16 @@ class Package(unittest.TestCase):
 
     def put(self, d, name):
         os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
-        open(os.path.join(d, name), 'w').close()
+        open(os.path.join(d, name), 'w', encoding='utf-8').close()
 
     def test_from_the_toolkits_folder_nothing_needs_setting(self):
         d = self.toolkit()
         data = os.path.join(d, 'data')
         self.assertEqual(paths.default().root, data)
-        self.assertEqual(os.stat(data).st_mode & 0o077, 0)   # health data: the athlete's only
+        self.assertFalse(files.exposed(data))   # health data: the athlete's only
         self.assertEqual(serve.tl_command()[1], [os.path.join(d, 'scripts', 'tl.py')])
-        os.environ['TRAININGLOAD_ROOT'] = '/elsewhere'
-        self.assertEqual(paths.default().root, '/elsewhere')
+        os.environ['TRAININGLOAD_ROOT'] = os.path.dirname(d)
+        self.assertEqual(paths.default().root, os.path.dirname(d))
 
     def test_data_beside_the_code_is_still_found(self):
         for name in ('01_Raw fitness files/manifest.json', '02_Fitness analysis/x', '03_Training plan/x',

@@ -12,7 +12,13 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = []   # the standard library only
+# the standard library only, but for what it lacks on a system (ADR 0112): Windows has no time zone data and its own names for
+# zones, and only macOS has a command for its keychain
+dependencies = [
+    "tzdata>=2025.2; sys_platform == 'win32'",
+    "tzlocal>=5.3; sys_platform == 'win32'",
+    "keyring>=25.6; sys_platform != 'darwin'",
+]
 
 [project.optional-dependencies]
 # an assistant reading your PDFs and photos (ADR 0049)

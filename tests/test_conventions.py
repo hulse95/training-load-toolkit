@@ -21,7 +21,7 @@ def plant(root, files):
     for rel, text in files.items():
         path = os.path.join(root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, 'w') as f:
+        with open(path, 'w', encoding='utf-8') as f:
             f.write(text)
 
 
@@ -142,7 +142,7 @@ class Docs(unittest.TestCase):
     def test_living_docs_name_files_that_exist(self):
         bad = []
         for doc in LIVING_DOCS:
-            with open(os.path.join(ROOT, doc)) as f:
+            with open(os.path.join(ROOT, doc), encoding='utf-8') as f:
                 text = f.read()
             base = os.path.dirname(os.path.join(ROOT, doc))
             for m in re.finditer(r'\]\(([^)#\s]+)(?:#[^)]*)?\)', text):   # markdown links

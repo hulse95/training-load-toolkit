@@ -212,7 +212,7 @@ class Analysis(unittest.TestCase):
         with TempRoot(self.CFG) as t:
             self.ingest(t, [run(), run(uid='garmin:2', start='2026-01-06 07:00:00')])
             out, _ = analyse.run_analysis(t.paths, date(2026, 2, 1))
-            with open(os.path.join(out, 'summary.md')) as f:
+            with open(os.path.join(out, 'summary.md'), encoding='utf-8') as f:
                 self.assertIn('from HR 2', f.read())
             with mock.patch.dict(os.environ, {'TRAININGLOAD_ROOT': t.dir}):
                 health = status_cli.status_data(t.paths, FakeHost())['health']

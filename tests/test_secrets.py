@@ -25,7 +25,10 @@ class Memory:
 
 class FakeKeyring:
     class errors:
-        class PasswordDeleteError(Exception):
+        class KeyringError(Exception):
+            pass
+
+        class PasswordDeleteError(KeyringError):
             pass
 
     def __init__(self):
@@ -77,6 +80,29 @@ class Stores(unittest.TestCase):
         with self.assertRaisesRegex(ToolkitError, 'install the keyring package'):
             none.put('trainingload-x', 'a', 'v')
         none.delete('trainingload-x', 'a')
+
+    def test_a_keychain_that_is_locked_or_forgets_says_so_without_the_value(self):
+        fake = FakeKeyring()
+        kr = secrets.Keyring(fake)
+        with mock.patch.object(fake, 'set_password', side_effect=fake.errors.KeyringError('s3cret')), self.assertRaises(ToolkitError) as e:
+            kr.put('trainingload-x', 'a', 's3cret')
+        self.assertIn('unlock', str(e.exception))
+        self.assertNotIn('s3cret', str(e.exception))
+        with mock.patch.object(fake, 'set_password'), self.assertRaisesRegex(ToolkitError, 'not kept'):
+            kr.put('trainingload-x', 'a', 'v')
+        with self.assertRaisesRegex(ToolkitError, 'too long'):
+            kr.put('trainingload-x', 'a', 'v' * (secrets.MOST + 1))
+
+    @unittest.skipUnless(os.environ.get('TRAININGLOAD_LIVE') == 'on', "writes to the real keychain: for CI's machines")
+    def test_the_real_keychain_keeps_reads_and_forgets(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop('TRAININGLOAD_KEYCHAIN', None)
+            long = 'é"$%\\ ' + 'k' * 1000
+            for value in ('first', long):   # the second takes the first one's place
+                secrets.put('live-test', 'api_key', value)
+                self.assertEqual(secrets.get('live-test', 'api_key'), value)
+            secrets.delete('live-test', 'api_key')
+            self.assertIsNone(secrets.get('live-test', 'api_key'))
 
 
 if __name__ == '__main__':

@@ -449,7 +449,7 @@ class EndToEnd(unittest.TestCase):
                 for i in range(10)]
         service.ingest(self.t.paths, self.t.write('a.json', bundle(acts)))
         self.run_dir, _ = analyse.run_analysis(self.t.paths, date(2026, 12, 2))
-        with open(self.t.paths.events_file, 'w') as f:
+        with open(self.t.paths.events_file, 'w', encoding='utf-8') as f:
             f.write('name,start,end,type,priority,sport,discipline,duration_h,limits\n'
                     'Fondo,2027-03-20,,race,A,bike,gran_fondo,6,\n')
         self.folder = os.path.join(self.t.paths.plans, '2026_12_02 plan')

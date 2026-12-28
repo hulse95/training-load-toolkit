@@ -72,10 +72,10 @@ class Hooks(unittest.TestCase):
         self.git('commit', '-q', '-m', 'start')
 
     def git(self, *a):
-        return subprocess.run(['git', '-C', self.repo, *a], check=True, capture_output=True, text=True).stdout
+        return subprocess.run(['git', '-C', self.repo, *a], check=True, capture_output=True, encoding='utf-8').stdout
 
     def write(self, name, text):
-        with open(os.path.join(self.repo, name), 'w') as f:
+        with open(os.path.join(self.repo, name), 'w', encoding='utf-8') as f:
             f.write(text)
 
     def run_tool(self, paths, *argv, stdin=''):
@@ -116,7 +116,7 @@ class Hooks(unittest.TestCase):
 
     def test_data_that_cannot_be_read_stops_the_commit_and_no_data_does_not(self):
         with athlete() as t:
-            with open(os.path.join(t.paths.master, 'activities.json'), 'w') as f:
+            with open(os.path.join(t.paths.master, 'activities.json'), 'w', encoding='utf-8') as f:
                 f.write('{"cut')
             code, out = self.run_tool(t.paths, '--staged')
             self.assertEqual(code, 2)
@@ -127,7 +127,7 @@ class Hooks(unittest.TestCase):
     def test_the_hooks_git_runs_call_it(self):
         for name, flag in (('pre-commit', '--staged'), ('commit-msg', '--message "$1"'), ('pre-push', '--push')):
             path = os.path.join(ROOT, 'tools', 'hooks', name)
-            with open(path) as f:
+            with open(path, encoding='utf-8') as f:
                 self.assertIn(f'/tools/check_private.py" {flag}\n', f.read())
             if os.name != 'nt':
                 self.assertTrue(os.access(path, os.X_OK), name)

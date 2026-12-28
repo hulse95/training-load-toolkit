@@ -1,6 +1,6 @@
 # 0107: A refresh every day by itself
 
-**Status:** accepted
+**Status:** accepted. Windows and Linux since [0112](0112-the-same-on-mac-windows-and-linux.md).
 
 ## Context
 A pull with an API key needs nobody there ([0032](0032-seams-for-other-hosts.md)), but someone still had to start it each day. Opening
@@ -21,7 +21,7 @@ sleep and HRV until *Refresh* was pressed.
   folder can't write there either. It holds each run's outcome, not the activities.
 
 ## Not done
-- **cron, systemd or the Task Scheduler.** `tl schedule run` works from any of them, but `tl` doesn't set them up.
+- **cron.** `tl schedule run` works from it, but `tl` doesn't set it up.
 - **A daemon of our own.** launchd already handles sleep, restarts and logging in.
 
 ## Consequences

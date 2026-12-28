@@ -3,7 +3,7 @@ import json, os, shutil, tempfile, unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.helpers import CONFIG, TempRoot, activity, bundle, has_mode
 from tests.test_ops import write_text
 from trainingload.athlete import config
 from trainingload.cli import analyse
@@ -294,7 +294,7 @@ class Undo(unittest.TestCase):
         self.event()
         for d, _dirs, fs in os.walk(self.p.history):
             for f in fs:
-                self.assertEqual(os.stat(os.path.join(d, f)).st_mode & 0o077, 0)
+                self.assertTrue(has_mode(os.path.join(d, f), 0o600))
         shutil.rmtree(self.p.history)
         self.assertEqual(history.entries(self.p), [])
 

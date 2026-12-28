@@ -14,6 +14,7 @@ from typing import Optional, Protocol
 from trainingload.platform.errors import ToolkitError
 
 PREFIX = 'trainingload-'
+MOST = 1280   # characters in one entry of Windows' Credential Manager
 
 
 class Store(Protocol):
@@ -71,20 +72,31 @@ class MacKeychain:
 
 
 class Keyring:
-    """The keyring package's default backend (Windows Credential Locker, the Secret Service on Linux), if installed."""
+    """The keyring package's default backend (Windows Credential Manager, the Secret Service on Linux), if there is one."""
     name = 'keyring'
 
     def __init__(self, kr):
         self.kr = kr
 
     def get(self, service, account):
-        return self.kr.get_password(service, account) if self.kr else None
+        return self._ask(self.kr.get_password, service, account) if self.kr else None
+
+    def _ask(self, call, *args):
+        try:
+            return call(*args)
+        except self.kr.errors.KeyringError as e:   # locked, or its service isn't running; never says the value
+            raise ToolkitError(f"This computer's keychain can't be used ({type(e).__name__}): unlock it, then try again.") from None
 
     def put(self, service, account, value):
         if not self.kr:
             raise ToolkitError('No keychain available: on this system, install the keyring package '
-                               '(python3 -m pip install keyring) so credentials stay out of files.')
-        self.kr.set_password(service, account, value)
+                               f'({os.path.basename(sys.executable)} -m pip install keyring) so credentials stay out of files. On Linux it also '
+                               'needs a desktop keychain, such as GNOME Keyring or KWallet.')
+        if len(value) > MOST:   # Windows' limit; it would refuse with a number
+            raise ToolkitError(f'The {service[len(PREFIX):]} {account} is too long for this keychain ({MOST} characters at most).')
+        self._ask(self.kr.set_password, service, account, value)
+        if self.get(service, account) != value:
+            raise ToolkitError(f'Could not save the {service[len(PREFIX):]} {account} to the keychain: it was not kept.')
 
     def delete(self, service, account):
         if not self.kr:
@@ -100,10 +112,11 @@ _chosen: Optional[Store] = None
 
 def _keyring():
     try:
-        import keyring   # optional dependency: only needed off macOS
-        return keyring
+        import keyring   # only needed off macOS, where pip installs it (pyproject.toml)
+        from keyring.backends import fail
     except ImportError:
         return None
+    return None if isinstance(keyring.get_keyring(), fail.Keyring) else keyring   # fail: no keychain on this system
 
 
 def store() -> Store:

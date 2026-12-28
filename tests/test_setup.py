@@ -103,11 +103,11 @@ def downloads(folder):
     at = lambda name: os.path.join(folder, name)
     test_garmin_export.export(at("it's garmin.zip"), [test_garmin_export.summary(n, f'{d}T07:00:00') for n, d in enumerate(days, 1)])
     strava_zip(at('strava.zip'), [dict(id=1, date='Dec 1, 2026, 6:00:00 AM', type='Ride', elapsed=3600, metres=30000, hr=140)])
-    with open(at('workouts.csv'), 'w') as f:
+    with open(at('workouts.csv'), 'w', encoding='utf-8') as f:
         f.write(test_trainingpeaks_export.text([test_trainingpeaks_export.row(d, 'Run', 1, HeartRateAverage=140, HeartRateMax=175) for d in days]))
     test_whoop_export.export(at('whoop.zip'))
     os.mkdir(at('my rides'))
-    with open(at('my rides/one.gpx'), 'w') as f:
+    with open(at('my rides/one.gpx'), 'w', encoding='utf-8') as f:
         points = ''.join(f'<trkpt lat="0" lon="{n / 1000}"><time>2026-12-01T07:{n:02d}:00Z</time></trkpt>' for n in range(40))
         f.write(f'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><type>cycling</type><trkseg>{points}</trkseg></trk></gpx>')
     return {('1', '3'): at("it's garmin.zip"), ('2', '1'): at('strava.zip'), ('3',): at('workouts.csv'), ('4',): at('whoop.zip'), ('6',): at('my rides')}
@@ -148,10 +148,10 @@ class FromNothing(Fresh):
     def test_settings_already_there_are_kept(self):
         self.held(rides(10))
         self.answer('', '')
-        with open(self.p.config_file) as f:
+        with open(self.p.config_file, encoding='utf-8') as f:
             before = f.read()
         self.assertIn('they stay as they are', self.answer(''))
-        with open(self.p.config_file) as f:
+        with open(self.p.config_file, encoding='utf-8') as f:
             self.assertEqual(f.read(), before)
         with self.assertRaises(DataError):
             setup.write(self.p, {})
@@ -172,7 +172,7 @@ class FromNothing(Fresh):
 
     def test_dragged_paths_are_understood(self):
         name = self.path("my 'big' export.zip")
-        open(name, 'w').close()
+        open(name, 'w', encoding='utf-8').close()
         for said in (name, f'"{name}"', shlex.quote(name), name.replace(' ', '\\ ').replace("'", "\\'")):
             with self.subTest(said):
                 self.assertEqual(cli.paths_in(said), [name])

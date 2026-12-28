@@ -11,7 +11,8 @@ from trainingload.platform import files
 from trainingload.platform.paths import Paths
 
 CHROME = next((p for p in (shutil.which('google-chrome'), shutil.which('chromium'), shutil.which('chromium-browser'),
-                           '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if p and os.path.exists(p)), None)
+                           '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+                           os.path.join(os.environ.get('PROGRAMFILES', ''), 'Google', 'Chrome', 'Application', 'chrome.exe')) if p and os.path.exists(p)), None)
 if os.environ.get('TRAININGLOAD_PAGE_TESTS') == 'off':   # CI runs these on one Python only
     CHROME = None
 DATA = re.compile(r'const DATA = (\{.*?\});\n')
@@ -88,7 +89,7 @@ class Page(unittest.TestCase):
                                  "{const o=document.createElement('pre');o.id='OUT';o.textContent=e.data;document.body.append(o)}</script>")
             out = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox', '--disable-dev-shm-usage',
                                   f'--user-data-dir={tmp}/profile', '--window-size=1300,900', '--virtual-time-budget=6000',
-                                  '--dump-dom', 'file://' + path], capture_output=True, text=True, timeout=120, check=False).stdout
+                                  '--dump-dom', 'file://' + path], capture_output=True, encoding='utf-8', timeout=120, check=False).stdout
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         m = re.search(r'<pre id="OUT">(.*?)</pre>', out, re.S)
@@ -198,8 +199,8 @@ class Page(unittest.TestCase):
             out.sent=[__sent.at(-1).limits,__sent.at(-1).timezone]; set(f('type'),'race'); button('Preview').click(); await wait(50); out.back=[__sent.at(-1).limits,__sent.at(-1).timezone]; $('#tl-dlg').close();
             __event.limits='no:low; cap:z2 no:bike'; $$('#events .tl-ed').find(x=>x.title==='Edit Flu').click(); await wait(100); out.was=f('limits').value;
             $('.tl-limits [data-limit=no][value=run]').click(); button('Preview').click(); await wait(50); out.edited=__sent.at(-1); return out""", live=True)
-        self.assertEqual(got, dict(race=[True, True], trip=[False, False], zones=True, sent=['only:run max_h:1.5 equipment:dumbbells', 'Europe/Paris'],
-                                   back=['', ''], was='no:low; cap:z2 no:bike', edited=dict(id=self.flu(), limits='no:bike no:run cap:z2 no:low', apply=False)))
+        self.assertEqual(got, dict(race=[True, False], trip=[False, False], zones=True, sent=['only:run max_h:1.5 equipment:dumbbells', 'Europe/Paris'],
+                                   back=['', 'Europe/Paris'], was='no:low; cap:z2 no:bike', edited=dict(id=self.flu(), limits='no:bike no:run cap:z2 no:low', apply=False)))
 
     def test_strength_exercises_are_picked_by_name_in_order(self):
         got = self.run_js("""window.__exercises=[['back_squat','Back squat'],['side_plank','Side plank'],['calf_raise','Calf raise']].map(([id,name])=>({id,name,equipment:'gym'}));

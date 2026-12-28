@@ -1,9 +1,9 @@
 """tl export (ADR 0045): everything the athlete has, described, and growing with the toolkit."""
-import contextlib, csv, gzip, hashlib, io, json, os, shutil, stat, tempfile, unittest, zipfile
+import contextlib, csv, gzip, hashlib, io, json, os, shutil, tempfile, unittest, zipfile
 from datetime import date, datetime
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.helpers import CONFIG, TempRoot, activity, bundle, has_mode
 from tests.test_tl import FakeHost
 from trainingload.analysis import runs
 from trainingload.cli import analyse, tl
@@ -61,7 +61,7 @@ class Export(unittest.TestCase):
         service.ingest(p, self.t.write('s1.json', strava_pull('2026-02-11T08:00:00', 200)))
         service.ingest(p, self.t.write('s2.json', strava_pull('2026-02-10T08:00:00', 100)))
         lifecycle.forget(p, ['strava:9'], 'not mine')
-        with open(p.events_file, 'w') as f:
+        with open(p.events_file, 'w', encoding='utf-8') as f:
             f.write('name,start,type\nSpring race,2026-02-07,race\n')
         analyse.run_analysis(p, date(2026, 2, 12))
 
@@ -78,7 +78,7 @@ class Export(unittest.TestCase):
         self.populate()
         r, z = self.run_export()
         self.assertEqual(os.path.basename(r['path']), 'training-data_2026-03-01_090000.zip')
-        self.assertEqual(stat.S_IMODE(os.stat(r['path']).st_mode), 0o600)
+        self.assertTrue(has_mode(r['path'], 0o600))
         names = set(z.namelist())
         for _, name in backup.own_files(self.t.paths):   # what the athlete wrote: all a backup holds
             self.assertIn('your-files/' + name, names)

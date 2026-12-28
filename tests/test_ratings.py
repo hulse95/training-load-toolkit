@@ -75,7 +75,7 @@ class Ratings(unittest.TestCase):
 
     def write(self, b):
         p = os.path.join(self.dir, 'b.json')
-        with open(p, 'w') as f:
+        with open(p, 'w', encoding='utf-8') as f:
             json.dump(b, f)
         return p
 

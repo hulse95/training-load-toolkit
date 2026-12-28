@@ -60,7 +60,7 @@ class Log(unittest.TestCase):
 
     def test_a_damaged_line_is_skipped(self):
         changelog.record(self.t.paths, 'events.add', 'one')
-        with open(self.t.paths.change_log, 'a') as f:
+        with open(self.t.paths.change_log, 'a', encoding='utf-8') as f:
             f.write('{not json\n')
         changelog.record(self.t.paths, 'events.edit', 'two')
         self.assertEqual([e['summary'] for e in changelog.read(self.t.paths)], ['one', 'two'])

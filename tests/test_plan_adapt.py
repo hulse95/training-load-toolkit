@@ -349,7 +349,7 @@ class EndToEnd(unittest.TestCase):
                 for i in range(13)]
         service.ingest(self.t.paths, self.t.write('a.json', bundle(acts)))
         out, _ = analyse.run_analysis(self.t.paths, date(2026, 11, 27))
-        with open(self.t.paths.events_file, 'w') as f:
+        with open(self.t.paths.events_file, 'w', encoding='utf-8') as f:
             f.write('name,start,end,type,priority,sport,discipline,duration_h,limits\nFondo,2027-04-17,,race,A,bike,gran_fondo,6,\n')
         self.folder = os.path.join(self.t.paths.plans, '2026_11_27 plan')
         os.makedirs(self.folder)
@@ -431,7 +431,7 @@ class EndToEnd(unittest.TestCase):
         key = next(r for r in self.sessions if r['key'] == '1' and r['date'] > '2026-12-12')
         head = files.read_csv_header(self.t.paths.events_file)   # ill that day: the sessions after it ease back in
         row = dict(name='Cold', start=key['date'], end=key['date'], type='illness')
-        with open(self.t.paths.events_file, 'a') as f:
+        with open(self.t.paths.events_file, 'a', encoding='utf-8') as f:
             f.write(','.join(row.get(c, '') for c in head) + '\n')
         rep = next(c for c in self.tl(self.folder)['changes'] if c['action'] == 'replace' and c['before']['sport'] == 'run')
         before = next(r for r in self.sessions if r['date'] == rep['date'] and r['session'] == rep['before']['session'])

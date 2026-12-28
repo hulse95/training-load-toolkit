@@ -9,9 +9,10 @@ def run(main, argv=None):
     """Call main(argv); a ToolkitError becomes its message (and details) on stderr and exit status 1.
     Everything this process creates (files, folders, charts, zips) is readable by its owner only: it is health data."""
     os.umask(0o077)
+    encoding = dict(encoding='utf-8') if os.name == 'nt' else {}   # piped, Windows would use one that lacks most letters
     for s in (sys.stdout, sys.stderr):   # a mark or a name this terminal's encoding lacks shows as ?, not a crash
         if hasattr(s, 'reconfigure'):
-            s.reconfigure(errors='replace')
+            s.reconfigure(errors='replace', **encoding)
     try:
         return main(argv)
     except ToolkitError as e:

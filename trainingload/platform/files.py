@@ -4,11 +4,25 @@ Every file the toolkit writes goes through atomic_write or append_line (tools/ch
 is never left half-done (a crash or a full disk leaves the old file), and the file is readable by its owner only (it
 is the athlete's health data). make_private() takes group and other access off what is already there.
 """
-import contextlib, csv, filecmp, hashlib, io, json, os, shutil, stat, tempfile, zipfile
+import contextlib, csv, filecmp, hashlib, io, json, os, shutil, stat, tempfile, time, zipfile
 
+from trainingload.platform import windows
 from trainingload.platform.errors import ConfigError, DataError
 
 PRIVATE_FILE = 0o600
+BUSY_S = 5   # Windows: how long to wait for a program that has the file open
+
+
+def _replace(tmp, path):
+    """os.replace. Windows refuses while another program (a virus scanner, the dashboard) has path open, which lasts a moment."""
+    until = time.monotonic() + BUSY_S
+    while True:
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            if not windows.here or time.monotonic() > until:
+                raise
+            time.sleep(0.05)
 
 
 @contextlib.contextmanager
@@ -17,6 +31,8 @@ def atomic_write(path, mode='w', **kw):
     only its owner can read it. mode: 'w' (text, kw as for open) or 'wb'."""
     if 'w' not in mode or '+' in mode:
         raise ValueError(f'atomic_write writes a whole new file (mode w or wb), not {mode!r}')
+    if 'b' not in mode:
+        kw['encoding'] = kw.get('encoding') or 'utf-8'   # not the system's own, which on Windows lacks most letters
     folder = os.path.dirname(os.path.abspath(path))
     fd, tmp = tempfile.mkstemp(dir=folder, prefix='.' + os.path.basename(path) + '.', suffix='.tmp')   # 0o600
     try:
@@ -24,7 +40,7 @@ def atomic_write(path, mode='w', **kw):
             yield f
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
@@ -126,13 +142,18 @@ def private_zip(path):
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
-    os.replace(tmp, path)
+    _replace(tmp, path)
     os.chmod(path, 0o600)
+
+
+def open_log(path):
+    """A log to add to, owner-only, for a program with nowhere else to say anything (cli/scheduled.py)."""
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE), 'a', encoding='utf-8', buffering=1)
 
 
 def open_lock(path):
     """A lock file opened for platform/lock.py to hold (created owner-only; its content is who holds it)."""
-    return os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, PRIVATE_FILE), 'a+')
+    return os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, PRIVATE_FILE), 'a+', encoding='utf-8')
 
 
 def write_text(path, text, encoding='utf-8'):
@@ -141,8 +162,10 @@ def write_text(path, text, encoding='utf-8'):
 
 
 def exposed(path):
-    """Whether group or others can reach path (a folder or file)."""
+    """Whether group or others can reach path (a folder or file). On Windows, whether other accounts can."""
     try:
+        if windows.here:
+            return windows.exposed(path)
         return bool(os.stat(path).st_mode & 0o077)
     except OSError:
         return False
@@ -150,7 +173,12 @@ def exposed(path):
 
 def make_private(root):
     """Take group and other access off root and everything in it, keeping the owner's own (read-only extracts stay
-    read-only, scripts stay runnable). Symbolic links are left alone. Returns how many paths changed."""
+    read-only, scripts stay runnable). Symbolic links are left alone. Returns how many paths changed (on
+    Windows the folder's own access list, which what is in it follows: 1)."""
+    if windows.here:
+        was = windows.exposed(root)
+        windows.make_private(root)
+        return int(was)
     changed = 0
     for dirpath, dirs, names in os.walk(root):
         for p in [dirpath] + [os.path.join(dirpath, n) for n in names]:
@@ -188,7 +216,7 @@ def sha256(path):
 def read_json(path, default=None):
     if not os.path.exists(path):
         return default
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         return json.load(f)
 
 
@@ -263,5 +291,5 @@ def read_user_csv(path):
 def read_text(path, default=None):
     if default is not None and not os.path.exists(path):
         return default
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         return f.read()

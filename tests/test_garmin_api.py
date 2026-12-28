@@ -151,13 +151,13 @@ def extract(t):
     import gzip
     e = extracts.load_manifest(t.paths)['extracts'][-1]
     p = extracts.path_of(t.paths, e)
-    with (gzip.open(p, 'rt') if p.endswith('.gz') else open(p)) as f:
+    with (gzip.open(p, 'rt', encoding='utf-8') if p.endswith('.gz') else open(p, encoding='utf-8')) as f:
         return e, json.load(f)
 
 
 def extract_text(t):
     e = extracts.load_manifest(t.paths)['extracts'][-1]
-    with open(extracts.path_of(t.paths, e)) as f:
+    with open(extracts.path_of(t.paths, e), encoding='utf-8') as f:
         return e, f.read()
 
 
@@ -521,7 +521,7 @@ class Ratings(unittest.TestCase):
     def pull(self, fake):
         with keychain(), fake_garmin(fake):
             r = garmin_api.pull({'since': '2026-03-01'}, {'samples_complete': True}, today=self.TODAY)
-        with (gzip.open if r['path'].endswith('.gz') else open)(r['path'], 'rt') as f:
+        with (gzip.open if r['path'].endswith('.gz') else open)(r['path'], 'rt', encoding='utf-8') as f:
             return json.load(f), r
 
     def test_recent_sessions_get_the_athletes_rating_and_nothing_else_of_the_page(self):

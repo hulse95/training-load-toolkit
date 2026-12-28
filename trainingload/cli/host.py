@@ -21,7 +21,7 @@ class TerminalHost:
         for cmd in CLIPBOARD:
             if shutil.which(cmd[0]):
                 try:
-                    subprocess.run(cmd, input=text.encode(), check=True, timeout=10)
+                    subprocess.run(cmd, input=text.encode('utf-16' if cmd == ['clip'] else 'utf-8'), check=True, timeout=10)
                     return True
                 except (OSError, subprocess.SubprocessError):
                     continue

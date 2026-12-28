@@ -12,6 +12,7 @@ tools/check_architecture.py enforces them.
 import os
 from dataclasses import dataclass
 
+from trainingload.platform import windows
 from trainingload.platform.errors import ConfigError
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -154,7 +155,10 @@ def default():
                           f'{data}. Move what you want to keep into data/, or set TRAININGLOAD_ROOT to the folder to use.')
     if beside:
         return Paths(REPO_ROOT)
-    os.makedirs(data, mode=0o700, exist_ok=True)
+    if not os.path.isdir(data):
+        os.makedirs(data, mode=0o700)
+        if windows.here:   # which ignores the mode
+            windows.make_private(data)
     return Paths(data)
 
 

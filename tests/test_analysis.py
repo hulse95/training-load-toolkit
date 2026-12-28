@@ -104,7 +104,7 @@ class Config(unittest.TestCase):
     def test_example_config_is_valid(self):
         import json, os
         ex = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'examples', 'config.example.json')
-        with open(ex) as f:
+        with open(ex, encoding='utf-8') as f:
             self.assertEqual(config_checks.validate({**config.DEFAULTS, **config._strip(json.load(f))}), [])
 
     def test_every_problem_reported(self):

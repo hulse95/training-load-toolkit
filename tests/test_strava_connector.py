@@ -77,7 +77,7 @@ class StravaConnector(unittest.TestCase):
             man = extracts.load_manifest(t.paths)
             e = man['extracts'][0]
             self.assertTrue(e['id'].endswith('_strava_api_full'))   # nothing from Strava held yet: a full pull
-            with open(extracts.path_of(t.paths, e)) as f:
+            with open(extracts.path_of(t.paths, e), encoding='utf-8') as f:
                 raw = json.load(f)
             text = json.dumps(raw)
             for gone in ('summary_polyline', 'start_latlng', 'private words', 'Someone', '"id": 99'):
@@ -320,7 +320,7 @@ class Failures(unittest.TestCase):
         before = strava_api.to_canonical(json.loads(json.dumps(raw)))
         service.ingest(self.t.paths, self.t.write('strava.json', raw))
         e = extracts.load_manifest(self.t.paths)['extracts'][-1]
-        with open(extracts.path_of(self.t.paths, e)) as f:
+        with open(extracts.path_of(self.t.paths, e), encoding='utf-8') as f:
             text = f.read()
         for gone in ('51.1', '777', 'Some', 'abc', 'latlng'):
             self.assertNotIn(gone, text)

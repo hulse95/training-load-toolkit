@@ -1,9 +1,9 @@
 """The FIT edits (ADR 0051, phase 2): each changes what it says and nothing else, the laps and session follow the
 records, the result is a sound file, and ingest's own reader sees the change."""
-import os, stat, struct, tempfile, unittest
+import os, struct, tempfile, unittest
 from unittest import mock
 
-from tests.helpers import FAKE_SERIAL, T0, FitBuilder, fit_activity
+from tests.helpers import FAKE_SERIAL, T0, FitBuilder, fit_activity, has_mode
 from trainingload.fittools import codec, edit, info, profile as P, run as fit_run, summary, tools, validate
 from trainingload.fittools.edits import device, elevation, power, shift, sport, strip
 from trainingload.platform import files, fit
@@ -243,7 +243,7 @@ class Writing(unittest.TestCase):
         self.assertEqual((r['applied'], r['output']), (False, os.path.join(self.d, 'ride.sport.fit')))
         self.assertFalse(os.path.exists(r['output']))
         r = fit_run.edit_file(self.path, 'sport', dict(sport='run'), apply=True)
-        self.assertEqual(stat.S_IMODE(os.stat(r['output']).st_mode), 0o600)
+        self.assertTrue(has_mode(r['output'], 0o600))
         self.assertEqual(r['after']['sessions'][0]['sport'], 'run')
         with self.assertRaisesRegex(DataError, 'already exists'):
             fit_run.edit_file(self.path, 'sport', dict(sport='run'), apply=True)

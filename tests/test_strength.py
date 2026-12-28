@@ -115,7 +115,7 @@ class Prescription(unittest.TestCase):
 
 
 def _events(t, rows):
-    with open(t.paths.events_file, 'w') as f:
+    with open(t.paths.events_file, 'w', encoding='utf-8') as f:
         f.write('name,start,end,type,priority,sport,discipline,duration_h,limits\n' + ''.join(r + '\n' for r in rows))
 
 

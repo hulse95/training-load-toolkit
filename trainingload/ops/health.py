@@ -12,7 +12,7 @@ from trainingload.ingestion import health as data_health
 from trainingload.ingestion.health import item
 from trainingload.plan import revise
 from trainingload.ops import checks, pending, personal_calendar, plan, queries
-from trainingload.platform import clock, files, plan_folders
+from trainingload.platform import clock, files, plan_folders, windows
 from trainingload.platform.errors import ConfigError, DataError, ToolkitError
 from trainingload.platform.paths import unused_names
 
@@ -107,6 +107,9 @@ def _outlook(p, latest):
 
 def _computer(p, any_data):
     out = []
+    if windows.here and not clock.zone_text(p):   # days would be UTC's, without a word
+        out.append(item('warn', 'timezone', "this PC's time zone can't be read, so days and file times are in UTC",
+                        'in the toolkit\'s folder: python -m pip install -e .   (it brings tzdata and tzlocal)'))
     if files.exposed(p.root):
         out.append(item('warn', 'privacy', 'other accounts on this computer can open your project folder and its health data',
                         'tl data private'))

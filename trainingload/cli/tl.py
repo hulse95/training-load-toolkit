@@ -2,9 +2,9 @@
 
 Everyday
   tl setup                   start here: bring your data in from any platform, answer a few questions, open the dashboard
-  tl menu                    pick from the everyday commands (--launcher: a file to double-click, on a Mac)
+  tl menu                    pick from the everyday commands (--launcher: a file to double-click)
   tl refresh                 pull new data from every connector, ingest it, analyse, open the dashboard
-  tl schedule [on --at 08:00 | off | test]   refresh every day by itself (a Mac; off until you turn it on)
+  tl schedule [on --at 08:00 | off | test]   refresh every day by itself (off until you turn it on)
   tl status                  what you have, how fresh it is, today's numbers, and what to do next
   tl check                   data that looks wrong: impossible speeds, sessions counted twice, load that doesn't fit,
                              past numbers that changed (tl check ok <id> marks one as fine)
@@ -361,7 +361,7 @@ def _front_end_commands(sp):
     sv.set_defaults(f=cmd_serve)
     mn = sp.add_parser('menu', help='pick what to do from a list')
     mn.add_argument('--launcher', nargs='?', const='', metavar='FOLDER',
-                    help='on a Mac: make a file to double-click that opens the menu (in the toolkit folder, or in FOLDER)')
+                    help='make a file to double-click that opens the menu (in the toolkit folder, or in FOLDER)')
     mn.set_defaults(f=cmd_menu)
 
 
@@ -410,7 +410,7 @@ def _upkeep_commands(sp):
     un.add_argument('--last', type=whole, default=20, help='with --list: how many (default 20; 0 for all)')
     un.add_argument('--apply', action='store_true', help='write it (default: show it; on a terminal, ask)')
     un.set_defaults(f=cmd_undo)
-    sc = sp.add_parser('schedule', parents=[NO_OPEN, JSON, APPLY], help='refresh every day by itself (a Mac)')
+    sc = sp.add_parser('schedule', parents=[NO_OPEN, JSON, APPLY], help='refresh every day by itself')
     sc.add_argument('action', nargs='?', default='show', choices=['show', 'on', 'off', 'test', 'run'], help='run: what macOS starts each day')
     sc.add_argument('--at', metavar='HH:MM', help='on: the time of day (default 08:00)')
     sc.set_defaults(f=cmd_schedule)
@@ -449,7 +449,7 @@ def _event_and_activity_commands(sp):
         ev.add_argument('--' + f.replace('_', '-'), dest=f, metavar=f.upper(),
                         help={'start': 'YYYY-MM-DD, today, tomorrow or a weekday', 'type': ', '.join(events.TYPES),
                               'limits': 'e.g. only:run, no:bike, cap:z2, max_h:1, cleared:2027-02-01',
-                              'timezone': "a trip's: the zone you are in those days (America/Los_Angeles); "
+                              'timezone': "a trip's or race's: the zone you are in those days (America/Los_Angeles); "
                                           "today and file times follow it",
                               'expected_temp_c': 'the air temperature expected on the day, degrees Celsius',
                               'priority': 'A (the goal), B or C'}.get(f))

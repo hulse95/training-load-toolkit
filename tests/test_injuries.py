@@ -47,7 +47,7 @@ class Injuries(unittest.TestCase):
         self.assertFalse(os.path.exists(self.p.injuries_file))
 
     def test_a_file_edited_by_hand_loses_nothing(self):
-        with open(self.p.injuries_file, 'w') as f:
+        with open(self.p.injuries_file, 'w', encoding='utf-8') as f:
             f.write('id,area,status\n,knee,\n,,\n,hip,odd\n')
         got, problems = injuries.read(self.p)
         self.assertEqual(([e['area'] for e in got], len(problems)), (['knee'], 1))

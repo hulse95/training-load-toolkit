@@ -62,7 +62,7 @@ class FilesInTheAthletesZone(unittest.TestCase):
             with open(path, 'wb') as f:
                 f.write(fit_file(datetime(2026, 1, 6, 7, 0, tzinfo=timezone.utc), [200] * 600, [140] * 600))
             service.ingest(t.paths, path)
-            with open(t.paths.manifest) as f:
+            with open(t.paths.manifest, encoding='utf-8') as f:
                 manifest = json.load(f)
         extracts = manifest['extracts'] if isinstance(manifest, dict) and 'extracts' in manifest else manifest
         self.assertEqual([e['adapter_options'].get('tz') for e in extracts], ['America/New_York'])

@@ -5,19 +5,27 @@ on:
   pull_request:
   schedule:
     - cron: '17 6 * * 1'   # Mondays: pip-audit and gitleaks learn of new problems even when nothing is pushed
+  workflow_dispatch:
+# a newer push to the branch stops the run of the one before
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 permissions:
   contents: read   # read-only token: the checks never write to the repository
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25   # in every job: a hung one would otherwise sit for GitHub's six hours
     # Python is the one GitHub keeps on its machines, or its own download of it: no image from a registry, as those limit
     # GitHub's downloads and failed runs. setup-python still has versions the machines have dropped
     strategy:
       fail-fast: false            # report every version, not just the first failure
       matrix:
-        include:   # the oldest supported Python and the newest
-          - python: '3.11'
-          - python: '3.15'
+        include:   # the oldest supported Python and the newest, and the newest on each other system (ADR 0112)
+          - {os: ubuntu-latest, python: '3.11'}
+          - {os: ubuntu-latest, python: '3.15'}
+          - {os: windows-latest, python: '3.15'}
+          - {os: macos-latest, python: '3.15'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -53,13 +61,52 @@ jobs:
           python -m coverage report --skip-covered --sort=cover | tail -15 >> "$GITHUB_STEP_SUMMARY"
           python -m coverage report > /dev/null   # fails below the floor
       - name: Entry points start
+        shell: bash
         run: |
           python scripts/tl.py --help > /dev/null
           for c in refresh status data analyse plan events thresholds changes; do python scripts/tl.py $c --help > /dev/null || exit 1; done
 
-  # Every dependency is optional: the whole suite with only the standard library installed, so nothing comes to need one.
+  # What stand-ins can't show: each system's own scheduler runs a job, its keychain keeps a value, and its text recognition
+  # reads a report. On a machine that is thrown away, as they change the computer they run on.
+  live:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      TRAININGLOAD_LIVE: 'on'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.15'
+      - run: pip install -e ".[documents]"
+      - name: What a Linux desktop has
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy gnome-keyring poppler-utils tesseract-ocr
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Scheduler
+        run: python -m unittest -v tests.test_schedulers_live
+      - name: Keychain (Linux)
+        if: runner.os == 'Linux' && !cancelled()
+        run: dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets > /dev/null && python -m unittest -v tests.test_secrets'
+      - name: Keychain
+        if: runner.os != 'Linux' && !cancelled()
+        run: python -m unittest -v tests.test_secrets
+      - name: Text recognition
+        if: "!cancelled()"
+        run: python -m unittest -v tests.test_lab_report
+
+  # No dependency is needed on Linux or a Mac: the whole suite with only the standard library installed, so nothing comes to need one.
   standard-library:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -77,6 +124,7 @@ jobs:
   # the data is rather than putting it among Python's packages.
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -97,6 +145,7 @@ jobs:
   # dependencies. Settings and versions in pyproject.toml.
   static:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -113,7 +162,7 @@ jobs:
         run: bandit -q -ll -c pyproject.toml -r trainingload tools scripts
       - name: Known vulnerabilities in the dependencies (pip-audit)
         run: |
-          python -c "import tomllib; print(*sum(tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies'].values(), []), sep='\n')" > /tmp/extras.txt
+          python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; print(*sum(p['optional-dependencies'].values(), []), *(d.split(';')[0] for d in p['dependencies']), sep='\n')" > /tmp/extras.txt
           # CVE-2026-137940 (Pillow 13.0.0, no fixed release yet): ImageMath crashes dividing by -1. Nothing here, nor pypdf,
           # uses ImageMath, and the first line fails if this code starts to. Anything else still fails. When
           # a fixed Pillow is out, the notice says so: take this out and raise pillow>= in pyproject.toml.
@@ -124,6 +173,7 @@ jobs:
   # Secrets anywhere in the history (gitleaks): every commit, not just the latest. The release is pinned by checksum.
   secrets:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:

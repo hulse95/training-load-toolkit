@@ -104,7 +104,7 @@ def health_zip(path, body=BODY, dtd=DTD, folder=False):
         for n, text in files.items():
             p = os.path.join(path, *n.split('/')[1:])
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, 'w') as f:
+            with open(p, 'w', encoding='utf-8') as f:
                 f.write(text)
         return path
     with zipfile.ZipFile(path, 'w') as z:

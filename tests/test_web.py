@@ -16,7 +16,7 @@ class Served(unittest.TestCase):
     """A running server on a scratch project (no tests of its own: tests/test_security.py uses it too)."""
     def setUp(self):
         self.t = TempRoot(CONFIG).__enter__()
-        with open(self.t.paths.dashboard_copy, 'w') as f:
+        with open(self.t.paths.dashboard_copy, 'w', encoding='utf-8') as f:
             f.write('<html><head><title>x</title></head><body></body></html>')
         self.changes = []
         self.app = server.App(self.t.paths, self.changes.append)
@@ -47,7 +47,7 @@ class Served(unittest.TestCase):
 class Serve(Served):
     def test_the_page_is_brought_to_today_before_it_is_shown(self):
         def today(host):
-            with open(self.t.paths.dashboard_copy, 'w') as f:
+            with open(self.t.paths.dashboard_copy, 'w', encoding='utf-8') as f:
                 f.write('<html><head></head><body>today</body></html>')
         page = f'/?t={self.app.token}'
         self.app.on_open = mock.Mock(side_effect=today)
@@ -213,7 +213,7 @@ class Layout(Served):
         self.save(dict(tabs=dict(health=['</script>', 'sec-hrv', 3], BAD=['x']), w=dict(a=99, b=True, c=6), more=1))
         self.assertEqual(self.in_page(), dict(v=1, tabs=dict(health=['sec-hrv']), w=dict(c=6)))
         for text in ('{', '[]', '{"tabs": 3, "w": []}', '[' * 100000):
-            with open(self.t.paths.dashboard_layout_file, 'w') as f:
+            with open(self.t.paths.dashboard_layout_file, 'w', encoding='utf-8') as f:
                 f.write(text)
             self.assertIsNone(self.in_page())
 
@@ -399,7 +399,7 @@ class ServePlan(unittest.TestCase):
         acts = [activity(f'garmin:{i}', f'2026-11-{2 + 2 * i:02d} 08:00:00', hours=1.5, np_w=190, avg_hr=140) for i in range(13)]
         service.ingest(self.t.paths, self.t.write('a.json', bundle(acts)))
         analyse.run_analysis(self.t.paths, date(2026, 11, 27))
-        with open(self.t.paths.events_file, 'w') as f:
+        with open(self.t.paths.events_file, 'w', encoding='utf-8') as f:
             f.write('name,start,end,type,priority,sport,discipline\nFondo,2027-04-17,,race,A,bike,gran_fondo\n')
         self.folder = os.path.join(self.t.paths.plans, '2026_11_30 plan')
         os.makedirs(self.folder)

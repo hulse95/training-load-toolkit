@@ -244,7 +244,7 @@ def find_by_hash(man, *shas):
 
 def relpath(paths, stored):
     """A stored extract's path as the manifest records it (relative to the raw-data folder)."""
-    return os.path.relpath(stored, paths.raw)
+    return os.path.relpath(stored, paths.raw).replace(os.sep, '/')   # the same on every system: a data folder can move
 
 
 def path_of(paths, entry):
@@ -373,7 +373,7 @@ def backup_members(paths):
                 if n.startswith('.') or n.endswith('.tmp'):
                     continue
                 p = os.path.join(dirpath, n)
-                out.append((p, os.path.relpath(p, paths.raw)))
+                out.append((p, os.path.relpath(p, paths.raw).replace(os.sep, '/')))
     return out
 
 

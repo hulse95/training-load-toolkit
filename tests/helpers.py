@@ -46,6 +46,11 @@ def bundle(acts, source='garmin', **kw):
     return b
 
 
+def has_mode(path, mode):
+    """Whether a file has exactly this mode. Windows has none: there the folder's access list says who can open it (test_windows.py)."""
+    return os.name == 'nt' or os.stat(path).st_mode & 0o777 == mode
+
+
 class TempRoot:
     """A throwaway toolkit root with config.json; use as a context manager. .paths is its Paths."""
 
@@ -54,14 +59,14 @@ class TempRoot:
 
     def __enter__(self):
         self.dir = tempfile.mkdtemp(prefix='trainingload-test-')
-        with open(os.path.join(self.dir, 'config.json'), 'w') as f:
+        with open(os.path.join(self.dir, 'config.json'), 'w', encoding='utf-8') as f:
             json.dump(self.cfg, f)
         self.paths = Paths(self.dir)
         return self
 
     def write(self, name, obj):
         p = os.path.join(self.dir, name)
-        with open(p, 'w') as f:
+        with open(p, 'w', encoding='utf-8') as f:
             json.dump(obj, f)
         return p
 

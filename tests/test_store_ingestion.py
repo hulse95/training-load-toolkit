@@ -73,7 +73,7 @@ class Ingestion(unittest.TestCase):
             service.ingest(t.paths, t.write('a.json', bundle([activity()])))
             p = extracts.path_of(t.paths, extracts.load_manifest(t.paths)['extracts'][0])
             os.chmod(p, 0o600)
-            with open(p, 'a') as f:
+            with open(p, 'a', encoding='utf-8') as f:
                 f.write(' ')
             self.assertFalse(extracts.verify(t.paths)[0][1])
             with self.assertRaises(DataError):
@@ -170,15 +170,14 @@ class ExtractModes(unittest.TestCase):
     """CodeQL: extracts hold health data, so only their owner may read them."""
 
     def test_a_stored_and_a_trimmed_extract_are_owner_read_only(self):
-        import stat
-        from tests.helpers import TempRoot, activity, bundle
+        from tests.helpers import TempRoot, activity, bundle, has_mode
         from tests.test_garmin_trim import raw, untrimmed
         from trainingload.ingestion import lifecycle, service
         from trainingload.store import extracts
-        mode = lambda t, e: stat.S_IMODE(os.stat(extracts.path_of(t.paths, e)).st_mode)
+        ours = lambda t, eid: has_mode(extracts.path_of(t.paths, extracts.find(extracts.load_manifest(t.paths), eid)), 0o400)
         with TempRoot() as t:
             eid = service.ingest(t.paths, t.write('b.json', bundle([activity('garmin:1')])))['extract_id']
-            self.assertEqual(mode(t, extracts.find(extracts.load_manifest(t.paths), eid)), 0o400)
+            self.assertTrue(ours(t, eid))
             eid = untrimmed(t, 'garmin_bundle.json', raw())
             lifecycle.trim(t.paths, eid)
-            self.assertEqual(mode(t, extracts.find(extracts.load_manifest(t.paths), eid)), 0o400)
+            self.assertTrue(ours(t, eid))

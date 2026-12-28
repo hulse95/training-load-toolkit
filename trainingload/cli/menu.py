@@ -17,8 +17,7 @@ CHOICES = [   # label, what it does, the tl commands it runs in turn
     ('Check my data', 'what looks wrong', [['check']]),
     ('Open the read-only copy', 'nothing left running', [['open']]),
 ]
-LAUNCHER = 'Training dashboard.command'
-MADE_BY = '# Made by tl '
+MADE_BY = 'Made by tl '
 
 
 def cmd_menu(p, a, host):
@@ -169,22 +168,39 @@ def run(argv):
 
 
 def make_launcher(folder):
-    """A file to double-click on a Mac that opens the menu in a Terminal window. Returns its path."""
-    if sys.platform != 'darwin':
-        raise DataError('The launcher is for a Mac. Elsewhere, run tl menu in a terminal.')
+    """A file to double-click that opens the menu in a terminal window. Returns its path."""
     folder = os.path.abspath(os.path.expanduser(folder))
     if not os.path.isdir(folder):
         raise DataError(f'No folder {folder}.')
-    path = os.path.join(folder, LAUNCHER)
+    name, script = {'darwin': ('Training dashboard.command', _command), 'win32': ('Training dashboard.cmd', _cmd)}.get(
+        sys.platform, ('Training dashboard.desktop', _desktop))
+    path = os.path.join(folder, name)
     if os.path.exists(path):
         with open(path, encoding='utf-8', errors='replace') as f:
             if MADE_BY not in f.read():
                 raise DataError(f'{path} exists and is not one of these launchers: move it away first.')
     py, args = tl_command()
     root = os.environ.get('TRAININGLOAD_ROOT')
-    lines = ['#!/bin/sh', f'{MADE_BY}menu --launcher. Make it again if the toolkit or Python moves.', 'clear',
-             *([f'export TRAININGLOAD_ROOT={shlex.quote(os.path.abspath(os.path.expanduser(root)))}'] if root else []),
-             f'exec {shlex.join([py, *args, "menu"])}']
-    files.write_text(path, '\n'.join(lines) + '\n')
+    note = f'{MADE_BY}menu --launcher. Make it again if the toolkit or Python moves.'
+    files.write_text(path, '\n'.join(script(note, [py, *args, 'menu'], os.path.abspath(os.path.expanduser(root)) if root else None)) + '\n')
     os.chmod(path, 0o700)
     return path
+
+
+def _command(note, words, root):
+    return ['#!/bin/sh', f'# {note}', 'clear', *([f'export TRAININGLOAD_ROOT={shlex.quote(root)}'] if root else []), f'exec {shlex.join(words)}']
+
+
+def _cmd(note, words, root):
+    """For Windows. 65001: the file is UTF-8, as a folder's name may need. The window stays open only if something went wrong."""
+    literal = lambda s: s.replace('%', '%%')
+    return ['@echo off', f'rem {note}', 'chcp 65001 >nul', *([f'set "TRAININGLOAD_ROOT={literal(root)}"'] if root else []),
+            literal(' '.join(f'"{w}"' for w in words)), 'if errorlevel 1 pause']
+
+
+def _desktop(note, words, root):
+    """For a Linux desktop, which may ask once whether to allow it (Allow Launching)."""
+    # quoted for Exec, whose own backslashes are then doubled, as in any value of the file
+    quote = lambda s: '"' + re.sub(r'(["`$\\])', r'\\\1', s).replace('\\', '\\\\').replace('%', '%%') + '"'
+    words = [*(['env', f'TRAININGLOAD_ROOT={root}'] if root else []), *words]
+    return ['[Desktop Entry]', f'# {note}', 'Type=Application', 'Name=Training dashboard', 'Terminal=true', f"Exec={' '.join(map(quote, words))}"]

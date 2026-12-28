@@ -56,7 +56,7 @@ class File(unittest.TestCase):
         self.assertIs(got['garmin:2']['race'], False)
         fixes.put(p, dict(uid='garmin:2'))   # nothing left to correct: the row goes
         self.assertEqual([c['uid'] for c in fixes.read(p)[0]], ['garmin:1'])
-        with open(p.activity_corrections_file, 'a') as f:
+        with open(p.activity_corrections_file, 'a', encoding='utf-8') as f:
             f.write('not a uid,,,,,,\ngarmin:3,,rpe:12,,,,\n')
         _, problems = fixes.read(p)
         self.assertEqual(len(problems), 2)

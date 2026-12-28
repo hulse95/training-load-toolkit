@@ -1,8 +1,9 @@
 """A lab's report read on this computer into a lab test's fields (ADR 0097). Every report here is made up."""
-import base64, contextlib, io, json, os, subprocess, sys, tempfile, unittest
+import base64, contextlib, io, json, os, pathlib, shutil, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 from tests import test_dashboard_in_chrome as chrome
+from tests.helpers import has_mode
 from tests.test_lab_tests import Page as LabPage
 from tests.test_web import Served
 from trainingload.athlete import lab_tests
@@ -147,7 +148,7 @@ class Read(unittest.TestCase):
 
         def run(args, **kw):
             seen.append(next(a for a in args if 'report' in a))
-            self.assertEqual(oct(os.stat(os.path.dirname(seen[0])).st_mode & 0o777), '0o700')
+            self.assertTrue(has_mode(os.path.dirname(seen[0]), 0o700))
             return subprocess.CompletedProcess(args, 0, '{"pages":[{"text":"LT2","words":[["240",0.5,0.8,0.02],["LT2",0.1,0.801,0.02],["x",0.1,0.7,0.02]]}]}', '')
         with mock.patch.object(ocr.sys, 'platform', 'darwin'), mock.patch.object(ocr.subprocess, 'run', run):
             self.assertEqual(ocr.read(self.PDF, '../../x.sh'), [['LT2'], ['LT2  240', 'x']])   # the name given is never a path
@@ -170,6 +171,31 @@ class Read(unittest.TestCase):
             ocr.read(self.PDF)
         self.assertIn('pdftotext', str(e.exception))
 
+    def test_on_linux_a_scan_is_read_from_its_pages(self):
+        def run(args, **kw):
+            if args[0] == 'pdftoppm':
+                for n in ('1', '2'):
+                    with open(f'{args[-1]}-{n}.png', 'wb') as f:
+                        f.write(b'x')
+            said = dict(pdftotext='\f\f', pdftoppm='').get(args[0], 'LT2 240 W\nLT1 190 W' if args[1].endswith('-1.png') else 'VO2max 52')
+            return subprocess.CompletedProcess(args, 0, said, '')
+        with mock.patch.object(ocr.sys, 'platform', 'linux'), mock.patch.object(ocr.shutil, 'which', lambda x: x), mock.patch.object(ocr.subprocess, 'run', run):
+            self.assertIn(['LT2 240 W', 'LT1 190 W', 'VO2max 52'], ocr.read(self.PDF))
+
+    def test_on_windows_its_own_recognition_is_asked(self):
+        words = '{"words":[{"t":"240 W","x":0.5,"y":0.8,"h":0.02},{"t":"LT2","x":0.1,"y":0.8,"h":0.02}]}'
+        for said, error, want in (('{"pages":[%s],"more":0}' % words, None, None), ('{"error":"locked"}', DataError, 'password'),
+                                  ('{"error":"language"}', ToolkitError, 'Settings'), ('{"pages":[%s],"more":2}' % words, DataError, 'more than 20'),
+                                  ('', ToolkitError, "didn't answer")):
+            with self.subTest(said=said), mock.patch.object(ocr.sys, 'platform', 'win32'), mock.patch.object(ocr, '_pypdf', lambda path: []), \
+                    mock.patch.object(ocr.windows, 'powershell', return_value=subprocess.CompletedProcess([], 0, said, '')) as ps:
+                if error:
+                    with self.assertRaisesRegex(error, want):
+                        ocr.read(self.PDF)
+                else:
+                    self.assertIn(['LT2  240 W'], ocr.read(self.PDF))
+                self.assertTrue(ps.call_args.kwargs['TL_FILE'].endswith('.pdf'))
+
     def test_the_command_shows_what_it_read_and_saves_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, 'r.pdf')
@@ -182,7 +208,8 @@ class Read(unittest.TestCase):
             self.assertIn('Anaerobic threshold', out.getvalue())
             self.assertEqual([n for n in os.listdir(tmp) if n.startswith('lab')], [])
 
-    @unittest.skipUnless(sys.platform == 'darwin' and chrome.CHROME, "needs a Mac's text recognition, and Chrome to draw the report")
+    @unittest.skipUnless(chrome.CHROME and (sys.platform in ('darwin', 'win32') or shutil.which('tesseract') and shutil.which('pdftoppm')),
+                         "needs this system's text recognition, and Chrome to draw the report")
     def test_a_real_picture_and_a_real_pdf(self):
         with tempfile.TemporaryDirectory(prefix='trainingload-test-') as tmp:
             page = os.path.join(tmp, 'r.html')
@@ -190,7 +217,7 @@ class Read(unittest.TestCase):
                 f.write('<meta charset=utf-8><body style="font:20px Helvetica;background:#fff;color:#000">' + ''.join(
                     '<div style="display:flex">' + ''.join(f'<span style="width:280px">{c.replace("<", "&lt;")}</span>' for c in ln.split('   ')) + '</div>' for ln in RUN.splitlines()))
             for name, arg in (('r.png', '--screenshot'), ('r.pdf', '--print-to-pdf')):
-                subprocess.run([chrome.CHROME, '--headless=new', '--disable-gpu', '--no-sandbox', f'--user-data-dir={tmp}/profile', '--window-size=1200,700', f'{arg}={tmp}/{name}', 'file://' + page],
+                subprocess.run([chrome.CHROME, '--headless=new', '--disable-gpu', '--no-sandbox', f'--user-data-dir={tmp}/profile', '--window-size=1200,700', f'{arg}={tmp}/{name}', pathlib.Path(page).as_uri()],
                                capture_output=True, timeout=60, check=False)
                 with open(os.path.join(tmp, name), 'rb') as f:
                     got = op_report.read([(f.read(), name)])

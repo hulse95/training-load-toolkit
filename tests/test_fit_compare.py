@@ -175,7 +175,7 @@ class Report(unittest.TestCase):
                 fh.write(compare_report.page(self.result()).replace('<head>', '<head>' + probe, 1).replace('</body>', tail))
             out = subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox',
                                   f'--user-data-dir={tmp}/profile', '--dump-dom', 'file://' + path],
-                                 capture_output=True, text=True, timeout=120, check=False).stdout
+                                 capture_output=True, encoding='utf-8', timeout=120, check=False).stdout
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         m = re.search(r'<pre id="OUT">(.*?)</pre>', out, re.S)

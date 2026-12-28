@@ -1,10 +1,10 @@
 """Backups (one verified zip of everything that can't be regenerated, restorable) and pruning old analysis runs
 (ADR 0012). Also: the plan builder checks the run format."""
-import contextlib, io, os, shutil, stat, tempfile, unittest, zipfile
+import contextlib, io, os, shutil, tempfile, unittest, zipfile
 from datetime import date, datetime
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle
+from tests.helpers import CONFIG, TempRoot, activity, bundle, has_mode
 from trainingload.analysis import runs
 from trainingload.cli import analyse, tl
 from trainingload.ingestion import backup, lifecycle, service
@@ -31,9 +31,9 @@ class Backup(unittest.TestCase):
             f.write(b'not yet ingested')
         os.makedirs(os.path.join(t.paths.plans, '2026_01_05 plan'))
         files.write_json(os.path.join(t.paths.plans, '2026_01_05 plan', 'plan.json'), {'start': '2026-01-05'})
-        with open(os.path.join(t.dir, 'notes.md'), 'w') as f:
+        with open(os.path.join(t.dir, 'notes.md'), 'w', encoding='utf-8') as f:
             f.write('notes')
-        with open(os.path.join(t.dir, 'events.csv'), 'w') as f:
+        with open(os.path.join(t.dir, 'events.csv'), 'w', encoding='utf-8') as f:
             f.write('name,start,type\nSpring race,2026-01-20,race\n')
         analyse.run_analysis(t.paths, date(2026, 2, 1))
 
@@ -50,7 +50,7 @@ class Backup(unittest.TestCase):
             self.assertEqual(sorted(n.split('/')[-1] for n in names if n.startswith(raw + 'extracts/')), ['bundle.json'] * 2 + ['extract.json'] * 2)
             self.assertFalse([n for n in names if '/master/' in n or '/cache/' in n or n.startswith('analysis/')
                               or n.endswith('.lock') or n == 'dashboard.html'])
-            self.assertEqual(stat.S_IMODE(os.stat(r['path']).st_mode), 0o600)   # health data: owner only
+            self.assertTrue(has_mode(r['path'], 0o600))   # health data: owner only
             with_runs = backup.backup(t.paths, self.dest, with_runs=True, now=datetime(2026, 12, 7, 10, 0, 1))
             self.assertTrue(any(n.startswith('analysis/') for n in zipfile.ZipFile(with_runs['path']).namelist()))
 
@@ -98,7 +98,7 @@ class Backup(unittest.TestCase):
             e = extracts.load_manifest(t.paths)['extracts'][0]
             p = extracts.path_of(t.paths, e)
             os.chmod(p, 0o600)
-            with open(p, 'a') as f:
+            with open(p, 'a', encoding='utf-8') as f:
                 f.write(' ')
             with self.assertRaisesRegex(DataError, 'manifest hash'):
                 backup.backup(t.paths, self.dest)
@@ -140,10 +140,10 @@ class Prune(unittest.TestCase):
             self.make_runs(t, specs)
             os.makedirs(os.path.join(t.paths.plans, 'p'))
             files.write_json(os.path.join(t.paths.plans, 'p', 'plan.json'), {'analysis_run': '2026_01_05 analysis'})
-            with open(os.path.join(t.paths.runs, '2026_01_12 analysis', 'my notes.md'), 'w') as f:
+            with open(os.path.join(t.paths.runs, '2026_01_12 analysis', 'my notes.md'), 'w', encoding='utf-8') as f:
                 f.write('why this week went badly')
             for name, *_ in specs:   # every run writes events.csv (Analysis 3.10+): the toolkit's file, not the user's
-                with open(os.path.join(t.paths.runs, name, 'events.csv'), 'w') as f:
+                with open(os.path.join(t.paths.runs, name, 'events.csv'), 'w', encoding='utf-8') as f:
                     f.write('name,start\n')
             keep, drop = runs.prune_plan(t.paths, keep_last=3)
             kept = dict(keep)
@@ -252,7 +252,7 @@ class OldDatesAndTrims(unittest.TestCase):
 class BackupContents(unittest.TestCase):
     def test_the_change_log_is_in_it(self):
         with TempRoot() as t:
-            with open(t.paths.change_log, 'w') as f:
+            with open(t.paths.change_log, 'w', encoding='utf-8') as f:
                 f.write('{}\n')
             self.assertIn('change_log.jsonl', [name for _, name in backup.members(t.paths)])
 

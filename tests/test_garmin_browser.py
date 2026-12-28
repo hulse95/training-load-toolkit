@@ -36,7 +36,7 @@ class BrowserScript(unittest.TestCase):
     def run_script(self, tz='UTC', **opts):
         opts = {'now': '2026-12-17T12:00:00Z', 'weight': {'dailyWeightSummaries': []}, **opts}
         js = garmin.script({k: '2026-12-10' for k in garmin.PLACEHOLDERS.values()})
-        r = subprocess.run([NODE, '-e', HARNESS, json.dumps(opts)], input=js, capture_output=True, text=True, check=True,
+        r = subprocess.run([NODE, '-e', HARNESS, json.dumps(opts)], input=js, capture_output=True, encoding='utf-8', check=True,
                            env={**os.environ, 'TZ': tz}, timeout=60)
         return json.loads(r.stdout)
 

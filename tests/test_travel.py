@@ -44,8 +44,17 @@ class Today(unittest.TestCase):
                 mock.patch.object(clock, 'utc_now', return_value=at('2026-12-31 01:00')):
             self.assertEqual(clock.today(t.paths), date(2026, 12, 31))
 
-    def test_only_a_trip_may_have_a_timezone_and_it_must_be_a_real_one(self):
-        with trip_root(TRIP + 'Race,2027-03-01,,race,A,run,,,,,,,,,,Asia/Tokyo\n'
+    def test_a_race_has_its_own_also_within_a_trip(self):
+        race = 'Race,2027-01-02,2027-01-03,race,A,run,,,,,,,,,,Asia/Tokyo\n'
+        for rows, when, day in ((TRIP + race, '2027-01-01 16:00', date(2027, 1, 2)),    # already the race's day in Tokyo
+                                (TRIP + race, '2027-01-04 02:00', date(2027, 1, 3)),    # after it, the trip's again
+                                (race, '2027-01-02 16:00', date(2027, 1, 3))):
+            with self.subTest(when=when), trip_root(rows) as t, mock.patch.object(clock, 'utc_now', return_value=at(when)):
+                self.assertEqual(events.read(t.paths)[1], [])
+                self.assertEqual(clock.today(t.paths), day)
+
+    def test_only_a_trip_or_race_may_have_a_timezone_and_it_must_be_a_real_one(self):
+        with trip_root(TRIP + 'Test,2027-03-01,,test,,run,,,,,,,,,,Asia/Tokyo\n'
                        'Camp,2027-04-01,2027-04-08,camp,,,,,,,,,,,,Mars/Olympus\n') as t:
             _, problems = events.read(t.paths)
         self.assertEqual(len(problems), 2, problems)
@@ -94,7 +103,7 @@ class ThePagesToday(unittest.TestCase):
             script = (f"const R = Date; globalThis.Date = class extends R {{ constructor(...a) {{ super(...(a.length ? a : ['{now}'])); }} "
                       f"static now() {{ return new R('{now}').getTime(); }} }};\nconst DATA = {{zone: {zone}}};\n{code}\n"
                       "console.log(new Date(TODAY_MS).toISOString().slice(0, 10));")
-            out = subprocess.run([NODE, '-e', script], capture_output=True, text=True, timeout=30, check=True,  # nosec B603 - node on a fixed script
+            out = subprocess.run([NODE, '-e', script], capture_output=True, encoding='utf-8', timeout=30, check=True,  # nosec B603 - node on a fixed script
                                  env={**os.environ, 'TZ': 'Asia/Tokyo'})   # a browser in Tokyo: a day ahead of LA
             self.assertEqual(out.stdout.strip(), day, now)
 
