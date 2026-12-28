@@ -63,14 +63,14 @@ def read(data):
         raise DataError('Not a GPX file.')
     tracks = [t for t in root.iter() if _tag(t) == 'trk'] or [t for t in root.iter() if _tag(t) == 'rte']
     pts, bad = [], 0
-    for e in (p for t in tracks for p in t.iter() if _tag(p) in ('trkpt', 'rtept')):
-        lat, lon = _number(e.get('lat')), _number(e.get('lon'))
+    for el in (p for t in tracks for p in t.iter() if _tag(p) in ('trkpt', 'rtept')):
+        lat, lon = _number(el.get('lat')), _number(el.get('lon'))
         if lat is None or lon is None or not (abs(lat) <= 90 and abs(lon) <= 180):
             bad += 1
             continue
-        num = {k: _number(_text(e, *names)) for k, names in
+        num = {k: _number(_text(el, *names)) for k, names in
                dict(alt=('ele',), hr=('hr',), cad=('cad',), power=('power',), temp=('atemp',)).items()}
-        pts.append(dict(lat=lat, lon=lon, time=_time(_text(e, 'time')), **num))
+        pts.append(dict(lat=lat, lon=lon, time=_time(_text(el, 'time')), **num))
     if len(pts) < 2:
         raise DataError('The GPX file has no track or route in it (waypoints alone are not one).')
     warnings = [f'{bad} point(s) without a sound position are left out.'] if bad else []
@@ -204,7 +204,8 @@ def _moment(text, option, east=None):
         raise DataError(f'{option} is a date, a time and its offset from UTC, such as 2026-05-16T07:30+02:00: got {text!r}.')
     if t.tzinfo is None:
         return int((t.replace(tzinfo=timezone.utc) - fit.FIT_EPOCH).total_seconds()) - east, east
-    return int((t - fit.FIT_EPOCH).total_seconds()), int(t.utcoffset().total_seconds())
+    ts = int((t - fit.FIT_EPOCH).total_seconds())
+    return ts, int((t.replace(tzinfo=timezone.utc) - fit.FIT_EPOCH).total_seconds()) - ts   # local less UTC
 
 
 def retime(line, foot, o, warnings):
@@ -246,7 +247,8 @@ def retime(line, foot, o, warnings):
 # ---------------------------------------------------------------- a recording with its own times
 def recorded(pts, warnings):
     """(rows, pauses) of a track that has times: its own, in whole seconds, as FIT keeps them."""
-    rows, pauses, dist, back = [], [], 0.0, 0
+    rows: list[dict] = []
+    pauses, dist, back = [], 0.0, 0
     for p in pts:
         if rows and p['time'] <= rows[-1]['time']:
             back += p['time'] < rows[-1]['time']
