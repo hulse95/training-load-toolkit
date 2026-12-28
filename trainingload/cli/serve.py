@@ -91,7 +91,8 @@ def cmd_serve(p, a, host):
     try:
         srv, port = web_server.make_server(app, a.port)
     except (OSError, OverflowError) as e:
-        if getattr(e, 'errno', None) == errno.EADDRINUSE and not a.no_open and _reopen(p, a.port):
+        taken = getattr(e, 'errno', None) == errno.EADDRINUSE or getattr(e, 'winerror', None) == 10013   # Windows says it is forbidden
+        if taken and not a.no_open and _reopen(p, a.port):
             return host.say('tl serve is already running: opened its dashboard again.')
         raise DataError(f"Can't serve on port {a.port} ({getattr(e, 'strerror', None) or e}): is tl serve already running? "
                         '--port 0 picks a free one.')

@@ -173,10 +173,15 @@ class FromNothing(Fresh):
     def test_dragged_paths_are_understood(self):
         name = self.path("my 'big' export.zip")
         open(name, 'w', encoding='utf-8').close()
-        for said in (name, f'"{name}"', shlex.quote(name), name.replace(' ', '\\ ').replace("'", "\\'")):
+        terminal = () if os.name == 'nt' else (shlex.quote(name), name.replace(' ', '\\ ').replace("'", "\\'"))
+        for said in (name, f'"{name}"', *terminal):
             with self.subTest(said):
                 self.assertEqual(cli.paths_in(said), [name])
         self.assertEqual(cli.paths_in('/no/such file'), [])
+        two = [self.path('a 1.fit'), self.path('b.fit')]
+        for p in two:
+            open(p, 'w', encoding='utf-8').close()
+        self.assertEqual(cli.paths_in(' '.join(f'"{p}"' for p in two)), two)
 
 
 if __name__ == '__main__':

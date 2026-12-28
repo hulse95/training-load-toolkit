@@ -4,7 +4,7 @@ from unittest import mock
 
 from trainingload.cli import run
 from trainingload.platform import files
-from tests.helpers import CONFIG, TempRoot
+from tests.helpers import CONFIG, TempRoot, has_mode
 from trainingload.athlete import activity_corrections, config, data_reviews, event_links, events
 from trainingload.platform.errors import ConfigError
 
@@ -31,7 +31,7 @@ class Writes(unittest.TestCase):
         files.write_text(os.path.join(self.d, 'c.md'), 'hi')
         self.assertEqual(files.read_json(p), {'x': 1})
         self.assertEqual(sorted(os.listdir(self.d)), ['a.json', 'b.csv', 'c.md'])
-        self.assertTrue(all(mode(os.path.join(self.d, n)) == 0o600 for n in os.listdir(self.d)))
+        self.assertTrue(all(has_mode(os.path.join(self.d, n), 0o600) for n in os.listdir(self.d)))
 
     def test_a_failed_write_keeps_the_old_file(self):
         p = os.path.join(self.d, 'a.json')
@@ -64,7 +64,7 @@ class Writes(unittest.TestCase):
         self.assertEqual(files.read_text(log), 'one\ntwo\n')
         with files.open_lock(os.path.join(self.d, '.lock')) as f:
             f.write('me')
-        self.assertEqual((mode(log), mode(os.path.join(self.d, '.lock'))), (0o600, 0o600))
+        self.assertTrue(has_mode(log, 0o600) and has_mode(os.path.join(self.d, '.lock'), 0o600))
 
     @unittest.skipIf(os.name == 'nt', 'Windows has access lists instead: test_windows.py')
     def test_make_private_takes_away_group_and_other_access_only(self):

@@ -2,7 +2,7 @@
 import http.client, json, os, re, socket, threading, time, unittest
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot
+from tests.helpers import CONFIG, TempRoot, has_mode
 from trainingload.ingestion import backup
 from trainingload.ops import commands, events as events_ops, pending, undo
 from trainingload.athlete import dashboard_layout, events as events_mod
@@ -234,7 +234,7 @@ class ImportFromThePage(Served):
                 self.hold.wait(10)
             for p in paths:
                 with open(p, 'rb') as f:
-                    self.got.append((os.path.basename(p), f.read(), round(os.path.getmtime(p)), os.stat(p).st_mode & 0o777))
+                    self.got.append((os.path.basename(p), f.read(), round(os.path.getmtime(p)), has_mode(p, 0o600)))
             return dict(sources=[])
         self.app.job = refresh.Job(lambda host: None, lambda m: None)
         self.app.on_import, self.app.incoming = work, incoming.Incoming(make)
@@ -284,7 +284,7 @@ class ImportFromThePage(Served):
         r = self.begin(*ids)
         self.assertEqual((r['ok'], r['result']['kind']), (True, 'import'))
         self.wait()
-        self.assertEqual(self.got, [('ride.fit', big, 1767600000, 0o600), ('evil.gpx', b'two', 1767600000, 0o600)])
+        self.assertEqual(self.got, [('ride.fit', big, 1767600000, True), ('evil.gpx', b'two', 1767600000, True)])
         self.assertEqual(os.listdir(self.folder), [])
         self.assertFalse(self.app.busy.locked())
         self.assertEqual(self.begin(*ids)['code'], 'not_found')

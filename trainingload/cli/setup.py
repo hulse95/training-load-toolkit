@@ -135,7 +135,8 @@ def paths_in(said):
     unzipped export, the activity files in it."""
     whole = os.path.expanduser(said.strip('"\''))
     try:
-        words = [whole] if os.path.exists(whole) or os.name == 'nt' else [os.path.expanduser(w) for w in shlex.split(said)]
+        words = [whole] if os.path.exists(whole) else [w.strip('"\'') for w in shlex.split(said, posix=False)] if os.name == 'nt' \
+            else [os.path.expanduser(w) for w in shlex.split(said)]   # Windows: a backslash parts folders, and escapes nothing
     except ValueError:   # an apostrophe in a name
         words = [whole]
     out = []

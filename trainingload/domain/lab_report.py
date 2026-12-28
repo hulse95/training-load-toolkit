@@ -260,6 +260,8 @@ def _zones(lines, text, f, notes):
     columns: list = []
     zones: dict = {}
     for i, s in enumerate(text):
+        if max(zones, default=0) == 4:   # recognition reads the 5 of "Z5" as an s
+            s = re.sub(r'^(\s*z)s\b', r'\g<1>5', s)
         m = re.match(r'\s*(?:zone|z)\s*([1-9])\b(?!\s*[-:]?\s*\d{4})', s)
         if not m and zones:   # recognition reads the Z of "Z4" as a 7 or a 2: only the next zone's line, with a range, is taken for one
             m = re.match(rf'\s*[72]({max(zones) + 1})\b(?=\s+\D*\d)', s)

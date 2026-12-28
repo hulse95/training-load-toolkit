@@ -126,6 +126,9 @@ class Read(unittest.TestCase):
         with mock.patch.object(ocr, 'read', lambda data, name: [w.splitlines() for w in ways]):
             return op_report.read([(self.PDF, 'r.pdf')])
 
+    def test_a_zones_5_read_as_an_s(self):
+        self.assertEqual(parse(RUN.replace('Z5', 'Zs'), 'run')['values'], parse(RUN, 'run')['values'])
+
     def test_the_picture_fills_in_what_a_pdfs_text_lacks(self):
         got = self.read('Cycling\nVO2max 52.5 ml/kg/min', 'Cycling\nVO2max 32.5 ml/kg/min\nLT2 240 W 169 bpm')
         self.assertEqual((got['sport'], got['bike']['values']), ('bike', dict(vo2max='52.5', lt2='240', lt2_hr='169')))

@@ -33,6 +33,7 @@ def atomic_write(path, mode='w', **kw):
         raise ValueError(f'atomic_write writes a whole new file (mode w or wb), not {mode!r}')
     if 'b' not in mode:
         kw['encoding'] = kw.get('encoding') or 'utf-8'   # not the system's own, which on Windows lacks most letters
+        kw.setdefault('newline', '\n')   # the same bytes on every system
     folder = os.path.dirname(os.path.abspath(path))
     fd, tmp = tempfile.mkstemp(dir=folder, prefix='.' + os.path.basename(path) + '.', suffix='.tmp')   # 0o600
     try:
@@ -118,7 +119,7 @@ def share(path, twin):
 def append_line(path, line):
     """Add one line to a log, creating it owner-only."""
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE)
-    with os.fdopen(fd, 'a', encoding='utf-8') as f:
+    with os.fdopen(fd, 'a', encoding='utf-8', newline='\n') as f:
         f.write(line.rstrip('\n') + '\n')
 
 

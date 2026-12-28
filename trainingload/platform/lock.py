@@ -15,6 +15,7 @@ except ImportError:          # Windows
     fcntl = None  # type: ignore[assignment]  # None marks Windows, which has no fcntl
     import msvcrt
 
+AT = 1 << 30         # Windows: the byte locked, far past the text saying who has it, which others could not read otherwise
 WAIT_S = 60          # how long to wait for another process before giving up
 _depth: dict[str, int] = {}   # lock path -> nesting depth held by this process
 _threads: dict[str, threading.RLock] = {}   # lock path -> which thread of this process has it
@@ -25,7 +26,7 @@ def _try(f):
         if fcntl:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         else:
-            f.seek(0)
+            os.lseek(f.fileno(), AT, os.SEEK_SET)
             msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
         return True
     except OSError:
@@ -37,7 +38,7 @@ def _release(f):
         if fcntl:
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
         else:
-            f.seek(0)
+            os.lseek(f.fileno(), AT, os.SEEK_SET)
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
     except OSError:
         pass
@@ -74,7 +75,7 @@ def _held_by_process(path, deadline, busy):
                 try:
                     f.seek(0)
                     who = f.read().strip()
-                except OSError:   # Windows: the locked byte can't be read by another process
+                except OSError:
                     who = ''
                 raise DataError(busy.format(who=who or 'another process'), code='busy')
             time.sleep(0.2)

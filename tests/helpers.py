@@ -51,6 +51,14 @@ def has_mode(path, mode):
     return os.name == 'nt' or os.stat(path).st_mode & 0o777 == mode
 
 
+def remove(folder):
+    """shutil.rmtree for a data folder: stored extracts are read-only, which Windows won't delete."""
+    for dirpath, _dirs, names in os.walk(folder):
+        for n in names:
+            os.chmod(os.path.join(dirpath, n), 0o600)
+    shutil.rmtree(folder)
+
+
 class TempRoot:
     """A throwaway toolkit root with config.json; use as a context manager. .paths is its Paths."""
 
@@ -71,10 +79,7 @@ class TempRoot:
         return p
 
     def __exit__(self, *exc):
-        for dirpath, _dirs, files in os.walk(self.dir):   # extracts are read-only
-            for n in files:
-                os.chmod(os.path.join(dirpath, n), 0o600)
-        shutil.rmtree(self.dir)
+        remove(self.dir)
 
 
 # ---------------------------------------------------------------- a minimal FIT encoder (enough for the reader's tests)

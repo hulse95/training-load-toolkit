@@ -64,7 +64,7 @@ class Latest(unittest.TestCase):
                     f = os.path.join(t.paths.runs, name, 'run_meta.json')
                     os.makedirs(os.path.dirname(f))
                     files.write_json(f, dict(run_at='2026-12-10T08:00:00'))
-                    os.utime(f, ns=(0, 10**18 + i))
+                    os.utime(f, ns=(0, 10**18 + i * 1000))
                 self.assertEqual(os.path.basename(runs.latest_run(t.paths)), second)
 
 

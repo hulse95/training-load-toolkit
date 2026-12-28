@@ -1,6 +1,6 @@
 """A trip in another time zone: a travel event's timezone moves "today", file times and the page with the athlete
 (platform/clock.py); dedupe and Apple Health read across zones."""
-import contextlib, os, re, shutil, subprocess, unittest  # nosec B404 - runs node on the page's own code, in a test
+import contextlib, os, re, shutil, subprocess, time, unittest  # nosec B404 - runs node on the page's own code, in a test
 from datetime import date, datetime, timezone
 from unittest import mock
 
@@ -74,11 +74,11 @@ class Today(unittest.TestCase):
         self.assertEqual(b['activities'][0]['start_local'], '2026-12-30 23:30:00')   # LA's evening, not London's morning
         self.assertEqual(options['tz'], 'Europe/London;2026-12-26..2027-01-08=America/Los_Angeles')   # kept in the manifest
 
+    @unittest.skipUnless(hasattr(time, 'tzset'), 'cannot change the zone here')
     def test_status_warns_when_this_computers_zone_is_not_tls(self):
         with trip_root(TRIP.replace('America/Los_Angeles', '')) as t, \
                 mock.patch.object(clock, 'utc_now', return_value=at('2026-12-31 01:00')), \
                 mock.patch.dict(os.environ, {'TZ': AWAY}):
-            import time
             time.tzset()
             try:
                 warn = [h for h in health._zone(t.paths, True) if h['level'] == 'warn']

@@ -22,6 +22,7 @@ def pulled(acts, at, **kw):
 
 
 class ObservedAt(unittest.TestCase):
+    @unittest.skipUnless(hasattr(time, 'tzset'), 'cannot change the zone here')
     def test_normalised_to_sortable_utc(self):
         self.assertEqual(schema.observed_at('2026-12-06T19:40:51.998Z', None), '2026-12-06T19:40:51Z')
         self.assertEqual(schema.observed_at('2026-12-06T21:00:00+02:00', None), '2026-12-06T19:00:00Z')
@@ -138,11 +139,13 @@ class OneProcessAtATime(unittest.TestCase):
 
     def test_a_second_writer_waits_then_gives_up_with_a_clear_message(self):
         with TempRoot() as t:
-            self.hold(t.dir, 30)
+            holder = self.hold(t.dir, 30)
             with mock.patch.object(lock, 'WAIT_S', 0.5), self.assertRaisesRegex(DataError, 'busy.*pid') as cm:
                 with lock.held(t.paths, wait=lock.WAIT_S):
                     pass
             self.assertEqual(cm.exception.code, 'busy')
+            holder.kill()   # Windows won't delete the folder while it has a file open
+            holder.wait()
 
     def test_a_writer_proceeds_once_the_other_finishes(self):
         with TempRoot() as t:
@@ -273,6 +276,7 @@ class EveningPullCountsForItsLocalDay(unittest.TestCase):
     """Important: a snapshot's day came from a UTC time, so an evening pull west of UTC was dated tomorrow and left
     out of today's analysis."""
 
+    @unittest.skipUnless(hasattr(time, 'tzset'), 'cannot change the zone here')
     def test_a_utc_time_is_converted_to_the_local_date(self):
         old_tz = os.environ.get('TZ')
         os.environ['TZ'] = 'America/New_York'

@@ -3,7 +3,7 @@ import json, os, shutil, tempfile, unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
 
-from tests.helpers import CONFIG, TempRoot, activity, bundle, has_mode
+from tests.helpers import CONFIG, TempRoot, activity, bundle, has_mode, remove
 from tests.test_ops import write_text
 from trainingload.athlete import config
 from trainingload.cli import analyse
@@ -47,7 +47,7 @@ class Undo(unittest.TestCase):
         self.start = history.snapshot(self.p)
 
     def tearDown(self):
-        shutil.rmtree(self.dir)
+        remove(self.dir)
 
     def call(self, op, **q):
         return commands.call(self.p, op, q, today=TODAY)

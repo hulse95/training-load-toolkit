@@ -1,0 +1,2 @@
+# The same bytes on every system: what is compared with tests/golden* must not gain Windows' line ends
+* text=auto eol=lf

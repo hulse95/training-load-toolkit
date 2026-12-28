@@ -183,6 +183,8 @@ def _trim(paths, extract_id):
                     e.update(location_free=True, trimmed_keys=info['removed'])
                 extracts.save_manifest(paths, man)
             except BaseException:   # Ctrl-C, a full disk: put the original back, so file and manifest still agree
+                if os.path.exists(p):   # Windows replaces no read-only file
+                    os.chmod(p, extracts.WRITABLE)
                 os.replace(orig, p)
                 os.chmod(p, extracts.READ_ONLY)
                 e.clear()

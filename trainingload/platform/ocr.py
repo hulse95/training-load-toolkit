@@ -54,8 +54,10 @@ if (-not $engine) { Out-Pages @{ error = 'language' } }
 function Words($stream) {
   $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
   $w = $dec.OrientedPixelWidth; $h = $dec.OrientedPixelHeight
-  $k = [Math]::Min(1.0, [Windows.Media.Ocr.OcrEngine]::MaxImageDimension / [Math]::Max($dec.PixelWidth, $dec.PixelHeight))
+  $side = [Math]::Max($dec.PixelWidth, $dec.PixelHeight)   # a small picture is enlarged: a word of two letters is missed otherwise
+  $k = [Math]::Min([Windows.Media.Ocr.OcrEngine]::MaxImageDimension / $side, [Math]::Min(2.5, [Math]::Max(1.0, 4000 / $side)))
   $tr = [Windows.Graphics.Imaging.BitmapTransform]::new()
+  $tr.InterpolationMode = [Windows.Graphics.Imaging.BitmapInterpolationMode]::Fant
   $tr.ScaledWidth = [uint32][Math]::Floor($dec.PixelWidth * $k); $tr.ScaledHeight = [uint32][Math]::Floor($dec.PixelHeight * $k)
   $bmp = Await ($dec.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied,
     $tr, [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])

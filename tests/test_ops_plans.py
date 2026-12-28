@@ -104,7 +104,7 @@ class Folders(Base):
         self.assertEqual(self.tree(), before)   # a preview moves nothing
         self.call('plan.archive', plan='2026_11_30 Old', apply=True)
         self.assertEqual((plan_folders.dated(self.p), [x['status'] for x in plans.listing(self.p, TODAY)]), ([], ['archived']))
-        self.assertIn(os.path.join('plans', 'archive', '2026_11_30 Old', 'sessions.csv'), [n for _, n in backup.own_files(self.p)])
+        self.assertIn('plans/archive/2026_11_30 Old/sessions.csv', [n for _, n in backup.own_files(self.p)])
         self.assertEqual(plan_files.archived(self.p.plans), ['2026_11_30 Old'])
         with self.assertRaisesRegex(DataError, 'No plan is called'):
             self.call('plan.archive', plan='old')

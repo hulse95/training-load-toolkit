@@ -159,11 +159,9 @@ class Options(Base):
                 self.assertIs(self.json(*argv)['ok'], True)
 
     def test_tl_plan_tests_is_the_action_even_beside_a_tests_folder(self):
-        here = os.getcwd()
-        os.chdir(self.t.dir)
-        self.addCleanup(os.chdir, here)
-        os.makedirs('tests', exist_ok=True)   # as in the repository: a folder without a plan in it
-        r = self.json('plan', 'tests', '--plan', self.folder)
+        with contextlib.chdir(self.t.dir):
+            os.makedirs('tests', exist_ok=True)   # as in the repository: a folder without a plan in it
+            r = self.json('plan', 'tests', '--plan', self.folder)
         self.assertEqual(r['op'], 'plan.tests')
         self.assertFalse(r['applied'])
         self.assertIs(self.json('actions')['ok'], True)

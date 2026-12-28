@@ -21,10 +21,10 @@ jobs:
     strategy:
       fail-fast: false            # report every version, not just the first failure
       matrix:
-        include:   # the oldest supported Python and the newest, and the newest on each other system (ADR 0112)
+        include:   # the oldest supported Python and the newest, and one on each other system (ADR 0112)
           - {os: ubuntu-latest, python: '3.11'}
           - {os: ubuntu-latest, python: '3.15'}
-          - {os: windows-latest, python: '3.15'}
+          - {os: windows-latest, python: '3.11'}   # before 3.15, Windows' own encoding is the default: what forgets to say UTF-8 fails here
           - {os: macos-latest, python: '3.15'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1

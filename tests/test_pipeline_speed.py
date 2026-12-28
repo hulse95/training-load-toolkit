@@ -69,7 +69,7 @@ class CacheVersionPerAdapter(unittest.TestCase):
     def files(self, key):
         mods = [sources.ADAPTERS[key]] if key else list(sources.ADAPTERS.values())
         roots = [sources.__file__, schema.__file__, metrics.__file__] + [m.__file__ for m in mods]
-        return {os.path.relpath(p, sources._PKG) for p in sources._closure(roots)}
+        return {os.path.relpath(p, sources._PKG).replace(os.sep, '/') for p in sources._closure(roots)}
 
     def test_each_adapter_covers_what_it_imports(self):
         common = {'sources/__init__.py', 'domain/schema.py', 'domain/metrics.py', 'domain/ratings.py'}
@@ -129,7 +129,7 @@ class WorkerProcesses(unittest.TestCase):
         rows, files = [], {}
         for i in range(6):
             t = T0 + timedelta(days=i)
-            rows.append(dict(id=str(100 + i), date=t.strftime('%b %-d, %Y, %-I:%M:%S %p'), type='Ride', elapsed=600,
+            rows.append(dict(id=str(100 + i), date=f'{t:%b} {t.day}, {t:%Y}, {t.hour % 12 or 12}:{t:%M:%S %p}', type='Ride', elapsed=600,
                              metres=5000, file=f'activities/{i}.fit' if i != 5 else ''))
             if i < 3:
                 files[f'activities/{i}.fit'] = fit_file(t, [150 + 10 * i] * 600, [130] * 600)

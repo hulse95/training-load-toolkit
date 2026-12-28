@@ -202,7 +202,7 @@ class Store(unittest.TestCase):
 
     def test_an_id_that_is_no_file_name_stays_inside_the_store(self):
         for uid in ('garmin:../../x', 'garmin:a/b', 'garmin:.new'):
-            self.assertRegex(streams.relpath(uid), r'^garmin/x[0-9a-f]{24}\.json\.gz$')
+            self.assertRegex(streams.relpath(uid), r'^garmin[/\\]x[0-9a-f]{24}\.json\.gz$')
 
 
 if __name__ == '__main__':

@@ -47,7 +47,7 @@ class Layout(unittest.TestCase):
 
     def test_a_backup_keeps_the_version(self):
         names = [n for _, n in backup.members(self.t.paths)]
-        self.assertIn(os.path.join(os.path.basename(self.t.paths.raw), 'layout.json'), names)
+        self.assertIn(os.path.basename(self.t.paths.raw) + '/layout.json', names)
 
 
 if __name__ == '__main__':

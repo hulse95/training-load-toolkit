@@ -1,6 +1,7 @@
 """The athlete's date (platform/clock.py, config.json -> timezone; ADR 0032)."""
 import json, os, unittest
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
 from tests.helpers import CONFIG, TempRoot, fit_file
 from trainingload.ingestion import service
@@ -53,7 +54,7 @@ class FilesInTheAthletesZone(unittest.TestCase):
                              {'files': 'no', 'tz': 'America/New_York'})
             self.assertEqual(service.with_timezone(t.paths, '/x/ride.fit', {'tz': 'UTC'}), {'tz': 'UTC'})   # caller wins
             self.assertIsNone(service.with_timezone(t.paths, '/x/bundle.json', None))   # times there carry their zone
-        with TempRoot() as t:
+        with TempRoot() as t, mock.patch.object(clock.windows, 'zone_name', return_value=None):
             self.assertIsNone(service.with_timezone(t.paths, '/x/ride.fit', None))   # no setting: as before
 
     def test_the_zone_is_recorded_for_rebuilds(self):

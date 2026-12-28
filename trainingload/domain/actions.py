@@ -346,7 +346,7 @@ def doubt_actions(rows, done=()):
         what, sport, name = 'run' if run else 'ride', 'running' if run else 'cycling', HINT[x['field']]
         days = (_d(x['end']) - _d(x['start'])).days + 1
         why = [f"Your {name} of {_shown(f, x['value'])} {'is a temporary value: it ' if x['temporary'] else ''}has not been tested since "
-               + (f'{days} days without {sport}, up to {_d(x["end"]):%-d %b}.' if x['kind'] == 'off' else f'your {sport} fell to half its usual load or less.')
+               + (f'{days} days without {sport}, up to {_d(x["end"]).day} {_d(x["end"]):%b}.' if x['kind'] == 'off' else f'your {sport} fell to half its usual load or less.')
                + f" {n} {what}{'s' if n > 1 else ''} since then {'are' if n > 1 else 'is'} scored with it."]
         newest = f"{'first' if x['kind'] == 'off' else 'latest'} {c['sessions']} {what}s{' back' if x['kind'] == 'off' else ''}" if c else ''
         if c and c['clear']:

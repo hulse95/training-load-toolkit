@@ -35,7 +35,8 @@ class AccessList(unittest.TestCase):
 
     def test_the_computers_zone_dates_files_where_an_adapter_cannot_find_it(self):
         with TempRoot(CONFIG) as t:
-            self.assertIsNone(clock.zone_text(t.paths))
+            with mock.patch.object(windows, 'zone_name', return_value=None):
+                self.assertIsNone(clock.zone_text(t.paths))
             with mock.patch.object(windows, 'zone_name', return_value='Europe/Paris'):
                 self.assertIn('Europe/Paris', clock.zone_text(t.paths))
 

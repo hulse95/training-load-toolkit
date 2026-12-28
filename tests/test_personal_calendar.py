@@ -5,6 +5,7 @@ from datetime import date, timezone
 from unittest import mock
 
 from tests import test_undo   # not its class by name: that would run its tests here too
+from tests.helpers import remove
 from tests.test_ops import write_text
 from tests.test_strava_connector import keychain, run_tl
 from trainingload.athlete import availability, config, events as events_mod, personal_calendar as store
@@ -133,7 +134,7 @@ class Base(unittest.TestCase):
         for m in (mock.patch.object(clock, 'today', lambda paths=None: TODAY), mock.patch.object(gc, 'http_json', self.google)):
             m.start()
             self.addCleanup(m.stop)
-        self.addCleanup(shutil.rmtree, self.dir)
+        self.addCleanup(remove, self.dir)
         self.pull()
 
     def pull(self, **settings):
