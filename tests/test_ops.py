@@ -540,6 +540,26 @@ class Plan(unittest.TestCase):
             op_plan.rebuild(self.t.paths, folder=self.folder, today=self.today)
         self.assertIn('Nothing to end', op_plan.end(self.t.paths, today=self.today)['summary'])
 
+    def test_a_later_plan_starts_from_what_the_plan_before_it_leads_to(self):
+        start = date(2027, 2, 15)
+        r = op_plan.new(self.t.paths, 8, hours_min=5, start=start, name='Later', today=self.today)
+        sched = {x['date']: float(x['projected_ctl']) for x in files.read_csv(os.path.join(self.folder, 'plan_schedule.csv'))}
+        self.assertAlmostEqual(r['start_ctl'], sched['2027-02-14'], delta=1)   # not the few points that ten weeks of rest would leave
+        self.assertIn('where your plan before it leads', ' '.join(r['warnings']))
+        longest = max(float(x['hours']) for x in self.rows() if x['sport'] == 'bike' and '2027-01-16' <= x['date'] < str(start))
+        r = op_plan.new(self.t.paths, 8, hours_min=5, start=start, name='Later', today=self.today, apply=True)
+        state = files.read_json(os.path.join(r['folder'], 'plan_decisions.json'))['state']
+        self.assertEqual(state['longest_30d']['bike'], longest)
+        self.assertGreater(state['hours_4wk']['bike'], 3)
+        meta = files.read_json(os.path.join(r['folder'], 'plan_meta.json'))
+        self.assertEqual(meta['gap_days'], 2)   # between the analysis and the first plan, which no plan holds
+
+    def test_days_no_plan_holds_before_a_later_plan_are_rest(self):
+        op_plan.end(self.t.paths, on=date(2026, 12, 20), today=self.today, apply=True)
+        r = op_plan.new(self.t.paths, 8, hours_min=5, start=date(2027, 2, 15), name='Later', today=self.today, apply=True)
+        self.assertLess(r['start_ctl'], 15)
+        self.assertGreater(files.read_json(os.path.join(r['folder'], 'plan_meta.json'))['gap_days'], 50)
+
     def test_end_takes_out_a_plans_days_after_the_day_given(self):
         self.assertRaisesRegex(DataError, '--on', op_plan.end, self.t.paths, today=self.today)   # no later plan: say when
         r = op_plan.end(self.t.paths, on=date(2026, 12, 31), today=self.today)

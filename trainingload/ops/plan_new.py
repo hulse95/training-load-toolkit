@@ -315,6 +315,9 @@ def new(paths, hours_max=None, event_id=None, start=None, hours_min=None, approa
             shutil.rmtree(work, ignore_errors=True)
     sm = s.get('summary') or {}
     warnings += [d['message'] for d in s.get('decisions', []) if d.get('severity') == 'warn']
+    if (s.get('assumes') or {}).get('days', 0) > 6:
+        warnings.append(f"Starts from a CTL of {s['start_ctl']:.0f}: where your plan before it leads if you do its "
+                        f"{s['assumes']['hours']:g} h until then. Rebuild it nearer the time (tl plan rebuild).")
     check = goal_check(paths, {**_thresholds(paths, {}), **(working or {})}, target, today)
     if check and check['level'] != 'likely':
         warnings.insert(0, check['text'])

@@ -227,7 +227,7 @@ async function pbReview(out) {
     h('p', { className: 'sum', textContent: U.text(r.summary) }),
     r.goal_check ? h('div', { className: 'pb-goal ' + r.goal_check.level.replace(' ', '-') }, h('b', { textContent: GOAL_LEVEL[r.goal_check.level] }), h('span', { textContent: U.text(r.goal_check.text) })) : null,
     phaseBar(r.phases, ends, { name: r.event.name, start: r.event.start }),
-    h('p', { className: 'hint', textContent: `Peak ${fmtN(maxH, 1)} h. Fitness (CTL) ${fmtN(r.start_ctl)} now → ${r.ctl_at_event != null ? fmtN(r.ctl_at_event) : '?'} on the goal day${r.goal_ctl ? ` (your goal CTL is ${r.goal_ctl}${r.goal_ctl_date ? ', reached ' + day(r.goal_ctl_date) : ''})` : ''}.` }),
+    h('p', { className: 'hint', textContent: `Peak ${fmtN(maxH, 1)} h. Fitness (CTL) ${fmtN(r.start_ctl)} at the start → ${r.ctl_at_event != null ? fmtN(r.ctl_at_event) : '?'} on the goal day${r.goal_ctl ? ` (your goal CTL is ${r.goal_ctl}${r.goal_ctl_date ? ', reached ' + day(r.goal_ctl_date) : ''})` : ''}.` }),
     b ? h('div', { className: 'pb-cmp' }, h('h3', { textContent: `Against ${b.plans.map((f) => f.replace(/^\d{4}_\d{2}_\d{2} /, '')).join(' and ')}` }),
       (() => { const d = h('div', { className: 'scroll' }); table(d, ['', 'As planned now', 'This plan'], [
         ['Hours from ' + day(r.weeks[0].start), fmtN(b.hours), fmtN(tot('hours'))], ['TSS', fmtN(b.tss), fmtN(tot('tss'))],

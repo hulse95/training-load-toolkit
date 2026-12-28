@@ -15,13 +15,13 @@ from typing import Any
 
 from trainingload.analysis import runs
 from trainingload.analysis.runs import latest_run
-from trainingload.domain import schema, thresholds as thr, zones
+from trainingload.domain import load, schema, thresholds as thr, zones
 from trainingload.athlete import availability as your_time, config, events as events_mod
-from trainingload.platform import files
+from trainingload.platform import files, plan_folders
 from trainingload.platform.errors import DataError
 from trainingload.plan import demand, guard, library, periodise, place, projection, strength as strength_mod, workout
 
-PLAN_VERSION = '1.30'   # bump when plan files change (and add a CHANGELOG.md entry)
+PLAN_VERSION = '1.31'   # bump when plan files change (and add a CHANGELOG.md entry)
 MODES = ('manual', 'generate')
 TARGET_COLUMNS = ['week', 'start', 'phase', 'recovery', 'sport', 'hours', 'long_h'] + [z + '_min' for z in demand.ZONES] \
     + ['tss', 'ctl_end', 'limits']
@@ -48,7 +48,7 @@ def build(paths, folder, extra_events=(), dates=None):
 
 def starting_state(paths, meta, start):
     """The run the plan starts from and its fitness the day before start: (run_dir, daily history, goal CTL, the
-    run's last day, rest days between it and start, CTL, ATL)."""
+    run's last day, days without a plan between it and start, CTL, ATL)."""
     run_dir = os.path.join(paths.runs, meta['analysis_run']) if meta.get('analysis_run') else latest_run(paths)
     if not os.path.isdir(run_dir):
         raise DataError(f'plan.json analysis_run: no analysis run {os.path.basename(run_dir)!r} in {paths.runs}')
@@ -59,11 +59,35 @@ def starting_state(paths, meta, start):
     prev = [h for h in hist if h['date'] < str(start)]   # the last day of history before the plan
     if not prev:
         raise DataError(f'The analysis run {os.path.basename(run_dir)} has no history before {start}.')
-    # the run ends at its as-of date; days between it and the plan's start have no recorded training, so they are rest
+    # the run ends at its as-of date; the days between it and the plan's start are as the plans that hold them say, else rest
     last = datetime.strptime(prev[-1]['date'], '%Y-%m-%d').date()
-    gap_days = (start - last).days - 1
-    ctl0, atl0 = projection.rest(float(prev[-1]['ctl_fitness']), float(prev[-1]['atl_fatigue']), gap_days)
+    planned = planned_between(paths, last, start)
+    gap_days = max(0, (start - last).days - 1 - len(planned))
+    ctl0, atl0 = float(prev[-1]['ctl_fitness']), float(prev[-1]['atl_fatigue'])
+    for n in range(1, (start - last).days):
+        ctl0, atl0, _ = load.step(ctl0, atl0, sum(s['tss'] for s in planned.get(last + timedelta(days=n), ())))
     return run_dir, hist, goal, last, gap_days, ctl0, atl0
+
+
+def planned_between(paths, last, start):
+    """{day: [dict(sport, hours, tss)]} of the days after last and before start that a plan holds, a rest day with none:
+    what is to come before a plan that starts later (ADR 0114). Each day is of the newest plan dated on or before it."""
+    out: dict[Any, Any] = {}
+    held = [(on, f) for on, f in plan_folders.dated(paths) if on < start]   # oldest first; each until the next one's day
+    for i, (on, folder) in enumerate(held):
+        if (i + 1 < len(held) and held[i + 1][0] <= last + timedelta(days=1)) or (start - last).days < 2:
+            continue   # none of its days are asked for: a damaged old plan is no matter here
+        out = {d: v for d, v in out.items() if d < on}
+        _, rows, _ = files.read_user_csv(os.path.join(folder, 'plan_schedule.csv'))
+        days = {date.fromisoformat(r['date']) for r in rows}
+        out.update({d: [] for d in days if max(on, last + timedelta(days=1)) <= d < start})
+        meta = read_plan_json(folder)
+        _, records, lines = files.read_user_csv(os.path.join(folder, 'sessions.csv'))
+        for (week, day, _), s in projection.parse_sessions(records, meta.get('sport'), lines).items():
+            d = date.fromisoformat(meta['start']) + timedelta(days=7 * (week - 1) + projection.DAYS.index(day))
+            if d in out:
+                out[d].append(dict(sport=s['sport'], hours=float(s['hours'] or 0), tss=float(s['planned_tss'] or 0)))
+    return out
 
 
 def schedule(folder, meta, start, run_dir, hist, gap_days, ctl0, atl0, goal, built_on=None):
@@ -110,7 +134,9 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
     ctl_s, atl_s = ctl0, atl0
     if rf:
         _, _, _, as_of, _, ctl_s, atl_s = starting_state(paths, meta, rf)
-    state = dict(ctl=ctl_s, atl=atl_s, **recent(acts, as_of))
+    planned = planned_between(paths, as_of, rf or start)   # a session in it counts as recent training, as a done one does
+    acts = acts + [dict(start=str(d), sport=s['sport'], hours=s['hours']) for d, ss in planned.items() for s in ss]
+    state = dict(ctl=ctl_s, atl=atl_s, **recent(acts, max([as_of, *planned])))
     th = {**run.metrics.get('thresholds', {}), **meta['working_values']}
     avail = read_availability(folder, your_time.read_checked(paths) if dates is None else dates)
     st = None
@@ -139,6 +165,7 @@ def generate(paths, folder, meta, start, run_dir, hist, as_of, gap_days, ctl0, a
         approach=meta['approach'], weekly_hours=meta['weekly_hours'], sports=sports, long_day=meta['long_day'],
         run_minimum=meta['run_minimum'] and prof['sport'] != 'run',
         strength=dict(st, maxes=len(st['maxes'])) if st else None,
+        **({'assumes': dict(days=len(planned), hours=round(sum(s['hours'] for ss in planned.values() for s in ss), 1))} if planned else {}),
         state=dict(state, ctl=round(ctl_s, 1), atl=round(atl_s, 1)), rebuilt_from=str(rf) if rf else None,
         zones={s: demand.zone_table(s, th) for s in sports if s in ('bike', 'run')},
         phases=phases, summary=plan['summary'], decisions=plan['decisions'], weeks=plan['weeks'])

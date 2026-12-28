@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Plan builder 1.31 · Dashboard 1.95.1 · a later plan starts where the one before it leads (ADR 0114)
+- **Fixed (plan builder):** a plan starting weeks from now took the days until then as rest, so it began from almost no fitness and came out far too easy. Days another plan holds now count as planned, in fitness, recent hours and longest session; only days without a plan are rest.
+
 ## 2026-12-27 · v0.22 (pre-release)
 
 > **Upgrading:** run `pip install -e .` again if you installed it that way (Windows and Linux need new packages), then `tl data rebuild` and `tl analyse` (Analysis 3.67): the first analysis measures the stored recordings once more, a few minutes with a long history. Restart `tl serve` and any connected assistant (Dashboard 1.95, Assistant tools 1.22.0). No data-folder format change.

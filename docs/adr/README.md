@@ -119,3 +119,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0111](0111-a-fit-file-from-a-gpx.md) | A FIT file from a GPX | Accepted |
 | [0112](0112-the-same-on-mac-windows-and-linux.md) | The same on a Mac, Windows and Linux | Accepted |
 | [0113](0113-a-races-details-and-routes.md) | A race's details and routes | Accepted |
+| [0114](0114-a-later-plan-starts-where-the-last-leads.md) | A later plan starts where the one before it leads | Accepted |

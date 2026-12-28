@@ -36,7 +36,7 @@ def main(argv=None):
         return print_targets(s)
     for w in s['weeks']:
         print(f"Wk{w['week']:>2} {w['start']} {w['phase']:<24} {w['hours']:>5.1f} h {w['tss']:>5} TSS  CTL -> {w['ctl_end']}")
-    gap = f", after {s['gap_days']} rest day{'s' if s['gap_days'] != 1 else ''} since the run" if s['gap_days'] else ''
+    gap = f", after {s['gap_days']} day{'s' if s['gap_days'] != 1 else ''} without a plan since the run" if s['gap_days'] else ''
     print(f"Start CTL {s['start_ctl']:.1f} (run {s['run']}{gap}); goal {s['goal']}: "
           f"{'reached ' + str(s['goal_date']) if s['goal_date'] else 'not reached in this plan'}")
     print(f"Wrote {s['out']}")
