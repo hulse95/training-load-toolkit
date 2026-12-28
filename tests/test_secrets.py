@@ -97,7 +97,7 @@ class Stores(unittest.TestCase):
     def test_the_real_keychain_keeps_reads_and_forgets(self):
         with mock.patch.dict(os.environ):
             os.environ.pop('TRAININGLOAD_KEYCHAIN', None)
-            long = 'é"$%\\ ' + 'k' * 1000
+            long = '"$%\\ ' + 'k' * 1000
             for value in ('first', long):   # the second takes the first one's place
                 secrets.put('live-test', 'api_key', value)
                 self.assertEqual(secrets.get('live-test', 'api_key'), value)

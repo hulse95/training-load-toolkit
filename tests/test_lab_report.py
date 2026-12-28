@@ -220,8 +220,9 @@ class Read(unittest.TestCase):
                 subprocess.run([chrome.CHROME, '--headless=new', '--disable-gpu', '--no-sandbox', f'--user-data-dir={tmp}/profile', '--window-size=1200,700', f'{arg}={tmp}/{name}', pathlib.Path(page).as_uri()],
                                capture_output=True, timeout=60, check=False)
                 with open(os.path.join(tmp, name), 'rb') as f:
-                    got = op_report.read([(f.read(), name)])
-                self.assertEqual((got['sport'], got['run']['values']), ('run', parse(RUN, 'run')['values']), name)
+                    data = f.read()
+                got = op_report.read([(data, name)])
+                self.assertEqual((got['sport'], got['run']['values']), ('run', parse(RUN, 'run')['values']), f'{name}: {ocr.read(data, name)}')
 
 
 class Upload(Served):

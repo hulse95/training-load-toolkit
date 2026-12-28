@@ -37,24 +37,24 @@ jobs:
       - name: Architecture and hygiene rules
         run: python tools/check_architecture.py
       # tests/test_dashboard_in_chrome.py loads the dashboard in the machine's Chrome. Once is enough: the page doesn't
-      # depend on the Python version. The newest Python must have it, or those tests would skip unseen.
+      # depend on the Python version or the system. The newest Python on Linux must have it, or those tests would skip unseen.
       - name: Chrome, for the page tests
-        if: matrix.python == '3.15'
+        if: matrix.python == '3.15' && runner.os == 'Linux'
         run: google-chrome --version
       - name: Tests
-        if: matrix.python != '3.15'
+        if: matrix.python != '3.15' || runner.os != 'Linux'
         env:
           TRAININGLOAD_PAGE_TESTS: 'off'
         run: python -W error::ResourceWarning -m unittest discover -s tests -t . -v
       # The newest Python also measures coverage: one line on the run's summary page, so a slow slide shows, and a
       # floor (pyproject.toml, fail_under) that fails only on a real drop. Version pinned in pyproject.toml.
       - name: Tests with coverage
-        if: matrix.python == '3.15'
+        if: matrix.python == '3.15' && runner.os == 'Linux'
         run: |
           pip install --group dev
           python -W error::ResourceWarning -m coverage run -m unittest discover -s tests -t . -v
       - name: Coverage
-        if: matrix.python == '3.15'
+        if: matrix.python == '3.15' && runner.os == 'Linux'
         run: |
           python -m coverage report --format=total > total.txt || true
           echo "### Coverage: $(cat total.txt)% of lines and branches in trainingload/" >> "$GITHUB_STEP_SUMMARY"
