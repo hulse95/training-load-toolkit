@@ -16,6 +16,7 @@ function whenText(e) {
 }
 let evAll = false;   // every past event, not only the last few
 const EV_PAST = 5;
+const evMore = new Set();   // ids of races whose details are shown
 const evOpen = new Set();   // ids of events whose sessions are shown
 const MATCHED = { linked: 'linked by you', race_tag: 'tagged as a race', longest: 'longest session', part: 'split part', multi: 'multisport leg', hardest: 'hardest session that day' };
 const srcLinks = (links) => {
@@ -73,6 +74,12 @@ function renderEvents() {
       const date = fmtD(e.t, { day: 'numeric', month: 'short', year: 'numeric' }) + (e.t1 > e.t ? ' – ' + fmtD(e.t1, { day: 'numeric', month: 'short' }) : '');
       const name = h('span', { textContent: e.name }); if (e.notes) name.title = e.notes;
       const warm = heatForEvent(e); if (warm) name.append(h('span', { className: 'ev-heat', textContent: warm }));
+      if (hasDetails(e) || (LIVE && !e.legacy && e.type === 'race')) {
+        const d = h('button', { type: 'button', className: 'tl-ed', textContent: evMore.has(e.id) ? 'Details ▴' : 'Details ▾', title: `Details of ${e.name}` });
+        d.setAttribute('aria-expanded', String(evMore.has(e.id)));
+        d.addEventListener('click', () => { evMore.has(e.id) ? evMore.delete(e.id) : evMore.add(e.id); renderEvents(); });
+        name.append(' ', d);
+      }
       if (LIVE && !e.legacy) {
         const b = h('button', { type: 'button', className: 'tl-ed', textContent: 'Edit', title: `Edit ${e.name}` }); b.addEventListener('click', () => openEventForm(e));
         const x = h('button', { type: 'button', className: 'tl-ed', textContent: 'Remove', title: `Remove ${e.name}` }); x.addEventListener('click', () => openRemoveEvent(e));
@@ -91,7 +98,8 @@ function renderEvents() {
         : h('td', { className: num.includes(i) ? 'n' : i === 1 ? 'when' : '', textContent: c })));
     };
     const divider = (txt) => h('tr', { className: 'div' }, h('td', { colSpan: cols.length, textContent: txt }));
-    const rows = (es, cls) => es.flatMap((e) => evOpen.has(e.id) && (e.sessions || []).length > 1 ? [row(e, cls), sessRows(e, cols.length)] : [row(e, cls)]);
+    const rows = (es, cls) => es.flatMap((e) => [row(e, cls), ...(evMore.has(e.id) ? [detailRow(e, cols.length)] : []),
+      ...(evOpen.has(e.id) && (e.sessions || []).length > 1 ? [sessRows(e, cols.length)] : [])]);
     const body = h('tbody', {}, ...(up.length ? [divider('Upcoming'), ...rows(up, '')] : []),
       divider(`Today · ${fmtD(AS_OF)}`), ...rows(all ? past : few, 'past'));
     if (!past.length && !evFilter.is()) body.append(h('tr', {}, h('td', { colSpan: cols.length, className: 'muted', textContent: 'Nothing in the past yet.' })));

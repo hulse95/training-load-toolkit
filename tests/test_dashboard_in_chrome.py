@@ -226,6 +226,32 @@ class Page(unittest.TestCase):
                                'not': dict(activity='garmin:5', race=False, apply=False)})
         self.assertEqual(self.run_js("return $$('#ev-sugg button,#events .tl-ed').length", setup), 0)   # the file can't change anything
 
+    def test_a_races_details_and_routes_open_under_it(self):
+        def setup(d):
+            race = next(e for e in d['calendar'] if e['type'] == 'race' and e['start'] > d['as_of'])
+            race.update(name='Hill ultra', website='https://hills.example.org/', start_time='07:30', place='Upper <b>', notes='Start easy',
+                        routes=[dict(name='Day one', km=110.2, up_m=2500, down_m=2400,
+                        lowest_m=90, highest_m=1400, profile=[[0, 90], [55, 1400], [110.2, 190]])])
+        js = """const out={}, more=()=>$$('#events .tl-ed').find(x=>x.title==='Details of Hill ultra'); more().click(); await wait(50); const box=$('#events .ev-detail');
+            out.facts=[...box.querySelectorAll('dd')].map(x=>x.textContent); out.link=[box.querySelector('a').href,box.querySelector('a').rel]; out.b=box.querySelectorAll('dd b').length;
+            out.route=box.querySelector('.race-route div').textContent; out.chart=box.querySelector('svg').getAttribute('aria-label'); out.open=more().getAttribute('aria-expanded');
+            out.buttons=[...box.querySelectorAll('button')].map(x=>x.textContent); const edge=$('#events').getBoundingClientRect().right+1; out.fits=[...box.querySelectorAll('dd,svg,button')].every(x=>x.getBoundingClientRect().right<=edge); more().click(); await wait(50);
+            out.closed=$$('#events .ev-detail').length; return out"""
+        got = self.run_js(js, setup, live=True)
+        self.assertEqual(got.pop('facts'), ['hills.example.org', '07:30, Upper <b>', 'Start easy'])
+        self.assertEqual(got.pop('route')[:7], 'Day one')
+        self.assertIn('Profile of Day one', got.pop('chart'))
+        self.assertEqual(got, dict(link=['https://hills.example.org/', 'noopener noreferrer'], b=0, open='true', buttons=['Remove', 'Add a route (GPX)'], fits=True, closed=0))
+        self.assertEqual(self.run_js(js, setup)['buttons'], [])   # the file shows them and can't change them
+        self.assertTrue(self.run_js(js, setup, width=390)['fits'])
+
+    def test_only_a_race_has_a_races_fields(self):
+        got = self.run_js("""menu('Add an event'); await wait(50); const f=n=>$(`#tl-dlg [name=${n}]`), out={}, set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};
+            const own=['website','start_time','place'], shown=()=>own.every(n=>!f(n).closest('label').hidden); out.race=shown(); set(f('name'),'Hill ultra'); set(f('start'),'2027-05-10'); set(f('website'),'hills.example.org');
+            button('Preview').click(); await wait(50); out.sent=__sent.at(-1).website; set(f('type'),'camp'); out.camp=own.some(n=>!f(n).closest('label').hidden);
+            button('Preview').click(); await wait(50); out.none='website' in __sent.at(-1); return out""", live=True)
+        self.assertEqual(got, dict(race=True, sent='hills.example.org', camp=False, none=False))
+
     def test_an_edit_during_a_preview_needs_a_new_preview(self):
         hidden, after = self.run_js("""let res; const real=fetch; window.fetch=(u,o)=>new Promise(r=>{res=()=>r(real(u,o))});
             menu('Record a threshold'); const i=$('#tl-dlg [name=ftp_w]'); i.value='250'; button('Preview').click();

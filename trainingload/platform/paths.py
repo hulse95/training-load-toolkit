@@ -88,6 +88,9 @@ class Paths:
     def events_file(self): return os.path.join(self.root, 'events.csv')
 
     @property
+    def routes(self): return os.path.join(self.root, 'routes')   # their GPX files: trainingload.athlete.routes (ADR 0113)
+
+    @property
     def availability_file(self): return os.path.join(self.root, 'availability.csv')   # your time (ADR 0064)
 
     # ---- the athlete's own calendar (ADR 0076): owned by trainingload.athlete.personal_calendar

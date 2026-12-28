@@ -3,7 +3,8 @@
 One row per event, in a spreadsheet-friendly file at the top of the project folder. Only name, start and type are
 required; the race columns (priority, sport, distance, target, result, status, discipline, duration_h) stay empty
 for other types, and limits is for illness, injury and medical rows, and for travel, holidays, camps and blocks
-(what you can do while away: only:run, max_h:1). timezone is for those rows and races. Columns
+(what you can do while away: only:run, max_h:1). timezone is for those rows and races; race_details.py holds what
+a race's website, start time and place may be. Columns
 the toolkit doesn't know are kept in the file and ignored. Rows are validated once, at load, with every problem
 reported together.
 
@@ -20,11 +21,12 @@ Those are still read and merged in (an event already in events.csv by start date
 import csv, hashlib, math, os, re
 from datetime import datetime
 
+from trainingload.athlete import race_details
 from trainingload.platform import clock, files
 from trainingload.platform.errors import ConfigError
 
 COLUMNS = ['id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'distance_km', 'elevation_m', 'target', 'result',
-           'status', 'notes', 'discipline', 'duration_h', 'limits', 'timezone', 'expected_temp_c']
+           'status', 'notes', 'discipline', 'duration_h', 'limits', 'timezone', 'expected_temp_c', *race_details.COLUMNS]
 REQUIRED = ('name', 'start', 'type')
 TYPES = ('race', 'camp', 'block', 'travel', 'holiday', 'illness', 'injury', 'medical', 'test', 'other')
 SPAN_KIND = {'camp': 'block', 'block': 'block', 'travel': 'block', 'holiday': 'block', 'other': 'block',   # shaded on the charts
@@ -133,6 +135,10 @@ def check(rows, where='events.csv', lines=None):
         elif e['timezone'] and not clock.zone_ok(e['timezone']):
             bad(f'timezone: a zone name such as America/Los_Angeles (the one you are in on those days), '
                 f'got {e["timezone"]!r}')
+        kept, why_not = race_details.tidy(e)
+        e.update(kept)
+        for why in why_not:
+            bad(why)
         for k in NUMBERS:
             if e[k] in ('', None):
                 e[k] = None
@@ -215,11 +221,10 @@ def from_config(cfg):
     if 'legacy_events' in cfg:
         return list(cfg['legacy_events'])
     out = [dict({c: '' for c in COLUMNS}, id=derived_id(e['start'], e.get('name') or ''), name=e.get('name') or '', start=e['start'], end=e.get('end') or e['start'],
-                type=e.get('kind') if e.get('kind') in TYPES else 'block', distance_km=None, elevation_m=None, duration_h=None, expected_temp_c=None,
-                _limits={}, legacy='events')
+                type=e.get('kind') if e.get('kind') in TYPES else 'block', **dict.fromkeys(NUMBERS), _limits={}, legacy='events')
            for e in cfg.get('events') or [] if e.get('start')]
     out += [dict({c: '' for c in COLUMNS}, id=derived_id(m['date'], m.get('name') or ''), name=m.get('name') or '', start=m['date'], end=m['date'], type='other',
-                 distance_km=None, elevation_m=None, duration_h=None, expected_temp_c=None, _limits={}, legacy='markers')
+                 **dict.fromkeys(NUMBERS), _limits={}, legacy='markers')
             for m in cfg.get('markers') or [] if m.get('date')]
     return out
 

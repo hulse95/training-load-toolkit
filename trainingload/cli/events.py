@@ -5,8 +5,8 @@ from trainingload.analysis import runs
 from trainingload.cli.change import cmd_event_change, run_change
 from trainingload.cli.term import emit_json
 from trainingload.athlete import config, event_links, events
-from trainingload.ops import events as op_events
-from trainingload.platform import clock
+from trainingload.ops import events as op_events, queries
+from trainingload.platform import clock, files
 from trainingload.platform.errors import DataError
 
 
@@ -22,7 +22,40 @@ def cmd_event_links(p, a, host):
     return run_change(p, a, host, lambda apply: op_events.link(p, eid, uids, note=a.note or '', apply=apply))
 
 
+def cmd_routes(p, a, host):
+    """tl events route <event id> <file.gpx> [--name]; unroute <event id> <route>."""
+    if len(a.args) != 2:
+        raise DataError('tl events route <event id> <file.gpx>' if a.action == 'route' else 'tl events unroute <event id> <route name>')
+    eid, what = a.args
+    if a.action == 'unroute':
+        return run_change(p, a, host, lambda apply: op_events.route_remove(p, eid, what, apply=apply))
+    path = os.path.expanduser(what)
+    if not os.path.isfile(path):
+        raise DataError(f'No file {path}.', code='not_found')
+    data = files.read_bytes(path)
+    return run_change(p, a, host, lambda apply: op_events.route_add(p, eid, a.name or os.path.basename(path), data, apply=apply))
+
+
+def cmd_show(p, a, host):
+    """tl events show <id>: everything events.csv says of one event, and its routes."""
+    e = next((x for x in queries.events(p)['events'] if a.args and x['id'].lower() == a.args[0].lower()), None)
+    if not e:
+        raise DataError('Which event? tl events show <id> (tl events lists the ids)', code='not_found')
+    if a.json:
+        return emit_json(dict(ok=True, event=e))
+    host.say(e['name'])
+    for k, v in e.items():
+        if k not in ('name', 'routes'):
+            host.say(f"  {k.replace('_', ' '):<16} {f'{v:g}' if isinstance(v, float) else v}")
+    for r in e.get('routes', []):
+        host.say(f"  route            {r['name']}: {r['km']:g} km" + (f", {r['up_m']:,} m up, highest {r['highest_m']:,} m" if r['up_m'] is not None else ''))
+
+
 def cmd_events(p, a, host):
+    if a.action in ('route', 'unroute'):
+        return cmd_routes(p, a, host)
+    if a.action == 'show':
+        return cmd_show(p, a, host)
     cfg = config.load_config(p)
     if a.action in ('link', 'unlink'):
         return cmd_event_links(p, a, host)

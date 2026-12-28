@@ -220,6 +220,7 @@ function eventFields(e = {}) {
     { name: 'expected_temp_c', label: 'Expected temperature, °C', type: 'number', value: e.expected_temp_c ?? '', hint: 'The air’s, at the warmest part you’ll be out in' },
     { name: 'limits', type: 'limits', value: e.limits || '' },
     { name: 'timezone', label: 'Time zone there', value: e.timezone || '', placeholder: 'e.g. America/New_York', list: zoneNames(), wide: true, hint: 'If it isn’t your usual one: “today” and your activities’ dates follow it on those days' },
+    ...raceFields(e),
     { name: 'notes', label: 'Notes', value: e.notes || '', wide: true },
   ];
 }

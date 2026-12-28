@@ -13,7 +13,7 @@ from trainingload.ops import plan as op_plan, plan_base
 from trainingload.domain import intervals as intervals_mod, platforms
 from trainingload.domain.readiness import assess
 from trainingload.ingestion import samples
-from trainingload.athlete import config, config_checks, events as events_mod
+from trainingload.athlete import config, config_checks, events as events_mod, race_details, routes
 from trainingload.platform import clock, files, plan_folders
 from trainingload.platform.errors import DataError
 from trainingload.plan import build as plan_build, revise, strength as strength_mod, workout
@@ -186,11 +186,16 @@ def plan(paths, start=None, end=None, today=None):
 
 
 def events(paths):
-    """Every event in events.csv: id, name, dates, type, race details and limits, and any problems in the file."""
+    """Every event in events.csv: id, name, dates, type, race details, limits and routes, and any problems in the file."""
     evs, problems = events_mod.read(paths)
     keep = ('id', 'name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
-            'duration_h', 'target', 'result', 'status', 'limits', 'timezone', 'notes', 'expected_temp_c')
-    return dict(events=[{k: e[k] for k in keep if e.get(k) not in (None, '')} for e in evs], problems=problems)
+            'duration_h', 'target', 'result', 'status', 'limits', 'timezone', 'notes', 'expected_temp_c', *race_details.COLUMNS)
+    out = [{k: e[k] for k in keep if e.get(k) not in (None, '')} for e in evs]
+    for e in out:
+        held = [{k: r.get(k) for k in ('name', 'km', 'up_m', 'down_m', 'lowest_m', 'highest_m')} for r in routes.read(paths, e['id'])]
+        if held:
+            e['routes'] = held
+    return dict(events=out, problems=problems)
 
 
 def thresholds(paths):

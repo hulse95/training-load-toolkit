@@ -13,12 +13,12 @@ from trainingload.dashboard.plan_files import DAYS, archived, from_schedule, mar
 from trainingload.domain.platforms import NAMES, label
 from trainingload.domain.readiness import assess
 from trainingload.domain import dictionary, load, schema, thresholds as thr, zone_methods, zones
-from trainingload.athlete import dashboard_layout, availability as your_time, config, events as events_mod, injuries as injuries_mod, lab_tests, personal_calendar
+from trainingload.athlete import dashboard_layout, availability as your_time, config, events as events_mod, injuries as injuries_mod, lab_tests, personal_calendar, race_details, routes
 from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.94'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.95'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -205,6 +205,17 @@ def read_events(run_dir, cfg):
     return out
 
 
+def with_details(paths, cal):
+    """The run's events with what a race's own columns say and its routes, neither of which a run keeps: as they are now, by id."""
+    now = {e['id']: e for e in events_mod.read(paths)[0]}
+    out = []
+    for e in cal:
+        mine = {k: now[e['id']][k] for k in race_details.COLUMNS if now[e['id']][k] not in (None, '')} if e.get('id') in now else {}
+        held = routes.read(paths, e['id']) if e.get('id') in now else []
+        out.append(dict(e, **mine, **(dict(routes=held) if held else {})))
+    return out
+
+
 def estimate_note(c):
     """A threshold tile's note when an estimate is in use, the rule and the source's own value beside it; or, for one
     shown for comparison (thresholds.compare), the source the tile's value comes from and the estimate beside it."""
@@ -259,7 +270,7 @@ def build(paths, run_dir, current=True):
     plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'], limits)
     rules = cfg.get('readiness_rules', {})
     sig, worst, verdict, advice, zname = assess(m, cfg, s['rhr'])
-    cal = read_events(run_dir, cfg)
+    cal = with_details(paths, read_events(run_dir, cfg))
     for info in [plan_info, *plan_next]:
         if info:
             mark_clashes(info['sessions'], as_of, worst, actions_mod.with_limits(paths, cal))

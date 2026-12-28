@@ -42,7 +42,7 @@ PLACES = {
     'serve_link': "left out: tl serve's link while it runs, with its key",
     'dashboard_copy': 'left out: made from the same data', 'config_file': 'your-files/',
     'config_file_before': 'your-files/ (if it is the one in use)', 'events_file': 'your-files/',
-    'event_links_file': 'your-files/', 'activity_corrections_file': 'your-files/', 'data_reviews_file': 'your-files/',
+    'routes': 'your-files/ (not with --tables-only)', 'event_links_file': 'your-files/', 'activity_corrections_file': 'your-files/', 'data_reviews_file': 'your-files/',
     'availability_file': 'your-files/',
     'calendar_choices_file': 'your-files/', 'calendar_events_file': "left out: your calendar as last read; the calendar itself has it",
     'injuries_file': 'your-files/ (not with --tables-only)', 'lab_tests_file': 'your-files/ (not with --tables-only)',
@@ -148,7 +148,7 @@ def export(paths, dest_dir, tables_only=False, now=None, progress=None):
             for table, (columns, rows) in sources.items():
                 pkg.table(table, f"sources/{table.removeprefix('source_')}.csv", columns, rows)
             for p, name in own:
-                if tables_only and p in (injuries.file_path(paths), lab_tests.file_path(paths)):   # the copy to share (ADR 0087, 0096)
+                if tables_only and (p in (injuries.file_path(paths), lab_tests.file_path(paths)) or p.startswith(paths.routes + os.sep)):   # the copy to share (ADR 0087, 0096, 0113)
                     continue
                 pkg.add('your-files/' + name.replace(os.sep, '/'), files.read_bytes(p))
             if not tables_only:
@@ -180,7 +180,7 @@ def _readme(pkg, about):
     out = [f"<h1>Your training data</h1><p>Exported {e(about['made'].replace('T', ' at '))}"
            + (f", from the analysis of {e(about['as_of'])}" if about['as_of'] else '') + f'. Format version {VERSION}.</p>',
            '<p class="note"><strong>This is personal health data, and it is not encrypted.</strong> '
-           + ('Activity names can say where you were, and <code>your-files/</code> has your notes, events (illness and injury too) and settings; your injury list is left out. ' if about['tables_only'] else
+           + ('Activity names can say where you were, and <code>your-files/</code> has your notes, events (illness and injury too) and settings; your injury list and your races’ routes are left out. ' if about['tables_only'] else
               'The files in <code>originals/</code> can hold GPS tracks, which show where you live. ')
            + 'Share it only with people you trust with that.</p>',
            '<h2>What is inside</h2><table class="in"><tr><th>Folder</th><th>Files</th><th>Size</th><th></th></tr>']

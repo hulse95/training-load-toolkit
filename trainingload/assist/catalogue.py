@@ -33,7 +33,11 @@ EVENT_FIELDS = {
     'result': {'type': 'string', 'description': 'e.g. a finish time'},
     'status': {'type': 'string', 'enum': ['finished', 'dnf', 'dns', '']},
     'limits': {'type': 'string', 'description': 'Trips, camps, illness, injury: what is possible, e.g. "only:run", "no:bike cap:z2 max_h:1 cleared:2027-02-01". For illness and injury, only what a clinician allowed'},
-    'notes': {'type': 'string'},
+    'notes': {'type': 'string', 'description': 'Anything else, e.g. tactics'},
+    'timezone': {'type': 'string', 'description': 'Races and trips in another time zone: where the athlete is on those days, e.g. Europe/Rome'},
+    'website': {'type': 'string', 'description': "A race's web address"},
+    'start_time': {'type': 'string', 'description': 'When it starts, by the clocks there: 08:00'},
+    'place': {'type': 'string', 'description': 'Where it starts'},
 }
 THRESHOLD_FIELDS = {
     'ftp_w': {'type': 'number', 'minimum': 1, 'description': 'Cycling FTP, watts'},

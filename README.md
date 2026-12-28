@@ -87,7 +87,10 @@ tl events add --name "Spring fondo" --start 2027-04-17 --type race --priority A 
 tl events add --name "Skiing" --start 2027-02-06 --end 2027-02-14 --type holiday --limits only:run \
               --timezone America/Los_Angeles                           # where you are: today and file times follow it
 tl events edit <id> --result 5:01:10 --status finished   # tl events lists the ids
-tl events remove <id>                                    # a duplicate or cancelled event, with its links
+tl events edit <id> --website hills.example.org --start-time 08:00 --place "Upper Town"
+tl events route <id> "day one.gpx"                       # its route: length, climbing and profile
+tl events show <id>                                      # all of it
+tl events remove <id>                                    # a duplicate or cancelled event, with its links and routes
 ```
 
 Each shows what it will write and asks first (elsewhere, `--apply` writes), then runs the analysis again so the
@@ -109,9 +112,12 @@ reminds you before them. It never changes your plan: an injury that limits you n
 | `sport` | `run`, `bike`, `swim`, `other`, or `multi` for triathlon and adventure racing |
 | `distance_km`, `elevation_m`, `target`, `result`, `status`, `notes` | Optional. Numbers with a point for decimals and no commas (`42.195`, `1200`): a spreadsheet's `42,195` is a problem to fix, not a 42,195 km race. `status`: `finished`, `dnf` or `dns` |
 | `discipline`, `duration_h` | Races, for a generated plan: `crit`, `road_race`, `time_trial`, `hill_climb`, `gran_fondo`, `gravel`, `mtb_xc`, `ultra_bike`, `5k`, `10k`, `half`, `marathon`, `trail` or `ultra_run`, and how long you expect it to take. Left blank, the discipline is worked out from the sport and duration |
+| `website`, `start_time`, `place` | Races: its address, and when (`08:00`, by the clocks there) and where it starts (ADR 0113) |
 | `expected_temp_c` | The air temperature you expect, in °C. The dashboard then says what it costs you, from your own rides or runs in the heat, and when to start adapting (ADR 0090) |
 | `limits` | Travel, holiday, camp and block rows: what you can do while away, e.g. `only:run` (rides become shorter runs) or `max_h:1`. Illness, injury and medical rows: what your clinician allows, e.g. `no:run cap:z2 max_h:1.5 cleared:2027-01-04` (no running, nothing above zone 2, at most 1.5 h a day, cleared from that date; until then a generated plan stays in zones 1-2). For strength: `strength:bodyweight` (no weights), `no:strength`, and on a trip `equipment:bodyweight` or `equipment:dumbbells` (what's there) |
 | `timezone` | Race, travel, holiday, camp and block rows in another time zone: where you are, e.g. `America/Los_Angeles` (ADR 0065). On those days "today" is that place's date, so at 17:00 in Los Angeles `tl plan skip today` is still that day, though it is past midnight at home; a GPX, TCX or FIT file, a Strava export and an Apple Health export date their activities and nights by where you were. Leave it blank for a trip in your own zone. `tl status` warns when your computer's clock is in another zone than the one `tl` dates days in |
+
+**A race's details and routes.** *Details* beside a race on the *Plan* page opens what you wrote about it and its routes, each with its length, climbing and profile. Add a GPX file there under `tl serve`, or with `tl events route`; a race can have several, such as one for each day. They are kept in `routes/` in the data folder, are in your backups, and are sent nowhere. `tl export --tables-only`, the copy to share, leaves them out.
 
 You don't type the race's numbers: the analysis finds the sessions recorded on its dates and fills in the time,
 distance, TSS, and your fitness and form going in. Races appear as flags on the fitness chart (so a 600-TSS ultra day

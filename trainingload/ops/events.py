@@ -3,7 +3,8 @@ changes."""
 import glob, os
 
 from trainingload.ops import changes, result
-from trainingload.athlete import event_links, events as events_mod
+from trainingload.athlete import event_links, events as events_mod, routes as routes_mod
+from trainingload.fittools import from_gpx
 from trainingload.ingestion import service
 from trainingload.platform import files
 from trainingload.platform.errors import DataError
@@ -86,6 +87,9 @@ def remove(paths, event_id, apply=False):
         warnings.append(f"Its result ({e['result']}) goes with it; analysis runs already written keep it.")
     if e['_limits'] and e['type'] in events_mod.LIMIT_TYPES:
         warnings.append('Its limits no longer apply: sessions tl plan adapt changed for them stay as they are.')
+    n = len(routes_mod.read(paths, e['id']))
+    if n:
+        warnings.append(f"Its {n} route{'s go' if n > 1 else ' goes'} with it (tl undo brings {'them' if n > 1 else 'it'} back).")
     span = e['start'] + (f" to {e['end']}" if e['end'] != e['start'] else '')
     written = []
     if apply:
@@ -94,6 +98,7 @@ def remove(paths, event_id, apply=False):
         if links:
             event_links.unlink(paths, e['id'])
             written.append(event_links.links_path(paths))
+        written += routes_mod.remove(paths, e['id'])
     return result('events.remove', f"{'Removed' if apply else 'Remove'} {e['type']} {e['name']!r}, {span} (id {e['id']}).",
                   changes=[dict(before=_clean(e), after=None)], warnings=warnings, applied=apply, written=written,
                   follow_up=['analyse'], event=_clean(e))
@@ -189,3 +194,59 @@ def unlink(paths, event_id, uids=None, apply=False):
     return result('events.unlink', summary, changes=[dict(event_id=ev['id'], uid=u, before='linked', after=None) for u in gone],
                   applied=bool(apply and gone), written=[event_links.links_path(paths)] if apply and gone else [],
                   follow_up=['analyse'], event_id=ev['id'], unlinked=gone)
+
+
+# ---------------------------------------------------------------- a race's routes (ADR 0113)
+PROFILE = 240   # points in a route's profile: enough for a chart as wide as the page
+
+
+def _summary(data):
+    """(a route's length, climbing, heights, ends and profile, what to say about it). Heights are None where the file has none."""
+    _, pts, warnings = from_gpx.read(data)
+    line = from_gpx.Line(pts)
+    up, down = line.climb()
+    at = [i * line.length / (PROFILE - 1) for i in range(PROFILE)]
+    ends = [[round(line.place(m)[k], 5) for k in ('lat', 'lon')] for m in (0, line.length)]
+    out = dict(km=round(line.length / 1000, 1), up_m=None if up is None else round(up), down_m=None if down is None else round(down),
+               lowest_m=None, highest_m=None, start=ends[0], finish=ends[1], profile=[])
+    if line.heights:
+        out.update(lowest_m=round(min(line.heights)), highest_m=round(max(line.heights)),
+                   profile=[[round(m / 1000, 1), round(line.place(m)['alt'])] for m in at])
+    else:
+        warnings.append('The file has no heights, so its climbing is not known.')
+    return out, warnings
+
+
+@changes
+def route_add(paths, event_id, name, data, apply=False):
+    """Give an event a route: a GPX file's bytes. One of the same name is replaced."""
+    ev = _event(paths, event_id)
+    if len(data) > routes_mod.MAX_FILE:
+        raise DataError(f'The file is {len(data) >> 20} MB; a route can be {routes_mod.MAX_FILE >> 20} MB at most.')
+    name = routes_mod.clean_name(name)
+    about, warnings = _summary(data)
+    before = next((r for r in routes_mod.read(paths, ev['id']) if r['name'].lower() == name.lower()), None)
+    name = before['name'] if before else name   # Route.gpx and route.gpx are one file on most Macs and PCs
+    km = ev.get('distance_km')
+    if km and abs(about['km'] - km) > 0.1 * km:
+        warnings.append(f"The route is {about['km']:g} km; the event says {km:g} km. Fine if it is a part of it.")
+    brief = lambda r: None if r is None else {k: r.get(k) for k in ('name', 'km', 'up_m', 'down_m', 'lowest_m', 'highest_m')}
+    climbing = '' if about['up_m'] is None else f" with {about['up_m']:,} m of climbing"
+    summary = f"{'Added' if apply else 'Add'} the route {name!r} to {ev['name']}: {about['km']:g} km{climbing}" + (', in place of the one there.' if before else '.')
+    written = routes_mod.save(paths, ev['id'], name, data, about) if apply else []
+    return result('events.route_add', summary, changes=[dict(before=brief(before), after=brief(dict(about, name=name)))], warnings=warnings,
+                  applied=apply, written=written, follow_up=['dashboard'], event_id=ev['id'], route=dict(about, name=name))
+
+
+@changes
+def route_remove(paths, event_id, name, apply=False):
+    """Take a route away from an event."""
+    ev = _event(paths, event_id)
+    held = routes_mod.read(paths, ev['id'])
+    r = next((x for x in held if x['name'].lower() == str(name or '').lower()), None)
+    if not r:
+        raise DataError(f"{ev['name']} has no route called {name!r}" + (f": it has {', '.join(x['name'] for x in held)}." if held else '.'), code='not_found')
+    written = routes_mod.remove(paths, ev['id'], r['name']) if apply else []
+    return result('events.route_remove', f"{'Removed' if apply else 'Remove'} the route {r['name']!r} from {ev['name']}.",
+                  changes=[dict(before=dict(name=r['name'], km=r['km'], up_m=r.get('up_m')), after=None)], applied=apply, written=written,
+                  follow_up=['dashboard'], event_id=ev['id'])

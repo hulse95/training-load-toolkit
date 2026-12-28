@@ -12,7 +12,7 @@ from trainingload.dashboard import build as dashboard
 from trainingload.ops import availability as op_availability, dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, plans as op_plans, \
     power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo, zones as op_zones
 from trainingload.plan import strength as strength_mod
-from trainingload.athlete import config, config_checks
+from trainingload.athlete import config, config_checks, race_details
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError
 
@@ -129,7 +129,7 @@ def show_change(host, r, brief=False):
 
 
 EVENT_FIELDS = ('name', 'start', 'end', 'type', 'priority', 'sport', 'discipline', 'distance_km', 'elevation_m',
-                'duration_h', 'target', 'result', 'status', 'notes', 'limits', 'timezone', 'expected_temp_c')
+                'duration_h', 'target', 'result', 'status', 'notes', 'limits', 'timezone', 'expected_temp_c', *race_details.COLUMNS)
 
 
 def cmd_event_change(p, a, host):

@@ -42,11 +42,12 @@ function limitsField(f) {
 const zoneNames = () => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } };
 // Limits belong to a trip, illness or injury, and a time zone to those or a race: shown, and sent, for those types only.
 function awayOnly(form) {
-  const show = () => { for (const [n, types] of [['limits', AWAY_TYPES], ['timezone', ZONE_TYPES]]) form.elements[n].closest('.wide').hidden = !types.includes(form.elements.type.value); };
+  const show = () => { for (const [n, types] of [['limits', AWAY_TYPES], ['timezone', ZONE_TYPES]]) form.elements[n].closest('.wide').hidden = !types.includes(form.elements.type.value);
+    for (const n of RACE_FIELDS) form.elements[n].closest('label').hidden = form.elements.type.value !== 'race'; };
   form.elements.type.addEventListener('input', show);
   show();
 }
-const awayPrep = (b) => ({ ...b, ...(AWAY_TYPES.includes(b.type) ? {} : { limits: '' }), ...(ZONE_TYPES.includes(b.type) ? {} : { timezone: '' }) });
+const awayPrep = (b) => ({ ...Object.fromEntries(Object.entries(b).filter(([k]) => b.type === 'race' || !RACE_FIELDS.includes(k))), ...(AWAY_TYPES.includes(b.type) ? {} : { limits: '' }), ...(ZONE_TYPES.includes(b.type) ? {} : { timezone: '' }) });
 // Exercises by name, in the order you pick them: the first two are the main lifts (plan/strength.custom). options: [{id, name, equipment}]
 function exercisesField(f) {
   if (!f.options.length) return h('label', { className: 'wide' }, f.label, h('input', { type: 'text', name: f.name, placeholder: 'exercise ids: single_leg_rdl, bulgarian_split_squat' }));

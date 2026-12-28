@@ -60,7 +60,7 @@ ALLOWED = {
     'cli': {'connectors', 'ingestion', 'analysis', 'dashboard', 'plan', 'ops', 'web', 'assist', 'store', 'sources',
             'athlete', 'domain', 'platform', 'fittools'},
 }
-PURE = ('trainingload.domain', 'trainingload.analysis.compute',
+PURE = ('trainingload.domain', 'trainingload.athlete.race_details', 'trainingload.analysis.compute',
         'trainingload.plan.projection', 'trainingload.plan.demand', 'trainingload.plan.periodise',
         'trainingload.plan.library', 'trainingload.plan.place', 'trainingload.plan.guard', 'trainingload.plan.adapt',
         'trainingload.plan.workout', 'trainingload.plan.strength',
@@ -93,6 +93,7 @@ OWNERS = {'raw': 'trainingload.store', 'config_file': ('trainingload.athlete.con
           'config_file_before': 'trainingload.athlete.config',
           'events_file': ('trainingload.athlete.events', 'trainingload.platform.clock'),
           'event_links_file': 'trainingload.athlete.event_links',
+          'routes': ('trainingload.athlete.routes', 'trainingload.ingestion.backup'),
           'activity_corrections_file': 'trainingload.athlete.activity_corrections',
           'data_reviews_file': 'trainingload.athlete.data_reviews',
           'availability_file': 'trainingload.athlete.availability',

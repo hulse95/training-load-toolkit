@@ -29,6 +29,7 @@ SCRIPTS = (
     'heat',          # time in the heat, and an event's expected temperature (ADR 0090)
     'blocks',        # training blocks, and what your power did next (ADR 0088)
     'meters',        # two power meters on one ride (ADR 0054)
+    'race',          # a race's details and its routes with their profiles (ADR 0113)
     'events',        # races, events, benchmarks
     'actions',       # threshold tests and weigh-ins due (ADR 0053)
     'activity_columns',   # what the activities table can show, and the picker (ADR 0057)

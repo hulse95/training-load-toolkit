@@ -118,3 +118,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0110](0110-forms-without-codes.md) | Forms that write the codes for you | Accepted |
 | [0111](0111-a-fit-file-from-a-gpx.md) | A FIT file from a GPX | Accepted |
 | [0112](0112-the-same-on-mac-windows-and-linux.md) | The same on a Mac, Windows and Linux | Accepted |
+| [0113](0113-a-races-details-and-routes.md) | A race's details and routes | Accepted |

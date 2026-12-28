@@ -338,6 +338,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 
 | Version | Date | Change |
 |---|---|---|
+| 1.38 | 2026-12-27 | A race's details and routes: `athlete/race_details.py` (pure), `athlete/routes.py` owns `routes/`, `page/js/race.js`; ADR 0113 |
 | 1.37 | 2026-12-27 | A Mac, Windows and Linux alike: `platform/windows.py`, `cli/schedulers.py` (launchd, systemd, Task Scheduler), `cli/scheduled.py`; ADR 0112 |
 | 1.0 | 2026-12-06 | First version: `trainingload` package, dependency law, fitness functions, ADRs 0001–0004 |
 | 1.1 | 2026-12-06 | After the first standard review: rule 8 (hygiene), edge validation of daily rows/thresholds/meta, conversion cache, golden-output test, ADR 0005 |

@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.95, assistant tools 1.22.0 · a race's details and routes (ADR 0113)
+- **Added:** a race can have a website, start time and start place, as columns of `events.csv`. *Details* beside it on the *Plan* page shows them with its notes.
+- **Added:** GPX routes for a race, with length, climbing and profile: *Add a route (GPX)* under `tl serve`, or `tl events route <id> <file.gpx>` and `tl events unroute`. Kept in `routes/` in the data folder, in backups and in what `tl undo` puts back.
+- **Added:** `tl events show <id>` prints everything about one event.
+
 ### Dashboard 1.94 · a race's time zone
 - **Added:** a race can have a `timezone`, as a trip can: "today" and file times follow it on the race's days, also where the race is within a trip to another zone.
 

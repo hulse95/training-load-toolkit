@@ -1,7 +1,7 @@
 """Backups: one zip of everything that can't be re-derived (ADR 0012).
 
 Included: the raw-data folder's extracts, manifest, connector state and inbox; config.json; events.csv and event_activities.csv;
-activity_corrections.csv, data_reviews.csv, availability.csv (your time), injuries.csv, lab_tests.csv and dashboard_layout.json; the change log and the versions kept for tl undo; your training plans; notes.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
+activity_corrections.csv, data_reviews.csv, availability.csv (your time), injuries.csv, lab_tests.csv and dashboard_layout.json; the change log and the versions kept for tl undo; your training plans; races' routes; notes.md. Left out, because `tl data rebuild` and `tl analyse` regenerate them: master/, cache/ and the
 dashboard. Analysis runs are left out unless asked (--with-runs): they are re-creatable, though a new run reflects
 the code of the day. Personal documents (documents/, or 00_*/ alongside) are never included.
 
@@ -53,7 +53,7 @@ def members(paths, with_runs=False):
 
 def own_files(paths):
     """[(absolute path, name)] of what the athlete wrote or decided: settings, events, corrections, reviews, the change
-    log, plans and notes. A backup and an export (ADR 0045) both hold all of them."""
+    log, plans, races' routes and notes. A backup and an export (ADR 0045) both hold all of them."""
     out = []
     for f in (config.file_path(paths), events.file_path(paths), event_links.links_path(paths),
               activity_corrections.file_path(paths), data_reviews.file_path(paths), your_time.file_path(paths),
@@ -63,7 +63,7 @@ def own_files(paths):
             out.append((f, os.path.relpath(f, paths.root).replace(os.sep, '/')))
     if os.path.isfile(paths.notes):
         out.append((paths.notes, os.path.basename(paths.notes)))
-    return out + list(_tree(paths.root, paths.plans))
+    return out + list(_tree(paths.root, paths.plans)) + list(_tree(paths.root, paths.routes))
 
 
 def _inside(folder, root):

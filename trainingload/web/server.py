@@ -372,7 +372,7 @@ def handler(app, port):
                 return self._send(400, dict(ok=False, error='Bad Content-Length.'))
             if file:
                 return self._receive(n)
-            if n > (fit.MAX_BODY if self.path[len('/api/'):] in (*fit.OPS, 'lab/read') else MAX_BODY):
+            if n > (fit.MAX_BODY if self.path[len('/api/'):] in (*fit.OPS, 'lab/read', 'events.route_add') else MAX_BODY):
                 return self._send(413, dict(ok=False, error='Too large.'))
             try:
                 q = json.loads(self.rfile.read(n) or b'{}', parse_constant=_no_constant)

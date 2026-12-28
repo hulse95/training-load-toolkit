@@ -454,6 +454,11 @@ a.ev-sess { text-decoration: underline dotted; }
 tr.ev-detail > td { background: var(--wash); padding: 6px 10px 8px 28px; }
 tr.ev-detail table { width: auto; } tr.ev-detail td, tr.ev-detail th { padding: 2px 10px 2px 0; border: 0; font-size: 12px; }
 tr.ev-detail .how { color: var(--ink2); }
+.race-box { padding: 4px 12px 6px; white-space: normal; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.race-facts { display: grid; grid-template-columns: max-content minmax(0, 60ch); gap: 3px 14px; margin: 2px 0 8px; font-size: 12.5px; white-space: normal; }
+.race-facts dt { color: var(--ink2); } .race-facts dd { margin: 0; } .race-facts ul { margin: 0; padding: 0; list-style: none; }
+.race-route { margin: 8px 0; font-size: 12.5px; } .race-profile { display: block; width: 100%; max-width: 640px; height: auto; margin-top: 4px; }
+.race-profile .area { fill: color-mix(in srgb, var(--s1) 18%, transparent); } .race-profile .line { fill: none; stroke: var(--s1); stroke-width: 1.5; } .race-profile text { fill: var(--ink2); font-size: 11px; }
 /* what-if calculator */
 .wi { display: grid; grid-template-columns: 260px 1fr; gap: 18px; }
 @media (max-width: 900px) { .wi { grid-template-columns: 1fr; } }

@@ -1,7 +1,7 @@
 """Every change operation by name, with JSON-style arguments (strings, numbers, lists): the one entry point the web
 app and the assistant tools share (ADR 0028). Input is coerced and checked here (dates as words, numbers as text);
 the operations decide everything else. call(paths, "plan.move", {"date": "thu", "to_date": "sat", "apply": false})."""
-import math
+import base64, math
 from datetime import timedelta
 
 from trainingload import ops
@@ -131,6 +131,19 @@ def events_edit(paths, q, apply, today):
         if fields.get(k):
             fields[k] = str(dates.parse(fields[k], today))
     return op_events.edit(paths, q.get('id') or '', fields, apply=apply)
+
+
+def events_route_add(paths, q, apply, today):
+    """{"id": event, "name": file name, "data": the GPX file in base64}."""
+    try:
+        data = base64.b64decode(q.get('data') or '', validate=True)
+    except (ValueError, TypeError):
+        raise DataError('data: the GPX file, in base64') from None
+    return op_events.route_add(paths, q.get('id') or '', q.get('name') or '', data, apply=apply)
+
+
+def events_route_remove(paths, q, apply, today):
+    return op_events.route_remove(paths, q.get('id') or '', q.get('name') or '', apply=apply)
 
 
 def events_activities(paths, q, apply, today):
@@ -440,7 +453,7 @@ def calendar_use(paths, q, apply, today):
     return op_calendar.use(paths, names, apply=apply)
 
 
-OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'changes.undo': changes_undo, 'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'events.activities': events_activities, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
+OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'changes.undo': changes_undo, 'events.add': events_add, 'events.edit': events_edit, 'events.remove': events_remove, 'events.activities': events_activities, 'events.route_add': events_route_add, 'events.route_remove': events_route_remove, 'thresholds.set': thresholds_set, 'plan.new': plan_new,
        'plan.move': plan_move, 'plan.skip': plan_skip, 'plan.add': plan_add, 'plan.edit': plan_edit, 'strength.set': strength_set, 'plan.adapt': plan_adapt,
        'plan.undo': plan_undo, 'plan.tests': plan_tests, 'plan.settings': plan_settings, 'plan.availability': plan_availability,
        'plan.week': plan_week, 'plan.archive': plan_archive, 'plan.restore': plan_restore, 'plan.delete': plan_delete,

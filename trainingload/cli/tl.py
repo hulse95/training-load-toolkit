@@ -239,7 +239,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
     'availability': {'list': set(), 'set': {'values', 'note'}},
     'calendar': {'list': {'all'}, 'choose': {'values', 'first', 'last'}, 'ignore-rest': {'values'}, 'use': {'values'}},
     'events': {'list': set(), 'import': set(), 'add': {*EVENT_FIELDS}, 'edit': {*EVENT_FIELDS}, 'remove': set(),
-               'link': {'note'}, 'unlink': set()},
+               'link': {'note'}, 'unlink': set(), 'show': set(), 'route': {'name'}, 'unroute': set()},
     'activities': {'list': {'days'}, 'correct': {'sport', 'tss', 'rpe', 'race', 'name', 'note', 'timezone'}, 'uncorrect': {'field'}, 'rescore': {'note'},
                    'add': {'sport', 'tss', 'rpe', 'name', 'note', 'minutes', 'time'}, 'remove': set()},
     'lab': {'list': set(), 'read': {'id', 'sport'}, 'add': {*LAB_FIELDS}, 'edit': {'id', *LAB_FIELDS}, 'remove': {'id'}},
@@ -440,9 +440,9 @@ def _event_and_activity_commands(sp):
     """events, activities"""
     ev = sp.add_parser('events', parents=[NO_OPEN, JSON, APPLY],
                        help='list and check events.csv; add or edit an event; import old config events')
-    ev.add_argument('action', nargs='?', choices=['list', 'add', 'edit', 'remove', 'import', 'link', 'unlink'], default='list',
+    ev.add_argument('action', nargs='?', choices=['list', 'show', 'add', 'edit', 'remove', 'import', 'link', 'unlink', 'route', 'unroute'], default='list',
                     help='add --name --start --type ...; edit <id> --field ...; remove <id>; link <event id> <uid>...: those '
-                         'activities are the event; unlink <event id> [uid...]')
+                         'activities are the event; unlink <event id> [uid...]; show <id>; route <id> <file.gpx>; unroute <id> <route>')
     ev.add_argument('args', nargs='*', help='for edit and remove: the event id; for link/unlink: the event id, then activity ids')
     ev.add_argument('--note', help='for link: a note kept with the links')
     for f in EVENT_FIELDS:
@@ -452,6 +452,7 @@ def _event_and_activity_commands(sp):
                               'timezone': "a trip's or race's: the zone you are in those days (America/Los_Angeles); "
                                           "today and file times follow it",
                               'expected_temp_c': 'the air temperature expected on the day, degrees Celsius',
+                              'website': "a race's address", 'start_time': 'when it starts, by the clocks there: 08:00', 'place': 'where it starts', 'name': 'its name; for route: a name for the route',
                               'priority': 'A (the goal), B or C'}.get(f))
     ev.set_defaults(f=cmd_events)
 
