@@ -20,6 +20,9 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Analysis 3.68 · heart rate scores a session second by second (ADR 0115)
+- **Changed (analysis):** a session scored by heart rate counts each second by itself, and the first minute of each stop, not its average over the whole recording. Hard parts and stop-and-go sessions (skiing, hikes, rides without power) score higher, and past fitness (CTL) moves with them. The first analysis measures the stored recordings once more.
+
 ### Plan builder 1.31 · Dashboard 1.95.1 · a later plan starts where the one before it leads (ADR 0114)
 - **Fixed (plan builder):** a plan starting weeks from now took the days until then as rest, so it began from almost no fitness and came out far too easy. Days another plan holds now count as planned, in fitness, recent hours and longest session; only days without a plan are rest.
 

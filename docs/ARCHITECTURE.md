@@ -338,6 +338,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 
 | Version | Date | Change |
 |---|---|---|
+| 1.39 | 2026-12-30 | `domain/heart.py` (pure): a session's heart rate second by second, measured into the sample store's index and used by `load.tss_for`; ADR 0115 |
 | 1.38 | 2026-12-27 | A race's details and routes: `athlete/race_details.py` (pure), `athlete/routes.py` owns `routes/`, `page/js/race.js`; ADR 0113 |
 | 1.37 | 2026-12-27 | A Mac, Windows and Linux alike: `platform/windows.py`, `cli/schedulers.py` (launchd, systemd, Task Scheduler), `cli/scheduled.py`; ADR 0112 |
 | 1.0 | 2026-12-06 | First version: `trainingload` package, dependency law, fitness functions, ADRs 0001–0004 |

@@ -99,6 +99,13 @@ def hr_tss(hours, avg_hr, rhr, lthr):
     return hours * 100 * ((avg_hr - rhr) / (lthr - rhr)) ** 2
 
 
+def heart_tss(counts, seconds, rhr, lthr):
+    """hrTSS second by second, of {bpm: seconds} (domain/heart.py). Counts for less than the moving time (a strap that dropped
+    out) are taken to stand for all of it."""
+    known = sum(counts.values())
+    return sum(hr_tss(n / 3600, max(float(v), rhr), rhr, lthr) for v, n in counts.items()) * max(1.0, seconds / known)
+
+
 def pace_tss(seconds, speed, threshold_speed, exponent=2):
     """Pace-based TSS: hours x IF^n x 100 with IF = speed / threshold speed (n = 2 running, 3 swimming)."""
     i_f = speed / threshold_speed
@@ -162,7 +169,7 @@ def pace_counts(a):
                 and (a.get('elev_gain_m') or 0) / (dist / 1000) <= PACE_MAX_CLIMB_M_PER_KM)
 
 
-def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False, graded=None):
+def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False, graded=None, heart=None):
     """TSS for one canonical activity, given th = {threshold field: value in force that day}. Returns a Score.
 
     Methods (TSS_METHODS), tried in order:
@@ -177,7 +184,8 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False, grade
       pace   speed against threshold pace: run_threshold_pace (s/km; flat, road and treadmill runs only, as
              pace without grade adjustment understates hills) or swim_css (s/100 m, IF cubed; a swim
              faster than SWIM_MAX_IF uses its total time, and goes on to hr or est if that is too fast as well)
-      hr     heart-rate reserve against the LTHR (run_lthr for runs when known, else lthr); capped for low intensity
+      hr     heart-rate reserve against the LTHR (run_lthr for runs when known, else lthr), second by second where a
+             recording covers the session (heart: domain/heart.py's counted), else from its average; capped for low intensity
       est    a flat rate per hour for the group, lower for a long ride (fallback_rate)"""
     secs = moving_seconds(a)
     hours = secs / 3600
@@ -214,6 +222,6 @@ def tss_for(a, group, th, tss_from_np=True, ftp_known=True, ftp_own=False, grade
     hr, rhr, lthr_f = a.get('avg_hr'), th.get('resting_hr'), lthr_for(group, th)
     # an LTHR not above resting HR (a typo, a bad snapshot) can't scale anything: the estimate below applies
     if hr and rhr and th.get(lthr_f) and th[lthr_f] > rhr + HR_TSS_MIN_ABOVE_RHR and hr > rhr + HR_TSS_MIN_ABOVE_RHR:
-        t = hr_tss(hours, hr, rhr, th[lthr_f])
+        t = heart_tss(heart, secs, rhr, th[lthr_f]) if heart else hr_tss(hours, hr, rhr, th[lthr_f])
         return Score(min(t, hours * LOW_INTENSITY_CAP_PER_H) if group == 'low' else t, 'hr', (lthr_f, 'resting_hr'))
     return Score(hours * fallback_rate(group, hours), 'est')

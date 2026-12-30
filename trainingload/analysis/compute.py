@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
-from trainingload.domain import checks, combine, graded, heat, load, measures, metrics, platforms, power_meters, schema, threshold_breaks, threshold_hints, thresholds as thr, zone_methods, zones
+from trainingload.domain import checks, combine, graded, heart, heat, load, measures, metrics, platforms, power_meters, schema, threshold_breaks, threshold_hints, thresholds as thr, zone_methods, zones
 from trainingload.athlete import config, events as events_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import ConfigError, DataError
@@ -763,6 +763,13 @@ def _graded(a, samples):
     return next((x for x in found if x and x['s'] >= least), None)
 
 
+def _heart(a, samples):
+    """{bpm: seconds} to score the session by (domain/heart.py), from its own recording or another of it that covers it; or None."""
+    moving = load.moving_seconds(a)
+    found = ((samples.get(u) or {}).get('heart') for u in [a['uid'], *a.get('merged_from', [])])
+    return next((c for x in found if x for c in [heart.counted(x, moving)] if c), None)
+
+
 def activity_rows(acts, th, group, tss_from_np, samples=None):
     rows = []
     for a in acts:
@@ -771,7 +778,7 @@ def activity_rows(acts, th, group, tss_from_np, samples=None):
         ftp_basis = on['run_ftp_w' if g == 'run' else 'ftp_w'][1]
         s = load.tss_for(a, g, {f: v[0] for f, v in on.items()}, tss_from_np,
                          ftp_known=ftp_basis != 'backfill', ftp_own=ftp_basis == 'config',
-                         graded=_graded(a, samples or {}) if g == 'run' else None)
+                         graded=_graded(a, samples or {}) if g == 'run' else None, heart=_heart(a, samples or {}))
         set_aside = s.method == 'np' and bool(a.get('vendor_tss'))   # its IF rests on another FTP too
         # the source's IF belongs to the source's score: not to one set aside, or to a corrected sport or load
         own_if = set_aside or (g == 'run' and s.method == 'pace') or {'sport', 'tss'} & set(a.get('_corrected') or ())
