@@ -20,6 +20,10 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+## 2027-01-02 · v0.23 (pre-release)
+
+> **Upgrading:** run `tl analyse` (Analysis 3.68): the first analysis measures the stored recordings once more, a few minutes with a long history, and past fitness moves where sessions are scored by heart rate. Restart `tl serve` (Dashboard 1.97). Past weeks can show more missed sessions and unplanned activities, as an activity now counts only on its own day. No data-folder format change.
+
 ### Dashboard 1.97.0 · an activity belongs to the day it happened (ADR 0117)
 - **Changed (plan calendar, `tl plan adapt`):** a planned session is matched only to an activity of its sport on its own day, no longer to one a day either side. What you did on another day is listed there, as unplanned. A `plan_matches.csv` row that names another day's activity counts as missed.
 - **Added (dashboard):** when a week has clearly left the plan (sessions missed and unplanned activities of a quarter of its planned TSS), the plan calendar says so, with *Adapt* and *Rebuild* beside it, until the plan is changed.
