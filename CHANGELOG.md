@@ -20,6 +20,11 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.96.0 · an alcohol log that explains and never scores (ADR 0116)
+- **Added:** *Alcohol log* on *Health*, and `tl alcohol set yesterday --drinks 2` (`--none`, `--to DAY`, `remove DAY`): the days with alcohol, or none, in `alcohol.csv`, previewed and undone like any change. A day left out is not logged, which is not the same as none.
+- **Added (dashboard):** when HRV, resting HR or sleep is amber or red, *Today* says on how many of the 7 days before alcohol was logged. The verdict, load and plan don't change.
+- **Private:** no assistant tool reads it, and `tl export --tables-only` leaves it out. The note in such an export now also says that lab tests are left out, as they were.
+
 ### Analysis 3.68 · heart rate scores a session second by second (ADR 0115)
 - **Changed (analysis):** a session scored by heart rate counts each second by itself, and the first minute of each stop, not its average over the whole recording. Hard parts and stop-and-go sessions (skiing, hikes, rides without power) score higher, and past fitness (CTL) moves with them. The first analysis measures the stored recordings once more.
 

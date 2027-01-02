@@ -144,6 +144,11 @@
   "garmin": "https://connect.garmin.com/modern/activity/{id}",
   "strava": "https://www.strava.com/activities/{id}"
  },
+ "alcohol": {
+  "list": [],
+  "note": null,
+  "problems": 0
+ },
  "as_of": "2026-03-31",
  "baseline_window": {
   "end": "2026-02-15",

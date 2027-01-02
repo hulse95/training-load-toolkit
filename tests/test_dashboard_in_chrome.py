@@ -963,7 +963,7 @@ class Page(unittest.TestCase):
         got = self.run_js(self.LAYOUT + """tab('health'); const ids0=ids(), right=box($('#canvas')).right, rows={};
             for(const id of ids0){const r=box($('#sec-'+id)); (rows[Math.round(r.top)]??=[]).push(r.right)}
             return {ids:ids0, full:Object.values(rows).every(r=>Math.abs(Math.max(...r)-right)<1), bars:$$('.mod-bar').length, bar:$('#lay-bar').hidden, saved:saved()}""", live=True)
-        self.assertEqual(got, dict(ids=['hrv', 'rhr', 'sleep', 'sleepscore', 'weight', 'injuries'], full=True, bars=0, bar=True, saved=None))
+        self.assertEqual(got, dict(ids=['hrv', 'rhr', 'sleep', 'sleepscore', 'weight', 'injuries', 'alcohol'], full=True, bars=0, bar=True, saved=None))
 
     def test_a_tile_moves_by_its_buttons_and_by_the_arrow_keys(self):
         got = self.run_js(self.LAYOUT + """tab('health'); $('#lay-btn').click(); const out={first:bar('hrv').querySelector('[data-step="-1"]').disabled, inert:$('#card-hrv').inert};
@@ -975,10 +975,10 @@ class Page(unittest.TestCase):
             out.menu=$$('#nav-list .label').at(-1).textContent; await wait(20); out.sent=__laid.map(b=>b.done); return out""", live=True)
         self.assertEqual((got['sent'][-1], sum(got['sent'])), (True, 1))   # the file is drawn again once, when they have finished
         self.assertEqual((got['first'], got['inert'], got['later'][:2], got['focus']), (True, True, ['rhr', 'hrv'], True))
-        self.assertEqual(got['said'], 'Overnight HRV: Health, 2 of 6')
+        self.assertEqual(got['said'], 'Overnight HRV: Health, 2 of 7')
         self.assertEqual(got['keys'], ['hrv', True, None])      # back where it was made: nothing to remember
         self.assertEqual(got['wide'], [12, 6, {'sec-hrv': 12}])
-        self.assertEqual(got['left'], ['hrv', 'rhr', 'sleep', 'sleepscore', 'injuries'])
+        self.assertEqual(got['left'], ['hrv', 'rhr', 'sleep', 'sleepscore', 'injuries', 'alcohol'])
         self.assertEqual((got['on'], got['done']), ('mod-grip', [0, False]))
         self.assertEqual((got['today'], got['menu'], got['range']), ('weight', 'Weight', False))   # it brings the date range with it
 
@@ -998,7 +998,7 @@ class Page(unittest.TestCase):
         self.assertEqual(got['sent'], [False, 'progress'])
         self.assertEqual(got['undone'], ['pmc', 'volume'])
         self.assertEqual((got['opened'], got['placed']), ('health', ['volume', 'hrv', 'rhr']))
-        self.assertEqual(got['reset'], ['hrv', 'rhr', 'sleep', 'sleepscore', 'weight', 'injuries'])
+        self.assertEqual(got['reset'], ['hrv', 'rhr', 'sleep', 'sleepscore', 'weight', 'injuries', 'alcohol'])
         self.assertEqual((got['home'], got['saved'], got['back']), (['pmc', 'volume'], None, 6))
 
     def test_a_tiles_edge_snaps_to_the_widths_it_can_have(self):
@@ -1010,7 +1010,7 @@ class Page(unittest.TestCase):
     def test_a_page_emptied_is_hidden_but_not_while_editing(self):
         got = self.run_js(self.LAYOUT + """tab('health'); $('#lay-btn').click(); for(const id of ids()){const p=bar(id).querySelector('select'); p.value='today'; p.dispatchEvent(new Event('change'))}
             const out={empty:[$('#canvas-empty').hidden,$('#tab-health').hidden]}; $('#lay-done').click(); out.done=[$('#tab-health').hidden,$('#phone-bar [data-page=health]').hidden,$('#canvas-empty').hidden,$('#tabs [aria-selected=true]').dataset.tab,ids().at(-1)]; return out""", live=True)
-        self.assertEqual(got, dict(empty=[False, False], done=[True, True, True, 'today', 'injuries']))
+        self.assertEqual(got, dict(empty=[False, False], done=[True, True, True, 'today', 'alcohol']))
 
     def test_the_log_and_the_tools_stay_as_they_are(self):
         got = self.run_js(self.LAYOUT + """const out={button:['today','plan','progress','health','log','data'].map(k=>{tab(k); return !$('#lay-btn').hidden})};

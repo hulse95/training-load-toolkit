@@ -1,4 +1,4 @@
-function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlanPage(); renderToday(); renderInjuries(); renderLab(); renderConnections(); renderCal(); renderYourTime(); renderMyCalendar(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
+function renderAll() { buildWhatIfInputs(); renderStatic(); renderActions(); renderPlanPage(); renderToday(); renderInjuries(); renderAlcohol(); renderLab(); renderConnections(); renderCal(); renderYourTime(); renderMyCalendar(); renderCharts(); renderMeters(); renderEvents(); renderBench(); renderRecent(); renderReview(); renderTools(); renderFoot(); renderUnits(); }
 const THEME_KEY = 'training-dashboard-theme';   // read in <head>, before first paint
 const THEMES = [['light', 'Light', 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5'],
   ['dark', 'Dark', 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'], ['system', 'Same as the system', 'M3 5h18v11H3zM8 20h8M12 16v4']];
@@ -35,6 +35,7 @@ const ICONS = {
   'sec-plans': 'M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
   'sec-lab': 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9',
   'sec-injuries': 'M8.5 4.5l11 11a3.5 3.5 0 0 1-5 5l-11-11a3.5 3.5 0 0 1 5-5zM9 14l5-5',
+  'sec-alcohol': 'M6 3h12l-1 7a5 5 0 0 1-10 0zM12 15v6M8 21h8',
   'sec-weight': 'M4 5h16v15H4zM8 9a5.5 5.5 0 0 1 8 0l-2 2.5h-4z',
   'sec-pmc': 'M3 17l5-6 4 3 8-9M15 5h5v5',
   'sec-volume': 'M5 20V10M10 20V4M15 20v-7M20 20v-11',
@@ -87,6 +88,7 @@ function applyCaps() {
   show('#sec-blocks', blocksOf(blkWeeks, blkOut).filter((b) => b.before || b.after).length > 1);
   show('#sec-lab', LIVE || !!LAB.length || !!(DATA.lab_tests || {}).problems || !!Object.keys(VO2).length);
   show('#sec-injuries', LIVE || !!INJ.length || !!(DATA.injuries || {}).problems);
+  show('#sec-alcohol', LIVE || !!ALC.length || !!(DATA.alcohol || {}).problems);
   show('#sec-cal', !!(DATA.plan_info || (DATA.plan_next || []).length));
   show('#sec-actions', !!(DATA.actions || []).length);   // before the menu is built from the sections shown
   if (CAPS.hrv) $('#hrv-desc').textContent = 'Nightly HRV and its 7-day average' + (CAPS.hrv_band

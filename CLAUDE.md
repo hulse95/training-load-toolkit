@@ -19,8 +19,8 @@ the exact options, what to show, and what to ask first. What holds for all of th
   and only on the user's yes run it again with `--apply`. Don't edit `sessions.csv`, `events.csv` or `history/` by hand.
 - **Never ask for, see or type a key, client ID or secret.** The user connects a service themselves, under *Data & tools →
   Connections* in `tl serve` or with `tl connect <service>` in a separate terminal window (not with `!`).
-- **Private: ask before you look**, unless they asked you to: `tl calendar`, `tl injuries`, `tl lab` and files in
-  `documents/` send what they hold to you. Don't save any of it to memory.
+- **Private: ask before you look**, unless they asked you to: `tl calendar`, `tl injuries`, `tl alcohol`, `tl lab` and
+  files in `documents/` send what they hold to you. Don't save any of it to memory.
 - Don't set `assistant.may_apply` or `assistant.read_documents` in `config.json` unless they ask or say yes.
 
 | The user asks about | Section | Starts with |
@@ -68,6 +68,7 @@ the exact options, what to show, and what to ask first. What holds for all of th
 | Rides scored on a wrong FTP | `rescore` | `tl activities rescore` |
 | A session not recorded | `add-session` | `tl activities add` |
 | Does the data look right, `data_checks` | `data-checks` | `tl check --json` |
+| Alcohol, drinks (private) | `alcohol` | `tl alcohol` |
 | Old or recurring injuries (private) | `injuries` | `tl injuries` |
 | Export the data, something for a coach | `export` | `tl export` |
 | A race with the wrong activities | `race-activities` | `tl events link` |

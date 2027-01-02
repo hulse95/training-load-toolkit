@@ -294,6 +294,17 @@ Past and recurring injuries (ADR 0087), one row each; they remind and never limi
 | `sets_off` | Kinds of planned session to be reminded before, separated by spaces: `run`, `long_run` (75 minutes or more), `hard_run`, `long_ride` (3 hours or more), `hard_ride`, `strength`, `swim` |
 | `helps`, `notes` | What helps, and anything else |
 
+## Alcohol log (`alcohol.csv`)
+
+The days the athlete logged alcohol, or none (ADR 0116), one row each. Written by *Health → Alcohol log* and `tl alcohol`, and yours to
+edit. A day without a row is not logged, which is not the same as none. It changes no number.
+
+| Column | Meaning |
+|---|---|
+| `date` | The day of the drinking (`YYYY-MM-DD`), not the morning after |
+| `alcohol` | `yes` or `no` |
+| `drinks` | How many, or blank |
+
 ## Lab tests (`lab_tests.csv`)
 
 Tests done in a laboratory (ADR 0096), a row per test and sport. Written by *Progress → Lab tests and VO2max* and `tl lab`, and

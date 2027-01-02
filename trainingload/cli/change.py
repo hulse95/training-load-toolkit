@@ -12,7 +12,7 @@ from trainingload.dashboard import build as dashboard
 from trainingload.ops import availability as op_availability, dates as op_dates, events as op_events, follow_up as ops_follow_up, pending, plan as op_plan, plans as op_plans, \
     power as op_power, strength as op_strength, thresholds as op_thresholds, undo as op_undo, zones as op_zones
 from trainingload.plan import strength as strength_mod
-from trainingload.athlete import config, config_checks, race_details
+from trainingload.athlete import alcohol, config, config_checks, race_details
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError
 
@@ -64,6 +64,8 @@ def show_change(host, r, brief=False):
                     x, y = (b or {}).get(k) or '', (af or {}).get(k) or ''
                     if k != 'id' and (x != y or not (b and af)) and (x or y):
                         host.say(f"  {k}: {x} -> {y or '(blank)'}" if b and af else f'  {k}: {x or y}')
+            elif r['op'].startswith('alcohol.'):
+                host.say(f"  {c['date']}  {alcohol.show(b)} -> {alcohol.show(af)}")
             elif r['op'] == 'strength.set':
                 af = af or {}
                 host.say('  ' + ', '.join(f'{k} {v}' for k, v in af.items()))

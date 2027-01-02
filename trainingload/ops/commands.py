@@ -5,9 +5,9 @@ import base64, math
 from datetime import timedelta
 
 from trainingload import ops
-from trainingload.ops import availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, injuries as op_injuries, lab_tests as op_lab, personal_calendar as op_calendar, plan as op_plan, \
+from trainingload.ops import alcohol as op_alcohol, availability as op_availability, activities as op_activities, checks as op_checks, dates, events as op_events, fit as op_fit, injuries as op_injuries, lab_tests as op_lab, personal_calendar as op_calendar, plan as op_plan, \
     plans as op_plans, power as op_power, scoring as op_scoring, strength as op_strength, thresholds as op_thresholds, undo as op_undo, zones as op_zones
-from trainingload.athlete import config_checks, events as events_mod, injuries as injuries_mod, lab_tests as lab_mod
+from trainingload.athlete import alcohol as alcohol_mod, config_checks, events as events_mod, injuries as injuries_mod, lab_tests as lab_mod
 from trainingload.platform import clock
 from trainingload.platform.errors import DataError, ToolkitError
 
@@ -446,6 +446,15 @@ def calendar_choose(paths, q, apply, today):
     return op_calendar.choose(paths, _object(q.get('events'), 'events'), ignore, apply=apply, today=today)
 
 
+def alcohol_set(paths, q, apply, today):
+    return op_alcohol.set_days(paths, _day(q.get('date'), today, 'date'), dates.parse(q['end'], today) if q.get('end') else None,
+                               {k: q.get(k) for k in alcohol_mod.EDITABLE}, today, apply=apply)
+
+
+def alcohol_remove(paths, q, apply, today):
+    return op_alcohol.remove(paths, _day(q.get('date'), today, 'date'), dates.parse(q['end'], today) if q.get('end') else None, apply=apply)
+
+
 def calendar_use(paths, q, apply, today):
     names = q.get('names') or []
     if not isinstance(names, list):
@@ -464,7 +473,8 @@ OPS = {'calendar.choose': calendar_choose, 'calendar.use': calendar_use, 'change
        'fit.edit': fit_edit, 'fit.convert': fit_convert, 'checks.review': checks_review, 'checks.reopen': checks_reopen,
        'power.calibrate': power_calibrate, 'power.uncalibrate': power_uncalibrate,
        'injuries.add': injuries_add, 'injuries.edit': injuries_edit, 'injuries.remove': injuries_remove, 'zones.set': zones_set,
-       'lab.add': lab_add, 'lab.edit': lab_edit, 'lab.remove': lab_remove}
+       'lab.add': lab_add, 'lab.edit': lab_edit, 'lab.remove': lab_remove,
+       'alcohol.set': alcohol_set, 'alcohol.remove': alcohol_remove}
 
 
 def settled(name, q, today):

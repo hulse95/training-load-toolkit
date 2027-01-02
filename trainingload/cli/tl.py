@@ -70,6 +70,8 @@ Thresholds
                              tests done in a laboratory, and the commands to use their thresholds and zones
   tl injuries [add --area ankle --what sprain --when 2019 --sets-off long_run | edit ID ... | remove ID]
                              past and recurring injuries: a reminder on the dashboard, never a change to the plan
+  tl alcohol [set yesterday --drinks 2 | set 2027-02-12 --to 2027-02-14 | set yesterday --none | remove DAY]
+                             days with alcohol, or none: said on the dashboard beside recovery numbers that are off, never scored
   tl calendar [choose KEY=off KEY=limit:1.5 KEY=trip:only:run KEY=show | ignore-rest | use NAME ...]
                              the events in your own calendar: choose which matter for training; the rest change nothing
   tl strength set [--from D] back_squat=100 single_leg_rdl=8x20
@@ -112,7 +114,7 @@ from trainingload.cli.analyse import finish_with_dashboard, run_with_progress as
 from trainingload.cli.change import EVENT_FIELDS, THRESHOLD_ARGS, after_change, cmd_availability, cmd_plan_change, cmd_power, \
     cmd_strength, cmd_thresholds, cmd_undo, cmd_zones
 from trainingload.cli.calendar import cmd_calendar
-from trainingload.cli import injuries, lab
+from trainingload.cli import alcohol, injuries, lab
 from trainingload.cli.check import cmd_check
 from trainingload.cli.connect import cmd_connect
 from trainingload.cli.export import cmd_export
@@ -244,6 +246,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
                    'add': {'sport', 'tss', 'rpe', 'name', 'note', 'minutes', 'time'}, 'remove': set()},
     'lab': {'list': set(), 'read': {'id', 'sport'}, 'add': {*LAB_FIELDS}, 'edit': {'id', *LAB_FIELDS}, 'remove': {'id'}},
     'injuries': {'list': set(), 'add': {*INJURY_FIELDS}, 'edit': {'id', *INJURY_FIELDS}, 'remove': {'id'}},
+    'alcohol': {'list': {'day'}, 'set': {'day', 'to', 'drinks', 'none'}, 'remove': {'day', 'to'}},
     'check': {'list': {'all'}, 'ok': {'note'}, 'reopen': set()},
     'plan': plan_fields.takes(),
 }
@@ -316,6 +319,7 @@ def parsers():
     _threshold_commands(sp)
     injuries.add_command(sp, [NO_OPEN, JSON, APPLY])
     lab.add_command(sp, [NO_OPEN, JSON, APPLY])
+    alcohol.add_command(sp, [NO_OPEN, JSON, APPLY])
     _plan_command(sp)
     return ap, sp.choices
 

@@ -121,3 +121,4 @@ set the old one's status to "Superseded by NNNN". See `docs/ARCHITECTURE.md → 
 | [0113](0113-a-races-details-and-routes.md) | A race's details and routes | Accepted |
 | [0114](0114-a-later-plan-starts-where-the-last-leads.md) | A later plan starts where the one before it leads | Accepted |
 | [0115](0115-heart-rate-second-by-second.md) | Heart rate scores a session second by second | Accepted |
+| [0116](0116-alcohol-explains-and-never-scores.md) | Alcohol explains the recovery numbers and never scores | Accepted |

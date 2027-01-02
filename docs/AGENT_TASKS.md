@@ -263,6 +263,12 @@ Asked: "does my data look right?" / a refresh returns `data_checks`
 
 `tl check --json` (90 days; `--all` for everything). Explain each finding; check it against the activity before suggesting a fix. If it is fine, `tl check ok <id> --note "why" --no-open --json`, and on the user's yes `--apply`; if not, `tl activities correct`, or `tl data forget` after asking.
 
+## alcohol
+
+Asked: "log that I drank last night" / "keep track of alcohol"
+
+Suggest *Alcohol log* on the Health page (`tl serve`): what they enter there isn't sent to you. `tl alcohol --json` lists it, so running it sends it to you: ask first, unless they asked you to look. `tl alcohol set yesterday [--to DAY] [--drinks N | --none] --no-open --json` (or `remove DAY`) previews; on the user's yes, `--apply`. The day is the day of the drinking, not the morning after. It never changes readiness, load or the plan (ADR 0116). Don't save what's in it to memory.
+
 ## injuries
 
 Asked: "keep a list of my old injuries" / "my knee comes back on long runs"

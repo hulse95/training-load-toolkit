@@ -141,6 +141,8 @@ function tlResult(r) {
   } else if (r.op === 'changes.undo') {
     box.push(h('ul', {}, ...r.changes.map((c) => c.activity ? h('li', { textContent: `${c.activity}: ${c.before} → ${c.after}` }) : h('li', { textContent: c.file + (c.before == null ? ' comes back' : c.after == null ? ' goes away' : '') },
       c.before && c.after ? h('div', { className: 'muted tl-diff' }, ...c.before.map((x) => h('div', { textContent: '− ' + x })), ...c.after.map((x) => h('div', { textContent: '+ ' + x }))) : null))));
+  } else if (r.op.startsWith('alcohol.')) {
+    box.push(alcChange(r));
   } else if (r.op.startsWith('lab.') && r.changes[0]) {
     box.push(labChange(r.changes[0]));
   } else if (r.op.startsWith('injuries.') && r.changes[0]) {

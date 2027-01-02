@@ -359,6 +359,7 @@ to one needs `tl data rebuild` (the cache misses, so every extract is converted 
 | 1.24 | 2026-12-25 | `domain/graded.py`: a run's normalised, hill-adjusted pace, measured into the sample store's index and used by `load.tss_for`; ADR 0091 |
 | 1.25 | 2026-12-25 | Activity fields `rated_effort` and `rated_feel`, read by `connectors/garmin_api.py` from each recent activity; ADR 0092 |
 | 1.26 | 2026-12-25 | A threshold's preview scores the sessions both ways: `compute.scored`, `effect.rescored`, `ingestion/samples.recorded`; ADR 0093 |
+| 1.40 | 2026-12-31 | Alcohol log: `athlete/alcohol.py` owns `alcohol.csv`, `domain/alcohol.py` (pure: the line beside a signal that is off), `ops/alcohol.py`, `cli/alcohol.py`, `page/js/alcohol.js`; ADR 0116 |
 | 1.35 | 2026-12-26 | `domain/platforms.py` (pure): source names, and which device a week's readings are from; ADR 0102 |
 | 1.36 | 2026-12-26 | `cli/setup.py`, `ops/setup.py` and `analysis/starting.py` (pure: settings suggested from the sessions held); `web/incoming.py` (files sent from the page), read in the one background job; ADR 0105 |
 | 1.34 | 2026-12-26 | `domain/ratings.py` (pure): every platform's effort and feel on one scale, with `rated_source`; ADR 0101 |

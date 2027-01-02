@@ -20,6 +20,7 @@ function renderStatic() {
     h('div', { className: 'k muted', textContent: 'Today’s readiness' }),
     h('div', { className: 'big' }, d, R.verdict),
     h('div', { textContent: R.advice }),
+    (DATA.alcohol || {}).note ? h('p', { className: 'inj-note', id: 'alc-note', textContent: DATA.alcohol.note }) : null,
     h('div', { className: 'muted', style: 'margin-top:8px;font-size:12.5px', textContent:
       planAt(TODAY_MS) ? '' : today ? `Planned today: ${today.session}` : next ? `Next planned (${fmtD(next.t, { weekday: 'short', day: 'numeric', month: 'short' })}): ${next.session}` : '' })));
   $('#sigs').replaceChildren(...R.signals.map((s) => h('div', { className: 'sig' },
