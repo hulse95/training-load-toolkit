@@ -133,9 +133,10 @@ def _event_clash(s, day, events):
 def mark_done(plan_dir, sessions, today, done, in_zones):
     """Give each session up to today `did`, what became of it, by the matching tl plan adapt uses (ADR 0074): result
     (done, under, over, missed or pending) and, with an activity, its uid, score and parts (matching.judge). done:
-    Run.done(); in_zones: Run.zones(). Nothing without activities (a run too old to list them)."""
+    Run.done(); in_zones: Run.zones(). Nothing without activities (a run too old to list them). Returns how far this week has
+    drifted from the plan (matching.drift), or None: also when the plan was changed since."""
     if not done:
-        return
+        return None
     try:
         overrides = plan_matches.read(plan_dir)
     except DataError:   # tl plan adapt says what is wrong with it
@@ -147,7 +148,8 @@ def mark_done(plan_dir, sessions, today, done, in_zones):
         except ValueError:
             continue
         planned += [dict(s, date=day, hours=s['hours'] or 0.0, key=s.get('kind') == 'test', family=s.get('kind'), of=s) for s in ss]
-    for m in matching.match(planned, done, today, overrides)[0]:
+    matched, extras = matching.match(planned, done, today, overrides)
+    for m in matched:
         s, a = m['session'], m['activity']
         if not a:
             s['of']['did'] = dict(result=m['status'])
@@ -156,6 +158,15 @@ def mark_done(plan_dir, sessions, today, done, in_zones):
         # by heart rate, which lags, a short interval done well would look half done: shown, not scored
         work = (s['work'][1], zones.at_least(z['minutes'], s['work'][0])) if s['work'] and z and z['basis'] != 'hr' else None
         s['of']['did'] = dict(matching.judge(s, a, work), uid=a['uid'])
+    monday = today - timedelta(days=today.weekday())
+    off = matching.drift(matched, extras, sum(s['planned_tss'] or 0 for s in planned if monday <= s['date'] < monday + timedelta(days=7)), today)
+    return dict(off, last=str(off['last'])) if off and _last_changed(plan_dir) < str(off['last']) else None
+
+
+def _last_changed(plan_dir):
+    """The day of the plan's newest revision, YYYY-MM-DD, or ''."""
+    root = os.path.join(plan_dir, 'revisions')
+    return max((n[:10] for n in os.listdir(root) if re.match(r'\d{4}-\d\d-\d\d_', n)), default='') if os.path.isdir(root) else ''
 
 
 def archived(plans_root):

@@ -1,5 +1,5 @@
-"""Pure: which activity was which planned session (ADR 0026, 0046): same sport, on the day or a day either side; and how
-closely it kept to it (ADR 0074). tl plan adapt and the plan calendar both use it.
+"""Pure: which activity was which planned session (ADR 0026, 0046): same sport, on the same day (ADR 0117); and how closely
+it kept to it (ADR 0074). tl plan adapt and the plan calendar both use it.
 plan_matches.csv corrects a match. A planned test or race is first looked for among the activities that were one."""
 import math
 from datetime import timedelta
@@ -10,6 +10,7 @@ from trainingload.domain.actions import names_test
 SHORT = 2                    # an activity shorter than the session is this much further from it than one as much longer
 SCRAP = 1 / 3                # of the planned hours: a shorter activity is the session only if nothing better is there
 DONE = 0.85                  # of planned hours and TSS: done as planned
+DRIFT = 0.25                 # of the week's planned TSS, missed or unplanned: it has clearly left the plan (a judgement)
 
 
 def key_by_load(hours, planned_tss):
@@ -24,11 +25,12 @@ def is_test(s):
 
 def match(sessions, activities, today, overrides=()):
     """Sessions dated up to today, each with an activity or none: [dict(session, activity, status)], plus activities
-    no session claimed (extras). An activity's `event`: 'test' or 'race' if it was one. overrides: [dict(date, slot, uid)] from plan_matches.csv (uid '' = missed)."""
+    no session claimed (extras). An activity's `event`: 'test' or 'race' if it was one. overrides: [dict(date, slot, uid)] from plan_matches.csv (uid '' = missed); one that names
+    another day's activity counts as missed."""
     past = sorted((s for s in sessions if s['date'] <= today), key=lambda s: (s['date'], s['slot']))
     if not past:
         return [], []
-    first = past[0]['date'] - timedelta(days=1)
+    first = past[0]['date'] - timedelta(days=1)   # the day before: no session's, but stand_in asks
     acts = [a for a in activities if first <= a['date'] <= today]
     by_uid = {a['uid']: a for a in acts}
     claimed, found = set(), {}
@@ -36,23 +38,22 @@ def match(sessions, activities, today, overrides=()):
     for s in past:
         uid = forced.get((str(s['date']), s['slot']))
         if uid is not None:
-            found[id(s)] = by_uid.get(uid) if uid else None
-            if uid:
+            a = by_uid.get(uid)
+            found[id(s)] = a if a and a['date'] == s['date'] else None
+            if found[id(s)]:
                 claimed.add(uid)
     # a test or race is the activity that was one, however long the others that day
     for kind, planned in (('test', is_test), ('race', lambda s: s.get('family') == 'race' and not is_test(s))):
-        for spread in (0, 1):
-            left = [s for s in past if id(s) not in found and planned(s)]
-            free = [a for a in acts if a['uid'] not in claimed and a.get('event') == kind]
-            for s, a in _pair(left, free, _fits(today, spread, 0)):
-                found[id(s)] = a
-                claimed.add(a['uid'])
-    # same day first, then a day either side; a scrap of a ride only after both, so a commute doesn't take the session
-    # from the long ride done the day before
-    for scrap, spread in ((False, 0), (False, 1), (True, 0), (True, 1)):
+        left = [s for s in past if id(s) not in found and planned(s)]
+        free = [a for a in acts if a['uid'] not in claimed and a.get('event') == kind]
+        for s, a in _pair(left, free, _fits(0)):
+            found[id(s)] = a
+            claimed.add(a['uid'])
+    # a scrap of a ride only where nothing better is there, so a commute doesn't take the session from the day's real ride
+    for least in (SCRAP, 0):
         left = [s for s in past if id(s) not in found]
         free = [a for a in acts if a['uid'] not in claimed]
-        for s, a in _pair(left, free, _fits(today, spread, 0 if scrap else SCRAP)):
+        for s, a in _pair(left, free, _fits(least)):
             found[id(s)] = a
             claimed.add(a['uid'])
     out = []
@@ -90,14 +91,38 @@ def judge(s, a, work=None):
                 parts={k: round(100 * v) for k, v in parts.items()})
 
 
-def _fits(today, spread, least):
-    """(session, activity) -> could it be the session, `spread` days from it and at least that share of its time?
-    Today's session is still to come unless a ride the day before was as good as all of it."""
+def _fits(least):
+    """(session, activity) -> could it be the session: of its sport, on its day, at least that share of its time?"""
     def fits(s, a):
-        share = max(least, DONE) if spread and s['date'] == today else least
-        return (a['sport'] == s['sport'] and abs((a['date'] - s['date']).days) == spread
-                and a['hours'] >= share * s['hours'])
+        return a['sport'] == s['sport'] and a['date'] == s['date'] and a['hours'] >= least * s['hours']
     return fits
+
+
+def beyond(matched, extras):
+    """The activities that did more than the plan had for their day: those no session claimed, and those well over (judge) a
+    session that wasn't key."""
+    return [*extras, *(m['activity'] for m in matched if m['activity'] and not m['session'].get('key')
+                       and DONE * (m['activity']['tss'] or 0) > (m['session']['planned_tss'] or 0))]
+
+
+def stand_in(s, others):
+    """Of others (beyond), one the day before or after a session that was as much in its sport (DONE of its time and TSS), or None. It is
+    never shown as the session; tl plan adapt asks, so as not to plan the same work twice (ADR 0117)."""
+    return next((a for a in others if a['sport'] == s['sport'] and abs((a['date'] - s['date']).days) == 1
+                 and a['hours'] >= DONE * s['hours'] and (a['tss'] or 0) >= DONE * (s['planned_tss'] or 0)), None)
+
+
+def drift(matched, extras, planned_tss, today):
+    """How far this week is from the plan, when that is clear: dict(missed, extra, tss, last), or None. missed: sessions before
+    today nobody did; extra: activities no session claimed; tss: theirs together, at least DRIFT of the week's planned_tss;
+    last: the latest day it happened."""
+    monday = today - timedelta(days=today.weekday())
+    missed = [m['session'] for m in matched if m['status'] == 'missed' and m['session']['date'] >= monday]
+    extra = [a for a in extras if a['date'] >= monday]
+    tss = sum(s['planned_tss'] or 0 for s in missed) + sum(a['tss'] or 0 for a in extra)
+    if not tss or tss < DRIFT * (planned_tss or 0):
+        return None
+    return dict(missed=len(missed), extra=len(extra), tss=round(tss), last=max(x['date'] for x in [*missed, *extra]))
 
 
 def _pair(sessions, activities, fits):
@@ -113,7 +138,7 @@ def _pair(sessions, activities, fits):
             for a in [None] + [x for x in near if x['uid'] not in {u for _, u in used}]:
                 way = (n, off, pairs) if a is None else (n + 1, off - _off(a['hours'], s['hours']), pairs + ((s, a),))
                 key = frozenset(x for x in (used if a is None else used | {(a['date'], a['uid'])})
-                                if (s['date'] - x[0]).days <= 1)   # later sessions can't reach further back
+                                if x[0] == s['date'])   # later days' sessions can't use them
                 if key not in after or way[:2] > after[key][:2]:
                     after[key] = way
         ways = after

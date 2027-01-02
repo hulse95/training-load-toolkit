@@ -50,7 +50,7 @@ def set_days(paths, first, last, fields, today, apply=False):
 
 @changes
 def remove(paths, first, last=None, apply=False):
-    """Take days off the log: they are then not logged, rather than without alcohol."""
+    """Take days off the log: days without alcohol."""
     days, log = _days(first, last), _read(paths)
     if not any(d in log for d in days):
         raise DataError('Nothing is logged then (tl alcohol lists the days).', code='not_found')

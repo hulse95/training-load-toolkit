@@ -115,7 +115,7 @@ class Paths:
     @property
     def injuries_file(self): return os.path.join(self.root, 'injuries.csv')
 
-    # ---- days with alcohol, or none (ADR 0116): owned by trainingload.athlete.alcohol
+    # ---- days with alcohol (ADR 0116): owned by trainingload.athlete.alcohol
     @property
     def alcohol_file(self): return os.path.join(self.root, 'alcohol.csv')
 

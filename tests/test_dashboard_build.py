@@ -67,6 +67,16 @@ class Build(unittest.TestCase):
             files.write_csv(sched, list(r[0]), [list(dict(r[0], date=str(a['date']), session='Ride', hours=a['hours'], planned_tss=a['tss']).values())])
             self.assertEqual(did_of(f, a['date'])['score'], 100)
 
+    def test_a_week_off_the_plan_is_said_until_the_plan_is_changed(self):
+        with Folder() as f:
+            a = next(x for x in reversed(runs.Run(f.run).done()) if x['date'] >= golden.AS_OF - timedelta(days=golden.AS_OF.weekday()) and x['tss'])
+            files.write_csv(os.path.join(f.plan, 'sessions.csv'), ['week', 'date', 'session', 'hours', 'planned_tss', 'sport'],
+                            [['1', str(golden.AS_OF + timedelta(days=9)), 'Ahead', 1, 50, 'bike'], ['1', str(a['date']), 'Swim', 1, 20, 'swim']])
+            drift = lambda: payload(f.page())['plan_info']['drift']
+            self.assertGreaterEqual(drift()['extra'], 1)
+            os.makedirs(os.path.join(f.plan, 'revisions', f'{golden.AS_OF}_1'))
+            self.assertIsNone(drift())
+
     def test_a_folder_with_an_impossible_date_is_not_a_plan(self):
         with Folder() as f:
             shutil.copytree(f.plan, os.path.join(f.paths.plans, '2026_13_01 plan'))

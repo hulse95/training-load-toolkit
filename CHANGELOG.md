@@ -20,8 +20,13 @@ Entry types: **Added** (new capability), **Changed** (existing behaviour refined
 
 ## [Unreleased]
 
+### Dashboard 1.97.0 · an activity belongs to the day it happened (ADR 0117)
+- **Changed (plan calendar, `tl plan adapt`):** a planned session is matched only to an activity of its sport on its own day, no longer to one a day either side. What you did on another day is listed there, as unplanned. A `plan_matches.csv` row that names another day's activity counts as missed.
+- **Added (dashboard):** when a week has clearly left the plan (sessions missed and unplanned activities of a quarter of its planned TSS), the plan calendar says so, with *Adapt* and *Rebuild* beside it, until the plan is changed.
+- **Changed (`tl plan adapt`):** a key session missed on its day isn't moved if the day before or after had as much in its sport, and today's becomes endurance if that was yesterday: the same work isn't planned twice.
+
 ### Dashboard 1.96.0 · an alcohol log that explains and never scores (ADR 0116)
-- **Added:** *Alcohol log* on *Health*, and `tl alcohol set yesterday --drinks 2` (`--none`, `--to DAY`, `remove DAY`): the days with alcohol, or none, in `alcohol.csv`, previewed and undone like any change. A day left out is not logged, which is not the same as none.
+- **Added:** *Alcohol log* on *Health*, and `tl alcohol set yesterday --drinks 2` (`--to DAY`, `remove DAY`): the days with alcohol, in `alcohol.csv`, previewed and undone like any change. A day without needs no entry.
 - **Added (dashboard):** when HRV, resting HR or sleep is amber or red, *Today* says on how many of the 7 days before alcohol was logged. The verdict, load and plan don't change.
 - **Private:** no assistant tool reads it, and `tl export --tables-only` leaves it out. The note in such an export now also says that lab tests are left out, as they were.
 

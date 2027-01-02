@@ -13,10 +13,8 @@ def beside(signals, log, as_of):
     if not any(s['key'] in SIGNALS and s['level'] in ('warning', 'serious') for s in signals):
         return None
     first, last = str(as_of - timedelta(days=DAYS)), str(as_of - timedelta(days=1))
-    week = [e for e in log if first <= e['date'] <= last]
-    n = sum(e['alcohol'] == 'yes' for e in week)
+    n = sum(first <= e['date'] <= last for e in log)
     if not n:
         return None
-    blank = DAYS - len(week)
-    return (f'You logged alcohol on {n} of the {DAYS} days before today' + (f' ({blank} not logged)' if blank else '')
+    return (f'You logged alcohol on {n} of the {DAYS} days before today'
             + '. It can affect HRV, resting HR and sleep, so it may be part of this. The verdict is the same either way.')

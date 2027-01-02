@@ -14,16 +14,16 @@ function plannedOn(ms) {
 }
 const groupOf = (sport) => SPORTS[sport] ? sport : (sport === 'strength' ? 'other' : sport || 'other');
 // What became of each session up to today comes with it (did: ADR 0074), from the matching tl plan adapt uses. An activity
-// that was a session is in that session's pop-up, not beside it; done on another day, it stays on its own day and says so.
-const BY_UID = new Map(LOG.map((a) => [a.uid, a])), WAS = new Map();   // WAS: uid -> [the session it was, its day]
-for (const [day, ss] of Object.entries((PLAN_NOW || {}).sessions || {})) for (const s of ss) if (s.did && s.did.uid && planAt(t(day)) === PLAN_NOW) WAS.set(s.did.uid, [s, t(day)]);
+// that was a session is in that session's pop-up, not beside it. One is only ever its own day's (ADR 0117).
+const BY_UID = new Map(LOG.map((a) => [a.uid, a])), WAS = new Set();   // WAS: the activities that were a session
+for (const [day, ss] of Object.entries((PLAN_NOW || {}).sessions || {})) for (const s of ss) if (s.did && s.did.uid && planAt(t(day)) === PLAN_NOW) WAS.add(s.did.uid);
 function dayStatus(ms) {
   const acts = (actsByDay.get(ms) || []).slice().sort((a, b) => a.start.localeCompare(b.start));
   const items = plannedOn(ms).map((s) => {
     const did = ms <= AS_OF ? s.did : null, a = (did && BY_UID.get(did.uid)) || null;
     return { s, did, a, st: did ? did.result : null, work: a ? workDone(s.work, [a]) : null };
   });
-  return { items, extras: acts.filter((a) => !WAS.has(a.uid)), elsewhere: acts.filter((a) => WAS.has(a.uid) && WAS.get(a.uid)[1] !== ms) };
+  return { items, extras: acts.filter((a) => !WAS.has(a.uid)) };
 }
 const ST = { done: ['✓', 'as planned'], under: ['↓', 'under'], over: ['↑', 'over'], missed: ['✗', 'missed'], pending: ['•', 'today'] };
 
@@ -44,7 +44,7 @@ function didBody(o, ms) {
   const rows = [row('Time', s.hours ? durH(s.hours) : '–', durH(a.hours), part('time')), row('TSS', s.planned_tss ? fmtN(s.planned_tss) : '–', tss ? fmtN(tss) : '–', part('tss'))];
   if (o.work) rows.push(row(`${zoneName(o.work.zone)} or harder`, `${fmtN(o.work.planned)} min`, `${fmtN(o.work.done)} min`, part('work')));
   return [h('div', { className: 'did-t' }, h('b', { textContent: a.name }), (a.links || []).length ? srcLinks(a.links) : ''),
-    h('div', { className: 'muted', textContent: [fmtD(on, { weekday: 'short', day: 'numeric', month: 'short' }) + (on === ms ? '' : ' (another day)'), a.start.slice(11, 16),
+    h('div', { className: 'muted', textContent: [fmtD(on, { weekday: 'short', day: 'numeric', month: 'short' }), a.start.slice(11, 16),
       Number(a.km) ? `${U.dist(Number(a.km), 1)} ${U.distUnit()}` : ''].filter(Boolean).join(' · ') }),
     h('div', { className: 'did-r' }, h('span', { className: 'st ' + o.st, textContent: `${ST[o.st][0]} ${did.score == null ? `The ${s.kind} was done` : ST[o.st][1].replace(/^./, (c) => c.toUpperCase())}` }),
       did.score != null && ratio ? ` · ${ratio}` : ''),
@@ -152,13 +152,11 @@ function calItem(o, full, ms) {
   }
   return it;
 }
-function calAct(a, full) {   // an activity that was no session, or was another day's
-  const was = (WAS.get(a.uid) || [])[0], extra = !was;
-  const it = h('div', { className: 'cal-it' + (extra ? ' extra' : ''), title: `${a.name}\n${durH(a.hours)} · ${fmtN(Number(a.tss) || 0)} TSS` });
+function calAct(a, full) {   // an activity that was no session
+  const it = h('div', { className: 'cal-it extra', title: `${a.name}\n${durH(a.hours)} · ${fmtN(Number(a.tss) || 0)} TSS` });
   it.style.setProperty('--c', sportColor(a.group || 'other'));
-  it.append(h('div', { className: 'nm' }, h('span', { textContent: (extra ? '+ ' : '') + a.name })),
+  it.append(h('div', { className: 'nm' }, h('span', { textContent: '+ ' + a.name })),
     h('div', { className: 'meta' }, [a.start.slice(11, 16), durH(a.hours), `${fmtN(Number(a.tss) || 0)} TSS`].filter(Boolean).join(' · ') + ' ', full && (a.links || []).length ? srcLinks(a.links) : ''));
-  if (was) it.append(h('div', { className: 'sub', textContent: `Was ${fmtD(WAS.get(a.uid)[1], { weekday: 'long' })}’s ${was.session}` }));
   return it;
 }
 function calCell(ms, full, inMonth) {
@@ -184,8 +182,8 @@ function calCell(ms, full, inMonth) {
       try { const d = JSON.parse(ev.dataTransfer.getData('text/plain')); if (d.ms !== ms) openMove(d.ms, d.slot, ms); } catch (e) {}
     });
   }
-  for (const a of full ? [...ds.elsewhere, ...ds.extras] : ds.extras) cell.append(calAct(a, full));
-  if (!ds.items.length && !ds.extras.length && !ds.elsewhere.length && (p || full)) cell.append(h('div', { className: 'cal-it', style: 'opacity:.6' }, h('div', { className: 'meta', textContent: 'Rest' })));
+  for (const a of ds.extras) cell.append(calAct(a, full));
+  if (!ds.items.length && !ds.extras.length && (p || full)) cell.append(h('div', { className: 'cal-it', style: 'opacity:.6' }, h('div', { className: 'meta', textContent: 'Rest' })));
   if (!full) {   // a month's day opens its week, by mouse or keyboard
     const open = () => { calView = 'week'; calAnchor = ms; saveCalView(); renderCal(); };
     cell.tabIndex = 0; cell.setAttribute('role', 'button');
@@ -209,12 +207,20 @@ function weekTotals(mon) {
   return { ph, pt, dh, dt, hp, hd, past: mon <= AS_OF };
 }
 const saveCalView = () => { try { localStorage.setItem(CAL_KEY, calView); } catch (e) {} };
+// the week has clearly left the plan (matching.drift): said once above the calendar, with what brings the two together again
+function driftNote() {
+  const d = (PLAN_NOW || {}).drift, card = PLAN_NOW && PLANS.find((q) => q.folder === PLAN_NOW.folder), n = (k, one, many) => k ? [`${k} ${k === 1 ? one : many}`] : [];
+  $('#cal-drift').replaceChildren(...(d ? [h('div', { className: 'clash' }, h('span', { textContent: `This week has moved away from the plan: ${[...n(d.missed, 'session missed', 'sessions missed'), ...n(d.extra, 'unplanned activity', 'unplanned activities')].join(' and ')} (${fmtN(d.tss)} TSS). ` }),
+    ...(LIVE ? [h('button', { type: 'button', className: 'btn small', textContent: 'Adapt', title: 'The coming days, to what you did and readiness', onclick: () => openAdapt() }), ' ',
+      ...(card && card.generated && !card.ended ? [h('button', { type: 'button', className: 'btn small', textContent: 'Rebuild', title: 'The plan from this week on, from your fitness now', onclick: () => openRebuild() })] : [])]
+      : [h('span', { textContent: 'tl plan adapt or tl plan rebuild brings it up to date.' })]))] : []));
+}
 function renderCal() {
   if (typeof closeSessMenu === 'function') closeSessMenu();
   closeDid();
   const P = PLAN_NOW || PLAN_NEXT[0], sec = $('#sec-cal');
   if (!P) { sec.hidden = true; return; }
-  sec.hidden = false;
+  sec.hidden = false; driftNote();
   const seg = $('#cal-view');
   seg.replaceChildren(...[['week', 'Week'], ['month', 'Month']].map(([v, label]) => {
     const b = h('button', { type: 'button', textContent: label }); b.setAttribute('aria-pressed', String(calView === v));

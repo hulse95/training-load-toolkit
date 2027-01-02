@@ -18,7 +18,7 @@ from trainingload.platform import clock, files
 from trainingload.platform.plan_folders import ahead, newest as find_plan
 from trainingload.platform.numbers import to_float as num
 
-DASHBOARD_VERSION = '1.96.0'   # bump with every dashboard change and add a CHANGELOG.md entry
+DASHBOARD_VERSION = '1.97.0'   # bump with every dashboard change and add a CHANGELOG.md entry
 PC_COLS = ('5s', '1min', '5min', '20min', '60min')
 
 
@@ -271,7 +271,7 @@ def build(paths, run_dir, current=True):
     limits = (m.get('thresholds') or {}).get('zone_limits')
     plan, plan_info = read_plan(plan_dir, as_of, cfg['goal']['ctl'], limits) if plan_dir else ([], None)
     if plan_info:
-        mark_done(plan_dir, plan_info['sessions'], as_of, run.done(), run.zones())
+        plan_info['drift'] = mark_done(plan_dir, plan_info['sessions'], as_of, run.done(), run.zones())
     if plan_info and not plan_info['finished']:
         plan_info['outlook'] = plan_files.outlook(paths, plan_dir, plan, plan_info, m['thresholds'], cfg['goal'], as_of)
     plan_next = later_plans(paths, as_of, plan_dir, cfg['goal']['ctl'], limits)

@@ -6,12 +6,13 @@ proposal and applies it only when asked (--apply), keeping the previous version.
 
 Policy (data/reports/Adaptive training plan design.md, "Adaptation"; vendor practice: TrainAsONE's no catch-up, Runna's
 structured return, AI Endurance's propose-then-apply):
-- A session is matched to an activity of the same sport on its day, else a day either side. One under a third of its
+- A session is matched to an activity of the same sport on its day, never another's (ADR 0117). One under a third of its
   time (a ride to the shops) is matched only when nothing better is there. Done (at least 85% of
   the planned hours and TSS), partial, missed, or pending (today, not yet done). plan_matches.csv corrects a match.
 - Missed load is never redistributed or stacked. A missed easy session is dropped. A missed key session moves to
   the next day this week that keeps a day between hard sessions, replacing an easy session there; otherwise it is
-  dropped.
+  dropped. The same work isn't planned twice: with as much done in its sport the day before or after, beyond that day's own plan,
+  a missed key session isn't moved, and today's becomes endurance when that was yesterday.
 - Unplanned activities count. If they came to over 15% of this week's planned TSS in the last 7 days and today's form (TSB) is below -30 or readiness
   isn't green, the next key session is eased: to endurance for form or "Recovery first", as below for "cap intensity".
 - A threshold test on a day that isn't green moves to the next free day, two to eight days on (ADR 0081): done tired
@@ -83,7 +84,9 @@ def propose(sessions, matched, extras, activities, today, readiness, tsb, events
     a = Adaptation(sessions, matched, today, events, availability, th)
     ramp_from = a.illness_and_return(activities)
     a.limits()
-    a.missed(ramp_from)
+    beyond = matching.beyond(matched, extras)
+    a.missed(ramp_from, beyond)
+    a.done_early(beyond)
     a.extra_load(extras, readiness, tsb)
     a.readiness(readiness)
     return a.changes
@@ -309,12 +312,17 @@ class Adaptation:
                 self.drop(s, 'limit', f'{where}: no version short enough.')
 
     # ---------------------------------------------------------------- 3. missed sessions
-    def missed(self, ramp_from):
+    def missed(self, ramp_from, beyond=()):
         """A missed key session of this week moves, once, if a day keeps the spacing; missed load is never made up."""
         missed = [m['session'] for m in self.matched if m['status'] == 'missed' and m['session']['date'] >= self.monday]
         for s in missed:
             if not is_key(s) or s['family'] == 'race' or s.get('adapted'):
                 continue   # once: a session adapt already moved or changed isn't moved again
+            did = matching.stand_in(s, beyond)
+            if did:
+                self._record('missed', s, s, None, 'missed_key', f"Not done on {s['date']:%a}, but {did['name']} on {did['date']:%a} was as much: "
+                                                                 'not moved, so the work isn\'t planned twice.')
+                continue
             target = _free_day(self.plan, s, self.today, self.monday + timedelta(days=6), self.availability, self.status,
                                ramp_from, self.events)
             if target is None:
@@ -331,6 +339,13 @@ class Adaptation:
         for s in missed:
             if not is_key(s):
                 self._record('missed', s, s, None, 'missed_easy', 'Missed; dropped (missed load is not made up).')
+
+    def done_early(self, beyond):
+        """Today's key session, when yesterday already had as much in its sport beyond its plan: endurance instead."""
+        for s in [s for s in self.fresh() if s['date'] == self.today and is_key(s) and s['family'] != 'race' and not matching.is_test(s)]:
+            did = matching.stand_in(s, [a for a in beyond if a['date'] < self.today])
+            if did:
+                self.ease(s, s['hours'], 'z2', 'done_early', f"{did['name']} yesterday was as much: endurance instead.")
 
     # ---------------------------------------------------------------- 4. load the plan didn't have
     def extra_load(self, extras, readiness, tsb):
@@ -447,7 +462,7 @@ def apply(sessions, changes):
     return sorted(plan.values(), key=lambda s: (s['date'], s['slot']))
 
 
-def progression(matched, activities, start_level, today, since=None):
+def progression(matched, activities, start_level, today, since=None, beyond=()):
     """Each key family's level from what was done: {family: level}, and the steps that set it. Gaps without
     training count only from `since` (the plan's start; default its first session): the start level already
     reflects what came before."""
@@ -462,7 +477,7 @@ def progression(matched, activities, start_level, today, since=None):
         if not fam or m['status'] == 'pending':
             continue
         lvl = levels.get(fam, start_level)
-        if m['status'] == 'done':
+        if m['status'] == 'done' or m['status'] == 'missed' and matching.stand_in(s, beyond):   # as much, a day off: no miss
             lvl, misses[fam], why = min(10, lvl + 1), 0, 'done'
         elif m['status'] == 'missed':
             misses[fam] = misses.get(fam, 0) + 1

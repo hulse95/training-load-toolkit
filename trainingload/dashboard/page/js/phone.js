@@ -41,7 +41,7 @@ function renderToday() {
   const host = $('#today-card'), ms = TODAY_MS, P = planAt(ms);
   host.hidden = !P;
   if (host.hidden) { host.replaceChildren(); return; }
-  const ds = dayStatus(ms), items = [...ds.items.map((o) => calItem(o, true, ms)), ...[...ds.elsewhere, ...ds.extras].map((a) => calAct(a, true))];
+  const ds = dayStatus(ms), items = [...ds.items.map((o) => calItem(o, true, ms)), ...ds.extras.map((a) => calAct(a, true))];
   const next = plannedOn(ms + DAY).map((s) => [s.session, s.hours ? durH(s.hours) : ''].filter(Boolean).join(' · '));
   const open = h('a', { className: 'pt-open', href: '#sec-cal', textContent: 'Plan →' });
   open.addEventListener('click', (ev) => { ev.preventDefault(); calView = 'week'; calAnchor = ms; goSection('sec-cal'); });

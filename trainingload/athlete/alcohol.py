@@ -1,5 +1,5 @@
-"""alcohol.csv: the days the athlete logged alcohol, or none (ADR 0116). The only module that reads or writes it. A day without
-a row is not logged, which is not the same as none."""
+"""alcohol.csv: the days the athlete drank alcohol (ADR 0116). The only module that reads or writes it. A day without a
+row is a day without alcohol."""
 import csv, io, math, os
 from datetime import date
 
@@ -7,9 +7,8 @@ from trainingload.platform import files
 from trainingload.platform.errors import ConfigError
 
 NAME = 'alcohol.csv'
-COLUMNS = ['date', 'alcohol', 'drinks']
+COLUMNS = ['date', 'drinks']
 EDITABLE = COLUMNS[1:]
-ANSWERS = ('yes', 'no')
 MOST = 50   # drinks in a day: more is a typing mistake
 
 
@@ -26,27 +25,18 @@ def _number(text):
 
 
 def tidy(fields):
-    """A day's fields as text. Drinks without an answer give it: none is no, any is yes."""
-    e = {k: '' if fields.get(k) is None else str(fields[k]).strip().lower() for k in EDITABLE}
+    """A day's fields as text."""
+    e = {k: '' if fields.get(k) is None else str(fields[k]).strip() for k in EDITABLE}
     n = _number(e['drinks'])
-    if n is not None:
-        e['drinks'] = f'{n:g}'
-        e['alcohol'] = e['alcohol'] or ('yes' if n else 'no')
-        if n == 0 and e['alcohol'] == 'no':
-            e['drinks'] = ''
-    return e
+    return dict(e, drinks=f'{n:g}') if n is not None else e
 
 
 def check(e):
     """The problems with a day's fields, [] if none."""
-    if e['alcohol'] not in ANSWERS:
-        return [f"alcohol: {' or '.join(ANSWERS)}"]
-    if not e['drinks']:
-        return []
     n = _number(e['drinks'])
-    if n is None or not 0 < n <= MOST:
-        return [f'drinks: a number above 0, at most {MOST}, or blank']
-    return ['drinks: leave it blank on a day without alcohol'] if e['alcohol'] == 'no' else []
+    if not e['drinks'] or n is not None and 0 < n <= MOST:
+        return []
+    return [f'drinks: a number above 0, at most {MOST}, or blank (a day without alcohol needs no row)']
 
 
 def read(paths):
@@ -57,12 +47,14 @@ def read(paths):
         rd = csv.DictReader(io.StringIO(files.read_user_text(paths.alcohol_file)))
     except ConfigError as err:
         return [], [str(err)]
-    if not {'date', 'alcohol'} <= set(rd.fieldnames or ()):
+    if 'date' not in (rd.fieldnames or ()):
         return [], [f"{NAME}: the first line must name the columns ({','.join(COLUMNS)})"]
     out: dict[str, dict] = {}
     problems = []
     for n, r in enumerate(rd, start=2):
         if not any(isinstance(v, str) and v.strip() for v in r.values()):
+            continue
+        if (r.get('alcohol') or '').strip().lower() == 'no':   # a day without, as Dashboard 1.96.0 could write: the same as no row
             continue
         e = tidy(r)
         bad = check(e)
@@ -89,5 +81,5 @@ def write(paths, days):
 def show(e):
     """A day of the log, in words."""
     if not e:
-        return 'not logged'
-    return 'no alcohol' if e['alcohol'] == 'no' else 'alcohol' + (f", {e['drinks']} drink{'' if e['drinks'] == '1' else 's'}" if e['drinks'] else '')
+        return 'nothing'
+    return 'alcohol' + (f", {e['drinks']} drink{'' if e['drinks'] == '1' else 's'}" if e['drinks'] else '')

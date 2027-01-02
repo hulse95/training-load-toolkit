@@ -59,26 +59,42 @@ def minutes(steps):
     return strength.minutes(steps) if steps and steps[0][0] == 'exercise' else library.minutes(steps)
 
 class Matching(unittest.TestCase):
-    def test_same_day_then_a_day_either_side_and_extras(self):
+    def test_an_activity_counts_only_on_its_own_day(self):
         plan = week()
         acts = [act('x', MON + timedelta(days=1), 2.0, 100),         # Tue threshold, done
                 act('y', MON + timedelta(days=2), 0.5, 20),          # Wed's easy ride, cut short
-                act('z', MON + timedelta(days=4), 3.0, 120),         # Sat's long ride, done a day early
+                act('z', MON + timedelta(days=4), 3.0, 120),         # as long as Sat's ride, the day before it
                 act('w', MON + timedelta(days=3), 0.5, 40, 'run')]   # a run nobody planned
         m, extras, _ = run(plan, acts, MON + timedelta(days=6))
         st = {x['session']['date'].weekday(): x['status'] for x in m}
-        self.assertEqual(st, {1: 'done', 2: 'partial', 3: 'missed', 5: 'done', 6: 'pending'})
-        self.assertEqual([a['uid'] for a in extras], ['w'])
+        self.assertEqual(st, {1: 'done', 2: 'partial', 3: 'missed', 5: 'missed', 6: 'pending'})
+        self.assertEqual([a['uid'] for a in extras], ['z', 'w'])
+        sat = MON + timedelta(days=5)                                 # nor by a correction
+        m, extras = matching.match(plan, acts, MON + timedelta(days=6), [dict(date=str(sat), slot=1, uid='z')])
+        self.assertEqual([x['status'] for x in m if x['session']['date'] == sat], ['missed'])
+        self.assertIn('z', [a['uid'] for a in extras])
 
     def test_a_scrap_of_a_ride_does_not_take_a_session_from_the_real_one(self):
-        plan = week()
-        acts = [act('real', MON + timedelta(days=4), 2.8, 168), act('shops', MON + timedelta(days=5), 0.23, 5)]   # Sat's 3 h
-        m, extras, _ = run(plan, acts, MON + timedelta(days=6))
-        got = {x['session']['date'].weekday(): x['activity'] and x['activity']['uid'] for x in m}
-        self.assertEqual(got[5], 'real')
-        self.assertNotIn('real', [a['uid'] for a in extras])
-        m, _, _ = run(plan, [acts[1]], MON + timedelta(days=6))   # nothing better: the session was started
-        self.assertEqual([x['status'] for x in m if x['session']['date'].weekday() == 5], ['partial'])
+        sat = MON + timedelta(days=5)
+        acts = [act('shops', sat, 0.23, 5), act('real', sat, 2.8, 168)]   # Sat's 3 h
+        m, extras, _ = run(week(), acts, MON + timedelta(days=6))
+        self.assertEqual([x['activity']['uid'] for x in m if x['session']['date'] == sat], ['real'])
+        self.assertEqual([a['uid'] for a in extras], ['shops'])
+        m, _, _ = run(week(), acts[:1], MON + timedelta(days=6))   # nothing better: the session was started
+        self.assertEqual([x['status'] for x in m if x['session']['date'] == sat], ['partial'])
+
+    def test_a_week_that_clearly_left_the_plan_says_so(self):
+        plan, sun = week(), MON + timedelta(days=6)
+        tss = sum(s['planned_tss'] for s in plan)
+        def off(acts):
+            m, extras, _ = run(plan, acts, sun)
+            return matching.drift(m, extras, tss, sun)
+        self.assertIsNone(off(did(plan, sun)))
+        self.assertIsNone(off([*did(plan, sun), act('shops', MON, 0.2, 5)]))           # a commute is no drift
+        sat = plan[3]
+        self.assertEqual(off([*did(plan, sun, skip=[sat['date']]), act('f', MON + timedelta(days=4), 3.0, 120)]),
+                         dict(missed=1, extra=1, tss=round(sat['planned_tss'] + 120), last=sat['date']))
+        self.assertEqual(off([*did(plan, sun), act('last week', MON - timedelta(days=1), 5.0, 400)]), None)
 
     def test_a_test_is_the_activity_that_was_one(self):
         sat = MON + timedelta(days=5)
@@ -114,18 +130,10 @@ class Matching(unittest.TestCase):
         self.assertEqual(got(1.0, 0.8, 4.0), '0.8')       # nearly all of it: not the long ride beside it
 
     def test_one_session_does_not_take_the_ride_another_needs(self):
-        d = lambda i: MON + timedelta(days=i)
-        plan = [session(d(1), 'easy', 1.25), session(d(3), 'easy', 1.5), session(d(5), 'easy', 2.0)]
-        acts = [act('wed', d(2), 2.6, 144), act('fri', d(4), 2.8, 168), act('sun', d(6), 1.56, 66)]
-        m, extras, _ = run(plan, acts, d(6))
-        self.assertEqual([x['activity'] and x['activity']['uid'] for x in m], ['wed', 'fri', 'sun'])
+        plan = [session(MON, 'easy', 1.0), session(MON, 'easy', 2.0, slot=2)]
+        m, extras, _ = run(plan, [act('long', MON, 2.6, 144), act('longer', MON, 2.8, 168)], MON + timedelta(days=1))
+        self.assertEqual([x['activity'] and x['activity']['uid'] for x in m], ['long', 'longer'])
         self.assertEqual(extras, [])
-
-    def test_part_of_todays_session_done_yesterday_leaves_it_to_do(self):
-        tue, wed = MON + timedelta(days=1), MON + timedelta(days=2)
-        plan = [session(wed, 'easy', 1.5)]
-        for hours, want in ((0.7, 'pending'), (1.5, 'done')):
-            self.assertEqual(matching.match(plan, [act('x', tue, hours, 90)], wed)[0][0]['status'], want)
 
     def test_a_session_and_a_recording_of_no_length(self):
         rest = dict(session(MON, 'easy', 1.0), hours=0, planned_tss=0)
@@ -135,7 +143,7 @@ class Matching(unittest.TestCase):
     def test_matching_a_long_busy_plan_is_quick(self):
         d = lambda i: MON + timedelta(days=i)
         plan = [session(d(i), 'easy', 1.0, slot=n) for i in range(0, 360, 2) for n in (1, 2)]
-        acts = [act(f'{i}-{n}', d(i), 0.5 + n / 4, 30) for i in range(1, 360, 2) for n in range(4)]
+        acts = [act(f'{i}-{n}', d(i), 0.5 + n / 4, 30) for i in range(0, 360, 2) for n in range(4)]
         start = time.process_time()
         m, _ = matching.match(plan, acts, d(360))
         self.assertTrue(all(x['activity'] for x in m))
@@ -150,6 +158,20 @@ class Matching(unittest.TestCase):
 
 
 class Policy(unittest.TestCase):
+    def test_a_key_session_done_a_day_off_is_not_planned_twice(self):
+        plan, tue, wed = week(), MON + timedelta(days=1), MON + timedelta(days=2)
+        key = plan[0]
+        as_much = lambda day: act('Hard ride', day, key['hours'], key['planned_tss'])
+        for day in (MON, wed):                                            # Tuesday's, the day before or after
+            _, _, changes = run(plan, [as_much(day)], MON + timedelta(days=3))
+            self.assertEqual([c['action'] for c in changes if c['rule'] == 'missed_key'], ['missed'])
+            self.assertIn('Hard ride', next(c['reason'] for c in changes if c['rule'] == 'missed_key'))
+        _, _, changes = run(plan, [act('short', wed, 0.5, 20)], MON + timedelta(days=3))
+        self.assertIn('move', [c['action'] for c in changes])             # less than it: still moved
+        _, _, changes = run(plan, [as_much(MON)], tue)                    # on the day itself: easy instead
+        self.assertEqual([(c['rule'], c['after']['key']) for c in changes], [('done_early', False)])
+        self.assertEqual(run(plan, [act('run', MON, 1.2, 99, 'run')], tue)[2], [])
+
     def test_a_missed_key_session_moves_once_replacing_an_easy_one(self):
         plan = week()
         wed = MON + timedelta(days=2)
@@ -327,6 +349,12 @@ class Policy(unittest.TestCase):
 
 
 class Progression(unittest.TestCase):
+    def test_as_much_a_day_off_is_no_miss(self):
+        plan = [session(MON + timedelta(days=1), 'bike_threshold', 1.2)]
+        m, extras = matching.match(plan, [act('a', MON + timedelta(days=2), 1.2, plan[0]['planned_tss'])], MON + timedelta(days=3))
+        self.assertEqual(m[0]['status'], 'missed')
+        self.assertEqual(adapt.progression(m, [], 3, MON + timedelta(days=3), beyond=matching.beyond(m, extras))[0], {'threshold': 4})
+
     def test_levels_follow_what_was_done(self):
         plan = [session(MON + timedelta(days=7 * i + 1), 'bike_threshold', 1.2) for i in range(5)]
         today = MON + timedelta(days=36)

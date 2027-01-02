@@ -564,16 +564,16 @@ class Page(unittest.TestCase):
                     x['start'] = '2026-01-05 08:00'
             a.update(start=tue + ' 07:00', name='Long way round', hours='0.88', tss='79')
             b.update(start=tue + ' 18:00', name='To the shops')
-            c.update(start=tue + ' 12:00', name='Yesterday, today')
+            c.update(start=mon + ' 12:00', name='Opening up')
             row = dict(sport='bike', hours=0.5, planned_tss=34, structure='', why='', work=None, key=False, slot=1)
             d['plan_info']['sessions'] = {
                 tue: [dict(row, session='Easy ride', did=dict(result='over', score=50, uid=a['uid'], parts=dict(time=57, tss=43)))],
                 mon: [dict(row, session='Openers', did=dict(result='done', score=98, uid=c['uid'], parts=dict(time=98, tss=98))),
                       dict(row, session='Second ride', slot=2, did=dict(result='missed'))]}
-            d['plan_info']['start'] = mon
+            d['plan_info'].update(start=mon, drift=dict(missed=1, extra=2, tss=140, last=mon))
         got = self.run_js("""const names=()=>$$('#cal .cal-it .nm > span:first-child').map(x=>x.textContent), marks=$$('#cal .st'), over=marks.find(x=>x.textContent.startsWith('↑'));
             const hover=(type)=>over.dispatchEvent(new PointerEvent(type,{pointerType:'mouse'})), open=()=>!!$('.did-pop');
-            const out={names:names(),marks:marks.map(x=>[x.tagName,x.textContent]),was:$$('#cal .cal-it .sub').map(x=>x.textContent)};
+            const out={names:names(),marks:marks.map(x=>[x.tagName,x.textContent]),drift:txt('#cal-drift')};
             hover('pointerenter'); out.text=txt('.did-pop'); hover('pointerleave'); await wait(300); out.left=open();
             hover('pointerenter'); over.click(); hover('pointerleave'); await wait(300); out.kept=open();
             dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); out.esc=open();
@@ -581,9 +581,9 @@ class Page(unittest.TestCase):
             out.month=[open(),$$('#cal-view button').find(x=>x.textContent==='Month').getAttribute('aria-pressed')]; return out""", done)
         self.assertEqual(got['marks'], [['BUTTON', '✓ 98%'], ['SPAN', '✗'], ['BUTTON', '↑ 50%']])
         self.assertNotIn('Long way round', got['names'])      # it is the session: not listed beside it
-        self.assertEqual([n for n in got['names'] if n in ('Easy ride', '+ To the shops', 'Yesterday, today')],
-                         ['Easy ride', 'Yesterday, today', '+ To the shops'])
-        self.assertEqual(got['was'], ['Was Monday’s Openers'])
+        self.assertEqual([n for n in got['names'] if n in ('Easy ride', '+ To the shops', 'Opening up', '+ Opening up')],
+                         ['Easy ride', '+ To the shops'])
+        self.assertIn('1 session missed and 2 unplanned activities (140 TSS)', got['drift'])
         for part in ('Long way round', '232% of the planned TSS', '53 min', '30 min', 'Kept to the session50%'):
             self.assertIn(part, got['text'])
         self.assertEqual((got['left'], got['kept'], got['esc'], got['month']), (False, True, False, [True, 'true']))

@@ -48,7 +48,7 @@ def propose(paths, folder=None, apply=False):
     matched, extras = matching.match(sessions, acts, today, overrides)
     changes = adapt.propose(sessions, matched, extras, acts, today, level, tsb, evs, avail, th)
     start_level = place.START_LEVEL.get(meta.get('approach') or 'balanced', 3)
-    levels, steps = adapt.progression(matched, acts, start_level, today, since=start)
+    levels, steps = adapt.progression(matched, acts, start_level, today, since=start, beyond=matching.beyond(matched, extras))
     out = dict(folder=folder, run=run.name, today=str(today),
                readiness=dict(level=level, verdict=verdict, advice=advice), tsb=tsb,
                week=adapt.summary(matched, extras, sessions, today),

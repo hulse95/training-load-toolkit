@@ -16,8 +16,10 @@ for days afterwards, and nothing says why. Some platforms let the athlete log al
 
 ## Decision
 - **The athlete logs it here,** whatever their platform: `alcohol.csv`, owned by `athlete/alcohol.py`, changed on the *Health* page or
-  with `tl alcohol`, previewed and undone like any change. A row per day: `alcohol` (yes or no) and `drinks` (optional).
-- **No row means not logged,** never none, and the line below counts the days not logged.
+  with `tl alcohol`, previewed and undone like any change. A row per day with alcohol: `date` and `drinks` (optional).
+- **No row means no alcohol** (changed 2027-01-02). At first a day without a row was *not logged*, and days without could be entered as
+  such. Most days are days without, and entering them is work nobody keeps up. A `no` row written then reads as no row. The price: a day
+  forgotten looks like a day without.
 - **A row is dated by the day of the drinking.** It bears on the night after, which HRV and sleep date by the next morning, so the 7
   mornings up to today follow the 7 days before today.
 - **It never changes a verdict,** the load or the plan. HRV, resting HR and sleep already carry the effect; counting the drinks too
@@ -33,7 +35,7 @@ for days afterwards, and nothing says why. Some platforms let the athlete log al
   pull can read Garmin's log, and how a WHOOP export words the question and dates an answer. Of a journal, only the alcohol answer
   would be kept.
 - **The athlete's own pattern** (nights after alcohol against nights without) waits until there is data to try it on. It would compare
-  one device's readings only, need enough logged nights of both kinds, and leave out trips and illness, which move the same numbers.
+  one device's readings only, need enough nights with alcohol, count days without only from the first entry on, and leave out trips and illness, which move the same numbers.
 - **A general journal** (caffeine, stress, late meals): not until this one proves useful.
 
 ## Consequences

@@ -70,8 +70,8 @@ Thresholds
                              tests done in a laboratory, and the commands to use their thresholds and zones
   tl injuries [add --area ankle --what sprain --when 2019 --sets-off long_run | edit ID ... | remove ID]
                              past and recurring injuries: a reminder on the dashboard, never a change to the plan
-  tl alcohol [set yesterday --drinks 2 | set 2027-02-12 --to 2027-02-14 | set yesterday --none | remove DAY]
-                             days with alcohol, or none: said on the dashboard beside recovery numbers that are off, never scored
+  tl alcohol [set yesterday --drinks 2 | set 2027-02-12 --to 2027-02-14 | remove DAY]
+                             days with alcohol: said on the dashboard beside recovery numbers that are off, never scored
   tl calendar [choose KEY=off KEY=limit:1.5 KEY=trip:only:run KEY=show | ignore-rest | use NAME ...]
                              the events in your own calendar: choose which matter for training; the rest change nothing
   tl strength set [--from D] back_squat=100 single_leg_rdl=8x20
@@ -246,7 +246,7 @@ TAKES: dict[str, dict[str, set[str]]] = {
                    'add': {'sport', 'tss', 'rpe', 'name', 'note', 'minutes', 'time'}, 'remove': set()},
     'lab': {'list': set(), 'read': {'id', 'sport'}, 'add': {*LAB_FIELDS}, 'edit': {'id', *LAB_FIELDS}, 'remove': {'id'}},
     'injuries': {'list': set(), 'add': {*INJURY_FIELDS}, 'edit': {'id', *INJURY_FIELDS}, 'remove': {'id'}},
-    'alcohol': {'list': {'day'}, 'set': {'day', 'to', 'drinks', 'none'}, 'remove': {'day', 'to'}},
+    'alcohol': {'list': {'day'}, 'set': {'day', 'to', 'drinks'}, 'remove': {'day', 'to'}},
     'check': {'list': {'all'}, 'ok': {'note'}, 'reopen': set()},
     'plan': plan_fields.takes(),
 }

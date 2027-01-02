@@ -30,26 +30,26 @@ class Log(unittest.TestCase):
     def days(self):
         got, problems = alcohol.read(self.p)
         self.assertEqual(problems, [])
-        return {e['date']: (e['alcohol'], e['drinks']) for e in got}
+        return {e['date']: e['drinks'] for e in got}
 
     def test_days_are_previewed_logged_changed_and_removed(self):
-        shown = self.call('set', apply=False, date='2027-03-12', end='2027-03-14', alcohol='yes')
+        shown = self.call('set', apply=False, date='2027-03-12', end='2027-03-14')
         self.assertFalse(os.path.exists(self.p.alcohol_file))
-        self.assertEqual(self.call('set', date='2027-03-12', end='2027-03-14', alcohol='yes')['changes'], shown['changes'])
-        self.call('set', date='yesterday', drinks='0')                    # none, said as a number
-        r = self.call('set', date='2027-03-13', alcohol='yes', drinks=2.5)
+        self.assertEqual(self.call('set', date='2027-03-12', end='2027-03-14')['changes'], shown['changes'])
+        self.call('set', date='yesterday')
+        r = self.call('set', date='2027-03-13', drinks=2.5)
         self.assertEqual((r['changes'][0]['before']['drinks'], r['changes'][0]['after']['drinks']), ('', '2.5'))
-        self.assertEqual(self.days(), {'2027-03-12': ('yes', ''), '2027-03-13': ('yes', '2.5'), '2027-03-14': ('yes', ''), '2027-03-19': ('no', '')})
+        self.assertEqual(self.days(), {'2027-03-12': '', '2027-03-13': '2.5', '2027-03-14': '', '2027-03-19': ''})
         again = self.call('set', date='2027-03-13', drinks='2.5')
         self.assertEqual((again['changes'], again['applied']), ([], False))
         self.call('remove', date='2027-03-12', end='2027-03-19')          # the days between that aren't logged are no matter
         self.assertFalse(os.path.exists(self.p.alcohol_file))
 
     def test_what_is_wrong_is_said_and_nothing_written(self):
-        for q in (dict(date='2027-03-10'), dict(date='2027-03-10', alcohol='some'), dict(date='2027-03-10', drinks='two'), dict(date='2027-03-10', drinks=-1),
-                  dict(date='2027-03-10', drinks='nan'), dict(date='2027-03-10', alcohol='no', drinks=2), dict(date='2027-03-10', drinks=51), dict(alcohol='yes'),
-                  dict(date='2027-03-21', alcohol='yes'), dict(date='2027-03-19', end='2027-03-21', alcohol='yes'),
-                  dict(date='2027-03-10', end='2027-03-09', alcohol='yes'), dict(date='2027-01-01', end='2027-03-01', alcohol='yes')):
+        for q in (dict(date='2027-03-10', drinks=0), dict(date='2027-03-10', drinks='two'), dict(date='2027-03-10', drinks=-1),
+                  dict(date='2027-03-10', drinks='nan'), dict(date='2027-03-10', drinks=51), dict(drinks=2),
+                  dict(date='2027-03-21'), dict(date='2027-03-19', end='2027-03-21'),
+                  dict(date='2027-03-10', end='2027-03-09'), dict(date='2027-01-01', end='2027-03-01')):
             with self.subTest(q), self.assertRaises(DataError):
                 self.call('set', **q)
         with self.assertRaises(DataError):
@@ -58,23 +58,28 @@ class Log(unittest.TestCase):
 
     def test_a_file_edited_by_hand_loses_nothing(self):
         with open(self.p.alcohol_file, 'w', encoding='utf-8') as f:
-            f.write('date,alcohol,drinks\n2027-03-02,Yes,\n,,\n2027-03-02,no,\nsoon,yes,\n2027-03-01,,3\n')
+            f.write('date,drinks\n2027-03-02,\n,\n2027-03-02,1\nsoon,\n2027-03-01,3\n')
         got, problems = alcohol.read(self.p)
-        self.assertEqual(([(e['date'], e['alcohol']) for e in got], len(problems)), ([('2027-03-01', 'yes'), ('2027-03-02', 'yes')], 2))
+        self.assertEqual(([(e['date'], e['drinks']) for e in got], len(problems)), ([('2027-03-01', '3'), ('2027-03-02', '')], 2))
         with self.assertRaises(DataError):                                # writing would drop the lines it can't read
-            self.call('set', date='2027-03-10', alcohol='yes')
+            self.call('set', date='2027-03-10')
+
+    def test_a_day_once_written_as_without_reads_as_no_row(self):
+        with open(self.p.alcohol_file, 'w', encoding='utf-8') as f:
+            f.write('date,alcohol,drinks\n2027-03-01,yes,2\n2027-03-02,no,\n')
+        self.assertEqual(self.days(), {'2027-03-01': '2'})
 
     def test_undo_brings_it_back_without_showing_what_was_logged(self):
         self.call('set', date='2027-03-10', drinks=7)
         self.call('remove', date='2027-03-10')
         r = undo.undo(self.p)
-        self.assertNotRegex(json.dumps(r), '2027-03-10|yes')              # an assistant may ask for this preview
+        self.assertNotRegex(json.dumps(r), '2027-03-10|7 drinks')              # an assistant may ask for this preview
         self.assertTrue(undo.undo(self.p, apply=True)['applied'])
-        self.assertEqual(self.days(), {'2027-03-10': ('yes', '7')})
-        self.assertNotRegex(json.dumps(changelog.read(self.p)), '2027-03-10|yes')
+        self.assertEqual(self.days(), {'2027-03-10': '7'})
+        self.assertNotRegex(json.dumps(changelog.read(self.p)), '2027-03-10|7 drinks')
 
     def test_it_is_in_a_backup_and_a_full_export_but_not_in_one_to_share(self):
-        self.call('set', date='2027-03-10', alcohol='yes')
+        self.call('set', date='2027-03-10')
         self.assertIn(self.p.alcohol_file, [f for f, _ in backup.own_files(self.p)])
         for tables_only in (False, True):
             out = tempfile.TemporaryDirectory(prefix='trainingload-test-')
@@ -94,18 +99,16 @@ class Log(unittest.TestCase):
             return json.loads(out.getvalue())
         os.environ['TRAININGLOAD_ROOT'], was = self.p.root, os.environ.get('TRAININGLOAD_ROOT')
         self.addCleanup(lambda: os.environ.pop('TRAININGLOAD_ROOT') if was is None else os.environ.update(TRAININGLOAD_ROOT=was))
-        r = run('set', '2026-02-03', '--to', '2026-02-04', '--none')
-        self.assertEqual(([c['after']['alcohol'] for c in r['changes']], r['applied']), (['no', 'no'], False))
-        self.assertEqual(run('set', '2026-02-03')['changes'][0]['after']['alcohol'], 'yes')
-        self.assertEqual(run('set', '2026-02-03', '--drinks', '0')['changes'][0]['after']['alcohol'], 'no')
+        r = run('set', '2026-02-03', '--to', '2026-02-04', '--drinks', '2')
+        self.assertEqual(([c['after']['drinks'] for c in r['changes']], r['applied']), (['2', '2'], False))
         self.assertEqual(run(), dict(ok=True, alcohol=[], problems=[]))
 
 
 class Beside(unittest.TestCase):
     """The line beside the day's readiness."""
-    def say(self, ago, key='HRV 7-day', level='warning', none=()):
+    def say(self, ago, key='HRV 7-day', level='warning'):
         day = lambda n: str(TODAY - timedelta(days=n))
-        log = [dict(date=day(n), alcohol='yes', drinks='') for n in ago] + [dict(date=day(n), alcohol='no', drinks='') for n in none]
+        log = [dict(date=day(n), drinks='') for n in ago]
         return rule.beside([dict(key=key, level=level), dict(key='Form (TSB)', level='serious')], log, TODAY)
 
     def test_only_beside_a_recovery_signal_that_is_off(self):
@@ -113,12 +116,11 @@ class Beside(unittest.TestCase):
             self.assertIn('on 1 of the 7 days', self.say([2], key))
         self.assertIsNone(self.say([2], level='good'))                    # form alone is not about the night
         self.assertIsNone(self.say([2], level='neutral'))
-        self.assertIsNone(self.say([], none=[1, 2]))
+        self.assertIsNone(self.say([]))
 
     def test_it_counts_the_evenings_before_the_mornings_averaged(self):
         self.assertIsNone(self.say([0, 8]))                               # this evening hasn't shown yet; the other has left the average
-        self.assertIn('on 2 of the 7 days before today (5 not logged)', self.say([1, 7]))
-        self.assertIn('on 1 of the 7 days before today. ', self.say([1], none=range(2, 8)))
+        self.assertIn('on 2 of the 7 days before today. ', self.say([1, 7]))
 
     def test_its_signals_are_the_ones_readiness_gives(self):
         from trainingload.domain import readiness
@@ -134,15 +136,15 @@ class OnThePage(chrome.Page):
 
     def filled(self, d):
         day = date.fromisoformat(d['as_of'])
-        d['alcohol'] = dict(list=[dict(date=str(day - timedelta(days=n)), alcohol='yes' if n < 3 else 'no', drinks='2' if n == 1 else '') for n in range(20, 0, -1)], problems=0, note='You logged it.')
+        d['alcohol'] = dict(list=[dict(date=str(day - timedelta(days=n)), drinks='2' if n == 1 else '') for n in range(20, 0, -1)], problems=0, note='You logged it.')
 
     def test_the_log_and_the_line(self):
         got = self.run_js(self.LOOK + """$('#alc-more button').click(); out.all=$$('#alc-list .act').length; $$('#alc-list button').find(b=>b.textContent==='Edit').click();
-            out.form=[$('#tl-dlg [name=alcohol]').value,$('#tl-dlg [name=drinks]').value,$$('#tl-dlg [name=date]').length]; button('Preview').click(); await wait(50); out.sent=__sent[0]; return out""", self.filled, live=True)
+            out.form=[$('#tl-dlg [name=drinks]').value,$$('#tl-dlg [name=date]').length]; button('Preview').click(); await wait(50); out.sent=__sent[0]; return out""", self.filled, live=True)
         self.assertEqual((got['hidden'], got['note'], got['days'], got['all'], got['add']), (False, 'You logged it.', 14, 20, 1))
         self.assertIn('2 drinks', got['first'])
-        self.assertEqual(got['form'], ['yes', '2', 0])
-        self.assertEqual((got['sent']['alcohol'], got['sent']['drinks'], got['sent']['apply'], len(got['sent']['date'])), ('yes', '2', False, 10))
+        self.assertEqual(got['form'], ['2', 0])
+        self.assertEqual((got['sent']['drinks'], got['sent']['apply'], len(got['sent']['date'])), ('2', False, 10))
 
     def test_the_file_is_read_only_and_empty_says_nothing(self):
         got = self.run_js(self.LOOK + 'out.buttons=$$("#alc-list button").length; return out', self.filled)

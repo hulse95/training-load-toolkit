@@ -296,13 +296,12 @@ Past and recurring injuries (ADR 0087), one row each; they remind and never limi
 
 ## Alcohol log (`alcohol.csv`)
 
-The days the athlete logged alcohol, or none (ADR 0116), one row each. Written by *Health → Alcohol log* and `tl alcohol`, and yours to
-edit. A day without a row is not logged, which is not the same as none. It changes no number.
+The days the athlete drank alcohol (ADR 0116), one row each. Written by *Health → Alcohol log* and `tl alcohol`, and yours to
+edit. A day without a row is a day without alcohol. It changes no number.
 
 | Column | Meaning |
 |---|---|
 | `date` | The day of the drinking (`YYYY-MM-DD`), not the morning after |
-| `alcohol` | `yes` or `no` |
 | `drinks` | How many, or blank |
 
 ## Lab tests (`lab_tests.csv`)

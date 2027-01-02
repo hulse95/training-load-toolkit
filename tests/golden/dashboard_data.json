@@ -2679,6 +2679,7 @@
  ],
  "plan_info": {
   "current_week": 1,
+  "drift": null,
   "end": "2026-04-26",
   "finished": false,
   "folder": "2026_03_31 plan",
